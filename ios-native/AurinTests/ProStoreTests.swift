@@ -133,6 +133,13 @@ final class ProStoreTests: XCTestCase {
         XCTAssertTrue(store.entitled)
         XCTAssertFalse(store.trialEligible, "the free week once per Apple ID")
         XCTAssertEqual(session.allTransactions().count, 1)
+
+        // The same reminder without the purchase sheet's answer: a parent's approval, notifications turned on later.
+        await step("refresh") { await store.refresh() }
+        let due = try XCTUnwrap(store.trialReminderDue(), "a running free week still has its reminder to plan")
+        XCTAssertEqual(due.purchased, store.freeWeek?.start)
+        XCTAssertEqual(due.body, reminded)
+        XCTAssertNil(store.trialReminderDue(now: .distantFuture), "nothing to remind of after the week")
     }
 
     func testMonthlyHasNoFreeWeek() async throws {
@@ -146,6 +153,7 @@ final class ProStoreTests: XCTestCase {
         XCTAssertFalse(reminded)
         await step("refresh") { await store.refresh() }
         XCTAssertTrue(store.entitled)
+        XCTAssertNil(store.trialReminderDue(), "no free week, no reminder")
         _ = session
     }
 

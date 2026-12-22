@@ -88,6 +88,69 @@ final class WidgetFaceTests: XCTestCase {
         ])
     }
 
+    /// The Water widget adds a glass from the Home Screen: the user's own size on
+    /// the strip, "Goal met" at the goal, litres with a capital L in English.
+    func testWaterWidget() throws {
+        L10n.setLanguage("en")
+        defer {
+            L10n.setLanguage("cs")
+            UserDefaults.standard.removeObject(forKey: "AppleLanguages")
+        }
+        guard !Units.imperial else { throw XCTSkip("the texts are the metric ones") }
+        var before = day
+        before.waterMl = 1200
+        before.waterTarget = 2400
+        before.glassMl = 330
+        var after = before
+        after.waterMl = 2250
+        var reached = before
+        reached.waterMl = 2400
+        var noGoal = before
+        noGoal.waterTarget = nil
+        XCTAssertEqual(WidgetFaces.water(before).glass, 330)
+        XCTAssertEqual(WidgetFaces.water(before).spoken, "Water, 1.2\u{00A0}L, of 2.4\u{00A0}L")
+        XCTAssertEqual(WidgetFaces.water(after).spoken, "Water, 2.25\u{00A0}L, of 2.4\u{00A0}L")
+        XCTAssertEqual(WidgetFaces.water(reached).note, "Goal met")
+        XCTAssertFalse(WidgetFaces.water(noGoal).reached, "no goal is never a goal met")
+        XCTAssertEqual(WaterControlIntent(ml: 330).ml, 330, "the tap logs the amount the button shows")
+        XCTAssertNil(WaterControlIntent().ml)
+        // A snapshot from an older build has no glass yet: the default one.
+        before.glassMl = nil
+        XCTAssertEqual(WidgetFaces.water(before).glass, 250)
+        let large = AnyView(WidgetFaces.water(after).environment(\.dynamicTypeSize, .accessibility1))
+        for (name, side) in [("widgets-water", 170.0), ("widgets-water-158", 158.0)] {
+            try render(name, size: CGSize(width: side, height: side), rows: [
+                [AnyView(WidgetFaces.water(before)), AnyView(WidgetFaces.water(after)), AnyView(WidgetFaces.water(reached)),
+                 AnyView(WidgetFaces.water(noGoal)), large]
+            ])
+        }
+    }
+
+    /// Another glass or other units: the Water widget's button follows without waiting for Today.
+    func testWaterWidgetFollowsTheGlass() throws {
+        let saved = WidgetSnapshot.load()
+        defer { if let saved { saved.save() } else { WidgetSnapshot.clear() } }
+        var old = day
+        old.glassMl = PendingDrinks.glassMl + 7
+        old.save()
+        guard WidgetSnapshot.load() != nil else { throw XCTSkip("no App Group in this run") }
+        WidgetBridge.reload()
+        XCTAssertEqual(WidgetSnapshot.load()?.glassMl, PendingDrinks.glassMl)
+        XCTAssertFalse(WidgetBridge.saveGlass(), "the same glass redraws nothing")
+    }
+
+    /// The setup's empty Sleep and HRV dials: "after tonight" only once something measures the nights.
+    @MainActor
+    func testSetupDialsSayWhatFillsThem() {
+        let tonight = "po dnešní noci", device = "hodinky nebo prsten"
+        XCTAssertEqual(SetupBuildToday.nightNote(importing: false, nights: nil, noWearable: true, watch: false), device)
+        XCTAssertEqual(SetupBuildToday.nightNote(importing: false, nights: 0, noWearable: nil, watch: false), device)
+        XCTAssertEqual(SetupBuildToday.nightNote(importing: true, nights: nil, noWearable: true, watch: false), tonight)
+        XCTAssertEqual(SetupBuildToday.nightNote(importing: false, nights: 6, noWearable: true, watch: false), tonight)
+        XCTAssertEqual(SetupBuildToday.nightNote(importing: false, nights: nil, noWearable: false, watch: false), tonight)
+        XCTAssertEqual(SetupBuildToday.nightNote(importing: false, nights: nil, noWearable: nil, watch: true), tonight)
+    }
+
     /// The widgets' line under the readiness is Today's, word for word (D-DNES-2).
     func testNumbersLineMatchesToday() {
         let cases: [(String?, [String])] = [("hard", []), ("steady", []), ("easy", []), ("signs", []), ("usual", []), ("paused", []),

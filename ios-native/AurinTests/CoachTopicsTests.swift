@@ -30,6 +30,26 @@ import XCTest
         XCTAssertEqual(intents(sleeps: true, hrv: true, weighs: true, trained: true), ["sleep_avg", "hrv_rhr", "weight"])
     }
 
+    /// The week's messages used up: only the free questions from data stay.
+    func testOnlyDataQuestionsAfterTheLimit() {
+        func offered(_ topic: CoachTopic, usedUp: Bool) -> [CoachTopicPrompt] {
+            CoachTopic.offered(topic.prompts(sport: "ride", weighs: true, planned: true), usedUp: usedUp)
+        }
+        XCTAssertEqual(offered(.numbers, usedUp: true).count, 3)
+        XCTAssertEqual(offered(.plan, usedUp: true).map(\.intent), ["next_workout", "plan_compliance"])
+        XCTAssertTrue(offered(.age, usedUp: true).isEmpty)
+        XCTAssertTrue(offered(.gym, usedUp: true).isEmpty)
+        for topic in CoachTopic.allCases { XCTAssertEqual(offered(topic, usedUp: false).count, 3) }
+    }
+
+    /// A question answered from data does not keep a conversation running after the limit.
+    func testDataAnswerIsNoCoachTurn() throws {
+        let chat = try JSONDecoder().decode(ChatDetail.self, from: Data(#"{"id":4,"title":"t","messages":[{"id":90,"role":"user","content":"a","createdAt":"2026-11-04 18:00:00"},{"id":91,"role":"assistant","content":"b","createdAt":"2026-11-04 18:00:09"},{"id":92,"role":"user","content":"c","createdAt":"2026-11-04 19:00:00"},{"id":93,"role":"assistant","content":"d","createdAt":"2026-11-04 19:00:00"}]}"#.utf8))
+        XCTAssertEqual(CoachView.lastCoachTurn(chat.messages, dataAnswers: []), ChatsPanel.date("2026-11-04 19:00:00"))
+        XCTAssertEqual(CoachView.lastCoachTurn(chat.messages, dataAnswers: [93]), ChatsPanel.date("2026-11-04 18:00:09"))
+        XCTAssertNil(CoachView.lastCoachTurn(Array(chat.messages.suffix(2)), dataAnswers: [93]))
+    }
+
     /// The renewal by the server's day and the bought messages apart (audit K3).
     func testAllowanceRenewalAndCounter() {
         L10n.setLanguage("en")

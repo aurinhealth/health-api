@@ -52,6 +52,8 @@ struct WeekProposalResponse: Decodable {
     let proposal: Proposal?
     /// The server took `replan` (an older one leaves it out).
     var replan: Bool? = nil
+    /// The server saves the week as one step (saveWeek).
+    var save: Bool? = nil
     /// With `replan` as a list of days: whether those days touch the workouts kept around them.
     var affects: ReplanAffects? = nil
 
@@ -66,6 +68,25 @@ struct WeekProposalResponse: Decodable {
         let items: [Item]?
         let warnings: [Warning]?
         let missingAvailability: Bool?
+        /// The chosen days and sports that got no workout (an older server leaves it out).
+        var open: [OpenDay]? = nil
+    }
+
+    /// A day and sport the athlete chose that ends without a workout: why, and
+    /// what works instead (src/week-open-days.js).
+    struct OpenDay: Codable, Equatable, Identifiable {
+        let date: String
+        let sport: String
+        let kind: String
+        let reason: String
+        var shorter: Shorter? = nil
+        var move: Move? = nil
+        /// The n-th workout of the sport that day.
+        var slot: Int? = nil
+        var id: String { date + "|" + sport + "|" + String(slot ?? 0) }
+
+        struct Shorter: Codable, Equatable { let minutes: Int; var environment: String? = nil }
+        struct Move: Codable, Equatable { let date: String; let minutes: Int; var environment: String? = nil }
     }
 
     struct Item: Decodable, Identifiable, Hashable {
@@ -450,6 +471,20 @@ extension APIClient {
         var body: JSONObject = ["start": .string(start)]
         if let replanDays { body["replan"] = .array(replanDays.map { .string($0) }) } else if let replanFrom { body["replan"] = .string(replanFrom) }
         return try await send("/app/api/coach/week", method: "POST", body: body)
+    }
+
+    /// Generate's workouts in place of the days' old ones, all or nothing (src/week-save.js).
+    /// The requestId keeps one week when it goes out twice, so a lost answer asks once more.
+    func saveWeek(add: [JSONObject], remove: [JSONObject]) async throws {
+        let body: JSONObject = ["add": .array(add.map { .object($0) }), "remove": .array(remove.map { .object($0) }),
+                                "requestId": .string(UUID().uuidString)]
+        do {
+            let _: JSONValue = try await send("/app/api/coach/week-save", method: "POST", body: body, timeout: 90)
+        } catch let error as URLError where [.networkConnectionLost, .timedOut].contains(error.code) {
+            // Still being saved (503): the second answer comes a moment later.
+            try await Task.sleep(for: .seconds(3))
+            let _: JSONValue = try await send("/app/api/coach/week-save", method: "POST", body: body, timeout: 90)
+        }
     }
 
     /// The usual week's plan, or with `start` the plan of that one week.

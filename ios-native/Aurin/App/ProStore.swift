@@ -262,6 +262,27 @@ final class ProStore {
         } else {
             freeWeekRenews = true
         }
+        await planTrialReminder()
+    }
+
+    /// The day-5 reminder for a free week that started without the purchase
+    /// sheet's answer (approved by a parent, bought on another iPhone), and once
+    /// notifications are turned on later: the offer promised it. Never asks for
+    /// permission, and planned again it only replaces itself.
+    func planTrialReminder() async {
+        guard !Self.hostsUnitTests, let due = trialReminderDue() else { return }
+        let started = generation
+        await Self.remindTrialEnd(purchased: due.purchased, body: due.body, asks: false)
+        // Signed out or the renewal turned off meanwhile: its removal may have come before the plan.
+        if started != generation || trialReminderDue() == nil {
+            UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [Self.trialReminderID])
+        }
+    }
+
+    /// The running free week that turns into the yearly plan, with the reminder's text.
+    func trialReminderDue(now: Date = Date()) -> (purchased: Date, body: String)? {
+        guard entitled, freeWeekRenews, let week = freeWeek, week.end > now, let yearly = products[Self.yearlyID]?.displayPrice else { return nil }
+        return (week.start, Self.trialEndText(price: yearly, monthly: payments == nil ? nil : commitment))
     }
 
     /// The free week ends within two days and nothing follows it (the renewal
@@ -503,7 +524,14 @@ final class ProStore {
         // Finished only once the server kept it: a refusal or a server error comes again.
         if answer == true { await transaction.finish() }
         let own = Self.owns(transaction.appAccountToken, account: mine, kept: answer)
-        if started == generation, transaction.revocationDate == nil, (transaction.expirationDate ?? .distantFuture) > Date(), own { entitled = true }
+        if started == generation, transaction.revocationDate == nil, (transaction.expirationDate ?? .distantFuture) > Date(), own {
+            entitled = true
+            if let week = Self.freeWeek(transaction) {
+                freeWeek = week
+                payments = Self.payments(transaction)
+                await planTrialReminder()
+            }
+        }
     }
 
     /// true: the server kept it for this account; false: refused (another
@@ -564,18 +592,18 @@ final class ProStore {
         return UserDefaults.standard.string(forKey: Self.accountTokenKey).flatMap(UUID.init(uuidString:))
     }
 
-    /// Day 5 of the free week at 10:00: it ends in two days. Asks for
+    /// Day 5 of the free week at 10:00: it ends in three days (bought on the 1st, reminded on the 5th, paid on the 8th). Asks for
     /// notifications now if nobody has yet, since the offer promised it;
-    /// turned off, nothing is planned.
-    static func remindTrialEnd(purchased: Date, body: String) async {
+    /// turned off, nothing is planned (planTrialReminder does it once they are on).
+    static func remindTrialEnd(purchased: Date, body: String, asks: Bool = true) async {
         let center = UNUserNotificationCenter.current()
         var status = await center.notificationSettings().authorizationStatus
-        if status == .notDetermined { status = await Reminders.requestPermission() ? .authorized : .denied }
+        if status == .notDetermined, asks { status = await Reminders.requestPermission() ? .authorized : .denied }
         guard status == .authorized || status == .provisional else { return }
         let calendar = Calendar.current
         guard let fire = trialReminderDate(purchased: purchased, calendar: calendar), fire > Date() else { return }
         let content = UNMutableNotificationContent()
-        content.title = L10n.tr("Týden zdarma končí za 2 dny")
+        content.title = L10n.tr("Týden zdarma končí za 3 dny")
         content.body = body
         content.sound = .default
         let trigger = UNCalendarNotificationTrigger(dateMatching: calendar.dateComponents([.year, .month, .day, .hour, .minute], from: fire), repeats: false)

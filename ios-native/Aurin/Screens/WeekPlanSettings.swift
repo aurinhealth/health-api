@@ -700,6 +700,55 @@ enum WeekPlanSettingsText {
     }
 }
 
+// MARK: - Days without a workout
+
+/// The chosen days Generate made no workout for, kept with their reason until
+/// they get one or the choice changes, so a choice never disappears without a word.
+enum WeekOpenDays {
+    typealias Day = WeekProposalResponse.OpenDay
+    private static let key = "week-open-days"
+
+    static func load() -> [Day] { SnapshotCache.load([Day].self, key: key)?.value ?? [] }
+
+    static func save(_ days: [Day]) {
+        if let data = try? JSONEncoder().encode(days) { SnapshotCache.save(data, key: key) }
+    }
+
+    /// The days planned again get the new answer, the others keep theirs, the past ones go.
+    static func merged(_ kept: [Day], with new: [Day], on dates: [String], today: String) -> [Day] {
+        (kept.filter { !dates.contains($0.date) && $0.date >= today } + new).sorted { $0.date < $1.date }
+    }
+
+    static func replace(_ new: [Day], on dates: [String], today: String) {
+        save(merged(load(), with: new, on: dates, today: today))
+    }
+
+    /// Those still open on the day: the sport is chosen there more times than it has workouts.
+    static func shown(_ days: [Day], on date: String, today: String, chosen: [String], sessions: [String]) -> [Day] {
+        guard date >= today else { return [] }
+        return days.filter { day in
+            day.date == date && chosen.filter { $0 == day.sport }.count > sessions.filter { $0 == calendarSport(day.sport) }.count
+        }
+    }
+
+    /// The calendar's name of a plan sport.
+    static func calendarSport(_ sport: String) -> String { sport == "gym" ? "strength" : sport }
+
+    /// Whether the offered day still takes the workout: not a rest day or one with the
+    /// sport since, and with the time (available: -1 when not set; used: its workouts).
+    static func fits(_ sport: String, minutes: Int, chosen: [String], available: Int, used: Double) -> Bool {
+        !chosen.contains(sport) && (available < 0 || Double(available) - used >= Double(minutes))
+    }
+
+    /// The week's days with the sport moved from one weekday to the other.
+    static func moved(_ days: [[String]], sport: String, from: Int, to: Int) -> [[String]] {
+        var out = days
+        if let i = out[from].firstIndex(of: sport) { out[from].remove(at: i) }
+        if !out[to].contains(sport) { out[to].append(sport) }
+        return out
+    }
+}
+
 // MARK: - Generate, add and change a workout
 
 /// The client side of the plan's changes; the server has no replan of its own:
@@ -721,6 +770,7 @@ enum WeekPlanGenerator {
     @MainActor @discardableResult
     static func replan(_ model: AppModel, weeks: [String], today: String, from: String? = nil, days: [String]? = nil,
                        calendar: [String: CalendarDay]) async -> Result {
+        let account = model.scope, day = today
         let today = max(today, from ?? today)
         var result = Result()
         for week in weeks {
@@ -758,17 +808,55 @@ enum WeekPlanGenerator {
                     let built = await drafts[i].building(model.api, others: drafts.filter { $0.id != id } + keptGym)
                     drafts[i] = built
                 }
-                if replanned {
-                    // A workout that did not build: the week stays as it was.
-                    guard drafts.allSatisfy({ $0.status == .ready }) else { result.ok = false; continue }
-                    try await deletePlanned(model, dates: dates, calendar: calendar)
+                // A workout that did not build: the week stays as it was.
+                if replanned { guard drafts.allSatisfy({ $0.status == .ready }) else { result.ok = false; continue } }
+                if replanned, r.save == true {
+                    try await model.api.saveWeek(add: additions(drafts), remove: removals(dates, calendar: calendar))
+                } else {
+                    if replanned { try await deletePlanned(model, dates: dates, calendar: calendar) }
+                    if try await save(model, drafts) == false { result.ok = false }
                 }
-                if try await save(model, drafts) == false { result.ok = false }
+                // From the real today: Recalculate starts tomorrow and today's open day stays.
+                if model.stillSignedIn(account) {
+                    WeekOpenDays.replace((r.proposal?.open ?? []).filter { dates.contains($0.date) }, on: dates, today: day)
+                }
             } catch {
                 result.ok = false
             }
         }
         return result
+    }
+
+    /// The built workouts as saveWeek takes them: a brick run after the day's ride, a race leg after the one before.
+    static func additions(_ drafts: [WeekSessionDraft]) -> [JSONObject] {
+        var rides: [String: Int] = [:], legs: [String: Int] = [:]
+        return drafts.enumerated().map { i, s in
+            var item: JSONObject = ["sport": .string(s.sport), "date": .string(s.date)]
+            if let gym = s.gym {
+                item["draftId"] = gym.draftId.map { .number(Double($0)) } ?? .null
+                item["rows"] = .array(gym.rows.map { .array($0) })
+                return item
+            }
+            let after = s.brick ? rides[s.date] : s.role == "race" ? legs[s.date] : nil
+            item["workoutId"] = s.workout.map { .string($0.id) } ?? .null
+            item["environment"] = .string(s.environment == "indoor" ? "indoor" : "outdoor")
+            if let after { item["after"] = .number(Double(after)) } else if let time = s.time { item["startTime"] = .string(time) }
+            if s.sport == "ride" { rides[s.date] = i }
+            if s.role == "race" { legs[s.date] = i }
+            return item
+        }
+    }
+
+    /// The days' planned workouts, which make way for the new ones.
+    static func removals(_ dates: [String], calendar: [String: CalendarDay]) -> [JSONObject] {
+        dates.flatMap { date in
+            (calendar[date]?.activities ?? []).filter { $0.status == "planned" && ($0.eventId != nil || $0.sport == "strength") }.map { a in
+                var item: JSONObject = ["date": .string(date)]
+                if let eventId = a.eventId { item["eventId"] = .string(eventId) }
+                if a.sport == "strength" { item["gym"] = .bool(true) }
+                return item
+            }
+        }
     }
 
     /// The days' planned workouts go; the finished ones stay.
@@ -861,10 +949,10 @@ enum WeekPlanGenerator {
 
     /// "Add workout": one workout of the sport on the day, as long as the day's time allows.
     @MainActor
-    static func add(_ model: AppModel, sport: String, date: String, available: Int) async throws {
+    static func add(_ model: AppModel, sport: String, date: String, available: Int, environment: String = "outdoor") async throws {
         let minutes = available > 0 ? min(available, WeekPlanSport.maxMinutes(sport)) : WeekPlanSport.usualMinutes(sport)
         let draft = await WeekSessionDraft(date: date, sport: sport, minutes: max(minutes, WeekPlanSport.minMinutes(sport)),
-                                           environment: sport == "gym" ? nil : "outdoor").building(model.api)
+                                           environment: sport == "gym" ? nil : environment).building(model.api)
         if case .failed(let message) = draft.status { throw APIError.message(message) }
         if try await save(model, [draft]) == false { throw APIError.message(L10n.tr("Trénink se nepodařilo sestavit.")) }
     }
