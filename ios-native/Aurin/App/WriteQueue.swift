@@ -175,7 +175,7 @@ final class WriteQueue {
         let drinks = PendingDrinks.take().filter { $0.account != nil }
         guard !drinks.isEmpty else { return }
         items += drinks.map { drink in
-            var item = AppModel.drinkItem(ml: drink.ml, kind: "water", date: drink.date)
+            var item = AppModel.drinkItem(ml: drink.ml, kind: "water", date: drink.date, time: drink.time)
             item.owner = drink.account
             return item
         }

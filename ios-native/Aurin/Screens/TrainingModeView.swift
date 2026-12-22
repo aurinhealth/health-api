@@ -3151,9 +3151,10 @@ struct TrainingModeView: View {
         }
         if live.running {
             let kcal = live.kcal(at: end)
+            // Before the end lets the sensor go: a last beat from elsewhere would rename the source.
+            heartFrom = live.heartSource
             let saved = await live.finish(at: end)
             totals = (active ?? live.minutes(at: end), kcal, live.avgHeartRate, live.maxHeartRate, saved)
-            heartFrom = live.heartSource
             live.reset()
         }
         // The summary comes first, with the sending, the rating and Zahodit trénink.

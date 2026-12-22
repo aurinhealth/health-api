@@ -101,6 +101,16 @@ final class SmokeTests: XCTestCase {
         _ = tab("Dnes").waitForExistence(timeout: 20)
         open("strain", "namaha")
 
+        // Dnes: the coach's morning changes to today's gym, offered and applied.
+        launch("-demo", "-gymMorning", "offered")
+        let apply = app.buttons["gym-morning.apply"]
+        XCTAssertTrue(apply.waitForExistence(timeout: 20), "today's gym changes did not show")
+        for _ in 0..<3 where !apply.isHittable { app.swipeUp() }
+        shot("ranni-zmeny")
+        launch("-demo", "-gymMorning", "applied")
+        XCTAssertTrue(app.buttons["gym-morning.undo"].waitForExistence(timeout: 20), "the applied gym changes did not show")
+        shot("ranni-zmeny-pouzite")
+
         // "+": what can be added.
         launch("-demo")
         let add = app.buttons["tab.plus"]
