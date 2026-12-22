@@ -68,6 +68,10 @@ struct PlusCard: View {
         .chromeShadow(0.14, radius: 24, y: 10)
         .sensoryFeedback(.impact(weight: .medium), trigger: editing)
         .accessibilityAction(.escape) { editing ? finishEditing() : close() }
+        // Taken back in the celebration of the water goal.
+        .onChange(of: DrinkGoalShow.shared.takenBack) { _, id in
+            if let id, let p = poured, p.localId == id { markUndone(p) }
+        }
         // What "+" adds goes to today (RootView sets writesToday while the card or its sheet is open).
         .onDisappear {
             // Closed by a tap beside it or the ×: the edit is kept, as on the home screen.
@@ -301,6 +305,10 @@ struct PlusCard: View {
     private func undo() {
         guard let p = poured else { return }
         if let id = p.localId { Task { _ = await model.deleteDrink(id: id) } }
+        markUndone(p)
+    }
+
+    private func markUndone(_ p: Poured) {
         withMotion(.easeOut(duration: 0.2)) {
             poured = Poured(name: p.name, amount: p.amount, localId: nil, undone: true)
         }

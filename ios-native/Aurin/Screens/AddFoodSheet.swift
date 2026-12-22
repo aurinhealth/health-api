@@ -627,6 +627,7 @@ struct ProductRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
+            FoodThumb(product: product)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Text(product.name).font(.body.weight(.medium)).foregroundStyle(Palette.ink).lineLimit(2)
