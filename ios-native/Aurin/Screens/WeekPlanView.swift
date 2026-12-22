@@ -165,6 +165,8 @@ struct WeekPlanView: View {
     /// until either, the next Generate or leaving the screen (Petr 2026-11-25).
     @State private var affects: WeekProposalResponse.ReplanAffects?
     @State private var confirmRecalculate = false
+    /// The chosen days Generate made no workout for, with the reason.
+    @State private var openDays: [WeekProposalResponse.OpenDay] = []
 
     /// `week`: a later week's Monday ("Plan next week" under the coach's
     /// Sunday summary) opens with next week shown and unfolded.
@@ -181,7 +183,10 @@ struct WeekPlanView: View {
     private var thisWeek: WeekPlanWeek { WeekPlanWeek(monday: monday, today: today, calendar: model.calendar, hidden: hidden) }
     private var nextWeek: WeekPlanWeek { WeekPlanWeek(monday: nextMonday, today: today, calendar: model.calendar, hidden: hidden) }
     private var unfolded: Set<String> { openWeeks ?? [monday] }
-    private var hasPlan: Bool { thisWeek.hasPlanned || nextWeek.hasPlanned || plans?.active != nil }
+    private var hasPlan: Bool {
+        thisWeek.hasPlanned || nextWeek.hasPlanned || plans?.active != nil
+            || [thisWeek, nextWeek].contains { week in week.days.contains { !openRows(week, date: $0).isEmpty } }
+    }
 
     var body: some View {
         ZStack(alignment: .bottom) {
@@ -439,7 +444,8 @@ struct WeekPlanView: View {
         ForEach(week.days.filter { earlier || $0 >= today }, id: \.self) { date in
             let list = week.sessions(on: date)
             let own = ownEvents(week, date: date, sessions: list)
-            if !list.isEmpty || !own.isEmpty {
+            let left = openRows(week, date: date)
+            if !list.isEmpty || !own.isEmpty || !left.isEmpty {
                 HStack(alignment: .top, spacing: 10) {
                     VStack(spacing: 1) {
                         Text(verbatim: WeekPlanText.dayWord(date, today: today))
@@ -454,12 +460,28 @@ struct WeekPlanView: View {
                     VStack(spacing: 8) {
                         ForEach(Array(own.enumerated()), id: \.offset) { _, event in OtherSportRow(event: event) }
                         ForEach(list) { activity in row(activity, week: week) }
+                        ForEach(left) { day in
+                            WeekOpenDayRow(day: day, building: working == Self.openKey(day),
+                                           shorter: { short in Task { await fill(day, on: day.date, minutes: short.minutes, environment: short.environment) } },
+                                           move: { target in Task { await fill(day, on: target.date, minutes: target.minutes, environment: target.environment) } },
+                                           change: { settings = true })
+                                .disabled(working != nil || model.demo)
+                        }
                     }
                 }
                 .id(date)
             }
         }
     }
+
+    /// The day's chosen sports still without a workout.
+    private func openRows(_ week: WeekPlanWeek, date: String) -> [WeekProposalResponse.OpenDay] {
+        guard !openDays.isEmpty, let plan = weekPlans[week.monday] else { return [] }
+        return WeekOpenDays.shown(openDays, on: date, today: today, chosen: WeekPlanPrefs.days(plan.prefs)[ISODay.weekdayIndex(date)],
+                                  sessions: week.sessions(on: date).map(\.sport))
+    }
+
+    private static func openKey(_ day: WeekProposalResponse.OpenDay) -> String { "open|" + day.id }
 
     /// The athlete's own practice or match that day (Plan settings), until a workout of that sport is recorded.
     private func ownEvents(_ week: WeekPlanWeek, date: String, sessions: [CalendarActivity]) -> [OtherSportEvent] {
@@ -578,6 +600,7 @@ struct WeekPlanView: View {
     private func load() async {
         await model.loadCalendar(from: monday, to: ISODay.shift(nextMonday, 6))
         guard !model.demo else { return }
+        openDays = WeekOpenDays.load()
         async let recalc: Void = model.loadWeekRecalc()
         plans = try? await model.api.trainingPlans()
         let a = try? await model.api.weekPlan(start: monday), b = try? await model.api.weekPlan(start: nextMonday)
@@ -686,6 +709,93 @@ struct WeekPlanView: View {
         }
     }
 
+    /// An open day gets its workout: a short one the same day, or one on another
+    /// day (the plan's settings then follow it there). The week is read again
+    /// first: the offer may be old, and a workout whose answer got lost must not
+    /// be added twice. A failure leaves the plan and the open day as they were.
+    private func fill(_ day: WeekProposalResponse.OpenDay, on date: String, minutes: Int, environment: String?) async {
+        guard working == nil, !model.demo else { return }
+        working = Self.openKey(day)
+        defer { working = nil }
+        let week = date >= nextMonday ? nextMonday : monday, moving = date != day.date
+        let account = model.scope
+        do {
+            let prefs = try await model.api.weekPlan(start: week).prefs
+            let planned = try await sessions(day.sport, on: date)
+            let weekday = ISODay.weekdayIndex(date), chosen = WeekPlanPrefs.days(prefs)[weekday]
+            let used = (model.calendar[date]?.activities ?? []).filter { ["done", "planned"].contains($0.status) }.reduce(0) { $0 + ($1.minutes ?? 0) }
+            let there = moving && !planned.isEmpty && !chosen.contains(day.sport)
+            if !there {
+                guard moving ? WeekOpenDays.fits(day.sport, minutes: minutes, chosen: chosen, available: WeekPlanPrefs.available(prefs)[weekday], used: used)
+                    : !WeekOpenDays.shown([day], on: date, today: today, chosen: chosen, sessions: planned.map(\.sport)).isEmpty else {
+                    throw APIError.message(L10n.tr("Týden se mezitím změnil. Vygeneruj ho znovu v Nastavení plánu."))
+                }
+                try await WeekPlanGenerator.add(model, sport: day.sport, date: date, available: minutes, environment: environment ?? "outdoor")
+            }
+            let before = Set(planned.map(\.id))
+            if moving {
+                do {
+                    try await saveDays(week, prefs) { WeekOpenDays.moved($0, sport: day.sport, from: ISODay.weekdayIndex(day.date), to: weekday) }
+                } catch {
+                    // The plan would still ask for the old day: the new workout goes again. If not
+                    // even that gets through, the next tap finds it there and only moves the day.
+                    if !there { try? await remove(day.sport, on: date, except: before) }
+                    throw error
+                }
+            }
+            guard model.stillSignedIn(account) else { return }
+            openDays.removeAll { $0.id == day.id }
+            WeekOpenDays.save(openDays)
+            error = nil
+            await reload()
+            guard !there else { return }
+            show(PlanToast(title: moving ? L10n.f("Přesunuto na %@", Fmt.weekdayName(date)) : L10n.tr("Trénink přidán"), note: nil, cancelled: false, undo: {
+                do {
+                    try await remove(day.sport, on: date, except: before)
+                    if moving {
+                        // A week that followed the usual one follows it again.
+                        if WeekPlanPrefs.source(prefs) == "week" { try await saveDays(week, prefs) { $0 } } else { _ = try await model.api.resetWeekPlan(start: week) }
+                    }
+                    guard model.stillSignedIn(account) else { return }
+                    openDays.append(day)
+                    WeekOpenDays.save(openDays)
+                } catch {
+                    self.error = error.localizedDescription
+                }
+                await reload()
+            }))
+        } catch {
+            self.error = error.localizedDescription
+            await reload()
+        }
+    }
+
+    /// The day's done and planned workouts of the plan's sport, read from the server now.
+    private func sessions(_ sport: String, on date: String) async throws -> [CalendarActivity] {
+        let account = model.scope
+        let days = try await model.api.trainingCalendar(start: date, end: date).days
+        guard model.stillSignedIn(account) else { throw CancellationError() }
+        for d in days { model.calendar[d.date] = d }
+        return (days.first { $0.date == date }?.activities ?? []).filter {
+            $0.sport == WeekOpenDays.calendarSport(sport) && ["done", "planned"].contains($0.status)
+        }
+    }
+
+    /// Takes back the workout of the sport added to the day (the ones in `except` were there before).
+    private func remove(_ sport: String, on date: String, except before: Set<String>) async throws {
+        guard let made = try await sessions(sport, on: date).first(where: { $0.status == "planned" && !before.contains($0.id) }) else {
+            throw APIError.message(L10n.tr("Trénink se nepodařilo vrátit. Smaž ho v plánu."))
+        }
+        if let eventId = made.eventId { try await model.api.deletePlanned(eventId: eventId) } else if sport == "gym" { try await model.api.cancelGym(date: date) }
+    }
+
+    /// The week's sports per day, the time and everything else as they were.
+    private func saveDays(_ week: String, _ prefs: JSONValue?, _ change: ([[String]]) -> [[String]]) async throws {
+        let edited = WeekPlanPrefs.edited(prefs, minutes: WeekPlanPrefs.minutes(prefs), days: change(WeekPlanPrefs.days(prefs)),
+                                          weeklyActivities: WeekPlanPrefs.weeklyActivities(prefs))
+        try await model.api.saveWeekPlan(start: week, prefs: edited)
+    }
+
     private func runGenerate(reloadFirst: Bool = false) async {
         guard !model.demo else { return }
         withMotion(.snappy) { generating = true; generateFailed = false; opened = nil; adding = nil; affects = nil }
@@ -698,6 +808,7 @@ struct WeekPlanView: View {
             generateFailed = !result.ok
             affects = result.ok ? result.affects : nil
             openWeeks = [monday, nextMonday]
+            openDays = WeekOpenDays.load()
         }
     }
 
@@ -802,6 +913,65 @@ struct OtherSportRow: View {
         .frame(minHeight: 60)
         .cardSurface(cornerRadius: 18)
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// A chosen day without a workout: the reason, and a day or a length that works;
+/// with neither, Plan settings.
+struct WeekOpenDayRow: View {
+    let day: WeekProposalResponse.OpenDay
+    let building: Bool
+    let shorter: (WeekProposalResponse.OpenDay.Shorter) -> Void
+    let move: (WeekProposalResponse.OpenDay.Move) -> Void
+    let change: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 12) {
+                SportDisc(sport: day.sport == "gym" ? "strength" : day.sport, state: .ahead, size: 40)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(verbatim: L10n.f("%@: zatím bez tréninku", WeekPlanSport.name(day.sport))).font(Typo.bodyStrong).foregroundStyle(Palette.ink)
+                    Text(verbatim: day.reason).font(Typo.caption).foregroundStyle(Palette.muted)
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+            }
+            .accessibilityElement(children: .combine)
+            if building {
+                CoachThinking(text: L10n.tr("Kouč sestavuje trénink…"))
+            } else {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 8) { choices }
+                    VStack(alignment: .leading, spacing: 8) { choices }
+                }
+            }
+        }
+        .padding(.horizontal, 14).padding(.vertical, 12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .cardSurface(cornerRadius: 18)
+    }
+
+    @ViewBuilder private var choices: some View {
+        if let target = day.move {
+            pill(L10n.f("Přesunout na %@", Fmt.weekdayName(target.date))) { move(target) }
+        }
+        if let short = day.shorter {
+            pill(L10n.f("Zkrátit na %@", planDuration(short.minutes))) { shorter(short) }
+        }
+        // An illness, a pause or a sport off is not changed in the plan's settings.
+        if day.move == nil && day.shorter == nil && !["status", "off", "paused"].contains(day.kind) {
+            pill(L10n.tr("Nastavení plánu"), action: change)
+        }
+    }
+
+    private func pill(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(verbatim: title).font(Typo.small.weight(.semibold)).foregroundStyle(Palette.ink)
+                .padding(.horizontal, 14).frame(minHeight: 44)
+                .background(Palette.track, in: Capsule())
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
     }
 }
 
