@@ -31,7 +31,7 @@ say so and stop that part. Never guess an approved screen or a decision.
 - Do clicks and settings yourself where you can, because he hates manual steps. When a step really is his, give him
   one exact step at a time.
 - What he approved stays as he approved it. New things are fitted into it. A change to it is a separate proposal,
-  also when a reviewer asks for it.
+  also when a reviewer asks for it. A proposal may be radical when it is clearly better.
 - He gets finished work, not intermediate states. Report what is not done or not checked first, in plain words.
 
 ### What needs his "ano" first

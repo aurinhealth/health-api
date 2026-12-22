@@ -22,9 +22,10 @@ At most 3 rounds of rework, 2 for a mockup. What is still open goes to the owner
 
 - Code: report only what changes behaviour (wrong result, crash, lost or leaked data, security, a missed part of the
   request), each with file, line and the case that breaks it. No style.
-- A new design: errors, ideas and at least one bolder alternative.
+- A new design: errors, ideas and at least one bolder alternative. It may be a radical change when that makes the
+  screen clearly better, not only small touches (owner 2026-12-22).
 - An approved screen: only differences from the approved version, plus a security, data or accessibility bug. An
-  idea for changing it is written down as a separate proposal and never built into the screen.
+  idea for changing it, also a radical one, is a separate proposal (Now vs New) and never built into the screen.
 - The author checks each finding against the evidence before fixing it. Agreement of several reviewers is not proof.
 
 ## Which role

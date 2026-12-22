@@ -8,14 +8,15 @@ marked "Neshoda" with both views.
   the secret `GEMINI_API_KEY`) reviews it when it opens or leaves draft and posts one comment (rules in
   `.gemini/styleguide.md`; a comment `/gemini review` runs it again after fixes). Google's Gemini Code
   Assist app for individuals was shut down in July 2026. No merge while a CRITICAL or HIGH comment is
-  open: fix it, or answer under it why it is not a bug (verified). The result goes under "Code review" in the pull request, next to Claude's review.
+  open: fix it, or answer under it why it is not a bug (verified). The result goes under "Code review" in
+  the pull request, next to Claude's review.
   The workflow runs only while the repository variable `GEMINI_REVIEW` is `on`. Until the key's AI
   Studio project has credit (owner 2026-12-10), the thread pastes the diff into the Gemini app in the
   owner's Chrome instead, with the same rules, and puts the answer into the pull request.
 - **A new feature or a fix in the app:** before the code is done, the thread opens Gemini (app, the
   model from `nastroje/modely.md` in `aurin-domov`, the owner's Google AI Pro) in the owner's Chrome and
-  gives it only the request and the mockup, never the solution. Gemini writes edge-case scenarios and unit tests; the thread turns the useful ones
-  into XCTests or node tests in the pull request. Text goes in as text (Drive links can hang).
+  gives it only the request and the mockup, never the solution. Gemini writes edge-case scenarios and unit
+  tests; the thread turns the useful ones into XCTests or node tests in the pull request. Text goes in as text (Drive links can hang).
 - **Every TestFlight build:** Gemini gets the list of pull requests in it and writes 5 to 10 edge cases; the
   thread runs them in the Grok simulator (`docs/grok-build.md`) and puts only what it cannot check into "Co
   testovat". Gemini can also compare screenshots (CI artifact `Aurin-screens`) with the approved screen.
