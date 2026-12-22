@@ -9,7 +9,7 @@ final class GymLiveActivityTests: XCTestCase {
         var day = GymDay(date: "2026-10-15", values: [], cancelled: nil)
         day.ensureHeader(date: "2026-10-15")
         day.markStarted(Date(timeIntervalSince1970: 1_800_000_000))
-        day.appendExercise("Barbell bench press", suggestion: GymSuggestion(warmups: [GymSuggestion.Planned(kg: 40, reps: 10)],
+        day.appendExercise("Barbell Bench Press", suggestion: GymSuggestion(warmups: [GymSuggestion.Planned(kg: 40, reps: 10)],
                                                                            work: [GymSuggestion.Planned(kg: 85, reps: 6), GymSuggestion.Planned(kg: 85, reps: 6)], line: ""))
         day.appendExercise("Squat", suggestion: GymSuggestion(warmups: [], work: [GymSuggestion.Planned(kg: 100, reps: 5)], line: ""))
         return day
@@ -21,7 +21,7 @@ final class GymLiveActivityTests: XCTestCase {
         sheet.complete(row: warmup.row, kg: "40", reps: "10", rpe: "")
         let now = Date()
         let state = try XCTUnwrap(GymLiveActivity.state(sheet, focus: nil, restStart: now, restEnd: now.addingTimeInterval(90), now: now))
-        XCTAssertEqual(state.exercise, "Barbell bench press")
+        XCTAssertEqual(state.exercise, "Barbell Bench Press")
         XCTAssertEqual(state.setLabel, "série 1 ze 2")
         XCTAssertEqual(state.load, "85 kg × 6")
         XCTAssertEqual(state.then, "Squat, 100 kg × 5")
@@ -75,7 +75,7 @@ final class GymLiveActivityTests: XCTestCase {
         var sheet = day()
         let focused = try XCTUnwrap(GymLiveActivity.state(sheet, focus: 1, restStart: nil, restEnd: nil))
         XCTAssertEqual(focused.exercise, "Squat")
-        XCTAssertEqual(focused.then, "Barbell bench press, 40 kg × 10")
+        XCTAssertEqual(focused.then, "Barbell Bench Press, 40 kg × 10")
         for set in sheet.exercises.flatMap(\.sets) { sheet.complete(row: set.row, kg: "1", reps: "1", rpe: "") }
         XCTAssertNil(GymLiveActivity.state(sheet, focus: nil, restStart: nil, restEnd: nil))
     }
@@ -92,7 +92,7 @@ final class GymLiveActivityTests: XCTestCase {
         XCTAssertEqual(state.title, "Upper body")
         XCTAssertNil(state.row)
         XCTAssertNil(state.restEnd)
-        XCTAssertEqual(state.exercise, "Barbell bench press")
+        XCTAssertEqual(state.exercise, "Barbell Bench Press")
     }
 
     /// Every set done, the stretching still on: the activity stays with the part alone.

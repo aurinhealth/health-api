@@ -4,7 +4,7 @@ import XCTest
 /// A thumb that changes changes the exercise, so the Exercises page redraws.
 final class GymExerciseThumbTests: XCTestCase {
     private func exercise(_ liked: Bool?) -> GymCatalogExercise {
-        var ex = GymCatalogExercise(name: "Standing calf raise", muscle: "Calves", sets: nil, reps: nil, note: nil, station: nil, stations: nil, muscles: nil)
+        var ex = GymCatalogExercise(name: "Standing Calf Raise", muscle: "Calves", sets: nil, reps: nil, note: nil, station: nil, stations: nil, muscles: nil)
         ex.liked = liked
         return ex
     }
