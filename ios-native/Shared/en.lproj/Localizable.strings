@@ -1219,6 +1219,7 @@
 "Zatím není nic propojené." = "Nothing is connected yet.";
 "Synchronizovat vše" = "Sync everything";
 "Nápoje v jídle" = "Drinks in meals";
+"Prohození se nedokončilo. Podívej se, na kterém dni oba tréninky jsou, a případně jeden přesuň." = "The swap didn't finish. Check which day both workouts are on and move one if needed.";
 "Stejné záznamy" = "Duplicate records";
 "Když stejnou noc nebo trénink pošle víc zdrojů, započítá se jednou." = "When several sources send the same night or workout, it counts once.";
 "Opravit" = "Fix";
