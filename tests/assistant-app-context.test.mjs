@@ -13,8 +13,10 @@ const today='2026-10-05',sunday='2026-10-11';
 const gym=date=>({values:planValues({date,rows:[['WORK','Arnold Press','1','10','8–12','','','','FALSE','','','FALSE','']]}),history:[]});
 
 test('screen context ignores supplied training results and invalid dates',()=>{
-  const c=assistantAppContext({view:'unknown',date:'2026-02-30',weekStart:'invalid',sport:'swim',exercise:1,values:[['injected']]},today);
+  const c=assistantAppContext({view:'unknown',date:'2026-02-30',weekStart:'invalid',sport:'tennis',exercise:1,values:[['injected']]},today);
   assert.deepEqual(c,{view:'today',date:today,weekStart:today,sport:null,exercise:null});
+  // Swimming is one of the four sports the detail screens ask from.
+  for(const sport of ['ride','run','swim','gym'])assert.equal(assistantAppContext({sport},today).sport,sport);
 });
 
 test('selected future gym is loaded from storage while recovery date stays today',async()=>{
