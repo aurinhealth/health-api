@@ -1969,6 +1969,13 @@ function gymBreak(history, date) {
 // stretching and the cardio that are on take their minutes out of it and the
 // plan is built for the rest, the way a session of that length always was.
 export function generateStrengthPlan(context, options = {}) {
+  // The same session on a fresh day, built once and only when a short lighter one has to name its reason (freshPlan below).
+  let fresh;
+  const freshPlan = () => fresh ??= sizedStrengthPlan({ ...context, recovery: {}, sleepSessions: null, adaptive: { ...context?.adaptive, recovery: null, strengthVolumeModifier: 1 } }, { ...options, asFresh: true });
+  return sizedStrengthPlan(context, { ...options, freshPlan });
+}
+
+function sizedStrengthPlan(context, options) {
   const whole = buildStrengthPlan(context, options);
   const asked = Number(options.durationMinutes), routines = whole.timing.sessionMinutes - whole.timing.estimatedMinutes;
   if (!(asked > 0) || options.sessionMinutes || routines <= 0) return whole;
@@ -1984,7 +1991,19 @@ export function generateStrengthPlan(context, options = {}) {
     try { plan = buildStrengthPlan(context, { ...options, durationMinutes: lift, sessionMinutes: asked }); }
     catch { break; }
   }
+  // The second of two chosen shoulder parts was given up for time the session still has: a little more of it for the lifting.
+  for (let more = lift + 1; missesShoulder(plan) && more <= lift + asked - plan.timing.sessionMinutes; more++) {
+    try {
+      const longer = buildStrengthPlan(context, { ...options, durationMinutes: more, sessionMinutes: asked });
+      if (longer.timing.sessionMinutes <= asked && !missesShoulder(longer)) return longer;
+    } catch { break; }
+  }
   return plan;
+}
+
+function missesShoulder(plan) {
+  const parts = plan.focusMuscles.filter(id => SHOULDER_PARTS.includes(id));
+  return parts.length === 2 && parts.some(id => !plan.rows.some(r => r[0] === 'WORK' && [r[1], EXERCISES[r[1]]?.variantOf].some(name => FOCUS_GROUPS[id].exercises.includes(name))));
 }
 
 function buildStrengthPlan(context, options = {}) {
@@ -2009,7 +2028,7 @@ function buildStrengthPlan(context, options = {}) {
   // in a row are the fallback for athletes without Intervals.icu loads.
   const deload = options.noDeload ? null : gymDeload(context);
   // A deload week holds the loads (no increase, no set to failure).
-  const chosen = choosePlan(context, options), factor = deload && !deload.gapReturn ? Math.min(recoveryFactor(context), 0.89) : recoveryFactor(context), history = context?.strength?.recentCompletedSets || [], historyMap = recentExerciseMap([...history, ...(context?.strength?.olderSets || [])]);
+  const chosen = { ...choosePlan(context, options), ...(options.asFresh ? { lighterDay: false, lighterForRecovery: false } : {}) }, factor = deload && !deload.gapReturn ? Math.min(recoveryFactor(context), 0.89) : recoveryFactor(context), history = context?.strength?.recentCompletedSets || [], historyMap = recentExerciseMap([...history, ...(context?.strength?.olderSets || [])]);
   const firstSession = !history.length, afterBreak = gymBreak(history, context.date);
   let focusMuscles = options.focusMuscles == null ? null : validateFocusMuscles(options.focusMuscles);
   const planPhase = !focusMuscles && options.planPhase?.exercises?.length ? options.planPhase : null;
@@ -2060,8 +2079,8 @@ function buildStrengthPlan(context, options = {}) {
   };
   const maxExercises = Number(options.maxExercises) || exerciseCountFor(options.durationMinutes);
   const wished = (Array.isArray(context?.athleteState?.focusGroups) ? context.athleteState.focusGroups : []).filter(g => FOCUS_GROUPS[g]), added = [];
-  // The second shoulder part's exercise, and whether the chosen groups ran out of exercises before the time did.
-  let exercises, partsLeft = null, fewGroups = false;
+  // The second shoulder part's exercise.
+  let exercises, partsLeft = null;
   if (focusMuscles) {
     // Chosen groups fill the session's length: the best exercise of each group
     // first, then the next ones in turn (95 minutes of glutes, biceps and rear
@@ -2102,7 +2121,6 @@ function buildStrengthPlan(context, options = {}) {
       }
       if (partsLeft && !exercises.includes(partsLeft) && exercises.length < total) exercises.push(partsLeft);
     }
-    fewGroups = exercises.length < maxExercises;
   } else if (planPhase) {
     // A training plan's phase (training-plans.js): its exercises, each the first
     // of its alternatives the athlete's equipment allows. When none of them
@@ -2324,13 +2342,19 @@ function buildStrengthPlan(context, options = {}) {
   // text to two lines, and 65 minutes with 10 sets looked like a mistake (Petr 2026-12-22).
   const realMinutes = timing.estimatedMinutes + routineMinutes();
   // Legs are spared for a hard session ahead; after a big one they are simply tired.
-  const spares = chosen.protectedLegs && loadEstimates.some(e => LEG_MUSCLES.has(EXERCISES[e.exercise]?.muscle));
-  const tired = factor < .9 || loadEstimates.some(e => e.reducedDose || (muscleLoad.get(EXERCISES[e.exercise]?.muscle) || 0) >= 2.5);
+  const spares = chosen.protectedLegs && nearRide.protect && loadEstimates.some(e => LEG_MUSCLES.has(EXERCISES[e.exercise]?.muscle));
+  const tiredMuscles = loadEstimates.some(e => e.reducedDose || (muscleLoad.get(EXERCISES[e.exercise]?.muscle) || 0) >= 2.5), tired = factor < .9 || tiredMuscles;
   const canAdd = focusMuscles && focusMuscles.length - (wholeShoulder ? 2 : 0) < 5;
   const lighterToday = chosen.lighterForRecovery || chosen.lighterDay || Number(context?.adaptive?.strengthVolumeModifier) < .9;
-  // Few groups are the reason only when their full sets on a fresh day would not fill the time either.
-  const doneSets = rows.filter(r => r[0] === 'WORK').length, freshSets = Math.min(exercises.length * (sessionLength <= 45 ? 2 : sessionLength <= 60 ? 3 : 4), (focusMuscles || []).reduce((sum, id) => sum + focusCap(id).sets, 0));
-  const tooFew = fewGroups && realMinutes + Math.max(0, freshSets - doneSets) * timing.estimatedMinutes / Math.max(1, doneSets) < sessionMinutes - 10;
+  // The lighter day is the reason only when it takes most of the missing time; otherwise the chosen groups need no more.
+  const workSets = list => list.filter(r => r[0] === 'WORK').length;
+  let tooFew = false;
+  if (focusMuscles && lighterToday && !options.asFresh && Number(options.durationMinutes) > 0 && realMinutes < sessionMinutes - 10) {
+    try {
+      const fresh = options.freshPlan();
+      tooFew = workSets(fresh.rows) <= workSets(rows) || sessionMinutes - fresh.timing.sessionMinutes > (sessionMinutes - realMinutes) / 2;
+    } catch { /* the plan that was built keeps its reason */ }
+  }
   // Fewer groups shorten the session only when the exercises fill it, not the athlete's own long warm-up or stretching.
   const canDrop = focusMuscles?.length > 1 && routineMinutes() <= sessionMinutes / 2;
   const lengthText = !(Number(options.durationMinutes) > 0) ? ''
@@ -2338,9 +2362,9 @@ function buildStrengthPlan(context, options = {}) {
       : L('Trénink zabere asi ' + realMinutes + ' min místo ' + sessionMinutes + '. ', 'This workout takes about ' + realMinutes + ' min instead of ' + sessionMinutes + '. ')
     : realMinutes >= sessionMinutes - 10 ? ''
     : deload ? L('Trénink zabere asi ' + realMinutes + ' min místo ' + sessionMinutes + '. ', 'This workout takes about ' + realMinutes + ' min instead of ' + sessionMinutes + '. ')
-    : lighterToday && tooFew && !legCaution && !spares ? L('Trénink zabere asi ' + realMinutes + ' min místo ' + sessionMinutes + ': na zvolené partie to dnes stačí. ', 'This workout takes about ' + realMinutes + ' min instead of ' + sessionMinutes + ': that is enough for the chosen muscle groups today. ')
-    : chosen.lighterForRecovery || !chosen.lighterDay && Number(context?.adaptive?.strengthVolumeModifier) < .9 ? L('Trénink zabere asi ' + realMinutes + ' min místo ' + sessionMinutes + ': regenerace je dnes slabší, proto má méně sérií. ', 'This workout takes about ' + realMinutes + ' min instead of ' + sessionMinutes + ': your recovery is lower today, so it has fewer sets. ')
-    : chosen.lighterDay ? L('Trénink zabere asi ' + realMinutes + ' min místo ' + sessionMinutes + ': cvičíš několik dní v řadě, proto má méně sérií. ', 'This workout takes about ' + realMinutes + ' min instead of ' + sessionMinutes + ': you have several gym days in a row, so it has fewer sets. ')
+    : tooFew && !tiredMuscles && !legCaution && !spares ? L('Trénink zabere asi ' + realMinutes + ' min místo ' + sessionMinutes + ': na zvolené partie to dnes stačí. ', 'This workout takes about ' + realMinutes + ' min instead of ' + sessionMinutes + ': that is enough for the chosen muscle groups today. ')
+    : !tooFew && (chosen.lighterForRecovery || !chosen.lighterDay && Number(context?.adaptive?.strengthVolumeModifier) < .9) ? L('Trénink zabere asi ' + realMinutes + ' min místo ' + sessionMinutes + ': regenerace je dnes slabší, proto má méně sérií. ', 'This workout takes about ' + realMinutes + ' min instead of ' + sessionMinutes + ': your recovery is lower today, so it has fewer sets. ')
+    : !tooFew && chosen.lighterDay ? L('Trénink zabere asi ' + realMinutes + ' min místo ' + sessionMinutes + ': cvičíš několik dní v řadě, proto má méně sérií. ', 'This workout takes about ' + realMinutes + ' min instead of ' + sessionMinutes + ': you have several gym days in a row, so it has fewer sets. ')
     : (legCaution || spares) && !nearRide.past ? L('Trénink zabere asi ' + realMinutes + ' min místo ' + sessionMinutes + ': nohy šetřím kvůli náročnému tréninku. ', 'This workout takes about ' + realMinutes + ' min instead of ' + sessionMinutes + ': I\'m sparing your legs for a hard session. ')
     : tired || legCaution || spares ? L('Trénink zabere asi ' + realMinutes + ' min místo ' + sessionMinutes + ': svaly unavené z posledních tréninků mají méně sérií. ', 'This workout takes about ' + realMinutes + ' min instead of ' + sessionMinutes + ': muscles tired from recent training get fewer sets. ')
     : canAdd ? L('Trénink zabere asi ' + realMinutes + ' min místo ' + sessionMinutes + '; na delší trénink přidej další partii. ', 'This workout takes about ' + realMinutes + ' min instead of ' + sessionMinutes + '; add another muscle group for a longer one. ')

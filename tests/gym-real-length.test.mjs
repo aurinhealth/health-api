@@ -113,3 +113,25 @@ test("the real length comes before the coach's own words", () => {
   const coachSession = { name: "Upper", why: "You rowed on Sunday.", exercises: ["Dumbbell Bench Press", "Lat Pulldown", "Barbell Curl"].map(name => ({ name, sets: 2 })) };
   assert.match(plan({ focus: undefined, options: { focusMuscles: undefined, coachSession } }).rationale, /^This workout takes about \d+ min instead of 65.*You rowed on Sunday\./);
 });
+
+test("a second shoulder part that fits into 35 minutes is there", () => {
+  const history = [...done("Leg Press", 4), ...done("Dumbbell Bench Press", 4)], focus = ["front_delts", "rear_delts", "quads", "forearms", "lower_back"];
+  const p = plan({ focus, minutes: 35, history, setup: { cardio: "start" } });
+  for (const group of focus) assert.ok(trains(p, group), `${group} missing: ${names(p).join(", ")}`);
+  assert.ok(p.timing.sessionMinutes <= 35);
+});
+
+test("recovery is not the reason when a fresh day would have the same sets", () => {
+  for (const focus of [["triceps", "biceps"], ["calves", "abs"]]) {
+    const day = { focus, minutes: 40, setup: { cardio: "none" } }, sets = p => p.rows.filter(r => r[0] === "WORK").length;
+    const low = plan({ ...day, score: 60, volume: .85 });
+    assert.equal(sets(low), sets(plan(day)));
+    assert.match(low.rationale, /^This workout takes about \d+ min instead of 40: that is enough for the chosen muscle groups today\. /);
+  }
+});
+
+test("legs on a day of poor recovery are not spared for a hard session nobody planned", () => {
+  const history = ["Leg Press", "Dumbbell Bench Press", "Lat Pulldown"].flatMap(e => done(e, 8));
+  for (const [focus, minutes] of [[["quads"], 65], [["quads", "hamstrings"], 65], [["quads", "hips", "calves"], 75]])
+    for (const score of [50, 38]) assert.match(plan({ focus, minutes, history, score, volume: .75 }).rationale, /^This workout takes about \d+ min instead of \d+: (your recovery is lower today|that is enough for the chosen)/);
+});
