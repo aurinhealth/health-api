@@ -147,7 +147,7 @@ struct NotificationsSettingsView: View {
                     // Without Pro the coach's own messages are not for this account (the server stops them too).
                     SettingsToggle(title: "Zprávy kouče", subtitle: "Součást Aurin Pro", isOn: .constant(false), disabled: true)
                 } else {
-                    SettingsToggle(title: "Zprávy kouče", subtitle: "Tipy od kouče, nejvýš jednou denně. Odpovědi přijdou vždy.", isOn: $coach)
+                    SettingsToggle(title: "Zprávy kouče", subtitle: "Tip nejvýš jednou denně a výzva k protažení po aktivitě. Odpovědi přijdou vždy.", isOn: $coach)
                 }
             }
             .opacity(allowed == false ? 0.5 : 1)

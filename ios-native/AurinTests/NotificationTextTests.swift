@@ -33,4 +33,10 @@ final class NotificationTextTests: XCTestCase {
         XCTAssertEqual(PushRegistration.changedChoices([true, false, false, true], before: [true, true, false, true]), ["coach": false])
         XCTAssertEqual(PushRegistration.changedChoices([true, true, false, true], before: [true, true, false, true]), [:])
     }
+
+    /// The first start of the version with the stretch push tells the server only the new switch.
+    func testAddedPushChoiceIsSentAlone() {
+        XCTAssertEqual(PushRegistration.changedChoices([true, false, true, true, false], before: [true, false, true, true]), ["stretch": false])
+        XCTAssertEqual(PushRegistration.changedChoices([true, true, true, true, true], before: [true, false, true, true, false]), ["coach": true, "stretch": true])
+    }
 }

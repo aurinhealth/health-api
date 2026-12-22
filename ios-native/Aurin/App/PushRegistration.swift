@@ -53,7 +53,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         CrashReports.shared.start()
         let center = UNUserNotificationCenter.current()
         center.setNotificationCategories(Set(Reminders.pillNotificationCategories + Reminders.mealNotificationCategories + [Reminders.workoutNotificationCategory, CoachPush.category, CoachPush.replyCategory, CoachPush.actionCategory,
-                                                                                    MorningPush.category, IdleWorkout.category]))
+                                                                                    MorningPush.category, StretchPush.category, IdleWorkout.category]))
         center.delegate = self
         return true
     }
@@ -122,6 +122,10 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         }
         if content.categoryIdentifier == MorningPush.categoryID {
             MorningPush.answer(response)
+            return
+        }
+        if content.categoryIdentifier == StretchPush.categoryID {
+            await StretchPush.answer(response, api: api)
             return
         }
         if content.categoryIdentifier == IdleWorkout.categoryID {
@@ -274,12 +278,14 @@ enum PushRegistration {
     /// changed. Only the switches changed on this phone go, so a second iPhone
     /// of the account doesn't put back its old value of the others.
     private static func sendChoices(api: APIClient) async {
-        let now = [morningOn, coachOn, waterOn, hideValuesOn]
+        // The stretch after a workout goes with the coach's messages (src/stretch-push.js).
+        // It is sent on its own, so the server knows this app can open it.
+        let now = [morningOn, coachOn, waterOn, hideValuesOn, coachOn]
         let choices = now.map { "\($0)" }.joined(separator: ",")
         let sent = UserDefaults.standard.string(forKey: sentChoicesKey)
         guard sent != choices else { return }
         let before = sent?.split(separator: ",").map { $0 == "true" }
-        let changed = Self.changedChoices(now, before: before?.count == now.count ? before : nil)
+        let changed = Self.changedChoices(now, before: before)
         do {
             try await api.setPushChoices(changed)
             UserDefaults.standard.set(choices, forKey: sentChoicesKey)
@@ -289,11 +295,12 @@ enum PushRegistration {
     }
 
     /// The server's names of the switches that differ from what was sent
-    /// (all of them when nothing was): morning, coach, water, private.
+    /// (all of them when nothing was): morning, coach, water, private, stretch.
+    /// A switch added since the last time counts as changed, the others stay as sent.
     nonisolated static func changedChoices(_ now: [Bool], before: [Bool]?) -> [String: Bool] {
-        let names = ["morning", "coach", "water", "private"]
+        let names = ["morning", "coach", "water", "private", "stretch"]
         var changed: [String: Bool] = [:]
-        for (index, name) in names.enumerated() where index < now.count && before?[index] != now[index] {
+        for (index, name) in names.enumerated() where index < now.count && (index >= (before?.count ?? 0) || before?[index] != now[index]) {
             changed[name] = now[index]
         }
         return changed
@@ -304,7 +311,10 @@ enum PushRegistration {
     static func adoptAccountChoice(api: APIClient) async {
         guard api.hasSession, let value = try? await api.pushHidesValues(), value != hideValuesOn else { return }
         UserDefaults.standard.set(value, forKey: hideValuesKey)
-        UserDefaults.standard.set([morningOn, coachOn, waterOn, hideValuesOn].map { "\($0)" }.joined(separator: ","), forKey: sentChoicesKey)
+        // Only this switch counts as sent: another one not told yet still goes with the next refresh.
+        guard var sent = UserDefaults.standard.string(forKey: sentChoicesKey)?.components(separatedBy: ","), sent.count > 3 else { return }
+        sent[3] = "\(value)"
+        UserDefaults.standard.set(sent.joined(separator: ","), forKey: sentChoicesKey)
     }
 
     /// Signed out: the next account sends the token and the switches again for itself.
@@ -529,6 +539,41 @@ final class CoachReplyUpload: NSObject, URLSessionTaskDelegate, @unchecked Senda
     func urlSessionDidFinishEvents(forBackgroundURLSession session: URLSession) {
         lock.lock(); let completion = done; done = nil; lock.unlock()
         DispatchQueue.main.async { completion?() }
+    }
+}
+
+/// "10.2 km in 52 min. Ready for a 6 min stretch?" after a ride, run or swim
+/// (src/stretch-push.js): a tap opens today's stretch, Skip hides it for the day.
+@MainActor @Observable
+final class StretchPush {
+    static let shared = StretchPush()
+    /// The sport whose stretch to open, until RootView has opened it.
+    var sport: String?
+
+    nonisolated static let categoryID = "STRETCH_AFTER"
+    nonisolated private static let skipAction = "STRETCH_SKIP"
+
+    nonisolated static var category: UNNotificationCategory {
+        UNNotificationCategory(identifier: categoryID, actions: [
+            UNNotificationAction(identifier: skipAction, title: L10n.tr("Přeskočit"), options: [.authenticationRequired])
+        ], intentIdentifiers: [], options: [])
+    }
+
+    static func answer(_ response: UNNotificationResponse, api: APIClient) async {
+        guard let stretch = response.notification.request.content.userInfo["stretch"] as? [String: Any],
+              let date = stretch["date"] as? String else { return }
+        // Of another account (signed out on this phone since): nothing in this one.
+        if let account = (stretch["account"] as? NSNumber)?.intValue, let current = Outbox.account, account != current { return }
+        switch response.actionIdentifier {
+        case skipAction:
+            // The row on Today says Skipped, with Undo.
+            if let sport = stretch["sport"] as? String, let today = try? await api.today(), today.date == date {
+                SportRoutineLog.skipStretching(sport: sport, in: today)
+            }
+        // Yesterday's push opens the app as it is: its stretch is no longer offered.
+        case UNNotificationDefaultActionIdentifier where date == AppModel.localDate(Date()): shared.sport = stretch["sport"] as? String
+        default: break
+        }
     }
 }
 

@@ -65,6 +65,9 @@ struct TodaySnapshot: Decodable, Equatable {
     /// todayUnavailable): their place says so instead of looking empty; nil
     /// from an older server.
     var unavailable: [String]? = nil
+    /// The short warm-up and stretching around today's ride, run or swim, by
+    /// sport (Data/SportRoutines.swift); nil without one or from an older server.
+    var sportRoutines: [String: SportRoutines]? = nil
 
     struct Nap: Decodable, Equatable {
         let start: String?
