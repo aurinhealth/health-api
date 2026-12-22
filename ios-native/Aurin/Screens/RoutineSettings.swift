@@ -316,10 +316,9 @@ struct HeartRateSensorView: View {
     var body: some View {
         SettingsPage(title: "Snímač tepu") {
             let usesSensor = sensor.hasSaved && sensor.enabled
-            let fromSensor = sensor.liveBpm != nil
-            let liveBpm = live.running && !fromSensor ? live.heartRate : nil
+            let liveBpm = live.running && !live.beatFromSensor ? live.heartRate : nil
             // Apple Health's source: what measures now (AirPods, the watch), else the headphones playing.
-            let healthName = (live.running && !fromSensor && live.heartSource != sensor.savedName ? live.heartSource : nil)
+            let healthName = (live.running && !live.beatFromSensor ? live.heartSource : nil)
                 ?? LiveWorkout.heartHeadphones() ?? L10n.tr("AirPods nebo Apple Watch")
             SettingsGroup(title: "Měří tep", footer: L10n.tr("AirPods s měřením tepu a Apple Watch měří přes Apple Health, párovat je tu nemusíš. Hrudní pás nebo náramek se spáruje níž.")) {
                 sourceRow(icon: Self.icon(for: healthName, sensor: false), tint: Palette.ink, title: healthName,
@@ -333,7 +332,7 @@ struct HeartRateSensorView: View {
                                   : sensor.connected ? L10n.tr("připojeno, zatím neposílá tep") : L10n.tr("nepřipojeno"),
                               bpm: sensor.liveBpm, selected: usesSensor) { live.useSensor(true) }
                     SettingsDivider()
-                    Button { sensor.forget() } label: {
+                    Button { live.forgetSensor() } label: {
                         SettingsRow(title: "Zapomenout snímač", chevron: false, titleColor: Palette.rust)
                     }
                     .buttonStyle(.plain)
@@ -353,7 +352,7 @@ struct HeartRateSensorView: View {
                 } else {
                     ForEach(Array(nearby.enumerated()), id: \.element.id) { index, device in
                         if index > 0 { SettingsDivider() }
-                        Button { sensor.pair(device) } label: {
+                        Button { live.pairSensor(device) } label: {
                             SettingsRow(title: device.name, chevron: false)
                         }
                         .buttonStyle(.plain)

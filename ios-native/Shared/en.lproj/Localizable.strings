@@ -6118,3 +6118,5 @@
 "z %@ na %@" = "from %@ to %@";
 "Trénink jsi mezitím upravil, takže se změny od kouče nepoužily." = "You edited this workout, so the coach's changes were not applied.";
 "odebráno" = "removed";
+"Zprávy navíc: %lld." = "Extra messages: %lld.";
+"Otevřít" = "Open";
