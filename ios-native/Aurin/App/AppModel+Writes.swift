@@ -30,13 +30,17 @@ extension AppModel {
 
     /// POST /app/api/fluids with the time it was drunk, so a later send keeps it.
     static func drinkItem(ml: Int, kind: String, date: String, at: Date = Date()) -> OutboxItem {
+        drinkItem(ml: ml, kind: kind, date: date, time: date == Self.localDate(at) ? Outbox.clock(at) : nil)
+    }
+
+    static func drinkItem(ml: Int, kind: String, date: String, time: String?) -> OutboxItem {
         let localId = Outbox.localId()
         var body: JSONObject = ["ml": .number(Double(ml)), "kind": .string(kind), "date": .string(date),
                                 "requestId": .string(UUID().uuidString)]
-        if date == Self.localDate(at) { body["at"] = .string(Outbox.clock(at, withDay: true)) }
+        if let time { body["at"] = .string(date + "T" + time) }
         return OutboxItem(path: "/app/api/fluids", method: "POST", body: OutboxItem.json(body), label: L10n.tr("Pití"),
                           overlay: OutboxOverlay(kind: .drink, date: date, id: localId, ml: Double(ml), drink: kind,
-                                                 time: date == Self.localDate(at) ? Outbox.clock(at) : nil))
+                                                 time: time))
     }
 
     // MARK: - The queue

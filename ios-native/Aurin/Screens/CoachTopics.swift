@@ -43,15 +43,29 @@ enum CoachTopic: String, CaseIterable, Identifiable {
         }
     }
 
+    /// The 30-day sleep average needs 10 nights (src/coach-data-answers.js); the
+    /// server sends the last 14, none with fewer than two.
+    static func enoughNights(_ health: HealthSnapshot) -> Bool {
+        (health.sleep.index?.nights.count ?? 0) >= 10
+    }
+
     /// Three questions, built in the app from the day, never by the AI.
     /// `sport`: the athlete's main endurance sport this week ("ride", "run", "swim").
-    func prompts(sport: String, weighs: Bool, planned: Bool) -> [CoachTopicPrompt] {
+    /// `sleeps`, `hrv`, `trained`: there is data for the question; "Your numbers"
+    /// leaves out the ones that would only answer "Not enough data yet" (audit
+    /// K17), and with none left the topic is not offered.
+    func prompts(sport: String, weighs: Bool, planned: Bool, sleeps: Bool = true, hrv: Bool = true, trained: Bool = true) -> [CoachTopicPrompt] {
         switch self {
         case .numbers:
-            return [CoachTopicPrompt(text: L10n.tr("Kolik jsem v průměru spal za posledních 30 dní?"), intent: "sleep_avg", range: "30d"),
-                    CoachTopicPrompt(text: L10n.tr("Jaké mám HRV a klidový tep za posledních 30 dní?"), intent: "hrv_rhr", range: "30d"),
-                    weighs ? CoachTopicPrompt(text: L10n.tr("Kolik vážím?"), intent: "weight")
-                           : CoachTopicPrompt(text: L10n.tr("Kolik jsem tento týden trénoval?"), intent: "training_week")]
+            var own: [CoachTopicPrompt] = []
+            if sleeps { own.append(CoachTopicPrompt(text: L10n.tr("Kolik jsem v průměru spal za posledních 30 dní?"), intent: "sleep_avg", range: "30d")) }
+            if hrv { own.append(CoachTopicPrompt(text: L10n.tr("Jaké mám HRV a klidový tep za posledních 30 dní?"), intent: "hrv_rhr", range: "30d")) }
+            if weighs {
+                own.append(CoachTopicPrompt(text: L10n.tr("Kolik vážím?"), intent: "weight"))
+            } else if trained {
+                own.append(CoachTopicPrompt(text: L10n.tr("Kolik jsem tento týden trénoval?"), intent: "training_week"))
+            }
+            return own
         case .plan:
             let race: String
             switch sport {
@@ -103,12 +117,13 @@ struct CoachDayOpening: View {
 
 /// The topic cards in a row above the field (Bevel): icon, name, one line.
 struct CoachTopicCards: View {
+    var topics = CoachTopic.allCases
     var pick: (CoachTopic) -> Void
 
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 10) {
-                ForEach(CoachTopic.allCases) { topic in
+                ForEach(topics) { topic in
                     Button { pick(topic) } label: {
                         HStack(spacing: 10) {
                             ProIcon(name: topic.icon, size: 38)

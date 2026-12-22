@@ -1731,8 +1731,12 @@ struct ManualWorkoutSheet: View {
     @State private var start = Date()
     @State private var startMoved = false
     @State private var pickingStart = false
-    @State private var heart: WindowHeartRate?
-    @State private var watch: WatchMatch?
+    @State private var draft = ManualWorkoutDraft()
+    // Keep the default end fixed while the sheet is open, including across minute changes.
+    @State private var openedAt = Date()
+    private var window: ManualWorkoutDraft.Window { .init(start: startAt, minutes: minutes) }
+    private var heart: WindowHeartRate? { draft.result(for: window)?.heart }
+    private var watch: WatchMatch? { draft.result(for: window)?.watch }
     @State private var pair = true
     @State private var rpe = 6
     @State private var saving = false
@@ -1753,18 +1757,17 @@ struct ManualWorkoutSheet: View {
     /// day's same time), so the start is that minus the length.
     private var startAt: Date {
         let calendar = Calendar.current
-        let latest = Date().addingTimeInterval(-Double(minutes) * 60)
+        let latest = openedAt.addingTimeInterval(-Double(minutes) * 60)
         if startMoved {
             let clock = calendar.dateComponents([.hour, .minute], from: start)
             let at = calendar.date(bySettingHour: clock.hour ?? 0, minute: clock.minute ?? 0, second: 0, of: day) ?? day
             return min(at, latest)
         }
-        let clock = calendar.dateComponents([.hour, .minute], from: Date())
+        let clock = calendar.dateComponents([.hour, .minute], from: openedAt)
         let end = calendar.date(bySettingHour: clock.hour ?? 0, minute: clock.minute ?? 0, second: 0, of: day) ?? day
         return min(end.addingTimeInterval(-Double(minutes) * 60), latest)
     }
-    private var endAt: Date { startAt.addingTimeInterval(Double(minutes) * 60) }
-    private var windowKey: String { "\(sport)|\(minutes)|\(Int(startAt.timeIntervalSince1970 / 60))" }
+    private var endAt: Date { window.end }
     private var clock: Date.FormatStyle { Date.FormatStyle(date: .omitted, time: .shortened).locale(Fmt.locale) }
 
     var body: some View {
@@ -1799,7 +1802,7 @@ struct ManualWorkoutSheet: View {
         .presentationDragIndicator(.visible)
         .glassSheetBackground()
         .tint(Palette.ink)
-        .task(id: windowKey) { await loadHeart() }
+        .task(id: window) { [window] in await loadHeart(for: window) }
         .sheet(isPresented: $pickingType) {
             ActivityTypeSheet(pick: { option in
                 other = option
@@ -1991,31 +1994,35 @@ struct ManualWorkoutSheet: View {
         }
     }
 
-    private func loadHeart() async {
-        if model.demo { heart = nil; return }
+    private func loadHeart(for requested: ManualWorkoutDraft.Window) async {
+        if model.demo { return }
         try? await Task.sleep(for: .milliseconds(250))
         if Task.isCancelled { return }
-        let found = await WorkoutHeartRate.window(start: startAt, end: endAt, api: model.api, appleHealth: AppleHealth.shared.enabled)
-        if Task.isCancelled { return }
-        heart = found.heart
-        if found.watch?.key != watch?.key { pair = true }
-        watch = found.watch
+        let found = await WorkoutHeartRate.window(start: requested.start, end: requested.end, api: model.api, appleHealth: AppleHealth.shared.enabled)
+        guard !Task.isCancelled, requested == window else { return }
+        if found.watch?.key != draft.reading?.watch?.key { pair = true }
+        draft.reading = (requested, found.heart, found.watch)
     }
 
     // MARK: Save
 
     private func save() async {
         if model.demo { dismiss(); return }
+        guard !saving else { return }
         saving = true
         defer { saving = false }
+        // Saved before the heart rate was read: read it now, so a watch's record is still paired.
+        let requested = window
+        if draft.result(for: requested) == nil { await loadHeart(for: requested) }
+        guard let current = draft.result(for: window) else { return }
         let type = sport == "other" ? other?.type : nil
         let title = sport == "other" ? (other?.name ?? L10n.tr("Trénink")) : L10n.tr(["ride": "Jízda", "run": "Běh", "swim": "Plavání"][sport] ?? "Posilovna")
         let start = startAt, date = AppModel.localDate(start)
-        let measured = heart?.avgHr != nil ? heart : nil
+        let measured = current.heart?.avgHr != nil ? current.heart : nil
         let effort = measured == nil ? rpe : nil
-        let pairWith = pair ? watch?.key : nil
+        let pairWith = pair ? current.watch?.key : nil
         do {
-            let result = try await model.api.manualWorkout(name: title, date: date, sport: sport, type: type, minutes: minutes, completed: true, rpe: effort, notes: "",
+            let result = try await model.api.manualWorkout(requestId: draft.requestId, name: title, date: date, sport: sport, type: type, minutes: minutes, completed: true, rpe: effort, notes: "",
                                                            start: start, heart: measured, pairWith: pairWith)
             // Paired: the watch put it in Apple or Google Health already.
             if pairWith != nil {
