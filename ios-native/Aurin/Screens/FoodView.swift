@@ -116,6 +116,32 @@ struct FoodContent: View {
     @State private var showMonth = false
     /// "Přidat" on a food that AI found after "Co přidáme?" closed.
     @State private var adding: PendingFood?
+    /// Yesterday's food, for "Jako včera".
+    @State private var yesterday: FoodSnapshot?
+    /// The meals added with it, by type: their Undo stays until Food is left.
+    @State private var copied: [String: [CopiedFood]] = [:]
+
+    /// The meal for this time when it is still empty today, else the nearest one ahead.
+    private var openMeal: FoodSnapshot.Meal? {
+        guard page == nil, food.date == AppModel.localDate(Date()) else { return nil }
+        let now = MealSlot.now(slots: food.mealSlots)
+        return food.meals.first { $0.type == now && $0.entries.isEmpty } ?? nextMeal
+    }
+
+    private func quick(_ meal: FoodSnapshot.Meal) -> MealRow.Quick? {
+        if page == nil, !meal.entries.isEmpty, let foods = copied[meal.type], foods.first?.day == food.date {
+            return .undo {
+                copied[meal.type] = nil
+                Task { await model.undoCopied(foods) }
+            }
+        }
+        guard openMeal?.type == meal.type, let foods = SameAsYesterday.entries(yesterday, meal: meal.type, today: food.date) else { return nil }
+        return .same(SameAsYesterday.line(foods)) {
+            // The foods show at once, so a second tap finds them here and adds no second copy.
+            guard let now = model.food, now.date == food.date, now.meals.first(where: { $0.type == meal.type })?.entries.isEmpty == true else { return }
+            copied[meal.type] = model.copyMeal(foods, to: food.date, meal: meal.type)
+        }
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -141,6 +167,13 @@ struct FoodContent: View {
         }
         .sheet(isPresented: $showMonth) { FoodMonthSheet(date: food.date) }
         .sheet(item: $adding) { item in AddFoodSheet(meal: item.meal, pending: item) }
+        // Again with every reload: the phone's copy, or the server after a failure or a change to yesterday.
+        .task(id: openMeal.map { food.date + $0.type + String(model.dataRevision) }) {
+            guard openMeal != nil, let day = AppModel.shift(food.date, by: -1) else { return }
+            let loaded = await model.foodOfPastDay(day)
+            if !Task.isCancelled, let loaded { yesterday = loaded }
+        }
+        .onChange(of: model.tab) { _, tab in if tab != .food { copied = [:] } }
     }
 
     private var board: some View {
@@ -221,7 +254,7 @@ struct FoodContent: View {
             .padding(.horizontal, 4)
             VStack(spacing: 0) {
                 ForEach(Array(food.meals.enumerated()), id: \.element.id) { index, meal in
-                    MealRow(meal: meal, showTargets: food.target != nil, add: { add(meal.type) })
+                    MealRow(meal: meal, showTargets: food.target != nil, quick: quick(meal), add: { add(meal.type) })
                     pendingRows(pending.filter { $0.meal == meal.type })
                     if index < food.meals.count - 1 { Rectangle().fill(Palette.hairline).frame(height: 1) }
                 }
@@ -709,7 +742,14 @@ struct MealRow: View {
     let meal: FoodSnapshot.Meal
     /// false without a day's target: only the name, the time and +.
     var showTargets = true
+    /// In place of "Nothing yet": yesterday's same meal in one tap, then its Undo.
+    enum Quick {
+        case same(String, () -> Void)
+        case undo(() -> Void)
+    }
+    var quick: Quick? = nil
     var add: () -> Void = {}
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     private var empty: Bool { meal.entries.isEmpty }
     /// An empty meal still ahead shows the server's share of what is left
@@ -720,9 +760,13 @@ struct MealRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .center, spacing: 12) {
-                NavigationLink { MealDetailView(type: meal.type) } label: { summary }
-                    .buttonStyle(.plain)
-                    .accessibilityValue(showTargets ? macrosSpoken : "")
+                if let quick {
+                    quickSummary(quick)
+                } else {
+                    NavigationLink { MealDetailView(type: meal.type) } label: { summary }
+                        .buttonStyle(.plain)
+                        .accessibilityValue(showTargets ? macrosSpoken : "")
+                }
                 addButton
             }
             if showTargets {
@@ -751,31 +795,105 @@ struct MealRow: View {
         Text(ClockText.format(meal.entries.isEmpty ? MealTimes.chosen(meal.type) ?? meal.time : meal.time)).font(Typo.caption).foregroundStyle(Palette.muted).lineLimit(1).fixedSize()
     }
 
+    /// The time drops under the name rather than cutting it.
+    private var title: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) { mealName; mealTime }
+            VStack(alignment: .leading, spacing: 1) { mealName; mealTime }
+        }
+    }
+
+    /// The row with a link of its own: the name and the numbers still open the
+    /// meal, only the link logs or takes back. In large text the numbers go under it.
+    private func quickSummary(_ quick: Quick) -> some View {
+        let large = typeSize >= .xxLarge
+        let layout = large ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(alignment: .center, spacing: 10))
+        return layout {
+            VStack(alignment: .leading, spacing: 2) {
+                NavigationLink { MealDetailView(type: meal.type) } label: { title.contentShape(Rectangle()) }
+                    .buttonStyle(.plain)
+                    .accessibilityValue(quickSpoken)
+                quickLink(quick)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            NavigationLink { MealDetailView(type: meal.type) } label: { numbers.contentShape(Rectangle()) }
+                .buttonStyle(.plain)
+                .accessibilityHidden(true)
+        }
+    }
+
+    @ViewBuilder private func quickLink(_ quick: Quick) -> some View {
+        switch quick {
+        case .same(let foods, let action):
+            Button(action: action) {
+                VStack(alignment: .leading, spacing: 2) {
+                    quickLabel("Jako včera", "repeat")
+                    Text(verbatim: foods).font(Typo.small).foregroundStyle(Palette.muted).lineLimit(2).multilineTextAlignment(.leading)
+                }
+                .frame(minHeight: 44, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+        case .undo(let action):
+            VStack(alignment: .leading, spacing: 2) {
+                // 44 pt to tap, reaching mostly down over the plain line of foods.
+                Button(action: action) {
+                    quickLabel("Vrátit", "arrow.uturn.backward")
+                        .padding(.init(top: 4, leading: 0, bottom: 20, trailing: 16))
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .padding(.init(top: -4, leading: 0, bottom: -20, trailing: -16))
+                .zIndex(1)
+                foodNames
+            }
+            .frame(minHeight: 44, alignment: .leading)
+        }
+    }
+
+    private func quickLabel(_ title: String, _ symbol: String) -> some View {
+        HStack(spacing: 5) {
+            Image(systemName: symbol).font(.caption.weight(.semibold)).accessibilityHidden(true)
+            Text(verbatim: L10n.tr(title)).font(Typo.small.weight(.medium)).lineLimit(1)
+        }
+        .foregroundStyle(Palette.green)
+    }
+
+    /// "0 / 480 kcal, Carbs 0 / 66 g…" on the name, as the numbers beside are the same link.
+    private var quickSpoken: String {
+        let kcal = Fmt.int(meal.kcal ?? 0) + (showTargets ? goal.map { " / " + Fmt.int($0.kcal) } ?? "" : "") + " kcal"
+        return showTargets ? kcal + ", " + macrosSpoken : kcal
+    }
+
+    private var foodNames: some View {
+        Text(empty ? L10n.tr("Zatím nic") : meal.entries.map(\.name).joined(separator: ", "))
+            .font(Typo.small).foregroundStyle(Palette.muted).lineLimit(2)
+    }
+
     private var summary: some View {
         HStack(alignment: .center, spacing: 10) {
             VStack(alignment: .leading, spacing: 3) {
-                // The time drops under the name rather than cutting it.
-                ViewThatFits(in: .horizontal) {
-                    HStack(alignment: .firstTextBaseline, spacing: 6) { mealName; mealTime }
-                    VStack(alignment: .leading, spacing: 1) { mealName; mealTime }
-                }
-                Text(empty ? L10n.tr("Zatím nic") : meal.entries.map(\.name).joined(separator: ", "))
-                    .font(Typo.small).foregroundStyle(Palette.muted).lineLimit(2)
+                title
+                foodNames
             }
             Spacer(minLength: 6)
-            if empty {
-                // "0 / 670 kcal": the meal's goal, read as nothing of it eaten yet (617 p8).
-                if showTargets, let goal { Text(verbatim: "0 / " + Fmt.int(goal.kcal) + " kcal").font(Typo.caption).foregroundStyle(Palette.muted).lineLimit(1).fixedSize() }
-            } else {
-                VStack(alignment: .trailing, spacing: 0) {
-                    Text(verbatim: Fmt.int(meal.kcal ?? 0)).font(Typo.number(26)).foregroundStyle(Palette.ink)
-                    if showTargets, let goal { Text(verbatim: L10n.f("z %@ kcal", Fmt.int(goal.kcal))).font(Typo.caption).foregroundStyle(Palette.muted) }
-                    else { Text(verbatim: "kcal").font(Typo.caption).foregroundStyle(Palette.muted) }
-                }
-                .lineLimit(1)
-            }
+            numbers
         }
         .contentShape(Rectangle())
+    }
+
+    @ViewBuilder private var numbers: some View {
+        if empty {
+            // "0 / 670 kcal": the meal's goal, read as nothing of it eaten yet (617 p8).
+            if showTargets, let goal { Text(verbatim: "0 / " + Fmt.int(goal.kcal) + " kcal").font(Typo.caption).foregroundStyle(Palette.muted).lineLimit(1).fixedSize() }
+        } else {
+            VStack(alignment: .trailing, spacing: 0) {
+                Text(verbatim: Fmt.int(meal.kcal ?? 0)).font(Typo.number(26)).foregroundStyle(Palette.ink)
+                if showTargets, let goal { Text(verbatim: L10n.f("z %@ kcal", Fmt.int(goal.kcal))).font(Typo.caption).foregroundStyle(Palette.muted) }
+                else { Text(verbatim: "kcal").font(Typo.caption).foregroundStyle(Palette.muted) }
+            }
+            .lineLimit(1)
+        }
     }
 
     private func column(_ title: String, _ eaten: Double, _ target: Double?, _ color: Color) -> some View {

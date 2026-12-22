@@ -12,6 +12,17 @@ struct MealDetailView: View {
     @State private var selected: Set<Int> = []
     @State private var moving: String?
     @State private var confirmDelete = false
+    @State private var recipe: RecipeDraft?
+    /// The foods the recipe was saved from; a change to them offers it again.
+    @State private var savedRecipe: [String]?
+
+    /// Without the ids: a food just logged gets the server's in place of the phone's.
+    private static func contents(_ meal: FoodSnapshot.Meal) -> [String] {
+        meal.entries.map { e in
+            let numbers: [Double?] = [e.kcal, e.protein, e.carbs, e.fat]
+            return e.name + "|" + numbers.map { Fmt.int($0) }.joined(separator: "|")
+        }
+    }
 
     private var meal: FoodSnapshot.Meal? { model.food?.meals.first(where: { $0.type == type }) }
 
@@ -22,7 +33,9 @@ struct MealDetailView: View {
                 if let meal {
                     MealDetailContent(meal: meal, back: { dismiss() }, add: { adding = true },
                                       selection: selecting ? $selected : nil,
-                                      startSelecting: { id in selected = [id]; withMotion(.easeOut(duration: 0.2)) { selecting = true } })
+                                      startSelecting: { id in selected = [id]; withMotion(.easeOut(duration: 0.2)) { selecting = true } },
+                                      recipeSaved: savedRecipe == Self.contents(meal),
+                                      saveRecipe: selecting || model.demo ? nil : { recipe = RecipeDraft(meal: meal.entries) })
                         .padding(.bottom, selecting ? 190 : 100)
                 } else {
                     VStack(alignment: .leading, spacing: 16) {
@@ -44,6 +57,15 @@ struct MealDetailView: View {
         }
         .navBarVisibility(.hidden)
         .sheet(isPresented: $adding) { AddFoodSheet(meal: type) }
+        .sheet(item: $recipe) { draft in
+            NavigationStack {
+                RecipeEditorView(draft: draft, saved: {
+                    savedRecipe = meal.map(Self.contents)
+                    recipe = nil
+                })
+            }
+            .presentationBackground(Palette.sheet)
+        }
         .sheet(item: Binding(get: { moving.map { BulkVerb(verb: $0) } }, set: { moving = $0?.verb })) { v in
             BulkMoveSheet(verb: v.verb, count: selected.count, from: model.food?.date ?? AppModel.localDate(Date()), meal: type) { date, mealType in
                 await run(v.verb == "Kopírovat" ? "copy" : "move", date: date, mealType: mealType)
@@ -135,6 +157,9 @@ struct MealDetailContent: View {
     var selection: Binding<Set<Int>>? = nil
     /// A swipe right on a food: start selecting with it ticked.
     var startSelecting: ((Int) -> Void)? = nil
+    var recipeSaved = false
+    /// "Uložit jako recept" under the foods; nil hides it.
+    var saveRecipe: (() -> Void)? = nil
 
     private var goal: FoodSnapshot.Suggestion? { meal.target ?? meal.suggestion }
 
@@ -204,6 +229,7 @@ struct MealDetailContent: View {
                     }
                 }
                 .padding(.top, 10)
+                if let saveRecipe { SaveAsRecipeLink(saved: recipeSaved, action: saveRecipe).padding(.top, 8) }
             }
         }
         .padding(.horizontal, PageGrid.margin)

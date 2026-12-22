@@ -676,6 +676,18 @@ extension AppModel {
         }
     }
 
+    /// A past day's food for "Jako včera": the phone's copy, or the server's
+    /// answer (kept for next time). A copy saved before that day was over may
+    /// be the empty plan of a day loaded ahead, so it does not count.
+    func foodOfPastDay(_ date: String) async -> FoodSnapshot? {
+        guard !demo, phase == .signedIn else { return nil }
+        if let saved = SnapshotCache.data(key: SnapshotCache.dayKey("food", date)), saved.savedAt >= Calendar.current.startOfDay(for: Date()),
+           let value = try? JSONDecoder().decode(FoodSnapshot.self, from: saved.data), value.date == date { return value }
+        let account = scope
+        guard let (value, _) = try? await api.foodData(date: date), stillSignedIn(account), value.date == date else { return nil }
+        return value
+    }
+
     /// Food's days ahead beside the one on screen (each at most once an hour),
     /// so the next arrow or swipe forward opens at once too.
     func prefetchFoodAhead(_ date: String) {
