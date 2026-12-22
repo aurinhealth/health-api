@@ -1308,7 +1308,9 @@ enum Days {
     nonisolated(unsafe) private static var formatters: [String: DateFormatter] = [:]
     nonisolated(unsafe) private static var numbers: [String: NumberFormatter] = [:]
 
-    private static var locale: Locale { Locale(identifier: english ? "en_US" : "cs_CZ") }
+    /// The app's language with the watch's own region (as L10n.locale on the iPhone).
+    private static let region = Locale.current.region?.identifier
+    private static var locale: Locale { Locale(identifier: english ? "en_" + (region ?? "US") : "cs_" + (region == "SK" ? "SK" : "CZ")) }
 
     static func weekday(_ key: String) -> String {
         guard let day = date(key) else { return "" }

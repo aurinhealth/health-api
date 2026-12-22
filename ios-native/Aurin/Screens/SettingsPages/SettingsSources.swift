@@ -101,7 +101,7 @@ struct SourcesSettingsView: View {
                     }
                 }
                 SettingsDivider()
-                SettingsToggle(title: "Sloučit stejné záznamy", subtitle: "Když stejnou noc nebo trénink pošle víc zdrojů, započítá se jednou.", isOn: .constant(true), disabled: true)
+                SettingsRow(title: "Stejné záznamy", subtitle: "Když stejnou noc nebo trénink pošle víc zdrojů, započítá se jednou.", chevron: false)
             }
 
             if let message = store.errorMessage, !store.syncing {

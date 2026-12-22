@@ -122,7 +122,9 @@ enum WorkoutCardParts {
         }
         if let w = range(s.wattsLow, s.wattsHigh, { String(Int($0.rounded())) }) { return w + " W" }
         // Faster first: the lower number of seconds.
-        if let p = range(s.paceFast, s.paceSlow, { ZoneMath.clock($0) }) { return p + (sport == "swim" ? " /100 m" : " /km") }
+        // Planned swims stay in pool metres; a run follows the chosen units.
+        let swim = sport == "swim"
+        if let p = range(s.paceFast, s.paceSlow, { ZoneMath.clock(swim ? $0 : Units.pace($0)) }) { return p + " " + (swim ? "/100 m" : Units.paceUnit) }
         if let h = range(s.hrLow, s.hrHigh, { String(Int($0.rounded())) }) { return h + " bpm" }
         return nil
     }

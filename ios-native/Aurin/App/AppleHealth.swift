@@ -906,7 +906,7 @@ final class HealthReader: @unchecked Sendable {
             ? hourly(.activeEnergyBurned, unit: .kilocalorie(), type: "active-energy-burned", prefix: "kcal", from: from30, to: now) : nothing
         async let restingRecords = categories.contains(.resting)
             ? daily(.restingHeartRate, unit: .count().unitDivided(by: .minute()), type: "daily-resting-heart-rate", prefix: "rhr", from: from90, to: now) : nothing
-        async let hrvRecords = categories.contains(.hrv) ? dailyHRV(from: from90, to: now) : nothing
+        async let hrvRecords = categories.contains(.hrv) ? dailyHRV(from: from90, to: now, sleep: categories.contains(.sleep)) : nothing
         async let heartRecords = categories.contains(.heart) ? heart(from: from90, recent: from30, to: now) : nothing
         async let breathingRecords = categories.contains(.breathing) ? breathing(from: from90, to: now) : nothing
         async let bodyRecords = categories.contains(.body) ? body(from: from365, to: now) : nothing
@@ -1253,35 +1253,73 @@ final class HealthReader: @unchecked Sendable {
     }
 
     /// The night's HRV as RMSSD (what Google Health and the recovery model
-    /// use), from the Apple Watch's beat-to-beat readings between midnight and
-    /// 10:00. Without them the average SDNN Apple Health shows.
-    private func dailyHRV(from: Date, to: Date) async -> [AppleRecord] {
+    /// use), from the beat-to-beat readings of one device taken in the night's
+    /// sleep, from before midnight too. Without a recorded sleep, or a reading
+    /// in it, the readings between midnight and 10:00. Without beats the
+    /// average SDNN Apple Health shows.
+    private func dailyHRV(from: Date, to: Date, sleep: Bool) async -> [AppleRecord] {
         let unit = HKUnit.secondUnit(with: .milli)
-        async let sdnnRead = samples(HKQuantityType(.heartRateVariabilitySDNN), from: from, to: to)
-        async let beatsRead = samples(HKSeriesType.heartbeat(), from: from, to: to)
+        // From noon the day before, so the first night is whole.
+        let start = from.addingTimeInterval(-12 * 3600), first = day(from)
+        async let sdnnRead = samples(HKQuantityType(.heartRateVariabilitySDNN), from: start, to: to)
+        async let beatsRead = samples(HKSeriesType.heartbeat(), from: start, to: to)
+        async let sleepRead = sleep ? samples(HKCategoryType(.sleepAnalysis), from: start, to: to) : []
+        // 0 = in bed, 2 = awake.
+        let nights = Self.sleepNights(await sleepRead.compactMap { $0 as? HKCategorySample }.filter { $0.value != 0 && $0.value != 2 }
+            .map { DateInterval(start: $0.startDate, end: max($0.startDate, $0.endDate)) })
+        let slot = { (at: Date) in Self.hrvSlot(at, nights: nights, calendar: self.calendar) }
         // One device a day (617 review #12): an Apple Watch and a Fitbit synced into Health never averaged.
         let sdnnAll = await sdnnRead.compactMap { $0 as? HKQuantitySample }
-        let sdnn = Self.oneSource(sdnnAll, day: { self.day($0.startDate) }, source: { Self.sourceOf($0) }).values.flatMap { $0 }
-        let beats = await beatsRead.compactMap { $0 as? HKHeartbeatSeriesSample }.filter { calendar.component(.hour, from: $0.startDate) < 10 }
-        var rmssd: [String: [Double]] = [:]
+        let sdnn = Self.oneSource(sdnnAll, day: { self.day(slot($0.startDate).day) }, source: { Self.sourceOf($0) }).values.flatMap { $0 }
+        let beatsAll = await beatsRead.compactMap { $0 as? HKHeartbeatSeriesSample }.filter { slot($0.startDate).part != .rest }
+        let beats = Self.oneSource(beatsAll, day: { self.day(slot($0.startDate).day) }, source: { Self.sourceOf($0) }).values.flatMap { $0 }
+        var rmssd: [String: [HRVPart: [Double]]] = [:]
         let values = await concurrently(beats) { await self.rmssdOf($0) }
         for (series, value) in zip(beats, values) {
-            if let value { rmssd[day(series.startDate), default: []].append(value) }
+            let (at, part) = slot(series.startDate)
+            if let value { rmssd[day(at), default: [:]][part, default: []].append(value) }
         }
-        var bySdnn: [String: [Double]] = [:]
+        var bySdnn: [String: [HRVPart: [Double]]] = [:]
         for s in sdnn {
-            let morning = calendar.component(.hour, from: s.startDate) < 10
-            bySdnn[day(s.startDate) + (morning ? "" : "+"), default: []].append(s.quantity.doubleValue(for: unit))
+            let (at, part) = slot(s.startDate)
+            bySdnn[day(at), default: [:]][part, default: []].append(s.quantity.doubleValue(for: unit))
         }
-        let days = Set(rmssd.keys).union(bySdnn.keys.map { String($0.prefix(10)) })
+        // The best part of the day that has a reading.
+        let best = { (parts: [HRVPart: [Double]]?) -> [Double]? in parts.flatMap { $0[.sleep] ?? $0[.morning] ?? $0[.rest] } }
+        let days = Set(rmssd.keys).union(bySdnn.keys).filter { $0 >= first }
         return days.sorted().compactMap { date -> AppleRecord? in
             let mean = { (xs: [Double]) -> Double in xs.reduce(0, +) / Double(xs.count) }
-            if let values = rmssd[date], !values.isEmpty {
+            if let values = best(rmssd[date]), !values.isEmpty {
                 return AppleRecord(type: "daily-heart-rate-variability", id: "hrv:" + date, date: date, value: (mean(values) * 10).rounded() / 10, metric: "rmssd")
             }
-            guard let values = bySdnn[date] ?? bySdnn[date + "+"], !values.isEmpty else { return nil }
+            guard let values = best(bySdnn[date]), !values.isEmpty else { return nil }
             return AppleRecord(type: "daily-heart-rate-variability", id: "hrv:" + date, date: date, value: (mean(values) * 10).rounded() / 10, metric: "sdnn")
         }
+    }
+
+    /// Where in the day an HRV reading was taken: the night's sleep, between
+    /// midnight and 10:00 outside it, or later.
+    enum HRVPart { case sleep, morning, rest }
+
+    /// Asleep stretches less than an hour apart are one sleep; the ones of at
+    /// least three hours are nights (a nap is not).
+    static func sleepNights(_ asleep: [DateInterval]) -> [DateInterval] {
+        var out: [DateInterval] = []
+        for s in asleep.sorted(by: { $0.start < $1.start }) {
+            if let last = out.last, s.start.timeIntervalSince(last.end) <= 3600 {
+                out[out.count - 1] = DateInterval(start: last.start, end: max(last.end, s.end))
+            } else {
+                out.append(s)
+            }
+        }
+        return out.filter { $0.duration >= 3 * 3600 }
+    }
+
+    /// The part of the day a reading belongs to and a moment of that day: one
+    /// in a night's sleep counts for the day the night ends on.
+    static func hrvSlot(_ at: Date, nights: [DateInterval], calendar: Calendar) -> (day: Date, part: HRVPart) {
+        if let night = nights.first(where: { $0.contains(at) }) { return (night.end, .sleep) }
+        return (at, calendar.component(.hour, from: at) < 10 ? .morning : .rest)
     }
 
     private final class BeatBox: @unchecked Sendable {

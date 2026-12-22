@@ -1949,8 +1949,8 @@ struct WorkoutPreviewBlock: View {
                             HStack(spacing: 12) {
                                 Text(verbatim: "\(max(1, e.sets))×\(e.reps)")
                                 if let old = was[e.name], !old.isEmpty, old != e.kg, !e.kg.isEmpty {
-                                    Text(verbatim: "\(old) → \(e.kg) kg").foregroundStyle(Palette.green).fontWeight(.semibold)
-                                } else if !e.kg.isEmpty { Text(verbatim: "\(e.kg) kg") }
+                                    Text(verbatim: "\(LiftWeight.shown(old) ?? old) → \(LiftWeight.shown(e.kg) ?? e.kg) \(LiftWeight.unit())").foregroundStyle(Palette.green).fontWeight(.semibold)
+                                } else if !e.kg.isEmpty { Text(verbatim: "\(LiftWeight.shown(e.kg) ?? e.kg) \(LiftWeight.unit())") }
                             }
                             .foregroundStyle(Palette.secondary).monospacedDigit()
                         }

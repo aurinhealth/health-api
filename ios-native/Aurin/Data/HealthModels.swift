@@ -173,6 +173,10 @@ struct HealthSnapshot: Decodable, Equatable {
         let regularity: Regularity?
         /// Last 14 nights of the index (sleep detail); nil from an older server.
         var index: IndexNights? = nil
+
+        /// The need of that very night (weekdays and weekends can differ); nil
+        /// for a night outside the week or from an older server.
+        func need(on date: String) -> Int? { week.last { $0.date == date }?.need }
     }
 
     struct HRV: Decodable, Equatable {
@@ -200,7 +204,15 @@ struct HealthSnapshot: Decodable, Equatable {
         let value: Double
         let baseline: Double?
         let elevated: Bool
+        /// The usual range as the chart draws it; nil from an older server.
+        var low: Double? = nil
+        var high: Double? = nil
         let series: [Point]
+
+        var usual: ClosedRange<Double>? {
+            if let low, let high, high > low { return low...high }
+            return baseline.map { ($0 - 0.5)...($0 + 0.5) }
+        }
     }
 
     struct SkinTemp: Decodable, Equatable {
