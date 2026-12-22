@@ -58,4 +58,11 @@ final class ExerciseRenamesTests: XCTestCase {
         for name in ["Leg Press", "Seated Cable Row", "Machine Crunch", "My own lift"] { XCTAssertEqual(ExerciseName.current(name), name) }
         XCTAssertEqual(ExerciseName.current("Abs bench crunch"), "Machine Crunch")
     }
+
+    func testTheSavedHistoryIsFoundUnderTheNewName() {
+        let session = GymHistory.Session(date: "2026-12-10", sets: [GymHistory.Lift(kg: 60, reps: 8, target: 8, rpe: nil)])
+        let history = GymHistory(exercises: [.init(name: "Low row", sessions: [session]), .init(name: "My own lift", sessions: [session])]).renamed
+        XCTAssertEqual(history.last("Seated Cable Row", before: "2026-12-22"), session)
+        XCTAssertEqual(history.last("My own lift", before: "2026-12-22"), session)
+    }
 }
