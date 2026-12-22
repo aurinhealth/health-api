@@ -206,8 +206,8 @@ struct RecipeEditorView: View {
     /// Return pressed in the name, or lines pasted into it. Over the whole name
     /// selected (as it opens) Return would erase it: the name stays.
     static func nameAfterReturn(_ text: String, before old: String) -> String {
-        if text == "\n" { return old }
-        return text.replacingOccurrences(of: "\n", with: text.hasSuffix("\n") ? "" : " ")
+        if text == "\n" || text.replacingOccurrences(of: "\n", with: "") == old { return old }
+        return text.split(separator: "\n").joined(separator: " ")
     }
 
     private func save() async {
