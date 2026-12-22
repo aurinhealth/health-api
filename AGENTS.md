@@ -83,8 +83,9 @@ and what is not done.
    [andrej-karpathy-skills](https://github.com/multica-ai/andrej-karpathy-skills), MIT). Several small pull requests
    beat one big one.
 5. **Check it.** While you work, run only the tests for what you changed. Once at the end run `bash scripts/check.sh`
-   and follow the `verify` skill. Do not repeat a passed run or add benchmarks nobody needs; step 6 still applies.
-   Migrations, payments, users' data and bugs that are hard to reproduce: check as much as they need. The pull
+   and follow the `verify` skill; after a later code change check again what it touches. Do not repeat a passed run on
+   unchanged code or add benchmarks nobody needs; step 6 and the 3 rounds of the coach eval still apply. Migrations,
+   payments, accounts, sign-in, users' data and bugs that are hard to reproduce: check as much as they need. The pull
    request says what ran and what you saw. A change in `ios-native/` has the `## TestFlight` section. A change in the app's screens also has the line
    `Approved screen: <id from design/schvalene.md>`; `Approved screen: none, <what the owner approved instead>` for a
    screen not in the list yet; or `Approved screen: no visual change`. CI fails without it.

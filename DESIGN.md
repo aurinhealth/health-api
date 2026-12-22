@@ -198,7 +198,8 @@ The system times its own menus, sheets and gestures; do not override it. For our
    matters.
 5. For a new screen draw the other days too: nothing logged, no watch, no plan, rest day, over the target, large text.
 6. Treat the finished version as a first draft. Look at it at real iPhone size next to the approved screen and next to
-   your best reference. Write what is worse and fix it.
+   your best reference. Write what is worse and fix it, on an
+   approved screen only in the area you may change.
 7. Have it reviewed by others, not by yourself in a role: a designer who reads the code, a first-time user, the
    expert for that sport and another company's model. They look for errors and propose better solutions. On an
    approved screen they report only differences and errors in safety, data or accessibility; ideas go on a separate list.
