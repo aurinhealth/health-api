@@ -8,15 +8,23 @@ struct WeekPage {
     /// One everyday target for the whole week.
     let base: Double
 
-    init?(_ week: FoodWeek, live: [String: FoodSnapshot] = [:], answers: String = "") {
+    init?(_ week: FoodWeek, live: [String: FoodSnapshot] = [:], answers: String = "", today now: String? = nil) {
+        // A copy kept on the phone may be from yesterday: the day it calls today is then gone by.
+        let today = now ?? week.today
         guard week.target != nil, let days = week.days, days.count == 7 else { return nil }
-        self.days = days.map { day in live[day.date].map { day.with($0, today: week.today) } ?? day }
+        self.days = days.map { day in
+            if let food = live[day.date] { return day.with(food, today: today) }
+            guard day.date == week.today, day.date < today, day.eaten == 0 else { return day }
+            var empty = day
+            empty.eaten = nil
+            return empty
+        }
         base = (week.base ?? 0) / 7
         let said = WeekDayAnswers.read(answers), everyday = base
         balance = WeekBalance(days: self.days.map { day in
             WeekBalance.Input(date: day.date, eaten: day.eaten ?? 0, target: day.target ?? everyday, minimum: day.minimum,
                               training: day.training > 0, logged: day.eaten != nil)
-        }, today: week.today, complete: said.complete, skipped: said.skipped)
+        }, today: today, complete: said.complete, skipped: said.skipped)
     }
 
     var peaks: [WeekMountains.Peak] { days.indices.map(peak) }
@@ -103,6 +111,40 @@ extension FoodWeek.Day {
         day.macros = Macros(carbs: food.macros.carbs, protein: food.macros.protein, fat: food.macros.fat)
         if let target = food.water.target, date <= today { day.water = Water(ml: food.water.ml ?? 0, target: target) }
         return day
+    }
+}
+
+extension FoodWeek {
+    /// The week with writes the server's answer does not have yet.
+    func with(_ writes: [OutboxOverlay]) -> Self {
+        var week = self
+        for write in writes {
+            guard let i = week.days?.firstIndex(where: { $0.date == write.date }) else { continue }
+            week.days?[i].add(write)
+        }
+        return week
+    }
+}
+
+extension FoodWeek.Day {
+    fileprivate mutating func add(_ write: OutboxOverlay) {
+        switch write.kind {
+        case .food, .removeFood:
+            let sign = write.kind == .food ? 1.0 : -1.0
+            eaten = max(0, (eaten ?? 0) + sign * (write.kcal ?? 0))
+            if let old = macros {
+                let part = { (amount: FoodSnapshot.Amount, grams: Double?) in
+                    FoodSnapshot.Amount(eaten: max(0, (amount.eaten ?? 0) + sign * (grams ?? 0)), target: amount.target)
+                }
+                macros = Macros(carbs: part(old.carbs, write.carbs), protein: part(old.protein, write.protein), fat: part(old.fat, write.fat))
+            }
+        case .drink, .removeDrink:
+            guard let old = water, let ml = write.ml else { return }
+            let sign = write.kind == .drink ? 1.0 : -1.0
+            water = Water(ml: max(0, old.ml + sign * OutboxPatch.hydrationMl(ml, write.drink)), target: old.target)
+        case .editDrink, .weight:
+            break
+        }
     }
 }
 

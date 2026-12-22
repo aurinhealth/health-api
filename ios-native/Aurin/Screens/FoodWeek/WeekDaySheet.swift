@@ -7,6 +7,7 @@ struct WeekDaySheet: View {
     @Environment(\.dismiss) private var dismiss
     @State var date: String
     let week: FoodWeek?
+    let today: String
     /// The changed days, so the week behind follows at once.
     @Binding var live: [String: FoodSnapshot]
     @AppStorage(WeekDayAnswers.key) private var answers = ""
@@ -19,7 +20,7 @@ struct WeekDaySheet: View {
     @State private var drunk: (id: Int, preset: DrinkPreset, text: String)?
 
     private var food: FoodSnapshot? { screen.value.flatMap { $0.date == date ? $0 : nil } }
-    private var page: WeekPage? { week.flatMap { WeekPage($0, live: live, answers: answers) } }
+    private var page: WeekPage? { week.flatMap { WeekPage($0, live: live, answers: answers, today: today) } }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -41,8 +42,10 @@ struct WeekDaySheet: View {
         .presentationDragIndicator(.visible)
         .presentationBackground(WeekLook.ground)
         // The day is held while its sheet is open: a drink or food added here is this day's.
-        .onAppear { model.addDay = date }
-        .onDisappear { model.addDay = nil }
+        .onAppear {
+            model.addDay = date
+            model.daySheet = screen
+        }
         .onChange(of: date) { _, day in
             model.addDay = day
             drunk = nil
@@ -52,8 +55,8 @@ struct WeekDaySheet: View {
         .task(id: date + "|" + String(attempt)) { await load() }
         .onChange(of: model.writes.items) { old, now in changed(old, now) }
         .onChange(of: screen.value) { _, value in if let value, value.date == date { live[value.date] = value } }
-        .sheet(isPresented: $adding) {
-            AddFoodSheet(meal: MealSlot.now(slots: food?.mealSlots ?? model.food?.mealSlots)).onDisappear { model.addDay = date }
+        .sheet(isPresented: $adding, onDismiss: { model.addDay = date }) {
+            AddFoodSheet(meal: MealSlot.now(slots: food?.mealSlots ?? model.food?.mealSlots))
         }
         .sheet(isPresented: $shelf) { DrinkShelfSheet() }
         .sheet(item: $editing) { entry in FoodEntryEditSheet(entry: entry, date: date) }
@@ -96,7 +99,7 @@ struct WeekDaySheet: View {
     private var waiting: [OutboxOverlay] { model.writes.items.flatMap(\.overlays) }
 
     private func load() async {
-        let day = date
+        let day = date, settled = screen.settlingIds
         if model.demo {
             if let sample = week?.days?.first(where: { $0.date == day }) { screen.value = DemoData.food(sample) }
             return
@@ -109,7 +112,7 @@ struct WeekDaySheet: View {
         do {
             let (value, data) = try await model.api.foodData(date: day)
             guard !Task.isCancelled, day == date, value.date == day else { return }
-            screen.show(value, data: data)
+            screen.show(value, data: data, settled: settled)
             failed = false
         } catch {
             guard !Task.isCancelled, day == date else { return }
@@ -118,17 +121,21 @@ struct WeekDaySheet: View {
         screen.apply(waiting)
     }
 
-    /// A new write shows at once. One that left the phone stays drawn until the
-    /// day is loaded again, so the food does not blink away.
+    /// A new write shows at once. One that left the phone stays drawn (settled in
+    /// `model.daySheet`) until the day is loaded again, so the food does not blink away.
     private func changed(_ old: [OutboxItem], _ now: [OutboxItem]) {
         let mine = { (items: [OutboxItem]) in Set(items.filter { $0.overlays.contains { $0.date == date } }.map(\.id)) }
-        if mine(old).subtracting(mine(now)).isEmpty { screen.apply(waiting) } else { attempt += 1 }
+        screen.apply(waiting)
+        if !mine(old).subtracting(mine(now)).isEmpty { attempt += 1 }
     }
 
     private func drink(_ preset: DrinkPreset) {
-        guard let id = model.addDrinkForUndo(ml: preset.ml, kind: preset.kind) else { return }
+        guard let id = model.addDrinkForUndo(ml: preset.ml, kind: preset.kind, day: date) else { return }
         let text = L10n.f("Přidáno: %@ %@", L10n.tr(preset.label).inSentence, Units.volumeText(Double(preset.ml)))
         withMotion(.easeOut(duration: 0.2)) { drunk = (id, preset, text) }
+        AccessibilityNotification.Announcement(text + ". " + L10n.tr("Můžeš to vrátit.")).post()
+        // VoiceOver needs the time to get to Undo.
+        guard !UIAccessibility.isVoiceOverRunning else { return }
         Task {
             try? await Task.sleep(for: .seconds(5))
             if drunk?.id == id { withMotion(.easeOut(duration: 0.2)) { drunk = nil } }
@@ -238,9 +245,12 @@ struct WeekDayContent: View {
             let eaten = WeekMountains.dayLevel(peak.eaten, peak) * k
             tag(L10n.f("Cíl %@ kcal", Fmt.int(peak.goal))).frame(maxWidth: .infinity, alignment: .trailing).padding(.trailing, 14)
                 .position(x: geo.size.width / 2, y: max(goal, 16))
+            // Beside the target's label when the two would lie over each other.
+            let beside: CGFloat = abs(eaten - goal) < 28 ? goal + 30 : 16
+            let low: CGFloat = geo.size.height - 16
             if peak.eaten > 0 {
                 tag(L10n.f("%@ snědeno", Fmt.int(peak.eaten)))
-                    .position(x: geo.size.width * 0.35, y: min(max(eaten, abs(eaten - goal) < 28 ? goal + 30 : 16), geo.size.height - 16))
+                    .position(x: geo.size.width * 0.35, y: min(max(eaten, beside), low))
             }
         }
     }

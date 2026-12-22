@@ -234,6 +234,7 @@ export function buildFood({ date, hour = null, daily = {}, food = {}, fluids = {
     // For the coach's text (screen-texts.js): the hour, the safe minimum and the weight goal.
     hour,
     minimumKcal: num(breakdown.floorTarget ?? breakdown.minTarget),
+    hardDay: Boolean(breakdown.hardDay),
     goal: {
       weightKg: num(weight.current ?? nutrition.currentWeight), average7dKg: num(weight.average7d), average30dKg: num(weight.average30d),
       targetWeightKg: num(nutrition.targetWeightKg), deficitKcal: num(breakdown.weightLossDeficit)

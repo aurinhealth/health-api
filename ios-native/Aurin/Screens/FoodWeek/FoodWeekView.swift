@@ -6,6 +6,7 @@ import SwiftUI
 struct FoodWeekView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var phase
     @State private var week: FoodWeek?
     @State private var failed = false
     /// A day of the week on screen; nil is the week of the day Food shows.
@@ -13,41 +14,58 @@ struct FoodWeekView: View {
     @State private var attempt = 0
     /// Days changed in their sheet, until the server's week has them.
     @State private var live: [String: FoodSnapshot] = [:]
+    /// Writes that left the phone, until the server's week has them.
+    @State private var sent: [OutboxOverlay] = []
     @State private var opened: WeekDayTarget?
     @State private var logging: WeekDayTarget?
 
     private var today: String { model.demo ? DemoData.foodWeek.today : AppModel.localDate(Date()) }
     /// Monday of the week on screen: the shown week never carries another one's numbers.
-    private var monday: String { Self.monday(date ?? min(model.demo ? today : model.selectedDate ?? today, today)) }
-    private var shown: FoodWeek? { week.flatMap { $0.start == monday ? $0 : nil } }
+    private var monday: String { AppModel.monday(of: date ?? min(model.demo ? today : model.selectedDate ?? today, today)) }
+    private var shown: FoodWeek? {
+        guard let week, week.start == monday else { return nil }
+        return week.with((sent + model.writes.items.flatMap(\.overlays)).filter { live[$0.date] == nil })
+    }
 
     var body: some View {
         ZStack {
             WeekLook.ground.ignoresSafeArea()
             LinearGradient(colors: [WeekLook.sky, WeekLook.ground], startPoint: .top, endPoint: UnitPoint(x: 0.4, y: 0.5)).ignoresSafeArea()
-            PageScroll {
-                VStack(alignment: .leading, spacing: 0) {
-                    BackSlot { dismiss() }
-                    WeekArrows(start: monday, end: AppModel.shift(monday, by: 6) ?? monday,
-                               back: model.demo ? nil : { go(-7) }, forward: monday < Self.monday(today) ? { go(7) } : nil)
-                    FoodWeekContent(week: shown, failed: failed, live: live, retry: { attempt += 1 },
-                                    open: { opened = WeekDayTarget(date: $0) }, log: { log($0) })
-                }
-                .padding(.horizontal, 16)
-                .padding(.top, 12)
-                .padding(.bottom, PageGrid.tabBottom)
-            }
-            .refreshable { await load() }
+            page.refreshable { await load() }
         }
         .floatingBack(title: "Týden", pinTitle: true, spacedTitle: true, coach: CoachEntry(view: "food")) { dismiss() }
         .navBarVisibility(.hidden)
+        .task(id: monday + "|" + today + "|" + String(attempt)) { await load() }
         // Again when a write has left the phone: the server's week has it then.
-        .task(id: monday + "|" + String(model.writes.items.count) + "|" + String(attempt)) { await load() }
-        .sheet(item: $opened) { target in
-            WeekDaySheet(date: target.date, week: shown, live: $live)
+        .onChange(of: model.writes.items) { old, now in
+            let waiting = Set(now.map(\.id)), gone = old.filter { !waiting.contains($0.id) }
+            guard !gone.isEmpty else { return }
+            sent += gone.flatMap(\.overlays)
+            attempt += 1
         }
-        .sheet(item: $logging) { _ in
-            AddFoodSheet(meal: MealSlot.now(slots: model.food?.mealSlots)).onDisappear { model.addDay = nil }
+        // Back after midnight the week has another today.
+        .onChange(of: phase) { _, now in if now == .active { attempt += 1 } }
+        // Not onDisappear: a scanner or camera over the sheet hides it too, and the day must stay chosen.
+        .sheet(item: $opened, onDismiss: { model.addDay = nil }) { target in
+            WeekDaySheet(date: target.date, week: shown, today: today, live: $live)
+        }
+        .sheet(item: $logging, onDismiss: { model.addDay = nil }) { _ in
+            AddFoodSheet(meal: MealSlot.now(slots: model.food?.mealSlots))
+        }
+    }
+
+    private var page: some View {
+        PageScroll {
+            VStack(alignment: .leading, spacing: 0) {
+                BackSlot { dismiss() }
+                WeekArrows(start: monday, end: AppModel.shift(monday, by: 6) ?? monday,
+                           back: model.demo ? nil : { go(-7) }, forward: monday < AppModel.monday(of: today) ? { go(7) } : nil)
+                FoodWeekContent(week: shown, today: today, failed: failed, live: live, retry: { attempt += 1 },
+                                open: { opened = WeekDayTarget(date: $0) }, log: { log($0) })
+            }
+            .padding(.horizontal, 16)
+            .padding(.top, 12)
+            .padding(.bottom, PageGrid.tabBottom)
         }
     }
 
@@ -55,10 +73,13 @@ struct FoodWeekView: View {
         guard let next = AppModel.shift(monday, by: days) else { return }
         failed = false
         live = [:]
+        sent = []
         date = next
     }
 
     private func log(_ day: String) {
+        // The day follows the new write from here on, not its closed sheet.
+        live[day] = nil
         model.addDay = day
         logging = WeekDayTarget(date: day)
     }
@@ -68,22 +89,18 @@ struct FoodWeekView: View {
         let asked = monday, key = SnapshotCache.dayKey("foodweek", asked)
         // The week kept on the phone shows at once, and stays when the server does not answer.
         if shown == nil, let saved = SnapshotCache.load(FoodWeek.self, key: key) { week = saved.value }
-        let waiting = Set(model.writes.items.flatMap(\.overlays).map(\.date))
+        let had = sent.count
         do {
             let answer = try await model.api.foodWeek(date: asked, cacheKey: key)
             guard !Task.isCancelled, asked == monday else { return }
             week = answer
             failed = false
-            live = live.filter { waiting.contains($0.key) }
+            sent.removeFirst(min(had, sent.count))
+            // An open day keeps its own numbers, loaded by its sheet.
+            if opened == nil { live = [:] }
         } catch {
             if !Task.isCancelled, asked == monday { failed = true }
         }
-    }
-
-    static func monday(_ date: String) -> String {
-        guard let day = DateFormatters.iso().date(from: date) else { return date }
-        let weekday = Calendar(identifier: .gregorian).component(.weekday, from: day)
-        return AppModel.shift(date, by: -((weekday + 5) % 7)) ?? date
     }
 }
 
@@ -124,6 +141,8 @@ private struct WeekArrows: View {
 /// The page without its scroll view and loading, so tests can draw it whole.
 struct FoodWeekContent: View {
     let week: FoodWeek?
+    /// nil: the week's own today.
+    var today: String? = nil
     var failed = false
     var live: [String: FoodSnapshot] = [:]
     var retry: () -> Void = {}
@@ -139,10 +158,10 @@ struct FoodWeekContent: View {
         VStack(alignment: .leading, spacing: 13) {
             if failed { failure }
             if let week {
-                if let page = WeekPage(week, live: live, answers: answers) {
+                if let page = WeekPage(week, live: live, answers: answers, today: today) {
                     WeekEnergy(page: page, open: open, log: log, guide: { guide = .chart })
                     WeekBalanceCard(page: page, log: log, rules: { guide = .balance }, answer: answer)
-                    if let answered { undoLine(answered) }
+                    if let answered, page.days.contains(where: { $0.date == answered.day }) { undoLine(answered) }
                     WeekAverages(page: page)
                     WeekWater(page: page, open: open)
                 } else {
@@ -153,8 +172,15 @@ struct FoodWeekContent: View {
             }
         }
         .padding(.top, 8)
+        // Answered again in the day's sheet, or another week: the line is done.
+        .onChange(of: answers) { _, text in
+            guard let given = answered else { return }
+            let said = WeekDayAnswers.read(text)
+            if !(given.counts ? said.complete : said.skipped).contains(given.day) { answered = nil }
+        }
+        .onChange(of: week?.start) { answered = nil }
         .sheet(item: $guide) { guide in
-            if let week, let page = WeekPage(week, live: live, answers: answers) { WeekGuideSheet(guide: guide, page: page) }
+            if let week, let page = WeekPage(week, live: live, answers: answers, today: today) { WeekGuideSheet(guide: guide, page: page) }
         }
     }
 
@@ -833,7 +859,7 @@ struct WeekGuideSheet: View {
             }
             lines.append(L10n.f("V cíli je den do %@ kcal od cíle. Rozdíl týdne do %@ kcal cíle nemění.", Fmt.int(WeekBalance.near), Fmt.int(WeekBalance.tolerance)))
             lines.append(L10n.f("Větší rozdíl rozdělíme mezi dnešek a zbylé dny, nejvýš %@ kcal na den.", Fmt.int(WeekBalance.mostADay)))
-            if let minimum = page.days.compactMap(\.minimum).max() {
+            if let minimum = page.days.filter({ $0.training == 0 }).compactMap(\.minimum).min() {
                 lines.append(L10n.f("Den s tréninkem nikdy nezkrátíme a pod tvoje minimum %@ kcal nejdeme.", Fmt.int(minimum)))
             } else {
                 lines.append(L10n.tr("Den s tréninkem nikdy nezkrátíme."))

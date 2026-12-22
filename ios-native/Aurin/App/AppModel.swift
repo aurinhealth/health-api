@@ -151,6 +151,8 @@ final class AppModel {
     var writesToday = false
     /// The day chosen on the day pill of an add flow (DayPill), until that flow closes.
     var addDay: String?
+    /// The open day of Food → Week (WeekDaySheet), so its sent writes stay drawn too.
+    @ObservationIgnored weak var daySheet: PatchedScreen<FoodSnapshot>?
     /// The day food and drinks are written to.
     var writeDay: String { addDay ?? (writesToday ? Self.localDate(Date()) : shownDay) }
     /// The open tab and each tab's navigation stack, so cards, widgets and

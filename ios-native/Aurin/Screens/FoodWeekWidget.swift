@@ -176,7 +176,7 @@ struct FoodWeekWidget: View {
             return Text(L10n.f("O %@ kcal víc", Fmt.int(over))).foregroundColor(Palette.red) + Text(verbatim: " " + L10n.tr("než cíl týdne"))
         }
         // The same rest as on the week's own page.
-        if let page = WeekPage(week, answers: answers), !page.balance.closed {
+        if let page = WeekPage(week, answers: answers, today: model.demo ? nil : AppModel.localDate(Date())), !page.balance.closed {
             let rest = Text(L10n.f("Na zbytek týdne zbývá %@ kcal", Fmt.int(page.balance.leftThisWeek))).foregroundColor(Palette.ink)
             let out = page.balance.leftOut.count
             return out > 0 ? rest + Text(verbatim: "\n" + L10n.plural("%lld dnů se nepočítá.", out)) : rest

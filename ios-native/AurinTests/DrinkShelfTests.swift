@@ -64,10 +64,15 @@ final class DrinkShelfTests: XCTestCase {
         XCTAssertEqual(ids, ["water.330", "water.750", "coffee.200"])
     }
 
-    func testScaleStepsAndStops() {
+    func testScaleStepsAndStops() throws {
         let water = DrinkChoice.find("water")!
         XCTAssertEqual(water.stepped(330, by: 1, imperial: false), 340)
         XCTAssertEqual(water.stepped(1000, by: 1, imperial: false), 1000)
+        // An older button outside today's range moves by one step, it does not jump.
+        let tea = try XCTUnwrap(DrinkChoice.find("tea"))
+        XCTAssertEqual(tea.stepped(1000, by: 1, imperial: false), 1000)
+        XCTAssertEqual(tea.stepped(1000, by: -1, imperial: false), 990)
+        XCTAssertEqual(water.stepped(60, by: -1, imperial: false), 50)
         XCTAssertEqual(water.stepped(100, by: -1, imperial: false), 100)
         XCTAssertEqual(water.snap(338, imperial: false), 330)
         XCTAssertEqual(water.snap(345, imperial: false), 350)

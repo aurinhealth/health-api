@@ -42,6 +42,8 @@ struct WeekBalance: Equatable {
 
     /// Up to this much on one day.
     static let mostADay = 210.0
+    /// A cut is at most this part of the day's target, so a small one is not cut by much.
+    static let mostCut = 0.1
     /// A new difference up to this much changes nothing.
     static let tolerance = 200.0
     /// A day this near its target is on target.
@@ -83,14 +85,16 @@ struct WeekBalance: Equatable {
         let now = days.firstIndex { $0.state == .today }
         // The plan is made again each morning from the days closed by then, so a
         // day gone by keeps the target it had and is judged against that one.
-        var active = false, lapsed = 0.0, difference = 0.0
+        var active = 0.0, lapsed = 0.0, difference = 0.0
         for morning in days.indices where days[morning].state != .ahead {
             difference = Self.sum(days[..<morning])
             for i in morning..<days.count { days[i].added = 0 }
             lapsed = 0
             // A small new difference changes nothing; a change already shown stays until it is made up.
-            guard abs(difference) > (active ? Self.step * 2 : Self.tolerance) else { active = false; continue }
-            active = true
+            // The other way round is a new difference.
+            let same = active * difference > 0
+            guard abs(difference) > (same ? Self.step * 2 : Self.tolerance) else { active = 0; continue }
+            active = difference
             var left = (abs(difference) / Self.step).rounded() * Self.step
             let under = difference < 0
             var room = days.indices.map { i -> Double in
@@ -99,7 +103,7 @@ struct WeekBalance: Equatable {
                 guard !input[i].training, let minimum = input[i].minimum else { return 0 }
                 // What was eaten today cannot be taken back.
                 let floor = max(minimum, i == now ? input[i].eaten : 0)
-                return min(Self.mostADay, max(0, ((input[i].target - floor) / Self.step).rounded(.down) * Self.step))
+                return min(Self.mostADay, (input[i].target * Self.mostCut / Self.step).rounded(.down) * Self.step, max(0, ((input[i].target - floor) / Self.step).rounded(.down) * Self.step))
             }
             while left >= Self.step, room.contains(where: { $0 >= Self.step }) {
                 for i in morning..<days.count where left >= Self.step && room[i] >= Self.step {

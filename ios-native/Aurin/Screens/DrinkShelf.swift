@@ -36,23 +36,28 @@ struct DrinkChoice: Identifiable {
     /// The scale's step: 10 ml, or a fluid ounce.
     static func step(imperial: Bool) -> Double { imperial ? Units.mlPerFluidOunce : 10 }
 
-    /// To the scale's step and inside the drink's range.
-    func fit(_ ml: Double, imperial: Bool = Units.imperial) -> Int {
+    /// The scale for an amount: an older button may hold one outside the drink's
+    /// range (30 to 1,000 ml until 1.2) and must not jump on the first tap.
+    func scale(for ml: Int) -> ClosedRange<Int> { range.contains(ml) ? range : 30...1000 }
+
+    /// To the scale's step and inside its range.
+    func fit(_ ml: Double, in range: ClosedRange<Int>? = nil, imperial: Bool = Units.imperial) -> Int {
+        let range = range ?? self.range
         let step = Self.step(imperial: imperial)
         let whole = Int(((ml / step).rounded() * step).rounded())
         return min(max(whole, range.lowerBound), range.upperBound)
     }
 
     /// While dragging, the scale stops at the usual amounts.
-    func snap(_ ml: Double, imperial: Bool = Units.imperial) -> Int {
+    func snap(_ ml: Double, in range: ClosedRange<Int>? = nil, imperial: Bool = Units.imperial) -> Int {
         let near = imperial ? 15.0 : 10
         if let usual = usual.first(where: { abs(Double($0) - ml) <= near }) { return usual }
-        return fit(ml, imperial: imperial)
+        return fit(ml, in: range, imperial: imperial)
     }
 
     /// One tap on − or +.
     func stepped(_ ml: Int, by direction: Int, imperial: Bool = Units.imperial) -> Int {
-        fit(Double(ml) + Double(direction) * Self.step(imperial: imperial), imperial: imperial)
+        fit(Double(ml) + Double(direction) * Self.step(imperial: imperial), in: scale(for: ml), imperial: imperial)
     }
 }
 

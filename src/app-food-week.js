@@ -16,7 +16,9 @@ export function weekDay(food) {
     trainingBonus: food.trainingBonus,
     everyday: food.everyday,
     logged: food.meals.some(m => m.entries.length > 0),
-    minimum: num(food.minimumKcal),
+    // What the week may take a day down to. None (nothing is taken off) with an
+    // own goal and on a hard or long day, the day before and after it and a race.
+    minimum: food.targetParts && !food.hardDay ? num(food.minimumKcal) : null,
     macros: { carbs: macro("carbs"), protein: macro("protein"), fat: macro("fat") },
     ...(num(water.target) != null ? { water: { ml: num(water.ml) ?? 0, target: num(water.target) } } : {}),
     // Only the part of its burn the target counts, so the day's parts add up.
@@ -26,8 +28,9 @@ export function weekDay(food) {
 
 // days: [{ date, kcal, target, trainingBonus, everyday, logged }] for Monday
 // to Sunday, as buildFood returns them (logged: false when nothing was
-// logged); today: the user's local date.
-export function buildFoodWeek({ today, days }) {
+// logged); today: the user's local date; keeps(date): why the week takes
+// nothing off that day (weekKeepsTargets), or null.
+export function buildFoodWeek({ today, days, keeps = () => null }) {
   const list = (Array.isArray(days) ? days : []).map(d => {
     const target = num(d?.target) != null ? Math.round(num(d.target)) : null;
     // The day without training (an older day without it: the target less the training part).
@@ -44,7 +47,7 @@ export function buildFoodWeek({ today, days }) {
       // Nothing is eaten on a day still ahead (meals planned there are not eaten yet).
       eaten: ahead || unlogged ? null : Math.round(num(d?.kcal) ?? 0),
       ahead,
-      ...(d.minimum != null ? { minimum: d.minimum } : {}),
+      ...(d.minimum != null && !keeps(d.date) ? { minimum: d.minimum } : {}),
       ...(d.macros ? { macros: d.macros } : {}),
       ...(d.water ? { water: d.water } : {}),
       ...(d.workouts?.length ? { workouts: d.workouts } : {}),

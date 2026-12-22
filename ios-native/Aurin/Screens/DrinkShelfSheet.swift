@@ -150,9 +150,9 @@ struct DrinkShelfSheet: View {
             }
             DrinkScale(choice: choice, ml: chosen.ml) { set($0) }.padding(.top, 3)
             HStack {
-                Text(verbatim: Units.volumeText(Double(choice.range.lowerBound)))
+                Text(verbatim: Units.volumeText(Double(choice.scale(for: chosen.ml).lowerBound)))
                 Spacer()
-                Text(verbatim: Units.volumeText(Double(choice.range.upperBound)))
+                Text(verbatim: Units.volumeText(Double(choice.scale(for: chosen.ml).upperBound)))
             }
             .font(Typo.caption.monospacedDigit()).foregroundStyle(WeekLook.muted)
             .padding(.horizontal, 4).padding(.bottom, 10)
@@ -296,9 +296,10 @@ struct DrinkScale: View {
     let ml: Int
     let set: (Int) -> Void
     private let knob: CGFloat = 34
+    private var range: ClosedRange<Int> { choice.scale(for: ml) }
 
     private var part: CGFloat {
-        let low = Double(choice.range.lowerBound), high = Double(choice.range.upperBound)
+        let low = Double(range.lowerBound), high = Double(range.upperBound)
         return CGFloat(min(max((Double(ml) - low) / (high - low), 0), 1))
     }
 
@@ -345,8 +346,8 @@ struct DrinkScale: View {
     }
 
     private func value(at x: CGFloat, _ run: CGFloat) -> Int {
-        let low = Double(choice.range.lowerBound), high = Double(choice.range.upperBound)
-        return choice.snap(low + Double(min(max((x - knob / 2) / run, 0), 1)) * (high - low))
+        let low = Double(range.lowerBound), high = Double(range.upperBound)
+        return choice.snap(low + Double(min(max((x - knob / 2) / run, 0), 1)) * (high - low), in: range)
     }
 
     private func ticks(_ run: CGFloat) -> some View {

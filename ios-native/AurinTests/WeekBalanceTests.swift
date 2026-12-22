@@ -81,6 +81,13 @@ final class WeekBalanceTests: XCTestCase {
         XCTAssertEqual(left.difference, -360)
     }
 
+    /// Food added on Tuesday was made up and more: a small overshoot takes nothing off.
+    func testAChangeDoesNotTurnRoundForASmallDifference() {
+        let w = week([1800, 2550, 0, 0, 0, 0, 0], today: 2)
+        XCTAssertEqual(w.difference, 150)
+        XCTAssertTrue(w.days[2...].allSatisfy { $0.added == 0 })
+    }
+
     func testMondayStartsClean() {
         let w = week([0, 0, 0, 0, 0, 0, 0], today: 0)
         XCTAssertEqual(w.difference, 0)
@@ -119,6 +126,17 @@ final class WeekBalanceTests: XCTestCase {
         XCTAssertEqual(page.waterDays.met, 2)
         XCTAssertEqual(page.sport, "Trénink")
         XCTAssertEqual(page.headline?.day.date, "2026-10-08")
+    }
+
+    /// Yesterday's copy, opened after midnight without signal.
+    func testAKeptWeekMovesToTheNewToday() throws {
+        let days = (0..<7).map { FoodWeek.Day(date: day($0), target: 2100, eaten: $0 < 2 ? 2100 : $0 == 2 ? 0 : nil, minimum: 1890) }
+        let kept = FoodWeek(start: day(0), end: day(6), today: day(2), target: 14700, base: 14700, exercise: 0, eaten: 4200, days: days)
+        let page = try XCTUnwrap(WeekPage(kept, today: day(3)))
+        XCTAssertEqual(page.balance.todayIndex, 3)
+        XCTAssertEqual(page.balance.days[2].state, .empty)
+        let waiting = OutboxOverlay(kind: .food, date: day(2), kcal: 1900)
+        XCTAssertEqual(WeekPage(kept.with([waiting]), today: day(3))?.balance.days[2].state, .complete)
     }
 
     /// A food logged in the day's sheet counts in the week at once.

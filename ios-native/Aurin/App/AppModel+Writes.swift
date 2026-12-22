@@ -14,9 +14,9 @@ extension AppModel {
 
     /// A drink from the "+" card: logged as addDrink does, and the local id its
     /// Undo hands to deleteDrink (nil in the demo).
-    func addDrinkForUndo(ml: Int, kind: String) -> Int? {
+    func addDrinkForUndo(ml: Int, kind: String, day: String? = nil) -> Int? {
         guard !demo else { return nil }
-        let item = Self.drinkItem(ml: ml, kind: kind, date: writeDay)
+        let item = Self.drinkItem(ml: ml, kind: kind, date: day ?? writeDay)
         logDrink(item)
         return item.overlay?.id
     }
@@ -77,6 +77,7 @@ extension AppModel {
         writes.settled = { [weak self] id, overlay in
             self?.foodScreen.settle(id, overlay)
             self?.todayScreen.settle(id, overlay)
+            self?.daySheet?.settle(id, overlay)
         }
         writes.sent = { [weak self] today in await self?.reloadAfterWrites(today: today) }
     }
