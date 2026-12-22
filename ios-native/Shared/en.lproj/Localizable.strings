@@ -6163,6 +6163,13 @@
 "Odebrat cíl" = "Remove goal";
 "Vážení i cíl kalorií zůstanou." = "Your weigh-ins and calorie target stay.";
 "Nastavit cílovou váhu" = "Set goal";
+/* Food 1.2: the same meal as yesterday, another food for a photo's item, a meal saved as a recipe. */
+"Jako včera" = "Same as yesterday";
+"%@ +%@ dalších, %@ kcal" = "%@ +%@ more, %@ kcal";
+"Upravit množství" = "Change the amount";
+"Uložit jako recept" = "Save as recipe";
+"Recept uložen" = "Recipe saved";
+"%@ ještě není v deníku" = "%@ isn't added yet";
 "Dnešní změny" = "Today's changes";
 "Použít úpravy" = "Apply changes";
 "přidáno" = "added";

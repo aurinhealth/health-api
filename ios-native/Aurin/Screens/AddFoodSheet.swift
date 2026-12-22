@@ -50,12 +50,24 @@ struct AddFoodSheet: View {
     var pick: ((FoodProduct, Double) -> Void)? = nil
     /// "Přidat" on a food waiting in Jídlo: straight to its amount (or the photo's list).
     var pending: PendingFood? = nil
+    /// Another food for one of a meal photo: opens on its name, selected so
+    /// typing writes over it, and a tap on a result takes its place at once.
+    struct Replacing {
+        let name: String
+        /// What a food would start at in its place.
+        let amount: (FoodProduct) -> Double
+        let choose: (FoodProduct) -> Void
+    }
+    var replacing: Replacing? = nil
+    @FocusState private var searchFocused: Bool
 
-    init(meal: String, start: FoodStart? = nil, pick: ((FoodProduct, Double) -> Void)? = nil, pending: PendingFood? = nil) {
+    init(meal: String, start: FoodStart? = nil, pick: ((FoodProduct, Double) -> Void)? = nil, pending: PendingFood? = nil, replacing: Replacing? = nil) {
         _meal = State(initialValue: meal)
         self.start = start
         self.pick = pick
         self.pending = pending
+        self.replacing = replacing
+        _query = State(initialValue: replacing?.name ?? "")
     }
 
     private var working: PendingFood? {
@@ -69,7 +81,7 @@ struct AddFoodSheet: View {
             PageScroll {
                 VStack(alignment: .leading, spacing: 0) {
                     HStack(alignment: .center) {
-                        Text("Co přidáme?").font(Typo.heading(31, relativeTo: .title)).foregroundStyle(Palette.ink)
+                        Text(verbatim: replacing.map { L10n.f("Nahradit %@", $0.name.midSentence) } ?? L10n.tr("Co přidáme?")).font(Typo.heading(31, relativeTo: .title)).foregroundStyle(Palette.ink)
                         Spacer()
                         // A cross top right, as every sheet closes (JK 1).
                         Button { dismiss() } label: {
@@ -86,7 +98,17 @@ struct AddFoodSheet: View {
                             .scaledFont(19)
                             .submitLabel(.search)
                             .autocorrectionDisabled()
+                            .focused($searchFocused)
+                            .selectsAllOnOpen($searchFocused, when: replacing != nil)
                         if searching { ProgressView() }
+                        if replacing != nil, !query.isEmpty {
+                            Button { query = ""; searchFocused = true } label: {
+                                Image(systemName: "xmark.circle.fill").foregroundStyle(Palette.faint)
+                                    .frame(width: 44, height: 44).contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(L10n.tr("Vymazat hledání"))
+                        }
                     }
                     .frame(height: 48)
                     .overlay(alignment: .bottom) { Rectangle().fill(Palette.ink.opacity(0.25)).frame(height: 1) }
@@ -135,7 +157,7 @@ struct AddFoodSheet: View {
                     } else {
                         VStack(spacing: 0) {
                             ForEach(results) { product in
-                                Button { path.append(.amount(product)) } label: { ProductRow(product: product) }
+                                Button { choose(product) } label: { ProductRow(product: product) }
                                     .buttonStyle(.plain)
                             }
                             if query.trimmingCharacters(in: .whitespaces).count >= 2 && !searching {
@@ -195,9 +217,9 @@ struct AddFoodSheet: View {
             .navBarVisibility(.hidden)
             .navigationDestination(for: FoodRoute.self) { route in
                 switch route {
-                case .amount(let product): FoodAmountView(product: product, meal: meal, pick: pick, done: finish)
+                case .amount(let product): FoodAmountView(product: product, meal: meal, start: replacing?.amount(product), pick: pick, done: finish)
                 case .photo(let product, let note): FoodAmountView(product: product, meal: meal, note: note, editing: true, pick: pick, done: finish)
-                case .items(let photoMeal): PhotoItemsView(meal: photoMeal, mealType: meal, done: finish)
+                case .items(let photoMeal): PhotoItemsView(meal: photoMeal, mealType: meal, recipeSaved: { Task { await loadRecipes() } }, done: finish)
                 case .manual: ManualFoodView(meal: meal, name: query, pick: pick, done: { dismiss() })
                 case .recipe: RecipeEditorView(saved: { Task { await loadRecent() }; path.removeLast() })
                 case .editRecipe(let id): RecipeEditorView(recipe: recipes.first { $0.id == id }, saved: { Task { await loadRecent() }; path.removeLast() })
@@ -266,6 +288,12 @@ struct AddFoodSheet: View {
                 .ignoresSafeArea()
             }
         }
+    }
+
+    /// A food tapped in a list: its amount, or straight into the replaced one's
+    /// place. One without energy opens its values first, as it would count 0 kcal.
+    private func choose(_ product: FoodProduct) {
+        if let replacing, product.calories_100g != nil { replacing.choose(product) } else { path.append(.amount(product)) }
     }
 
     private func begin() {
@@ -347,7 +375,7 @@ struct AddFoodSheet: View {
             }
             ForEach(list) { product in
                 HStack(spacing: 10) {
-                    Button { path.append(.amount(product)) } label: { ProductRow(product: product, hairline: false) }
+                    Button { choose(product) } label: { ProductRow(product: product, hairline: false) }
                         .buttonStyle(.plain)
                     // Choosing for a meal photo's list: only the amount screen.
                     if pick == nil {
@@ -414,7 +442,7 @@ struct AddFoodSheet: View {
                     .font(Typo.small).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true).padding(.top, 14)
             }
             ForEach(recipes) { recipe in
-                Button { path.append(.amount(recipe.product)) } label: {
+                Button { choose(recipe.product) } label: {
                     HStack(spacing: 12) {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(recipe.name).font(.body.weight(.medium)).foregroundStyle(Palette.ink).lineLimit(2)

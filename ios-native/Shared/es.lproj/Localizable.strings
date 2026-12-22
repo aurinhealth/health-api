@@ -5875,6 +5875,12 @@
 "Počítá se do dnešní rady" = "Cuenta para el consejo de hoy";
 "Kouč o tom ví" = "Tu entrenador lo sabe";
 "Uloženo pro dnešek" = "Guardado para hoy";
+"Jako včera" = "Igual que ayer";
+"%@ +%@ dalších, %@ kcal" = "%@ +%@ más, %@ kcal";
+"Upravit množství" = "Cambiar la cantidad";
+"Uložit jako recept" = "Guardar como receta";
+"Recept uložen" = "Receta guardada";
+"%@ ještě není v deníku" = "%@ aún no está en el diario";
 "Dnešní změny" = "Cambios de hoy";
 "Použít úpravy" = "Aplicar cambios";
 "přidáno" = "añadido";

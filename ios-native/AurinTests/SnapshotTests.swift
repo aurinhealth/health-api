@@ -1372,6 +1372,59 @@ final class SnapshotTests: XCTestCase {
         }
     }
 
+    /// Food 1.2: "Same as yesterday" and its Undo, another food for a photo's
+    /// item, and a meal saved as a recipe, also in large text.
+    func testFoodShortcuts() throws {
+        let model = AppModel(demo: true)
+        let goal = FoodSnapshot.Suggestion(kcal: 480, protein: 24, carbs: 66, fat: 13)
+        let food = { (id: Int, name: String, kcal: Double, amount: String) in
+            FoodSnapshot.Entry(id: id, name: name, time: "07:40", meal: "breakfast", kcal: kcal, protein: 15, carbs: 30, fat: 6, amount: amount, brand: nil)
+        }
+        let foods = [food(1, "Oats", 300, "80 g"), food(2, "Banana", 120, "130 g")]
+        let empty = FoodSnapshot.Meal(type: "breakfast", label: "Snídaně", time: "07:30", kcal: 0, entries: [], suggestion: goal, target: goal)
+        let logged = FoodSnapshot.Meal(type: "breakfast", label: "Snídaně", time: "07:30", kcal: 420, entries: foods, suggestion: nil, target: goal)
+        for (name, size, height) in [("food-same-as-yesterday", DynamicTypeSize.large, CGFloat(640)), ("food-same-as-yesterday-large", .xxxLarge, 960)] {
+            try render(name, glow: Palette.Glow.food, height: height, typeSize: size) {
+                NavigationStack {
+                    VStack(spacing: 0) {
+                        MealRow(meal: empty)
+                        MealRow(meal: empty, quick: .same(SameAsYesterday.line(foods), {}))
+                        MealRow(meal: logged, quick: .undo({}))
+                        MealRow(meal: logged)
+                    }
+                    .padding(.horizontal, 16).cardSurface(cornerRadius: 22).padding(20)
+                }
+                .environment(model)
+            }
+        }
+
+        let roast = PhotoItem(product: FoodProduct(name: "Pork loin", calories_100g: 145), amount: 150)
+            .replaced(by: FoodProduct(name: "Roast chicken", calories_100g: 260, protein_100g: 40, carbs_100g: 2, fat_100g: 10, nutrition_basis: "portion", source: "composed"))
+        let items = [roast,
+                     PhotoItem(product: FoodProduct(name: "White rice", calories_100g: 130, protein_100g: 3, carbs_100g: 28, fat_100g: 0, source: "personal"), amount: 180, mine: true),
+                     PhotoItem(product: FoodProduct(name: "Mixed veg", calories_100g: 42, protein_100g: 2, carbs_100g: 8, fat_100g: 0, source: "ai-estimate"), amount: 100)]
+        for (name, size, height) in [("food-photo-items", DynamicTypeSize.large, CGFloat(844)), ("food-photo-items-large", .xxxLarge, 1200)] {
+            try render(name, glow: Palette.Glow.food, height: height, typeSize: size, window: true) {
+                PhotoItemsView(meal: PhotoMeal(photo: nil, items: items), mealType: "lunch").environment(model)
+            }
+        }
+        for (name, size, height) in [("food-recipe-draft", DynamicTypeSize.large, CGFloat(844)), ("food-recipe-draft-large", .xxxLarge, 1200)] {
+            try render(name, glow: Palette.Glow.food, height: height, typeSize: size, window: true) {
+                RecipeEditorView(draft: RecipeDraft(photo: items)).environment(model)
+            }
+        }
+        try render("food-replace-search", glow: Palette.Glow.food, height: 844) {
+            AddFoodSheet(meal: "lunch", pick: { _, _ in }, replacing: AddFoodSheet.Replacing(name: "Pork loin", amount: { _ in 150 }, choose: { _ in }))
+                .environment(model)
+        }
+        try render("food-save-as-recipe", glow: Palette.Glow.food, height: 200) {
+            VStack(spacing: 20) {
+                SaveAsRecipeLink {}
+                SaveAsRecipeLink(saved: true, note: L10n.f("%@ ještě není v deníku", L10n.tr("Oběd"))) {}
+            }
+        }
+    }
+
     func testRoundFourLogic() {
         XCTAssertEqual(AppRoute(url: URL(string: "aurin://open/library")!), .library)
         XCTAssertEqual(AppRoute(url: URL(string: "aurin://open/library/gym")!), .workoutLibrary("gym"))

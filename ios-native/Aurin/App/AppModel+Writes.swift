@@ -413,6 +413,33 @@ extension AppModel {
         write(Self.foodCopyItem(entry, to: day))
     }
 
+    /// "Jako včera": the foods of a meal once more in the same meal of `day`, on
+    /// screen at once and sent together. Returns what its Undo takes back.
+    func copyMeal(_ entries: [FoodSnapshot.Entry], to day: String, meal: String) -> [CopiedFood] {
+        guard !demo else { return [] }
+        let copied = entries.compactMap { entry -> CopiedFood? in
+            let item = Self.foodCopyItem(entry, to: day, meal: meal)
+            guard let id = item.overlay?.id else { return nil }
+            write(item, send: false)
+            return CopiedFood(id: id, day: day, meal: meal, original: entry)
+        }
+        Task { await sendOutbox(reloadToday: true) }
+        return copied
+    }
+
+    /// Undo of copyMeal: only the foods still as they were copied. One changed,
+    /// moved or deleted since stays as the athlete left it.
+    func undoCopied(_ foods: [CopiedFood]) async {
+        // The day as it is now: another one may be on screen while an answer is awaited.
+        let entries = food?.meals.flatMap(\.entries) ?? []
+        for copied in foods {
+            let sent = await sentFoodId(copied.id)
+            guard let entry = entries.first(where: { $0.id == copied.id || $0.id == sent }),
+                  copied.isUntouched(entry) else { continue }
+            await deleteFood(id: entry.id, day: copied.day)
+        }
+    }
+
     static func foodEditItem(_ entry: FoodSnapshot.Entry, day: String, to newDay: String, meal: String, amount: Double?, values: [String: Double],
                              kcal: Double?, protein: Double?, carbs: Double?, fat: Double?) -> OutboxItem {
         var body: JSONObject = ["id": .number(Double(entry.id))]
@@ -426,9 +453,11 @@ extension AppModel {
         return OutboxItem(path: "/app/api/food/entry", method: "PATCH", body: OutboxItem.json(body), label: entry.name, overlay: gone, then: [back])
     }
 
-    static func foodCopyItem(_ entry: FoodSnapshot.Entry, to day: String) -> OutboxItem {
-        let body: JSONObject = ["id": .number(Double(entry.id)), "targetDate": .string(day), "requestId": .string(UUID().uuidString)]
-        let overlay = OutboxOverlay(kind: .food, date: day, id: Outbox.localId(), name: entry.name, meal: entry.meal,
+    /// meal: the meal it goes into, when it is given; else the entry's own.
+    static func foodCopyItem(_ entry: FoodSnapshot.Entry, to day: String, meal: String? = nil) -> OutboxItem {
+        var body: JSONObject = ["id": .number(Double(entry.id)), "targetDate": .string(day), "requestId": .string(UUID().uuidString)]
+        if let meal { body["mealType"] = .string(meal) }
+        let overlay = OutboxOverlay(kind: .food, date: day, id: Outbox.localId(), name: entry.name, meal: meal ?? entry.meal,
                                     kcal: entry.kcal, protein: entry.protein, carbs: entry.carbs, fat: entry.fat, time: entry.time)
         return OutboxItem(path: "/app/api/food/entry", method: "POST", body: OutboxItem.json(body), label: entry.name, overlay: overlay)
     }
