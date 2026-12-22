@@ -428,7 +428,7 @@ struct DrinksCard: View {
     /// The drink the glass just added, for "Vrátit".
     @State private var added: (id: Int?, text: String)?
     @State private var adds = 0
-    @AppStorage(DrinkPrefs.favoritesKey) private var favorites = DrinkPrefs.defaultFavorites
+    @AppStorage(DrinkPrefs.shelfKey) private var shelf = ""
     @AppStorage(DrinkFigureKind.storageKey) private var figureRaw = DrinkFigureKind.fallback.rawValue
     @AppStorage(DrinkFigureKind.animateKey) private var animate = true
 
@@ -605,11 +605,11 @@ struct DrinksCard: View {
     }
 
     /// What the glass adds: the first favourite drink in its usual glass.
-    private var quick: DrinkPreset? { DrinkPrefs.presets(favorites: DrinkPrefs.list(favorites)).first }
+    private var quick: DrinkPreset? { DrinkPrefs.shelf(shelf).first }
 
     private var quickLabel: String {
         guard let q = quick else { return L10n.tr("Přidat pití") }
-        return L10n.f("Přidat %@ %@", L10n.tr(DrinkKind.find(q.kind)?.label ?? q.kind).inSentence, Units.volumeText(Double(q.ml)))
+        return L10n.f("Přidat %@ %@", L10n.tr(q.label).inSentence, Units.volumeText(Double(q.ml)))
     }
 
     private func quickAdd() async {

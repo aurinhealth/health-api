@@ -30,7 +30,7 @@ enum Units {
 
     private static let poundsPerKg = 2.2046226218
     private static let milesPerKm = 0.6213711922
-    private static let mlPerFluidOunce = 29.5735295625
+    static let mlPerFluidOunce = 29.5735295625
     private static let cmPerInch = 2.54
 
     // MARK: Weight (body weight, lifted weight, weekly goals)
@@ -95,6 +95,12 @@ enum Units {
     static func volumeText(_ ml: Double?) -> String {
         guard let ml else { return "–" }
         return number(volume(ml), digits: imperial ? 1 : 0) + " " + volumeUnit
+    }
+
+    /// For narrow places: "400 ml", "1.6 l" or "17 fl oz".
+    static func volumeShort(_ ml: Double) -> String {
+        if imperial { return number(volume(ml), digits: 0) + " " + volumeUnit }
+        return ml < 1000 ? volumeText(ml) : number(ml / 1000, digits: 1) + " l"
     }
 
     /// "180 cm" or "70.9 in".

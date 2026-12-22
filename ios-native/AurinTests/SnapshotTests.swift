@@ -1296,12 +1296,73 @@ final class SnapshotTests: XCTestCase {
         }
     }
 
+    /// Food → Week next to the approved food-week pictures: October 5 to 11 with a long ride on Saturday.
+    func testFoodWeekScreens() throws {
+        func macros(_ kcal: Double?, _ target: Double) -> FoodWeek.Day.Macros {
+            let eaten = kcal ?? 0
+            return .init(carbs: .init(eaten: eaten * 0.13, target: target * 0.13), protein: .init(eaten: eaten * 0.05, target: target * 0.05),
+                         fat: .init(eaten: eaten * 0.03, target: target * 0.03))
+        }
+        func week(_ eaten: [Double?], today: Int, ride: Bool = true) -> FoodWeek {
+            let days = eaten.enumerated().map { i, kcal -> FoodWeek.Day in
+                let target: Double = ride && i == 5 ? 4060 : 2100
+                let done = i <= today
+                let sport: [FoodWeek.Day.Workout]? = ride && i == 5
+                    ? [.init(kind: done ? "done" : "planned", type: "Ride", name: "Long ride", minutes: 252, kcal: 1960)] : nil
+                return FoodWeek.Day(date: String(format: "2026-10-%02d", 5 + i), target: target, eaten: kcal, minimum: 1890, macros: macros(kcal, target),
+                                    water: i <= today ? .init(ml: [2600, 2500, 900, 2400, 2700, 1600, 800][i], target: 2500) : nil, workouts: sport)
+            }
+            let total = days.reduce(0) { $0 + ($1.target ?? 0) }
+            return FoodWeek(start: "2026-10-05", end: "2026-10-11", today: String(format: "2026-10-%02d", 5 + today), target: total, base: 14700,
+                            exercise: total - 14700, eaten: days.reduce(0) { $0 + ($1.eaten ?? 0) }, days: days)
+        }
+        func page(_ name: String, _ week: FoodWeek?, failed: Bool = false, height: CGFloat = 1700, typeSize: DynamicTypeSize = .large) throws {
+            try render(name, height: height, typeSize: typeSize) {
+                FoodWeekContent(week: week, failed: failed).padding(16).frame(maxHeight: .infinity, alignment: .top)
+                    .background(WeekLook.ground).environment(AppModel(demo: true))
+            }
+        }
+        L10n.setLanguage("en")
+        defer { L10n.setLanguage("cs") }
+        let saved = UserDefaults.standard.string(forKey: WeekDayAnswers.key)
+        UserDefaults.standard.removeObject(forKey: WeekDayAnswers.key)
+        defer { UserDefaults.standard.set(saved, forKey: WeekDayAnswers.key) }
+
+        let ride = week([2100, 1600, nil, 2200, 2140, 2160, nil], today: 5)
+        try page("food-week", ride)
+        try page("food-week-xxxl", ride, height: 3000, typeSize: .accessibility2)
+        try page("food-week-monday", week([0, nil, nil, nil, nil, nil, nil], today: 0))
+        try page("food-week-over", week([2100, 2170, nil, 2200, 2140, 2160, nil], today: 5))
+        try page("food-week-partial", week([2100, 1600, 680, 2200, 2140, 2160, nil], today: 5))
+        try page("food-week-rest", week([2100, 1960, nil, 2100, 2080, 0, nil], today: 5, ride: false))
+        try page("food-week-closed", week([2100, 1600, nil, 2200, 2140, 4240, 2100], today: 9))
+        try page("food-week-failed", nil, failed: true, height: 400)
+        try page("food-week-no-target", FoodWeek(start: "2026-10-05", end: "2026-10-11", today: "2026-10-10", target: nil, base: nil,
+                                                 exercise: nil, eaten: 0), height: 500)
+
+        let shown = try XCTUnwrap(WeekPage(ride))
+        for (name, index) in [("today", 5), ("ahead", 6), ("past", 1), ("empty", 2)] {
+            try render("food-week-day-" + name, height: 1700) {
+                WeekDayContent(page: shown, index: index, food: index == 6 ? nil : DemoData.food(shown.days[index]))
+                    .padding(16).frame(maxHeight: .infinity, alignment: .top)
+                    .background(WeekLook.ground).environment(AppModel(demo: true))
+            }
+        }
+        for guide in [WeekGuide.chart, .balance] {
+            try render("food-week-guide-" + guide.rawValue, height: 700) { WeekGuideSheet(guide: guide, page: shown) }
+        }
+    }
+
     func testRoundTwoScreens() throws {
         try render("plan-editor", height: 700) { EditExercisesSheet(day: DemoData.gym, catalog: [], current: 0, save: { _, _ in }) }
         try render("body-map-legend", height: 360) {
             BodyMap(load: ["quads": 1, "hips": 0.6, "hamstrings": 0.35, "calves": 0.2], height: 280, legend: true).padding(20)
         }
-        try render("drink-settings", height: 1000) { NavigationStack { DrinkSettingsView() } }
+        let cups = [DrinkPreset(kind: "water", ml: 330), DrinkPreset(kind: "juice", ml: 250), DrinkPreset(kind: "coffee", ml: 200)]
+        try render("drink-shelf", height: 700) { DrinkShelfSheet(demo: DrinkPrefs.firstShelf) }
+        try render("drink-shelf-juice", height: 700) { DrinkShelfSheet(demo: cups, place: 1) }
+        try render("drink-shelf-eight", height: 700) { DrinkShelfSheet(demo: cups + cups + cups.prefix(2), place: 4) }
+        try render("drink-shelf-xxxl", height: 1100, typeSize: .accessibility1) { DrinkShelfSheet(demo: DrinkPrefs.firstShelf) }
         try render("gym-rest-settings", height: 500) { NavigationStack { GymRestSettingsView() } }
         try render("food-amount-edit", height: 1100) {
             NavigationStack { FoodAmountView(product: DemoData.foods[0], meal: "snack_late", editing: true) }.environment(AppModel(demo: true))

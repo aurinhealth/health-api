@@ -147,6 +147,8 @@ struct FoodSnapshot: Decodable, Equatable {
         var drinks: [Drink]? = nil
         /// Today's ride or run outdoors on a hot day: how much to drink on it (src/heat-advice.js).
         var heat: String? = nil
+        /// The part of the goal the day's training adds.
+        var extra: Double? = nil
     }
 
     struct Drink: Decodable, Equatable, Identifiable {

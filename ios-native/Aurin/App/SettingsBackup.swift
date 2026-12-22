@@ -16,7 +16,8 @@ enum SettingsBackup {
         "libraryIndoor", "libraryPresetsRide", "libraryPresetsRun", "libraryToleranceRide", "libraryToleranceRun",
         "writeIntervals", "writeWahoo", "weekPlan.mode", "calendarMode", "favoriteActivityTypes",
         "plusMenu.layout", PlusItem.storageKey, QuickAction.storageKey,
-        "foodListOrder", DrinkPrefs.favoritesKey, DrinkFigureKind.storageKey, DrinkFigureKind.animateKey,
+        "foodListOrder", DrinkPrefs.favoritesKey, DrinkPrefs.shelfKey, DrinkPrefs.glassKey,
+        WeekDayAnswers.key, DrinkFigureKind.storageKey, DrinkFigureKind.animateKey,
         JournalSwitch.key, DeviceLocation.followKey, StoredIcons.key,
         "appleHealth.export"
     ]
