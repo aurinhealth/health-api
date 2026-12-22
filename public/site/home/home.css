@@ -109,7 +109,8 @@ h2{font-size:min(7vw,12svh,122px);line-height:.96;letter-spacing:-.055em}
 #food h2{font-size:min(5.8vw,10svh)}
 .sum div{display:flex;justify-content:space-between;border-bottom:1px solid var(--line);padding:10px 0}
 .sum strong{display:block;font:4vw var(--serif);margin-top:24px;letter-spacing:-.05em;color:var(--green)}
-#muscles{background:radial-gradient(ellipse at 60% 48%,#deefe4,transparent 58%),var(--paper)}
+/* The same sun, now right behind the figure. */
+#muscles{background:radial-gradient(circle at var(--behind,66% 45%),#ffd98599,#ffe6ab66 17vmin,#fff0c944 38vmin,transparent 72vmin),var(--paper)}
 #muscles .layout{display:grid;grid-template-columns:32% 62%;width:88%;text-align:left}
 #muscles h2{font-size:min(6.7vw,12svh)}
 .fig{width:min(38vw,51svh)}
@@ -162,7 +163,7 @@ figcaption{position:relative;z-index:2}
 .track::after{background:conic-gradient(from calc(-26deg - var(--early,0deg)),#dba05f calc(var(--early,0deg) + 10deg),#0000 0);mask:radial-gradient(closest-side,#0000 81%,#000 81.4%,#000 96.4%,#0000 96.8%)}
 @media(prefers-color-scheme:dark){
  :root{--paper:#0e2024;--ink:var(--cream);--green:var(--mint)}
- #muscles{background:radial-gradient(ellipse at 60% 48%,#25433d,transparent 58%),var(--paper)}
+ #muscles{background:radial-gradient(circle at var(--behind,66% 45%),#d9963a55,#a9742f33 20vmin,#25433d88 44vmin,transparent 80vmin),var(--paper)}
  .phone{--text:#fff}
  .ring,.write,.plot{background:#232629}
  .arc,.score,.kcal{background:#202427;color:white}
@@ -528,7 +529,7 @@ body:not(.live) .levels{display:none}
 .bar-run{inset:41.4% 10.6% 57.4% 82.2%}
 .bar-gym{inset:41.4% 3% 57.4% 89%}
 @media(prefers-color-scheme:dark){.capture{--track:#38363a}}
-@media(max-width:760px){#muscles .legend{justify-content:center}}
+@media(max-width:760px){#muscles .legend{justify-content:center}#muscles{--behind:50% 62%}}
 
 /* The set, the rest and the next set are the app's own screens, one after another. */
 .capture>.rests{position:relative;aspect-ratio:600/1220}

@@ -268,14 +268,16 @@ function line(fn,start,end,color,width,fill,painted=false){
  }
  ctx.lineWidth=width;ctx.strokeStyle=color;ctx.stroke(ridge);
 }
-function clearance(boxes,sx,sy,night){
+// How far the words cover the sun: 0 beside them, 1 behind them. A phone simply stands in front of it.
+function covered(boxes,sx,sy,night){
  const radius=Math.min(.088*W,.085*H)*(1-.45*night);
- let alpha=1;
+ let veil=0;
  for(const b of boxes){
+  if(b.phone)continue;
   const dx=Math.max(0,b.left-sx*W,sx*W-b.right),dy=Math.max(0,b.top-sy*H,sy*H-b.bottom);
-  alpha=Math.min(alpha,ease((Math.hypot(dx,dy)-radius-(b.phone?60:30))/(b.phone?14:32)));
+  veil=Math.max(veil,1-ease((Math.hypot(dx,dy)-radius*.4)/(radius*.75)));
  }
- return alpha;
+ return veil;
 }
 const sleepTrace=t=>.70+(stageAt(t,.3)-1.5)*.05;
 function recap(t){
@@ -290,16 +292,16 @@ function recap(t){
  if(t<e)return gym((t-d)/(e-d));
  return mix(gym(1),.76,ease((t-e)/(1-e)));
 }
-function paint(name,p,y,night,dusk,lift,sunX,sunY,evening,light=1,alarm=0,boxes=[]){
+function paint(name,p,y,night,dusk,lift,sunX,sunY,evening,veil=0,alarm=0,boxes=[]){
  const deep=dark.matches;
  const x=sunX*W,z=sunY*H,r=Math.min(W*.088,H*.085);
- const key=[night,dusk,x,z,light,alarm,alarmLight].join('/');
+ const key=[night,dusk,x,z,veil,alarm,alarmLight].join('/');
  if(lastSky!==key){
   lastSky=key;
   if(dusk<1&&night<1){
    ctx.fillStyle=gradient(ctx,0,H,deep?['#103643','#1b474f','#315559','#c88b45']:['#a6d9d3','#e1efda','#fff2cc','#f6ba65']);
    ctx.fillRect(0,0,W+2,H+2);
-   ctx.globalAlpha=light;glow(ctx,x,z,H*.57,deep?'#deb05e49':'#ffce6199');
+   glow(ctx,x,z,H*.57,deep?'#deb05e49':'#ffce6199');
   }
   if(dusk&&night<1){
    ctx.globalAlpha=dusk;
@@ -312,9 +314,18 @@ function paint(name,p,y,night,dusk,lift,sunX,sunY,evening,light=1,alarm=0,boxes=
    ctx.globalAlpha=night*(.155+alarm*(.29-.39*alarmLight))/.6;
    ctx.drawImage(starField.canvas,0,0);ctx.restore();
   }
-   ctx.globalAlpha=light;
+   // Behind the words the disc softens and its light spreads, so the sun shines through from behind.
+   const pale=deep||night>.5;
+   if(veil&&!pale){ctx.globalAlpha=.55*veil;glow(ctx,x,z,H*.69,'#ffce6199')}
+   ctx.globalAlpha=1-(pale?.7:.1)*veil;
    glow(ctx,x,z,(deep?2.45:4)*r,night>.7?'#fff5cd40':deep?'#ffb43da8':'#ffb43dcc');
+   ctx.globalAlpha=1-veil;
    glow(ctx,x,z,1.65*r,'#ffecaca8');
+   if(veil){
+    ctx.globalAlpha=veil*(night>.5?.3:pale?.22:.9);
+    glow(ctx,x,z,(night>.5?1.3:1.9)*r,night>.5?'#ffefbf':pale?'#ffb95a':'#fff3cc');
+   }
+   ctx.globalAlpha=1-(pale?1:.8)*veil;
    ctx.fillStyle=gradient(ctx,z-r,2*r,['#fffef1',night>.7?'#ffecb6':'#ffcf64']);
    ctx.beginPath();ctx.arc(x,z,r*(1-night*.45),0,7);ctx.fill();
   ctx.globalAlpha=1;
@@ -335,16 +346,14 @@ function paint(name,p,y,night,dusk,lift,sunX,sunY,evening,light=1,alarm=0,boxes=
    ctx.drawImage(layer,left,a,sky.width,h,0,a+top,sky.width,h);
    ctx.restore();
   }
-  if(light&&(i===2||i===4)){ctx.globalAlpha=light;
-   glow(ctx,x,z,H*.49,night>.7?'#75b9df12':deep?'#ffa5330a':'#ffc04b30');ctx.globalAlpha=1;
+  if(i===2||i===4){
+   glow(ctx,x,z,H*.49,night>.7?'#75b9df12':deep?'#ffa5330a':'#ffc04b30');
   }
  }
  if(night){
   ctx.globalAlpha=night;
   ctx.fillStyle=gradient(ctx,0,H,['#05142600','#05142696','#031a33d4']);
   ctx.fillRect(0,0,W+2,H+2);
-  ctx.globalAlpha=night*light;glow(ctx,x,z,H*.37,'#9bdefb44');
-  ctx.beginPath();ctx.arc(x,z,r*.55,0,7);ctx.fillStyle='#ffefbf';ctx.fill();
   ctx.globalAlpha=night;for(let i=0;i<75;i++){
    const [u,v,size]=stars[i];
    ctx.fillStyle='#fffae42e';ctx.fillRect(u,v*.61,size,size);
@@ -358,10 +367,26 @@ function paint(name,p,y,night,dusk,lift,sunX,sunY,evening,light=1,alarm=0,boxes=
    ctx.globalAlpha=ease((1-evening)*3)*ease(evening*3.1);
    ctx.fillStyle=gradient(ctx,front-.33*H,.33*H,['#fff0c1','#ffe9b6bf','#ffe4a000']);
    ctx.fillRect(0,0,W+2,H+2);
+   if(evening>=.6){
+    // The sun stays in that daylight until the night coming from below swallows it.
+    ctx.globalAlpha*=1-veil*.6;
+    glow(ctx,x,z,4*r,'#ffb43dcc');
+    ctx.fillStyle=gradient(ctx,z-r,2*r,['#fffef1','#ffcf64']);
+    ctx.beginPath();ctx.arc(x,z,r,0,7);ctx.fill();
+   }
   }
   ctx.globalAlpha=ease((1.24-evening)*4.5)*ease(evening*3);
   ctx.fillStyle=gradient(ctx,front-.19*H,.245*H,['#11546700','#154154b8','#0f2c40f5']);
   ctx.fillRect(0,0,W+2,H+2);ctx.globalAlpha=1;
+ }
+ if(night&&evening<.6){
+  // The moon comes up inside the night, right after the sun is gone.
+  const up=evening>0?ease((.6-evening)*7):night;
+  ctx.globalAlpha=up*(1-.4*veil);glow(ctx,x,z,H*.37,'#9bdefb44');
+  if(veil){ctx.globalAlpha=up*veil*.25;glow(ctx,x,z,1.15*r,'#ffefbf')}
+  ctx.globalAlpha=up*(1-veil);
+  ctx.beginPath();ctx.arc(x,z,r*.55,0,7);ctx.fillStyle='#ffefbf';ctx.fill();
+  ctx.globalAlpha=1;
  }
  const fade=ease((p+.5)*8)*(1-ease((p-1)*(name==='horizon'?16:name==='ridge'?2.6:3.5)));
  ctx.save();
@@ -429,13 +454,13 @@ function paint(name,p,y,night,dusk,lift,sunX,sunY,evening,light=1,alarm=0,boxes=
  const lower=boxes.reduce((v,b)=>b.phone||b.night||b.top>=H+80?v:
   Math.max(v,ease((b.bottom/H-(deep?.55:.71))*6)*ease((H+80-b.top)/80)),0);
  if(lower){
-  ctx.save();
-  if(light>.5&&!night){
-   const hole=new Path2D();hole.rect(0,0,W+2,H+2);hole.arc(x,z,r,0,7);ctx.clip(hole,'evenodd');
-  }
-  ctx.globalAlpha=lower;
   ctx.fillStyle=gradient(ctx,.41*H,.38*H,deep?['#06233100','#06233165','#062331c9']:['#fff3cf00','#fff3cf64','#fff3cfca']);
-  ctx.fillRect(0,0,W+2,H+2);ctx.restore();ctx.globalAlpha=1;
+  // The wash leaves out a sun nobody covers and closes over it as the words come in front.
+  const hole=new Path2D(),disc=new Path2D();disc.arc(x,z,r,0,7);
+  hole.rect(0,0,W+2,H+2);hole.addPath(disc);
+  ctx.globalAlpha=lower;ctx.fill(hole,'evenodd');
+  ctx.globalAlpha=lower*Math.max(veil,ease(night*3));ctx.fill(disc);
+  ctx.globalAlpha=1;
  }
 }
 
@@ -837,7 +862,7 @@ function render(t){
   const next=ease(at('health')+1);
   sx=small?.12:mix(.44,.501,next);sy=mix(.63,.275,next);
   const a=ease(at('alarm')+1)-ease(at('horizon')+1);
-  sx=mix(sx,small?.09:.115,a);sy=mix(sy,(small?.41:.18)-alarmLight*.16,a);
+  sx=mix(sx,small?.09:.445,a);sy=mix(sy,(small?.41:.18)-alarmLight*.16,a);
   night=clamp(night-a*alarmLight*.19);
   const last=ease(at('horizon')+1);
   sx=mix(sx,.87,last);sy=mix(sy,.5,last);lift-=.2*last;
@@ -849,13 +874,15 @@ function render(t){
   if(t>0&&t<1)lift+=.105*ease(t*3)*ease((1-t)*3);
  }
  const progress=p>0&&p<1?p:pos<0?pos/H:pos>length-h?1+(pos-length+h)/H:p;
- const mute=1-ease((at('alarm')+1)*1.5)+ease(at('horizon')+1);
  if(id==='run'&&pos<0)sy+=.15*ease(-pos/H*3);
- // The sun goes out before the moon comes up, so no grey disc hangs in the dusk.
- const h1=at('health'),swap=h1>-1&&h1<0?1-ease((h1+1)*5)+ease((h1+.3)*4):1;
- const light=clearance(boxes,sx,sy,night)*mute*swap;
+ // The night rises over the sun, then the moon climbs with its edge.
+ const evening=at('health');
+ if(evening>-1&&evening<0){
+  sy=evening<=-.6?mix(.63,.69,ease((evening+1)/.4)):Math.max(.275,.15-evening);
+ }
+ const veil=covered(boxes,sx,sy,night);
  const alarm=clamp(1-Math.abs(at('alarm')));
- paint(id,progress,y,night,dusk,lift,sx,sy,-at('health'),light,alarm,boxes);
+ paint(id,progress,y,night,dusk,lift,sx,sy,-evening,veil,alarm,boxes);
 }
 function queue(){if(!scheduled){scheduled=true;requestAnimationFrame(render)}}
 edges();sports();size();slider.oninput();
