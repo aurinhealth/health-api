@@ -1,121 +1,109 @@
-# Aurin (formerly Loadwise)
+# Aurin
 
-Rules for every agent that works here: Claude (claude.ai and Claude Code), OpenAI Codex ("Astra",
-GPT-6.3 Astra), Google Antigravity, Gemini CLI and Grok Build. All agents follow the same rules. Change them in this file.
-`CLAUDE.md`, `.agents/rules/aurin.md` and `.gemini/settings.json` only load it.
+Rules for every agent that works here: Claude, Codex ("Astra"), Antigravity, Gemini CLI and Grok Build. Everyone
+follows the same rules. Change them only in this file; `CLAUDE.md`, `.agents/rules/aurin.md` and
+`.gemini/settings.json` just load it.
 
-## Shared home
+## Where things are
 
-The private repository `aurinhealth/aurin-domov` holds what this public repository must not: a daily copy of
-the project memory (`pamet/`), the map of tools (MCP servers) and of where each key lives (`nastroje/`, `klice.md`,
-never key values) and the inbox for agents other than Claude. Read its `README.md` when you start larger work.
-Every agent may write to its `pamet/` (pull first, keep one file per subject); Claude's daily copy only
-adds and updates files. Notes may also go to your own branch `schranka/<agent>`.
+Each kind of rule has one home. Link to it, never copy it.
 
-## Name
+| What | Where |
+|---|---|
+| How we work, what no agent may do | this file |
+| Look, mockups, motion, how a feature is decided | `DESIGN.md`, read it before any screen, mockup, feature or web change |
+| Approved screens, exact file and version | `design/schvalene.md` in `aurin-domov`, read it before any mockup or screen |
+| How many reviews a change needs, roles, which skill for which task | `docs/ai-team.md` |
+| Rules for one part of the code | `.claude/rules/` (website, TestFlight notes, private AI prompts) |
+| Release, test and review procedures | `.agents/skills/` (exact copies of `verify` and `release` in `.claude/skills/`) |
+| Grok's cloud Mac, how to run a Gemini review | `docs/grok-build.md`, `docs/gemini.md` |
+| Which model does what | `nastroje/modely.md` in `aurin-domov` |
+| Roadmap, links, owner's decisions, current work | private repository `aurinhealth/aurin-domov`: `README.md`, `ODKAZY.md`, `pamet/` |
 
-The app and the site are only Aurin on aurin.health. petrfitnessdata.eu only redirects there; the bundle
-IDs `eu.petrfitnessdata.*` cannot change and are never shown as a name.
+If you cannot open `aurin-domov` or `aurin-prompts`, use the approved picture and version from the task. If it has none,
+say so and stop that part. Never guess an approved screen or a decision.
 
-## The owner's standing rules
+## The owner
 
-- Write to the owner in Czech and use "ty". App UI texts are in English.
-- The owner's requests are input, not orders: say plainly when one is wrong or not needed and propose a better
-  way; say "nechal bych to tak" when the current state is good.
-- One exact step at a time. Do clicks and settings yourself where you can; the owner hates manual steps.
-- Sport order everywhere: Ride, Run, Swim, Gym. Design rules: `DESIGN.md`.
-- Several small pull requests beat one big one.
-- The team merges and releases on its own: no "mergni" or "vydej" needed (owner decision 2026-12-20). Before a
-  release, test it (staging, Grok simulator, TestFlight on the phone): an update must keep everything that worked
-  and add the new things. Never press "Release This Version" in App Store Connect.
-- Tests and attacks only on staging.aurin.health or local `wrangler dev`, never on aurin.health.
-- No secrets, keys or anyone's health data in files, commits, pull requests, prompts or the shared home. Users'
-  health data never goes to Gemini or Codex; only the owner's own data may, and only when he says so.
-- A pull request that changes the server or how data loads states its speed and cost impact (D1 rows read
-  and written, Cloudflare limits); one that changes AI features, AI limits, the paywall or prices states that
-  a normal user never hits a limit and every user earns more than they cost.
+- Write to him in Czech and use "ty". App UI texts are in English.
+- His requests are input, not orders. Say plainly when one is wrong or not needed and propose a better way; say
+  "nechal bych to tak" when the current state is good.
+- Do clicks and settings yourself where you can, because he hates manual steps. When a step really is his, give him
+  one exact step at a time.
+- What he approved stays as he approved it. New things are fitted into it. A change to it is a separate proposal,
+  also when a reviewer asks for it. A proposal may be radical when it is clearly better.
+- He gets finished work, not intermediate states. Report what is not done or not checked first, in plain words.
 
-## Agents have the same working rights
+### What needs his "ano" first
 
-Claude, Codex ("Astra") and the other agents work here with the same rights (owner decision 2026-12-13):
-any of them takes a whole task from the roadmap (code, design, tests, docs) on its own branch, opens the
-pull request, reads the reviews and fixes them, and merges when this file allows it. Before you start, mark
-the task as in progress in the roadmap (`ODKAZY.md` in the shared home links it); if another agent already
-holds it, take another task, so two agents never do the same work. What differs is only what no agent may
-have, whoever it is: keys and secrets (the owner enters them himself, agents never read or type them),
-production changes without testing them first, and users' health data (never to Codex or Gemini). The private prompts
-repository (`aurin-prompts`) is open to Codex too, and every agent may write to the shared home's `pamet/` and
-the roadmap (owner decision 2026-12-13); check the latest version first so two agents do not overwrite each other.
+A new feature, a new look of a screen, any change to an approved screen, spending money, and a step that cannot be
+undone. He says it to a finished proposal. Fixes, small things and work he already approved: do them and report done.
 
-- Start every task from the latest code; a cloud snapshot can be days old. Run `git fetch origin` and branch
-  from `origin/main` (or the branch the task names), then `git pull --ff-only` in `src/private` and in
-  `aurin-domov` when they are there. Never overwrite uncommitted work.
-- Work on your own branch and open a pull request. Never commit straight to `main` or `redesign`, never
-  force-push a branch someone else pushed.
-- Before a pull request, run `bash scripts/check.sh` (the same script CI runs as the required job `scripts-check`)
-  and follow `.agents/skills/verify/SKILL.md`. A pull request that changes `ios-native/` needs the
-  `## TestFlight` section (`.claude/rules/testflight.md`).
-- Write the tests that say what done means before the code, and have them read before you build on them,
-  because they are much shorter to review than the change. Do not change an existing test to make your
-  code pass: a test bent to fit the code hides the bug it was written to catch. If a test really is wrong,
-  say why under `## Changed tests` in the pull request; the required job `test-guard` fails without it.
-- Merging `main` into `redesign` (or back): resolve every conflict by hand. Never take one side for a whole
-  file; that silently dropped redesign code once.
-- Skills for every agent live in `.agents/skills/` (Codex and Antigravity read them there). Claude Code reads
-  `.claude/skills/`, which keeps exact copies of `verify` and `release`; edit both (a test checks they match).
-- Area rules: `.claude/rules/` (mirrored in `.agents/rules/`): `website.md` (the website follows the app),
-  `testflight.md` (TestFlight notes) and `ai-prompts.md` (prompt texts are private).
+### Before anything goes to him or to the App Store
 
-## Grok Build (cloud Mac)
+Write these four lines, whichever agent you are: to the coordinator, or into the pull request. He gets only the result
+and what is not done.
 
-Grok Build cloud agents run the iOS app on a macOS VM (Xcode, iPhone simulator). They are for building and
-testing; they change code, push or open a pull request only when the task asks for it (owner decision
-2026-12-20, defaults: no automatic pull requests, no automatic CI fixes, branch prefix `grok/`).
+1. **Asked:** what he wanted and what of it is not done.
+2. **Approved:** which approved version this builds on and every difference from it. A difference nobody asked for goes
+   back. For a screen the proof is a picture next to the approved picture, not a sentence.
+3. **Checked:** who checked it, the result, and what stays disputed ("Neshoda" with both views).
+4. **Proof:** the test run, picture or file. Say what could not be checked.
 
-- The usage is a weekly pool: one task stays under about 30 minutes; stop and report what is left rather
-  than retry in a loop. Build once and reuse the build.
-- Staging only: run `xcrun simctl spawn booted defaults write health.aurin.app serverChoice staging` before
-  the first launch (Debug defaults to the live server) and check the Test server badge. Simulator in
-  English, region en_US.
-- Sign-in: existing accounts only (`sample01`, `sample02` with the sample athlete, `gemini01`–`gemini03`
-  empty, all `@test.aurin.health`); staging creates no new accounts. The code comes from the secret
-  `AURIN_STAGING_TEST_CODE`: type it from the variable, never print, log or screenshot it. Sign in once
-  per run; entering the sixth digit submits the code, so do not tap Sign in after it.
-- Known, not bugs: `WeekPlanTests.testSentences` fails in a day-first region; Today's sleep dial puts
-  "min" on its own line by design.
-- The answer: problems first (screen, what happened, screenshot), then what worked.
+## Limits for every agent
 
-## Snapshots before changes
+- Tests and attacks run only on staging.aurin.health or local `wrangler dev`, never on aurin.health, because it
+  holds real users' data.
+- No secrets, keys or anyone's health data in files, commits, pull requests, prompts or the shared home. The owner
+  enters keys himself; agents never read or type them.
+- Users' health data never goes to Gemini, Codex or Grok. Only the owner's own data may, and only when he says so.
+  Sample and synthetic data are fine.
+- Never press "Release This Version" in App Store Connect.
+- This repository is public: unreleased mockups and prompt texts do not belong in it.
+- The app and the site are called only Aurin, on aurin.health (petrfitnessdata.eu only redirects there). The bundle
+  IDs `eu.petrfitnessdata.*` cannot change and are never shown as a name.
+- Sport order everywhere: Ride, Run, Swim, Gym.
 
-Claude Code and Gemini CLI run `scripts/agent-checkpoint.sh` before they edit a file. Codex has no hooks, so Codex runs `bash scripts/agent-checkpoint.sh` itself before it starts editing and again before every larger change. It stores the
-uncommitted changes to tracked files as `refs/checkpoints/<time>` (kept 7 days) without touching the working tree. List them with
-`git for-each-ref refs/checkpoints`, bring a file back with
-`git restore --source=refs/checkpoints/<time> -- <file>`.
-Every commit is a snapshot too. GitHub branch rules keep `main`, `redesign` and `release-*` from deletion
-and force push (the repository deletes a pull request's head branch after the merge, and on 2026-12-17
-that deleted three release branches), and `main` takes only pull requests with green `scripts-check` and
-`test-guard`. `aurin-prompts` is a private repository on a free plan, where GitHub offers no branch rules.
+## A task from start to end
 
-## Writing code
+1. **Claim it.** Claude and Codex have the same rights: either takes a whole task (code, design, tests, docs), reads
+   `aurin-prompts` and writes to the roadmap and `pamet/`. Antigravity and Gemini only review and write test cases.
+   Grok builds and tests, and changes code only when the task asks for it. Mark the task as in progress in the
+   roadmap; if another agent holds it, take another one.
+2. **Start from the latest code.** A cloud snapshot can be days old: `git fetch origin`, branch from `origin/main`
+   (or the branch the task names), `git pull --ff-only` in `src/private` and `aurin-domov` when they are there.
+   Never overwrite uncommitted work. Run `bash scripts/agent-checkpoint.sh` before you edit and before every larger
+   change; only Claude Code and Gemini CLI on a computer have a hook that does it for them.
+3. **Say how it will be checked**, then write the tests that define done before the code and have another agent read
+   them. Do not change an existing test to make your code pass; if a test is wrong, say why under `## Changed
+   tests`.
+4. **Write the simplest code that does the job.** Touch only what the task needs, match the existing style, mention
+   unrelated dead code instead of deleting it (adapted from
+   [andrej-karpathy-skills](https://github.com/multica-ai/andrej-karpathy-skills), MIT). Several small pull requests
+   beat one big one.
+5. **Check it.** Run `bash scripts/check.sh` and follow the `verify` skill. The pull request says what ran and what
+   you saw. A change in `ios-native/` has the `## TestFlight` section. A change in the app's screens also has the line
+   `Approved screen: <id from design/schvalene.md>`; `Approved screen: none, <what the owner approved instead>` for a
+   screen not in the list yet; or `Approved screen: no visual change`. CI fails without it.
+6. **State the cost.** A server or data-loading change: speed, D1 rows read and written, Cloudflare limits. A change
+   to AI features, AI limits, the paywall or prices: `monetization-analyst` confirms that a normal user never hits a
+   limit and every user earns more than they cost after Apple's fee, VAT, AI and Cloudflare.
+7. **Review and merge.** `docs/ai-team.md` says which reviews the change needs; Gemini reviews every pull request.
+   Fix CRITICAL and HIGH findings (defined in `.gemini/styleguide.md`) or have `verifier` refute them, then merge
+   yourself.
+8. **Release** with the `release` skill, tested on staging and in the Grok simulator first; his phone is needed only for
+   what the simulator cannot check (Apple Health, the home widget, Watch). An update keeps everything that worked and
+   adds the new. No "mergni" or "vydej" is needed (owner decision 2026-12-20). A change to payments, accounts, users'
+   data or migrations waits for his one tap in GitHub.
+9. **Leave a trace.** Update the roadmap. A new decision of the owner goes to one file for its subject in `pamet/`;
+   check the latest version first.
 
-Adapted from [andrej-karpathy-skills](https://github.com/multica-ai/andrej-karpathy-skills) (MIT).
+## Git
 
-- Simplest code that does the job: no features, options or abstractions nobody asked for. If 200 lines
-  could be 50, rewrite it.
-- Touch only what the task needs. Match the existing style, leave working code alone, mention unrelated
-  dead code instead of deleting it, and remove only what your own change left unused.
-- Before writing, say how the change will be checked (a test, `scripts/check.sh`, a staging call), then make
-  it pass.
-
-## AI team
-
-Claude Code works here as a product team: the main conversation is the Product Manager, the roles
-are read-only sub agents in `.claude/agents/` (other agents read a role's file and review as that role).
-A task comes with a goal, the reason and what done looks like; the thread picks the roles it needs, and one
-final check (`critic` plus the blind `verifier`) runs before a result goes to the owner or the App Store.
-See [docs/ai-team.md](docs/ai-team.md).
-
-Gemini is the independent second reviewer of every pull request: the Gemini review workflow, or the Gemini
-app in the owner's Chrome while the workflow is off. No merge while a CRITICAL or HIGH comment is open,
-until it is fixed or `verifier` refutes it. For app changes Gemini writes edge-case tests before the code is
-done. See "Gemini in development and testing" in [docs/ai-team.md](docs/ai-team.md).
+- Work on your own branch and open a pull request. Never commit straight to `main` or `redesign`, never force-push a
+  branch someone else pushed.
+- Merging `main` into `redesign` (or back): resolve every conflict by hand. Taking one side for a whole file
+  silently dropped redesign code once.
+- Never use a `release-*` branch as the head of a pull request: GitHub deletes the head after the merge.
+- Bring a file back from a snapshot: `git for-each-ref refs/checkpoints`, then `git restore
+  --source=refs/checkpoints/<time> -- <file>` (kept 7 days).

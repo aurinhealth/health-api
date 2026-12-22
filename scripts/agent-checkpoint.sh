@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Snapshot of uncommitted changes to tracked files before an agent edits a file (see AGENTS.md,
-# "Snapshots before changes"). Stores it as refs/checkpoints/<time> without
+# "A task from start to end"). Stores it as refs/checkpoints/<time> without
 # touching the working tree. At most one snapshot a minute. Keeps 7 days. Never blocks the agent.
 cd "$(git rev-parse --show-toplevel 2>/dev/null)" 2>/dev/null || { echo '{}'; exit 0; }
 name="refs/checkpoints/$(date -u +%Y%m%d-%H%M)"

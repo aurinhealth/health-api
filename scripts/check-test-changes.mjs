@@ -42,7 +42,7 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
     console.error("This pull request removes or rewrites lines of existing tests:");
     for (const file of files) console.error(` - ${file}`);
     console.error('Say why each change is right under "## Changed tests" in the pull request description,');
-    console.error("or keep the old test and fix the code instead (AGENTS.md, Agents have the same working rights).");
+    console.error("or keep the old test and fix the code instead (AGENTS.md, A task from start to end).");
     process.exit(1);
   }
   console.log(files.length ? `Changed tests explained: ${files.join(", ")}` : "No existing test was changed.");
