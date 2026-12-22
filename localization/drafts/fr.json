@@ -7260,7 +7260,6 @@
 "e2d9c7359015ae005dc8":["%#@n@", "reviewed"],
 "e2de62b01718b784b06b":["Traite cette demande brièvement : réponds en 90 mots maximum, une phrase de justification par action. Ne récite pas tout le calendrier.", "reviewed"],
 "e2df807ded076e00c9c6":["Habituel à partir de", "reviewed"],
-"e2e532faa664d5391ab3":["Les groupes musculaires choisis occupent environ {0} min ; ajoute un autre groupe musculaire pour une séance plus longue. ", "reviewed"],
 "e2e6d9d1cb65fea435a5":["jours avec ✓", "reviewed"],
 "e2eb6769d6c76c5a4ad1":["répétitions course-marche ", "reviewed"],
 "e2f1fea86fc023b7840c":["série %@ sur %@", "reviewed"],
@@ -13309,5 +13308,11 @@
 "a37a4205b62911942e5e":["Ta HRV est sous ta plage habituelle : {0} ms.", "reviewed"],
 "680b171a031e1d71c871":["Ta fréquence cardiaque au repos est au-dessus de ta plage habituelle : {0}.", "reviewed"],
 "44017e0764359898b936":["Une séance difficile est prévue demain : {0}.", "reviewed"],
-"6880f14eca88eb0e1bf7":["Encore en récupération : {0}.", "reviewed"]
+"6880f14eca88eb0e1bf7":["Encore en récupération : {0}.", "reviewed"],
+"d271f5757e87fb873aa2":["Cette séance dure environ {0} min au lieu de {1}. ", "reviewed"],
+"208292ebbe99e111944d":["Cette séance dure environ {0} min au lieu de {1} : ta récupération est plus basse aujourd'hui, donc il y a moins de séries. ", "reviewed"],
+"11a0e57988208d3209ea":["Cette séance dure environ {0} min au lieu de {1} : tu enchaînes plusieurs jours de musculation, donc il y a moins de séries. ", "reviewed"],
+"f5c7f77c7fae4e166954":["Cette séance dure environ {0} min au lieu de {1} : je ménage tes jambes pour une séance difficile. ", "reviewed"],
+"130680f1dc5af230c686":["Cette séance dure environ {0} min au lieu de {1} : les muscles fatigués par les derniers entraînements ont moins de séries. ", "reviewed"],
+"eda2417120826d9dd1ad":["Cette séance dure environ {0} min au lieu de {1} ; ajoute un autre groupe musculaire pour une séance plus longue. ", "reviewed"]
 }

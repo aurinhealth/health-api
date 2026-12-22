@@ -1542,6 +1542,7 @@ function choosePlan(context, options = {}) {
         ? L("Na tvoje přání šetřím nohy a trénink soustředím na horní část těla; cviky vybírám podle čerstvosti a nedávné svalové zátěže.", "As you asked, I'm sparing your legs and focusing on the upper body; exercises are chosen by freshness and recent muscle load.")
         : L("Velmi slabá regenerace dnes dočasně omezuje zatížení nohou. Dej přednost odpočinku, případný gym zkrať; nohy znovu zařadíme, až se stav zlepší.", "Very poor recovery temporarily limits leg loading today. Prioritize rest and keep any gym session short; legs come back once you've recovered.")) + sexNote,
       lighterDay: shortAcute,
+      lighterForRecovery: shortAcute,
       protectedLegs: true
     };
   }
@@ -2089,12 +2090,16 @@ function buildStrengthPlan(context, options = {}) {
     const next = ranked.map(() => 0);
     exercises = [];
     const total = Math.max(ranked.length, maxExercises);
+    // Two parts of the shoulder picked by themselves each get an exercise once every group has one: with six
+    // groups' worth of time side and rear shoulders came as side only. All three are one group, Ramena.
+    const partsLeft = parts.length === 2 ? ranked[parts[0]][1] : null;
     for (let added = true; added && exercises.length < total;) {
       added = false;
       for (let g = 0; g < ranked.length && exercises.length < total; g++) {
         while (next[g] < ranked[g].length && exercises.includes(ranked[g][next[g]])) next[g]++;
         if (next[g] < ranked[g].length) { exercises.push(ranked[g][next[g]++]); added = true; }
       }
+      if (partsLeft && !exercises.includes(partsLeft) && exercises.length < total) exercises.push(partsLeft);
     }
   } else if (planPhase) {
     // A training plan's phase (training-plans.js): its exercises, each the first
@@ -2292,7 +2297,12 @@ function buildStrengthPlan(context, options = {}) {
   // leaves out its last exercise, so it is lighter in fact and not only by name.
   if (chosen.lighterDay && !coachSession) {
     const names = [...new Set(rows.filter(r => r[0] === 'WORK').map(r => r[1]))], setsOf = name => new Set(rows.filter(r => r[0] === 'WORK' && r[1] === name).map(r => r[2])).size;
-    if (names.length > 2 && names.every(name => setsOf(name) <= 2)) { for (let i = rows.length - 1; i >= 0; i--) if (rows[i][1] === names.at(-1)) rows.splice(i, 1); configure(); routinesNow(); timing = measure(); }
+    // A chosen group keeps its only exercise: the last one of a group with two goes instead, or none
+    // (Upper back, Lats, Rear shoulders, Biceps came without a shoulder exercise, Petr 2026-12-22).
+    const wholeShoulder = focusMuscles && SHOULDER_PARTS.every(id => focusMuscles.includes(id));
+    const chosenGroup = name => { const base = EXERCISES[name]?.variantOf ?? name, id = focusMuscles.find(g => FOCUS_GROUPS[g].exercises.includes(name) || FOCUS_GROUPS[g].exercises.includes(base)); return wholeShoulder && SHOULDER_PARTS.includes(id) ? 'shoulders' : id; };
+    const dropped = focusMuscles ? names.findLast(name => names.some(other => other !== name && chosenGroup(other) === chosenGroup(name))) : names.at(-1);
+    if (dropped && names.length > 2 && names.every(name => setsOf(name) <= 2)) { for (let i = rows.length - 1; i >= 0; i--) if (rows[i][1] === dropped) rows.splice(i, 1); configure(); routinesNow(); timing = measure(); }
   }
   for (let i = loadEstimates.length - 1; i >= 0; i--) {
     loadEstimates[i].sets = rows.filter(r => r[0] === 'WORK' && r[1] === loadEstimates[i].exercise).length;
@@ -2304,9 +2314,21 @@ function buildStrengthPlan(context, options = {}) {
     .map(id => wholeShoulder && id === SHOULDER_PARTS[0] ? L('Ramena', 'Shoulders') : FOCUS_GROUPS[id].label).join(', ');
   const legCaution = explicitLegs && nearRide.protect;
   const cautionText = legCaution ? nearRide.reason + L(' Nohy proto mají nejvýše 3 série a je potřeba u nich držet rezervu 2–3 opakování.', ' So the legs get at most 3 sets and you should keep 2–3 reps in reserve on them.') : '';
-  // Chosen groups that fill well under the time say so, instead of stacking more of the same.
-  const shortText = focusMuscles && timing.estimatedMinutes < requestedMinutes * .75 ? L('Zvolené partie vyplní asi ' + timing.estimatedMinutes + ' min; na delší trénink přidej další partii. ', 'The chosen muscle groups fill about ' + timing.estimatedMinutes + ' min; add another muscle group for a longer workout. ') : '';
-  const baseRationale = focusMuscles ? L('Zvolené partie: ', 'Chosen muscle groups: ') + focusLabels + L('. Cviky zohledňují nedávné posilování, regeneraci a cyklistickou zátěž. ', '. The exercises take recent strength work, recovery and cycling load into account. ') + shortText + cautionText : chosen.rationale + (cautionText ? ' ' + cautionText : '');
+  // A session well under the chosen time says its real length and why, before the goal: the app folds the
+  // text to two lines, and 65 minutes with 10 sets looked like a mistake (Petr 2026-12-22).
+  const realMinutes = timing.estimatedMinutes + routineMinutes();
+  const spares = chosen.protectedLegs && loadEstimates.some(e => LEG_MUSCLES.has(EXERCISES[e.exercise]?.muscle));
+  const tired = factor < .9 || loadEstimates.some(e => e.reducedDose || (muscleLoad.get(EXERCISES[e.exercise]?.muscle) || 0) >= 2.5);
+  const canAdd = focusMuscles && focusMuscles.length - (wholeShoulder ? 2 : 0) < 5;
+  const lengthText = !(Number(options.durationMinutes) > 0) || realMinutes >= sessionMinutes - 10 ? ''
+    : deload ? L('Trénink zabere asi ' + realMinutes + ' min místo ' + sessionMinutes + '. ', 'This workout takes about ' + realMinutes + ' min instead of ' + sessionMinutes + '. ')
+    : chosen.lighterForRecovery || !chosen.lighterDay && Number(context?.adaptive?.strengthVolumeModifier) < .9 ? L('Trénink zabere asi ' + realMinutes + ' min místo ' + sessionMinutes + ': regenerace je dnes slabší, proto má méně sérií. ', 'This workout takes about ' + realMinutes + ' min instead of ' + sessionMinutes + ': your recovery is lower today, so it has fewer sets. ')
+    : chosen.lighterDay ? L('Trénink zabere asi ' + realMinutes + ' min místo ' + sessionMinutes + ': cvičíš několik dní v řadě, proto má méně sérií. ', 'This workout takes about ' + realMinutes + ' min instead of ' + sessionMinutes + ': you have several gym days in a row, so it has fewer sets. ')
+    : legCaution || spares ? L('Trénink zabere asi ' + realMinutes + ' min místo ' + sessionMinutes + ': nohy šetřím kvůli náročnému tréninku. ', 'This workout takes about ' + realMinutes + ' min instead of ' + sessionMinutes + ': I\'m sparing your legs for a hard session. ')
+    : tired ? L('Trénink zabere asi ' + realMinutes + ' min místo ' + sessionMinutes + ': svaly unavené z posledních tréninků mají méně sérií. ', 'This workout takes about ' + realMinutes + ' min instead of ' + sessionMinutes + ': muscles tired from recent training get fewer sets. ')
+    : canAdd ? L('Trénink zabere asi ' + realMinutes + ' min místo ' + sessionMinutes + '; na delší trénink přidej další partii. ', 'This workout takes about ' + realMinutes + ' min instead of ' + sessionMinutes + '; add another muscle group for a longer one. ')
+    : L('Trénink zabere asi ' + realMinutes + ' min místo ' + sessionMinutes + '. ', 'This workout takes about ' + realMinutes + ' min instead of ' + sessionMinutes + '. ');
+  const baseRationale = focusMuscles ? L('Zvolené partie: ', 'Chosen muscle groups: ') + focusLabels + L('. Cviky zohledňují nedávné posilování, regeneraci a cyklistickou zátěž. ', '. The exercises take recent strength work, recovery and cycling load into account. ') + cautionText : chosen.rationale + (cautionText ? ' ' + cautionText : '');
   const fmtDay = d => new Date(d + 'T12:00:00Z').toLocaleDateString(L('cs-CZ', 'en-GB'), { weekday: 'short', day: 'numeric', month: L('numeric', 'short'), timeZone: 'UTC' });
   // "po 7. 12., út 8. 12. a ne 13. 12." (the Czech date keeps its dot, the sentence adds no second one).
   // In date order (TF 671: "Sun 6 Dec, Sat 12 Dec, Sun 13 Dec and Thu 10 Dec").
@@ -2325,7 +2347,7 @@ function buildStrengthPlan(context, options = {}) {
   const goalText = goalLine ? (chosenGoal === 'auto' ? L('Cíl podle tvého sportu – ', 'Goal from your sport – ') : L('Cíl ', 'Goal ')) + goalLine + '. ' : '';
   const wishText = added.length ? L('Víc partie ' + added.map(g => FOCUS_GROUPS[g].label.toLowerCase()).join(', ') + ', jak sis přál. ', 'More ' + added.map(g => FOCUS_GROUP_EN[g] || g).join(', ') + ', as you asked. ') : '';
   const brokenText = broken.length ? L('Mimo provoz: ' + broken.map(stationName).join(', ') + '. ', 'Out of order: ' + broken.map(stationName).join(', ') + '. ') : '';
-  const rationale = goalText + wishText + brokenText + (firstSession ? L('První trénink v aplikaci: váhy jsou opatrný odhad a žádná série nejde do selhání; po zapsání skutečných vah se další trénink řídí tvými výkony. ', 'Your first workout in the app: weights are a careful estimate and no set goes to failure; once you log your actual weights, the next workout follows your performance. ') : '') + baseRationale + (pain.parts.length ? L(' Podle toho, co si trenér pamatuje o bolesti (' + pain.parts.join(', ') + '), vynechávám cviky, které ji zatěžují.', ' From what the coach remembers about pain (' + pain.parts.join(', ') + '), I leave out exercises that load it.') : '') + (sportLoad.size?L(' Zátěž z ostatních sportů upravuje dávku zapojených svalů; nenahrazuje jejich silový trénink.', ' Load from other sports adjusts the dose for the muscles involved; it doesn\'t replace their strength training.'):'') + (nearby.length ? L(' Cviky se liší od plánu na ' + nearby.join(' a ') + '.', ' The exercises differ from the plan for ' + nearby.join(' and ') + '.') : '') + (swapped.length ? L(' Po třech trénincích bez posunu nová varianta: ', ' A new variant after three sessions without progress: ') + swapped.join(', ') + '.' : '') + (jump ? L(' Jednou týdně na začátku krátké výskoky (' + jump + '): pružnější šlachy a úspornější běh.', ' Once a week short jumps at the start (' + jump + '): springier tendons and a more economical stride.') : '');
+  const rationale = lengthText + goalText + wishText + brokenText + (firstSession ? L('První trénink v aplikaci: váhy jsou opatrný odhad a žádná série nejde do selhání; po zapsání skutečných vah se další trénink řídí tvými výkony. ', 'Your first workout in the app: weights are a careful estimate and no set goes to failure; once you log your actual weights, the next workout follows your performance. ') : '') + baseRationale + (pain.parts.length ? L(' Podle toho, co si trenér pamatuje o bolesti (' + pain.parts.join(', ') + '), vynechávám cviky, které ji zatěžují.', ' From what the coach remembers about pain (' + pain.parts.join(', ') + '), I leave out exercises that load it.') : '') + (sportLoad.size?L(' Zátěž z ostatních sportů upravuje dávku zapojených svalů; nenahrazuje jejich silový trénink.', ' Load from other sports adjusts the dose for the muscles involved; it doesn\'t replace their strength training.'):'') + (nearby.length ? L(' Cviky se liší od plánu na ' + nearby.join(' a ') + '.', ' The exercises differ from the plan for ' + nearby.join(' and ') + '.') : '') + (swapped.length ? L(' Po třech trénincích bez posunu nová varianta: ', ' A new variant after three sessions without progress: ') + swapped.join(', ') + '.' : '') + (jump ? L(' Jednou týdně na začátku krátké výskoky (' + jump + '): pružnější šlachy a úspornější běh.', ' Once a week short jumps at the start (' + jump + '): springier tendons and a more economical stride.') : '');
   snapDumbbells(rows, context?.trainingSetup?.dumbbellWeights);
   assignIntensities(rows, { phaseRpe: planPhase?.rpe });
   if(!rows.some(r=>r[0]==='WORK'))throw new Error(L('Pro toto vybavení nebyl nalezen vhodný cvik. Uprav vybavení v průvodci.', 'No suitable exercise was found for this equipment. Adjust your equipment in the setup guide.'));
