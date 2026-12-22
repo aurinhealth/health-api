@@ -372,7 +372,9 @@ struct RootView: View {
             }
             // The bar and its shade come with Today after the setup, not before it (Petr, TF 675).
             .animation(.easeOut(duration: 0.5), value: tabsShown)
-            .sheet(isPresented: $showSettings) { SettingsView().fullTextSize() }
+            // A source, the readings or the profile may have changed there: Today and the open tab
+            // load again, the other tabs when they open.
+            .sheet(isPresented: $showSettings, onDismiss: { Task { await model.followNewHealthData() } }) { SettingsView().fullTextSize() }
             .onChange(of: openSheet) { _, sheet in
                 if let sheet { ScreenTrail.visit(sheet) } else { ScreenTrail.visit(model.tab, model.paths[model.tab]?.last) }
             }
