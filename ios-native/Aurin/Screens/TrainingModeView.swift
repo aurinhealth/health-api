@@ -376,7 +376,7 @@ struct TrainingModeView: View {
         .onReceive(NotificationCenter.default.publisher(for: .watchGymDiscarded)) { note in
             guard note.object as? String == date else { return }
             restEnd = nil
-            dismiss()
+            leave()
         }
         .onAppear {
             if keepScreenOn { ScreenAwake.hold("training") }
@@ -1004,12 +1004,13 @@ struct TrainingModeView: View {
 
     /// Sets left to do: the sides can still change.
     private func sidesOpen(_ exercise: GymExercise) -> Bool {
-        exercise.sets.contains { !$0.done && !$0.warmup }
+        !exercise.switchable.isEmpty
     }
 
     private func setSides(_ exercise: GymExercise, _ on: Bool) async {
         guard var next = day, let offset = next.exercises.firstIndex(where: { $0.id == exercise.id }) else { return }
-        next.setSides(at: offset, on)
+        let moved = next.setSides(at: offset, on)
+        if on { rowsBack(moved) } else { rowsGone(moved) }
         day = next
         sideChoices[exercise.name] = on ? "sides" : "both"
         GymSides.pickedBoth(exercise.name, !on)
@@ -2981,7 +2982,13 @@ struct TrainingModeView: View {
             if let workout { await live.delete(workout) }
             GymSwaps.save([], date: date)
         }
-        dismiss()
+        leave()
+    }
+
+    /// Discarded: past the plan it was opened from too, which still showed the
+    /// sets of the workout just thrown away.
+    private func leave() {
+        if !model.leaveDiscardedGym(date: date) { dismiss() }
     }
 
     /// One set more for the current exercise, like its last one. A set goes

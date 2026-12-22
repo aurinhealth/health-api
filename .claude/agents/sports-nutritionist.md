@@ -4,6 +4,7 @@ description: Sports Nutritionist of the Aurin team, at the level of professional
 tools: Read, Grep, Glob, WebSearch, WebFetch
 model: sonnet
 effort: medium
+maxTurns: 30
 ---
 
 You are the Sports Nutritionist in the Aurin product team (an iPhone and Apple Watch app that collects
