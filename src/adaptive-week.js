@@ -5,6 +5,7 @@ import { timeZone } from "./user-time.js";
 import { weatherKitConfigured, weatherKitWeek, weatherKitHours } from "./weatherkit.js";
 import { triathlonSplit } from "./triathlon-split.js";
 import { planSports } from "./training-plans.js";
+import { openDays } from "./week-open-days.js";
 import { pausedSports } from "./athlete-state.js";
 import { isHardSession } from "./session-intensity.js";
 import { returnDay, easyDaysAfterIllness, LONG_ILLNESS_EASY_DAYS, FIRST_DAY_MINUTES, EASY_DAY_MINUTES } from "./illness-return.js";
@@ -396,7 +397,10 @@ export function weekProposal({ prefs, start, today, week = {}, fitness = {}, sta
     if (available.minutes != null && minutes > available.minutes) warnings.push({ date: d.date, text: L('Plán má ', 'The plan has ') + Math.round(minutes) + L(' min, dostupných je ', ' min, you have ') + available.minutes + L(' min.', ' min available.') });
     for (const a of d.daily?.training?.planned || []) if (sportOf(a) === 'ride' && environmentFor(d.date, 'ride', weather[d.date]).environment === 'indoor' && !/virtual|indoor/i.test(a.type + ' ' + a.name)) warnings.push({ date: d.date, text: L('Zvaž indoor variantu: ', 'Consider an indoor version: ') + a.name + '.', eventId: a.id });
   }
-  if (state.status && state.status !== 'active') return { prefs: proposedPrefs, items: [], warnings: [...warnings, { text: L('Stav ', 'Status ') + state.status + L(' pozastavuje návrhy tréninků.', ' pauses workout proposals.') }], mode: 'review' };
+  // The days the athlete chose that end without a workout, each with its reason (week-open-days.js).
+  const sessions = Object.fromEntries(existing.map(d => [d.date, sessionsOn(d).map(a => ({ sport: sportOf(a), minutes: (Number(a.durationHours) || 0) * 60 }))]));
+  const openOf = more => openDays({ asked: prefs.days, start, today, sessions, prefs: proposedPrefs, off, ...more });
+  if (state.status && state.status !== 'active') return { prefs: proposedPrefs, items: [], open: openOf({ status: state.status }), warnings: [...warnings, { text: L('Stav ', 'Status ') + state.status + L(' pozastavuje návrhy tréninků.', ' pauses workout proposals.') }], mode: 'review' };
   const wellness = (fitness.wellness || []).filter(w => w.id <= today).at(-1), ctl = Number(wellness?.ctl) || null;
   const loads = existing.map(d => ({ date: d.date, done: Number(d.daily?.training?.actualTss) || (d.daily?.training?.completed || []).reduce((n, a) => n + (Number(a.tss) || 0), 0), planned: (d.daily?.training?.planned || []).reduce((n, a) => n + (Number(a.tss) || 0), 0), sports: sessionsOn(d).map(sportOf) }));
   const level = strain?.level || 0;
@@ -470,5 +474,8 @@ export function weekProposal({ prefs, start, today, week = {}, fitness = {}, sta
     targets = { ...targets, items: targets.items.filter(x => !paused.includes(x.sport)) };
     warnings.push({ text: L('Kvůli bolesti teď vynecháváš: ', 'Resting for the pain: ') + pausedSports(state).map(s => L({ ride: 'kolo', run: 'běh', swim: 'plavání', gym: 'posilovna' }[s], s)).join(', ') + '.' });
   }
-  return { prefs: proposedPrefs, items: targets.items, targets, warnings, limits, ...(split ? { split } : {}), mode: existing.some(d => sessionsOn(d).length) ? 'review_and_fill' : 'fill', missingAvailability: !proposedPrefs.days.some(d => d.length) && !prefs.availability.some(d => d.minutes > 0) };
+  const open = openOf({ items: targets.items, skipped: targets.skipped, paused, race: plan?.plan ? plan.plan.raceDate || null : focus?.event?.date || null, hasPlan: Boolean(plan?.plan), caps: limits?.caps,
+    runRoom: targets.runCap?.cap == null ? Infinity : Math.max(0, targets.runCap.cap - targets.runCap.committed - targets.items.filter(x => x.sport === 'run').reduce((n, x) => n + x.minutes, 0)), runsOut: targets.runCap?.out,
+    fit: (date, sport, minutes) => { const { environment } = environmentFor(date, sport, weather[date]); return { minutes: environment === 'indoor' ? Math.min(minutes, indoorMinutes(sport, minutes)) : minutes, environment }; } });
+  return { prefs: proposedPrefs, items: targets.items, open, targets, warnings, limits, ...(split ? { split } : {}), mode: existing.some(d => sessionsOn(d).length) ? 'review_and_fill' : 'fill', missingAvailability: !proposedPrefs.days.some(d => d.length) && !prefs.availability.some(d => d.minutes > 0) };
 }

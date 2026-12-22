@@ -588,7 +588,7 @@ export function capRunVolume(targets, runCap, committed = 0) {
   if (!kept.length) return { ...targets, runCap: info };
   while (kept.length && Math.min(...shares) < 20) { const out = shares.indexOf(Math.min(...shares)); kept = kept.filter((_, i) => i !== out); shares = kept.length ? share(kept) : []; }
   const items = targets.items.filter(x => x.sport !== "run" || x.role === "race" || kept.includes(x)).map(x => { if (x.sport !== "run" || x.role === "race") return x; const minutes = shares[kept.indexOf(x)], intensity = x.intensity || RUN_IF[x.role] || .78; return { ...x, minutes, tss: Math.round(minutes / 60 * intensity * intensity * 100), capped: true, cappedFrom: x.cappedFrom ?? x.minutes }; });
-  return { ...targets, items, runCap: { ...info, proposed: items.filter(x => x.sport === "run").reduce((n, x) => n + x.minutes, 0), limited: true } };
+  return { ...targets, items, runCap: { ...info, proposed: items.filter(x => x.sport === "run").reduce((n, x) => n + x.minutes, 0), limited: true, out: runs.filter(x => x.role !== "race" && !kept.includes(x)).map(x => x.date) } };
 }
 // Running minutes a day adds to the week: the done runs before today, the
 // planned ones after it, and today the planned run until a done run (taken
