@@ -89,7 +89,7 @@ struct CoachView: View {
     @AppStorage("coach.aiNoteSeen") private var aiNoteSeen = false
 
     init(view: String = "today", date: String? = nil, subject: CoachSubject? = nil, openChat: Int? = nil,
-         keepChat: @escaping (Int) -> Void = { _ in }, ask: String? = nil, preview: [Bubble] = []) {
+         keepChat: @escaping (Int) -> Void = { _ in }, ask: String? = nil, preview: [Bubble] = [], previewUsedUp: Bool = false) {
         self.view = view
         self.date = date
         self.subject = subject
@@ -98,6 +98,7 @@ struct CoachView: View {
         self.ask = ask
         // Snapshot tests draw a chat without asking the server.
         _messages = State(initialValue: preview)
+        _usedUp = State(initialValue: previewUsedUp)
     }
 
     struct Bubble: Identifiable, Equatable {
@@ -194,7 +195,7 @@ struct CoachView: View {
                                            proDot: hasPro == false,
                                            openRoute: { route in dismiss(); model.open(route) },
                                            training: model.training,
-                                           askWhy: sending || bubble.id != messages.last?.id ? nil : { why in input = why; Task { await send() } },
+                                           askWhy: sending || usedUp || bubble.id != messages.last?.id ? nil : { why in input = why; Task { await send() } },
                                            askFollowUp: sending || usedUp ? nil : { q in input = q; Task { await send() } })
                                     .id(bubble.id)
                             }
@@ -415,9 +416,11 @@ struct CoachView: View {
         return []
     }
 
-    /// The topics on the opening without a subject (the subject has its own questions).
+    /// The topics on the opening without a subject (the subject has its own questions);
+    /// with the week's messages used up under any conversation, only the questions
+    /// answered from data (free, no AI).
     private var showsTopics: Bool {
-        messages.isEmpty && current == nil && !sending && !usedUp && !needsConsent && !needsSubscription && !focused
+        (usedUp || messages.isEmpty && current == nil) && !sending && !needsConsent && !needsSubscription && !focused
     }
 
     /// The main endurance sport of the week, for the topics' questions.
@@ -429,11 +432,12 @@ struct CoachView: View {
     private func topicPrompts(_ topic: CoachTopic) -> [CoachTopicPrompt] {
         let sessions = model.training?.sessions
         // Not loaded yet counts as data: only a known gap leaves a question out (audit K17).
-        return topic.prompts(sport: mainSport, weighs: model.health?.weight != nil,
+        let prompts = topic.prompts(sport: mainSport, weighs: model.health?.weight != nil,
                              planned: (sessions ?? []).contains { $0.status != "done" },
                              sleeps: model.health.map(CoachTopic.enoughNights) ?? true,
                              hrv: model.health.map { $0.hrv?.series.isEmpty == false || $0.restingHR?.series.isEmpty == false } ?? true,
                              trained: sessions.map { $0.contains { $0.status == "done" && $0.sport != "walk" } } ?? true)
+        return CoachTopic.offered(prompts, usedUp: usedUp)
     }
 
     /// The AI consent with the onboarding's full text (AIConsentCard); the
@@ -479,10 +483,10 @@ struct CoachView: View {
                     .padding(.bottom, 6)
             }
             if showsTopics {
-                if let topic {
+                if let topic, !topicPrompts(topic).isEmpty {
                     CoachTopicQuestions(prompts: topicPrompts(topic), back: { withMotion { self.topic = nil } },
                                         send: { prompt in Task { await ask(prompt) } },
-                                        fill: { prompt in input = prompt.text; filled = prompt; focused = true })
+                                        fill: usedUp ? nil : { prompt in input = prompt.text; filled = prompt; focused = true })
                 } else {
                     CoachTopicCards(topics: CoachTopic.allCases.filter { !topicPrompts($0).isEmpty }) { picked in withMotion { topic = picked } }.padding(.bottom, 4)
                 }
@@ -1121,17 +1125,21 @@ struct CoachView: View {
             await send()
             return
         }
-        if !again { input = "" }
+        // Used up: a message the limit refused waits in the field (audit K14).
+        if !again, !usedUp { input = "" }
         error = nil
         aiNoteSeen = true
         messages.removeAll { $0.mine && $0.failed != nil }
         let mine = Bubble(mine: true, text: prompt.text)
         messages.append(mine)
         sending = true
+        // Used up: the answer gets the room, the topics come back under it.
+        if usedUp { topic = nil }
         let result = try? await model.api.dataAnswer(intent: intent, range: prompt.range, chatId: chatId, ghost: ghost)
         sending = false
         // The data did not load: said under the question with Try again, no AI instead.
-        if let failure = result?.failure {
+        // Used up, no answer at all says so too: the coach (AI) can't step in.
+        if let failure = result?.failure ?? (usedUp && result?.card == nil ? L10n.tr("Odpověď z dat se teď nepodařilo načíst.") : nil) {
             edit(mine.id) { $0.failed = failure; $0.prompt = prompt }
             return
         }

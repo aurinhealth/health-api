@@ -4667,7 +4667,8 @@
 "V %@" = "At %@";
 "Tvůj plán jede dál" = "Your plan keeps going";
 "Co funguje i bez zpráv" = "What still works without messages";
-"Karty kouče dál potvrdíš a plán na týden přijde jako obvykle." = "You can still confirm the coach's cards, and your week plan arrives as usual.";
+"Karty kouče dál potvrdíš, plán na týden přijde jako obvykle a otázky na tvoje data dole jsou zdarma." = "You can still confirm the coach's cards, your week plan arrives as usual, and the questions about your data below are free.";
+"Odpověď z dat se teď nepodařilo načíst." = "Couldn't load the answer from your data.";
 "Cvik" = "Exercise";
 "Nově" = "New";
 "%@: teď %@, nově %@" = "%1$@: now %2$@, new %3$@";

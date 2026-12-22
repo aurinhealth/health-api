@@ -597,6 +597,15 @@ final class SnapshotTests: XCTestCase {
                                 CoachView.Bubble(mine: true, text: "And move Saturday's ride to Sunday"), move, failed])
                 .environment(model).environment(\.locale, L10n.locale)
         }
+        // The week's messages used up: the free questions from data stay above the field.
+        try render("coach-used-up", window: true) {
+            CoachView(preview: [CoachView.Bubble(mine: true, text: "Why upper body tonight and not legs?"), answer], previewUsedUp: true)
+                .environment(model).environment(\.locale, L10n.locale)
+        }
+        try render("coach-used-up-large", window: true) {
+            CoachView(previewUsedUp: true)
+                .environment(model).environment(\.locale, L10n.locale).environment(\.dynamicTypeSize, .accessibility1)
+        }
         try render("coach-chat-cards", height: 1500) {
             VStack(spacing: 18) {
                 ActionCard(action: actions[0], result: nil, decide: { _ in })

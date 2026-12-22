@@ -30,6 +30,18 @@ import XCTest
         XCTAssertEqual(intents(sleeps: true, hrv: true, weighs: true, trained: true), ["sleep_avg", "hrv_rhr", "weight"])
     }
 
+    /// The week's messages used up: only the free questions from data stay.
+    func testOnlyDataQuestionsAfterTheLimit() {
+        func offered(_ topic: CoachTopic, usedUp: Bool) -> [CoachTopicPrompt] {
+            CoachTopic.offered(topic.prompts(sport: "ride", weighs: true, planned: true), usedUp: usedUp)
+        }
+        XCTAssertEqual(offered(.numbers, usedUp: true).count, 3)
+        XCTAssertEqual(offered(.plan, usedUp: true).map(\.intent), ["next_workout", "plan_compliance"])
+        XCTAssertTrue(offered(.age, usedUp: true).isEmpty)
+        XCTAssertTrue(offered(.gym, usedUp: true).isEmpty)
+        for topic in CoachTopic.allCases { XCTAssertEqual(offered(topic, usedUp: false).count, 3) }
+    }
+
     /// The renewal by the server's day and the bought messages apart (audit K3).
     func testAllowanceRenewalAndCounter() {
         L10n.setLanguage("en")
