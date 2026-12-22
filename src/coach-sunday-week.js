@@ -8,7 +8,7 @@ import { ensureAssistantChats, ownedChat } from './assistant-chats.js';
 import { readGymPlan, saveGymPlan, cancelGymPlan, restoreGymPlan } from './gym-plan-store.js';
 import { planStarted } from './coach-gym-adjustment.js';
 import { deletePlannedEvent, isStrengthEvent } from './planned-events.js';
-import { gymEventOn, localWorkout, editLocalWorkout, restoreLocalWorkout, ensureLocalWorkouts } from './local-workouts.js';
+import { GYM_KEY, gymEventOn, localWorkout, editLocalWorkout, restoreLocalWorkout, ensureLocalWorkouts } from './local-workouts.js';
 import { ensureTrainingTables } from './workout-library.js';
 import { writeStrengthPlanToIntervals } from './intervals-strength.js';
 import { gymPlanMinutes, gymRunning, gymDoneMinutes } from './plan-context.js';
@@ -123,7 +123,7 @@ export async function clearDraftWeek(env, { dates, started }, backups) {
     if (gym.stored && gymStarted(gym.values)) started.add(date);
     else if (gym.stored && !gym.cancelled) {
       const event = await gymEventOn(db, date);
-      backups.push({ date, oldGymValues: gym.values, oldGymTime: event ? JSON.parse(event.event_json).start_date_local?.slice(11, 16) || null : null });
+      backups.push({ date, oldGymValues: gym.values, oldGymEventId: event?.id || null, oldGymTime: event ? JSON.parse(event.event_json).start_date_local?.slice(11, 16) || null : null });
       await cancelGymPlan(db, date);
     }
     const planned = (await db.prepare("SELECT external_id FROM health_datapoints WHERE user_id=? AND source_family='local' AND data_type='planned-workout' AND start_time>=? AND start_time<?").bind(db.userId, date, shiftDate(date, 1)).all()).results || [];
@@ -149,12 +149,12 @@ const scheduleLinkOf = (db, localId) => db.prepare('SELECT sport,workout_id,fami
 export async function undoDraftWeek(env, backups, today) {
   const db = env.DB;
   await ensureTrainingTables(db); await ensureLocalWorkouts(db);
-  const gone = [], back = [], hasGym = new Set(), revive = new Set(), blocked = new Set();
+  const gone = [], back = [], planEvent = new Map(), revive = new Set(), blocked = new Set();
   const gymDays = new Set(backups.flatMap(b => b.oldGymValues || b.gymDate ? [b.date] : []));
   for (const date of gymDays) {
     const now = await readGymPlan(db, date, { includeCancelled: true });
-    const old = backups.find(b => b.date === date && b.oldGymValues)?.oldGymValues;
-    if (old) hasGym.add(date);
+    const saved = backups.find(b => b.date === date && b.oldGymValues), old = saved?.oldGymValues;
+    if (saved) planEvent.set(date, saved.oldGymEventId);
     const same = old && JSON.stringify(now.values) === JSON.stringify(old);
     if (now.stored && gymStarted(now.values) && !(now.cancelled && same)) blocked.add(date);
     // A save before 2026-12-22 could take a gym with sets in it: it comes back on a day gone by too.
@@ -164,10 +164,14 @@ export async function undoDraftWeek(env, backups, today) {
     const id = String(b.newEventId || b.oldLocalEventId || '').replace(/^planned:/, '');
     const row = id ? await localWorkout(db, id) : null, event = row ? JSON.parse(row.event_json) : null;
     const gym = Boolean(b.gymDate || b.oldGymValues || (event && isStrengthEvent(event)));
+    // The calendar entry of the day's plan. Another gym of the day (a class planned by hand) is a workout
+    // like any other; a backup from before 2026-12-23 does not name the entry, its key does.
+    const entry = planEvent.get(b.date);
+    const ofPlan = gym && Boolean(b.oldLocalEventId) && (entry === undefined ? row.event_key.startsWith(GYM_KEY) && !row.event_key.includes(':moved:') : entry === id);
     // A saved workout by the day it is on now: it may have been moved since.
     const day = b.newEventId && row && row.status !== 'deleted' ? eventDay(event) : b.date;
     if (day < today && !(gym && revive.has(b.date))) continue;
-    if (gym && blocked.has(b.date) && !b.newEventId) continue;
+    if (blocked.has(b.date) && (b.oldGymValues || ofPlan)) continue;
     if (row && (row.status === 'completed' || (row.status !== 'deleted' && (await scheduleLinkOf(db, id))?.status === 'completed'))) continue;
     if (b.newEventId) {
       if (day !== b.date) {
@@ -175,15 +179,17 @@ export async function undoDraftWeek(env, backups, today) {
         if (gym) { const plan = await readGymPlan(db, day, { includeCancelled: true }); if (plan.stored && gymStarted(plan.values)) continue; }
       } else if (gym && blocked.has(b.date)) continue;
     }
-    // The old gym comes back from its values (restoreGym), with its own calendar entry.
-    if (b.oldLocalEventId && gym && hasGym.has(b.date)) continue;
+    // The plan's entry comes back from the plan's values (restoreGym).
+    if (ofPlan && planEvent.has(b.date)) continue;
     if (b.newEventId || b.gymDate) gone.push({ ...b, day, newGym: Boolean((b.newGym ?? b.gymDate) && !blocked.has(b.date) && (b.date >= today || revive.has(b.date))) });
     else back.push({ ...b, oldEventDeleted: b.oldEventDeleted ?? Boolean(b.oldLocalEventId) });
   }
   // The same library workout saved again is on the old one's row: a row that stays is not moved back.
   const goneIds = new Set(gone.map(b => String(b.newEventId || '').replace(/^planned:/, '')));
   const kept = new Set(backups.map(b => String(b.newEventId || '').replace(/^planned:/, '')).filter(id => id && !goneIds.has(id)));
-  back.splice(0, back.length, ...back.filter(b => !kept.has(b.oldLocalEventId)));
+  // The plans go last, so undoRecalcBackups (newest first) puts them back before the day's other gyms.
+  const old = back.splice(0).filter(b => !kept.has(b.oldLocalEventId));
+  back.push(...old.filter(b => !b.oldGymValues), ...old.filter(b => b.oldGymValues));
   if (!gone.length && !back.length && backups.length && backups.every(b => b.date < today)) throw new Error(L('Tenhle týden už skončil.', 'That week is already over.'));
   const isNow = async (id, deleted) => { const row = await localWorkout(db, String(id).replace(/^planned:/, '')); return row && (row.status === 'deleted') === deleted; };
   const ops = {
@@ -199,6 +205,8 @@ export async function undoDraftWeek(env, backups, today) {
     restoreGym: async (date, values, time) => {
       await saveGymPlan(db, date, values);
       await restoreGymPlan(db, date);
+      // Its entry was moved to a day with its own gym: that one comes back there.
+      if (planEvent.get(date) === null) return;
       await writeStrengthPlanToIntervals(env, { date, rows: values.slice(7), planName: values[2]?.[3] || L('Posilovna', 'Gym'), rationale: values[3]?.[1] || '' }, { durationMinutes: gymPlanMinutes(values) || 60, ...(time ? { startTime: time } : {}) });
     }
   };
