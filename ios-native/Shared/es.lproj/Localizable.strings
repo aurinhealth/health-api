@@ -1350,7 +1350,6 @@
 "Nákupy se nepodařilo obnovit: %@" = "No se pudieron restaurar las compras: %@";
 "Aurin Pro je obnovené a aktivní." = "Aurin Pro se ha restaurado y está activo.";
 "Na tomto Apple ID jsme žádné aktivní předplatné Aurin Pro nenašli." = "No hemos encontrado ninguna suscripción activa a Aurin Pro en este ID de Apple.";
-"Týden zdarma končí za 2 dny" = "Tu semana gratis termina en 2 días";
 "Pak začne roční předplatné Aurin Pro za %@. Zrušit ho můžeš v Nastavení → Aurin Pro." = "Después empieza tu plan anual de Aurin Pro por %@. Puedes cancelarlo en Ajustes → Aurin Pro.";
 "Domácí" = "Casa";
 "Místo" = "Lugar";
@@ -4483,7 +4482,6 @@
 "V %@" = "A las %@";
 "Tvůj plán jede dál" = "Tu plan sigue";
 "Co funguje i bez zpráv" = "Lo que sigue funcionando sin mensajes";
-"Karty kouče dál potvrdíš a plán na týden přijde jako obvykle." = "Puedes seguir confirmando las tarjetas del entrenador y recibirás tu plan semanal como siempre.";
 "Cvik" = "Ejercicio";
 "Nově" = "Nuevo";
 "%@: teď %@, nově %@" = "%1$@: ahora %2$@, nuevo %3$@";
@@ -5884,3 +5882,12 @@
 "Trénink jsi mezitím upravil, takže se změny od kouče nepoužily." = "Has editado el entrenamiento mientras tanto, así que los cambios del entrenador no se han aplicado.";
 "odebráno" = "quitado";
 "Zprávy navíc: %lld." = "Mensajes extra: %lld.";
+"Cíl splněn" = "Objetivo cumplido";
+"Týden zdarma končí za 3 dny" = "Tu semana gratis termina en 3 días";
+"Můžu ho dát v kratším bazénu?" = "¿Puedo hacerlo en una piscina más corta?";
+"Jak se mi tohle plavání povedlo?" = "¿Qué tal ha ido esta sesión de natación?";
+"Jak se mi povedlo dnešní plavání?" = "¿Qué tal ha ido la natación de hoy?";
+"Když máš zapnutá oznámení, připomeneme ti konec 3 dny předem." = "Con las notificaciones activadas, te avisamos 3 días antes de que termine.";
+"Karty kouče dál potvrdíš, plán na týden přijde jako obvykle a otázky na tvoje data dole jsou zdarma." = "Puedes seguir confirmando las tarjetas del entrenador, recibirás tu plan semanal como siempre y las preguntas sobre tus datos de abajo son gratis.";
+"Odpověď z dat se teď nepodařilo načíst." = "No se ha podido cargar la respuesta de tus datos.";
+"hodinky nebo prsten" = "reloj o anillo";
