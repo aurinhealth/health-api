@@ -31,7 +31,7 @@ extension DemoData {
             let list: [CalendarActivity] = items.enumerated().compactMap { i, item -> CalendarActivity? in
                 let done = date < today || (date == today && i == 0)
                 if !done && item.0 == "walk" { return nil }
-                let adherence: String? = !done ? nil : item.0 == "walk" || date == today ? "offplan" : differently ? "off" : "good"
+                let adherence: String? = !done ? nil : item.0 == "walk" ? "offplan" : differently ? "off" : "good"
                 let time = date == today && !done ? "17:30" : i == 0 ? "07:30" : "17:10"
                 // Splnění plánu: near 100 % kept to the plan, well off it done differently.
                 let day = Int(date.suffix(2)) ?? 0
