@@ -7,7 +7,7 @@ import { TECHNIQUE } from "../src/exercise-technique-data.js";
 import { TECHNIQUE_EN } from "../src/exercise-technique-data-en.js";
 import { FEEL } from "../src/exercise-feel.js";
 import { FEEL_EN } from "../src/exercise-feel-en.js";
-import { PHOTO_IDS, REPDB_IDS, FRAME_CREDITS } from "../src/exercise-photos.js";
+import { PHOTO_IDS, REPDB_IDS } from "../src/exercise-photos.js";
 import { techniqueFor } from "../src/exercise-technique.js";
 import { exerciseMuscles } from "../src/fitness-insights.js";
 
@@ -117,9 +117,9 @@ test("every new exercise has a video; photos only from the Free Exercise DB, Rep
     assert.ok(TECHNIQUE[name].video.title, name + " video title");
     const t = techniqueFor(name);
     assert.equal(t.video.id, TECHNIQUE[name].video.id, name);
-    assert.equal(t.photos.length, PHOTO_IDS[name] || REPDB_IDS[name] || FRAME_CREDITS[name] ? 2 : 0, name + " photos");
+    assert.equal(t.photos.length, PHOTO_IDS[name] || REPDB_IDS[name] ? 2 : 0, name + " photos");
     if (PHOTO_IDS[name]) photos++;
-    for (const url of t.photos) { assert.match(url, /^https:\/\/raw\.githubusercontent\.com\/(yuhonas\/free-exercise-db|RepDB\/exercise-dataset)\/|^\/exercise-frames\//, name); assert.doesNotMatch(url, /ytimg/, name); }
+    for (const url of t.photos) { assert.match(url, /^https:\/\/raw\.githubusercontent\.com\/(yuhonas\/free-exercise-db|RepDB\/exercise-dataset)\//, name); assert.doesNotMatch(url, /ytimg/, name); }
   }
   assert.ok(photos >= 90, String(photos));
 });
