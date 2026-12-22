@@ -80,7 +80,7 @@ struct ReplaceList {
             guard let e = entry(name) else { return false }
             return muscles.contains { ExerciseCatalog.works(e, $0) }
         }
-        let area = muscles.map(BodyFigure.label).joined(separator: L10n.tr(" a ")).lowercased(with: Fmt.locale)
+        let area = muscles.map(BodyFigure.label).joined(separator: L10n.tr(" a ")).inSentence
         var seen = Set<String>(), out: [Section] = []
         func add(_ title: String, _ names: [String]) {
             let list = names.filter { seen.insert($0).inserted }
@@ -305,7 +305,7 @@ struct ReplaceExerciseSheet: View {
 
     private func rowCaption(_ name: String) -> String {
         let kind = ExerciseEquipment.of(catalog.first { $0.name == name }).label
-        if name == fromPlan, left > 0 { return kind + ", " + L10n.plural("Zbývá %lld sérií", left).lowercased(with: Fmt.locale) }
+        if name == fromPlan, left > 0 { return kind + ", " + L10n.plural("Zbývá %lld sérií", left).inSentence }
         return kind
     }
 

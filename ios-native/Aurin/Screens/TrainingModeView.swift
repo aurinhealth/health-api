@@ -1871,7 +1871,7 @@ struct TrainingModeView: View {
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 1) {
                     // "Next", not the "More" the shared Další key reads in English.
-                    Text(verbatim: L10n.isEnglish ? "Next" : "Další").font(Typo.caption).foregroundStyle(Palette.muted)
+                    Text(verbatim: L10n.pick("Další", "Next")).font(Typo.caption).foregroundStyle(Palette.muted)
                     Text(verbatim: L10n.tr(part.kind.title)).font(Typo.bodyStrong).foregroundStyle(Palette.ink).lineLimit(1)
                     Text(verbatim: GymDayParts.resolved(day, stored: dayParts, date: date).subtitle(part, day: day))
                         .font(Typo.small).foregroundStyle(Palette.secondary).lineLimit(1)

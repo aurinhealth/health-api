@@ -3,7 +3,7 @@ import Foundation
 /// Sample day in the shape of /app/api/today, for previews, the screenshot
 /// tests and the "-demo" launch argument.
 enum DemoData {
-    static var today: TodaySnapshot { easierDayToday ?? (L10n.isEnglish ? todayEnglish : todayCzech) }
+    static var today: TodaySnapshot { easierDayToday ?? sample("today", json) }
 
     /// The sample day under a Stav sportovce other than active, as the server
     /// answers it (day-verdict.js rest, app-today.js readinessSummary): the
@@ -23,8 +23,6 @@ enum DemoData {
         day.plan.removeAll { $0.kind == "workout" && !$0.done }
         return day
     }
-    private static let todayCzech: TodaySnapshot = decode(json)
-    private static let todayEnglish: TodaySnapshot = decode(inEnglish(json))
 
     /// Sample profile and sources for Settings in the demo.
     static var profile: JSONObject { [
@@ -48,20 +46,16 @@ enum DemoData {
         try! JSONDecoder().decode(HealthSnapshot.self, from: Data(healthJSON.utf8))
     }()
 
-    static var food: FoodSnapshot { L10n.isEnglish ? foodEnglish : foodCzech }
+    static var food: FoodSnapshot { sample("food", foodJSON) }
 
     /// The sample day's week for Týdenní kalorie (src/app-food-week.js with the
     /// day's 2650 kcal target and 1380 kcal eaten on Thursday).
     static let foodWeek = FoodWeek(start: "2026-10-05", end: "2026-10-11", today: "2026-10-08", target: 18720, base: 16100, exercise: 2620,
                                    eaten: 9130, byToday: 10620, left: 9590, over: 0, perDay: 2740, todayLeft: 1360)
-    private static let foodCzech: FoodSnapshot = decode(foodJSON)
-    private static let foodEnglish: FoodSnapshot = decode(inEnglish(foodJSON))
 
     /// The same day once the Pro demo's lunch from a photo is added (540 kcal:
     /// 60 g carbs, 54 g protein, 8 g fat), Pro concept v29.
-    static var foodAfterLunch: FoodSnapshot { L10n.isEnglish ? lunchEnglish : lunchCzech }
-    private static let lunchCzech: FoodSnapshot = decode(afterLunch(foodJSON))
-    private static let lunchEnglish: FoodSnapshot = decode(inEnglish(afterLunch(foodJSON)))
+    static var foodAfterLunch: FoodSnapshot { sample("lunch", afterLunch(foodJSON)) }
     private static func afterLunch(_ json: String) -> String {
         json.replacingOccurrences(of: #""date": "2026-10-08", "kcal": 1380"#, with: #""date": "2026-10-08", "kcal": 1920"#)
             .replacingOccurrences(of: #""carbs": {"eaten": 177"#, with: #""carbs": {"eaten": 237"#)
@@ -84,9 +78,7 @@ enum DemoData {
 """#
 
     /// Sample gym session in the shape of GET /app/api/gym.
-    static var gym: GymDay { L10n.isEnglish ? gymEnglish : gymCzech }
-    private static let gymCzech: GymDay = decode(gymJSON)
-    private static let gymEnglish: GymDay = decode(inEnglish(gymJSON))
+    static var gym: GymDay { sample("gym", gymJSON) }
 
     private static let gymJSON = #"""
 {"date": "2026-10-08", "values": [["ADAPTIVNÍ SILOVÝ TRÉNINK"], ["Celé tělo  •  08. 10. 2026"], ["Datum", "2026-10-08", "Plán", "Celé tělo", "Nohy", "CHRÁNĚNO", "Load", "0,95"], ["Poznámka", "Ráno běh, v sobotu dlouhý běh: dřep jen krátce, 4×3."], [], [], ["Typ", "Cvik", "Série", "Plán kg", "Plán reps", "Skutečně kg", "Skutečně reps", "RPE", "Hotovo", "Poznámka", "Video", "Do selhání", "Supersérie"], ["WARMUP", "Dřep", "1", "40", "8", "40", "8", "", "TRUE", "", "", "FALSE", ""], ["WORK", "Dřep", "1", "80", "3", "80", "3", "6", "TRUE", "", "", "FALSE", ""], ["WORK", "Dřep", "2", "80", "3", "", "", "", "FALSE", "", "", "FALSE", ""], ["WORK", "Dřep", "3", "80", "3", "", "", "", "FALSE", "", "", "FALSE", ""], ["WORK", "Dřep", "4", "80", "3", "", "", "", "FALSE", "", "", "FALSE", ""], ["WORK", "Tlak na lavici", "1", "62,5", "6", "", "", "", "FALSE", "", "", "FALSE", "A"], ["WORK", "Tlak na lavici", "2", "62,5", "6", "", "", "", "FALSE", "", "", "FALSE", "A"], ["WORK", "Tlak na lavici", "3", "62,5", "6", "", "", "", "FALSE", "", "", "FALSE", "A"], ["WORK", "Tlak na lavici", "4", "62,5", "6", "", "", "", "FALSE", "", "", "FALSE", "A"], ["WORK", "Přítahy", "1", "50", "8", "", "", "", "FALSE", "", "", "FALSE", "A"], ["WORK", "Přítahy", "2", "50", "8", "", "", "", "FALSE", "", "", "FALSE", "A"], ["WORK", "Přítahy", "3", "50", "8", "", "", "", "FALSE", "", "", "FALSE", "A"], ["WORK", "Přítahy", "4", "50", "8", "", "", "", "FALSE", "", "", "FALSE", "A"], ["WORK", "Tlaky s jednoručkami nad hlavu", "1", "16", "10", "", "", "", "FALSE", "", "", "FALSE", "B"], ["WORK", "Tlaky s jednoručkami nad hlavu", "2", "16", "10", "", "", "", "FALSE", "", "", "FALSE", "B"], ["WORK", "Tlaky s jednoručkami nad hlavu", "3", "16", "10", "", "", "", "FALSE", "", "", "FALSE", "B"], ["WORK", "Pallof press", "1", "10", "10", "", "", "", "FALSE", "", "", "FALSE", "B"], ["WORK", "Pallof press", "2", "10", "10", "", "", "", "FALSE", "", "", "FALSE", "B"], ["WORK", "Pallof press", "3", "10", "10", "", "", "", "FALSE", "", "", "FALSE", "B"]]}
@@ -141,9 +133,7 @@ enum DemoData {
 
     /// Sample week in the shape of /app/api/training (generated with
     /// src/app-training.js from a made-up week).
-    static var training: TrainingSnapshot { L10n.isEnglish ? trainingEnglish : trainingCzech }
-    private static let trainingCzech: TrainingSnapshot = decode(trainingJSON)
-    private static let trainingEnglish: TrainingSnapshot = decode(inEnglish(trainingJSON))
+    static var training: TrainingSnapshot { sample("training", trainingJSON) }
 
     /// The sample week once the Pro demo's half marathon plan has started (Pro concept v29).
     static var trainingWithHalf: TrainingSnapshot {

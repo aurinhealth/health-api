@@ -19,7 +19,7 @@ enum Fmt {
     }
 
     /// After a percentage: "19 %" in Czech, "19%" in English.
-    static var percentSign: String { L10n.isEnglish ? "%" : " %" }
+    static var percentSign: String { L10n.language == "en" ? "%" : " %" }
 
     /// A range as typed ("8-10") with an en dash: "8–10".
     static func range(_ text: String) -> String {
@@ -125,6 +125,23 @@ enum Fmt {
         return text.prefix(1).uppercased(with: locale) + text.dropFirst()
     }
 
+    /// "14/10", "14.10.": a day in numbers, in the order the language writes it in the phone's
+    /// region (German on a US phone has the month first, as every number there).
+    static func dayMonthNumbers(_ isoDate: String, locale: Locale = Fmt.locale) -> String {
+        guard let date = parse(isoDate) else { return isoDate }
+        return DateFormatters.make("Md", locale: locale, timeZone: utc, template: true).string(from: date)
+    }
+
+    /// "13.–19. Okt.", "13–19 oct.": two days as German, French and Spanish write a range.
+    static func dayRange(_ start: String, _ end: String) -> String {
+        guard let from = parse(start), let to = parse(end) else { return start + " – " + end }
+        let f = DateIntervalFormatter()
+        f.locale = locale
+        f.timeZone = utc
+        f.dateTemplate = "dMMM"
+        return f.string(from: from, to: to)
+    }
+
     /// "Říjen", "October": the month of Today's week strip.
     static func monthTitle(_ isoDate: String) -> String {
         guard let date = parse(isoDate) else { return "" }
@@ -180,7 +197,7 @@ enum Fmt {
         if days < 0 { return dayMonth(isoDate) }
         let weekday = utcCalendar.component(.weekday, from: b)
         let names = L10n.isEnglish
-            ? ["on Sunday", "on Monday", "on Tuesday", "on Wednesday", "on Thursday", "on Friday", "on Saturday"]
+            ? ["on Sunday", "on Monday", "on Tuesday", "on Wednesday", "on Thursday", "on Friday", "on Saturday"].map(L10n.added)
             : ["v neděli", "v pondělí", "v úterý", "ve středu", "ve čtvrtek", "v pátek", "v sobotu"]
         let name = names[weekday - 1]
         return days < 7 ? name : dayMonth(isoDate)
@@ -190,7 +207,7 @@ enum Fmt {
     static func weekdayName(_ isoDate: String) -> String {
         guard let date = parse(isoDate) else { return isoDate }
         let names = L10n.isEnglish
-            ? ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
+            ? ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"].map(L10n.added)
             : ["neděli", "pondělí", "úterý", "středu", "čtvrtek", "pátek", "sobotu"]
         return names[utcCalendar.component(.weekday, from: date) - 1]
     }
@@ -199,7 +216,7 @@ enum Fmt {
     static func onWeekday(_ isoDate: String) -> String {
         guard let date = parse(isoDate) else { return isoDate }
         let names = L10n.isEnglish
-            ? ["on Sunday", "on Monday", "on Tuesday", "on Wednesday", "on Thursday", "on Friday", "on Saturday"]
+            ? ["on Sunday", "on Monday", "on Tuesday", "on Wednesday", "on Thursday", "on Friday", "on Saturday"].map(L10n.added)
             : ["v neděli", "v pondělí", "v úterý", "ve středu", "ve čtvrtek", "v pátek", "v sobotu"]
         return names[utcCalendar.component(.weekday, from: date) - 1]
     }
@@ -224,7 +241,7 @@ enum Fmt {
     static func litres(_ ml: Double) -> (number: String, unit: String) {
         let litres = ml / 1000
         let digits = (litres * 10).rounded() == litres * 10 ? ((litres.rounded() == litres) ? 0 : 1) : 2
-        return (decimal(litres, digits: digits), L10n.isEnglish ? "L" : "l")
+        return (decimal(litres, digits: digits), L10n.language == "en" ? "L" : "l")
     }
 
     /// "1.5 L", "2 l".

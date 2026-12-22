@@ -199,7 +199,7 @@ struct MusclesWidget: View {
             MuscleRingsRow(data: data)
             if let title = data.readyTitle {
                 Button { if linked { model.push(.gymQuick) } } label: {
-                    Label(L10n.f("Trénink: %@", title.lowercased()), systemImage: "sparkles")
+                    Label(L10n.f("Trénink: %@", title.inSentence), systemImage: "sparkles")
                         .font(Typo.bodyStrong).foregroundStyle(Palette.onButton)
                         .frame(maxWidth: .infinity).frame(height: 44)
                         .background(Palette.button, in: Capsule())
@@ -476,7 +476,7 @@ struct MuscleDetailView: View {
         guard freshness != .fresh, let ready = muscle?.readyDate else { return L10n.tr("Čerstvé teď") }
         // Only the first letter lower: "Tired, fresh on Monday" (606 had "monday").
         let fresh = L10n.f("Čerstvé %@", Fmt.relativeDay(ready, today: today))
-        return freshness.title + ", " + fresh.prefix(1).lowercased(with: Fmt.locale) + fresh.dropFirst()
+        return freshness.title + ", " + fresh.prefix(1).inSentence + fresh.dropFirst()
     }
 
     var body: some View {
@@ -493,7 +493,7 @@ struct MuscleDetailView: View {
                 } else if !model.demo {
                     ProgressView().frame(maxWidth: .infinity).padding(.top, 30)
                 }
-                SecondaryButton(title: L10n.f("Cviky: %@", (label ?? "").lowercased()), systemImage: "dumbbell") {
+                SecondaryButton(title: L10n.f("Cviky: %@", (label ?? "").inSentence), systemImage: "dumbbell") {
                     model.push(.exercises(MuscleFatigue.bodyId(id)))
                 }
                 .padding(.top, 18)
@@ -585,7 +585,8 @@ struct MuscleDetailView: View {
     private func short(_ date: String) -> String {
         let parts = date.split(separator: "-")
         guard parts.count == 3, let d = Int(parts[2]), let m = Int(parts[1]) else { return date }
-        return L10n.isEnglish ? "\(m)/\(d)" : "\(d). \(m)."
+        if L10n.language == "en" { return "\(m)/\(d)" }
+        return L10n.isEnglish ? Fmt.dayMonthNumbers(date) : "\(d). \(m)."
     }
 
     // MARK: Jak často

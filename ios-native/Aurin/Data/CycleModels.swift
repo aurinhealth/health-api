@@ -195,7 +195,7 @@ enum CycleText {
     }
 
     static func symptom(_ id: String) -> String {
-        L10n.tr(symptoms.first { $0.id == id }?.title ?? id).lowercased()
+        L10n.tr(symptoms.first { $0.id == id }?.title ?? id).inSentence
     }
 
     /// The phase today. Only the period is logged; the other phases are

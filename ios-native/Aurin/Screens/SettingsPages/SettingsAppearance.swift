@@ -125,14 +125,24 @@ struct LanguageSettingsView: View {
     @Environment(AppModel.self) private var model
     @AppStorage(L10n.key) private var language = L10n.defaultLanguage
 
+    private var spoken: String {
+        switch L10n.language {
+        case "cs": return "Aurin mluví česky."
+        case "de": return "Aurin spricht Deutsch."
+        case "fr": return "Aurin parle français."
+        case "es": return "Aurin habla español."
+        default: return "Aurin mluví anglicky."
+        }
+    }
+
     static func label(_ value: String) -> String {
-        value == "en" ? "English" : "čeština"
+        value == "cs" ? "čeština" : L10n.choices.first { $0.value == value }?.label ?? "English"
     }
 
     var body: some View {
-        SettingsPage(title: "Jazyk", hero: SettingsHero(systemImage: "globe", color: Palette.blue, text: language == "en" ? "Aurin mluví anglicky." : "Aurin mluví česky.")) {
+        SettingsPage(title: "Jazyk", hero: SettingsHero(systemImage: "globe", color: Palette.blue, text: spoken)) {
             SettingsGroup {
-                SettingsChoiceList(options: [("cs", "Čeština"), ("en", "English")], selected: language) { value in
+                SettingsChoiceList(options: L10n.choices, selected: L10n.language) { value in
                     guard value != language else { return }
                     L10n.setLanguage(value)
                     language = value

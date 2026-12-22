@@ -664,8 +664,8 @@ struct ActivityDetailContent: View {
                     Text("Úsek").frame(maxWidth: .infinity, alignment: .leading)
                     Text("Čas").frame(width: 56, alignment: .trailing)
                     if hasWatts { Text("Výkon").frame(width: 70, alignment: .trailing) }
-                    if showPace { Text(L10n.isEnglish ? "Pace" : "Tempo").frame(width: paceWidth, alignment: .trailing) }
-                    if hasHr { Text(verbatim: L10n.isEnglish ? "HR" : "Tep").frame(width: 48, alignment: .trailing) }
+                    if showPace { Text(L10n.pick("Tempo", "Pace")).frame(width: paceWidth, alignment: .trailing) }
+                    if hasHr { Text(verbatim: L10n.pick("Tep", "HR")).frame(width: 48, alignment: .trailing) }
                 }
                 .font(.caption.weight(.medium)).tracking(1.2).textCase(.uppercase).foregroundStyle(Palette.muted)
                 .padding(.top, 28).padding(.bottom, 8)
@@ -1612,9 +1612,9 @@ struct FeedbackSheet: View {
                     VStack(spacing: 4) {
                         Slider(value: $rpe, in: 1...10, step: 1).tint(Palette.ink).disabled(saved)
                         HStack {
-                            Text(verbatim: L10n.isEnglish ? "Easy" : "Lehké")
+                            Text(verbatim: L10n.pick("Lehké", "Easy"))
                             Spacer()
-                            Text(verbatim: L10n.isEnglish ? "Very hard" : "Velmi těžké")
+                            Text(verbatim: L10n.pick("Velmi těžké", "Very hard"))
                         }
                         .font(Typo.caption).foregroundStyle(Palette.muted)
                     }
@@ -1742,7 +1742,7 @@ struct FeedbackSheet: View {
     static func effortWord(_ rpe: Int) -> String {
         let words = L10n.isEnglish
             ? ["Very easy", "Easy", "Comfortable", "Moderate", "Somewhat hard", "Hard",
-               "Very hard", "Really hard", "Near max", "Max effort"]
+               "Very hard", "Really hard", "Near max", "Max effort"].map(L10n.added)
             : ["Velmi lehké", "Lehké", "Pohodové", "Mírně náročné", "Střední", "Náročné",
                "Hodně náročné", "Velmi těžké", "Na hraně", "Maximum"]
         return words[min(10, max(1, rpe)) - 1]
@@ -2010,7 +2010,7 @@ struct ManualWorkoutSheet: View {
                             .background(on ? Palette.button : Palette.track, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel(Text(verbatim: "\(value), " + FeedbackSheet.effortWord(value).lowercased(with: L10n.locale)))
+                    .accessibilityLabel(Text(verbatim: "\(value), " + FeedbackSheet.effortWord(value).inSentence))
                     .accessibilityAddTraits(on ? .isSelected : [])
                 }
             }
@@ -2022,7 +2022,7 @@ struct ManualWorkoutSheet: View {
             }
             .font(Typo.caption).foregroundStyle(Palette.muted)
             .accessibilityHidden(true)
-            Text(verbatim: "\(rpe), " + FeedbackSheet.effortWord(rpe).lowercased(with: L10n.locale)).font(Typo.small).foregroundStyle(Palette.secondary)
+            Text(verbatim: "\(rpe), " + FeedbackSheet.effortWord(rpe).inSentence).font(Typo.small).foregroundStyle(Palette.secondary)
         }
     }
 

@@ -459,7 +459,7 @@ struct GymBuilderView: View {
                     }
                     if let most = data.tired.first {
                         // Under "ready", the tired muscle reads as tired: "Ještě unavené: hýždě, odpočaté za 2 dny".
-                        Text(verbatim: L10n.f("Ještě unavené: %@, odpočaté %@", L10n.tr(most.label).lowercased(with: Fmt.locale), most.readyText(today: data.date)))
+                        Text(verbatim: L10n.f("Ještě unavené: %@, odpočaté %@", L10n.tr(most.label).inSentence, most.readyText(today: data.date)))
                             .font(Typo.caption).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
                     }
                 }

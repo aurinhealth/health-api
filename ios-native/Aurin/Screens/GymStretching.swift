@@ -832,7 +832,7 @@ struct GymGoalSheet: View {
     /// "Podle tvého sportu: síla a svaly".
     private var autoHint: String {
         guard let name = recommended.flatMap({ id in GymPreferencesGroup.goals.first { $0.0 == id }?.1 }) else { return L10n.tr("Podle tvého sportu") }
-        return L10n.f("Podle tvého sportu: %@", L10n.tr(name).lowercased())
+        return L10n.f("Podle tvého sportu: %@", L10n.tr(name).inSentence)
     }
 
     private func check(_ id: String) -> some View {
@@ -912,9 +912,7 @@ private struct BandPressGuide: View {
         }
         .frame(height: 154)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(verbatim: L10n.language == "cs"
-            ? "Guma pod levou nohou. Pravá ruka jde od ramene nahoru a zpět. Potom vyměň obě strany."
-            : "Band under left foot. Press your right hand up from shoulder height and return. Then switch both sides."))
+        .accessibilityLabel(Text(verbatim: L10n.pick("Guma pod levou nohou. Pravá ruka jde od ramene nahoru a zpět. Potom vyměň obě strany.", "Band under left foot. Press your right hand up from shoulder height and return. Then switch both sides.")))
     }
 
     private func pose(raised: Bool) -> some View {

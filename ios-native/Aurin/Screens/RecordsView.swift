@@ -420,7 +420,7 @@ struct InsightsView: View {
     /// The day, with its year when it is not this year's.
     private func day(_ iso: String) -> String {
         let heading = Fmt.dayHeading(iso)
-        return iso.hasPrefix(year) ? heading : heading + (L10n.isEnglish ? ", " : " ") + String(iso.prefix(4))
+        return iso.hasPrefix(year) ? heading : heading + (L10n.pick(" ", ", ")) + String(iso.prefix(4))
     }
 
     private static func format(_ value: Double?, _ unit: String) -> String {

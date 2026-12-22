@@ -521,7 +521,7 @@ struct CycleLogSheet: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
-                Text(verbatim: Fmt.capitalized(Fmt.dayHeading(date).lowercased(with: Fmt.locale)))
+                Text(verbatim: Fmt.capitalized(Fmt.weekdayDayMonth(date)))
                     .font(Typo.heading(26, relativeTo: .title)).foregroundStyle(Palette.ink)
                 if pill != nil {
                     SettingsToggle(title: "Prášek vzat", isOn: $pillTaken)
@@ -709,7 +709,13 @@ struct CycleCalendarView: View {
     }
 
     private var weekdays: [String] {
-        L10n.isEnglish ? ["M", "T", "W", "T", "F", "S", "S"] : ["P", "Ú", "S", "Č", "P", "S", "N"]
+        if L10n.usesOwnFormats {
+            var calendar = Calendar(identifier: .gregorian)
+            calendar.locale = Fmt.locale
+            let days = calendar.veryShortStandaloneWeekdaySymbols
+            return Array(days.dropFirst()) + days.prefix(1)
+        }
+        return L10n.isEnglish ? ["M", "T", "W", "T", "F", "S", "S"] : ["P", "Ú", "S", "Č", "P", "S", "N"]
     }
 
     /// Empty cells before the 1st (weeks start on Monday).

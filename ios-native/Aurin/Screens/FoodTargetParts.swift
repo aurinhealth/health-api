@@ -12,10 +12,12 @@ struct TargetPartsRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            // One line; where it doesn't fit (Czech), Planned goes to a second one.
+            // One line; where it doesn't fit (Czech), Planned goes to a second one, and
+            // where even that is too wide (German, Spanish), each part has its own.
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 14) { head; tail }
                 VStack(alignment: .leading, spacing: 4) { HStack(spacing: 14) { head }; tail }
+                VStack(alignment: .leading, spacing: 4) { head; tail }
             }
             Spacer(minLength: 0)
             if more {

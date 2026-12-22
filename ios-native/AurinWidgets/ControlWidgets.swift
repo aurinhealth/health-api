@@ -63,9 +63,9 @@ struct SkipRestControl: ControlWidget {
     }
 
     static func value(_ end: Date?) -> String {
-        guard let end else { return L10n.isEnglish ? "No rest now" : "Teď žádná pauza" }
+        guard let end else { return L10n.pick("Teď žádná pauza", "No rest now") }
         let time = end.formatted(Date.FormatStyle(date: .omitted, time: .shortened).locale(L10n.locale))
-        return (L10n.isEnglish ? "until " : "do ") + time
+        return (L10n.pick("do ", "until ")) + time
     }
 
     struct Provider: ControlValueProvider {

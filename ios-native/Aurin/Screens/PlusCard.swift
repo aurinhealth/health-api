@@ -33,7 +33,7 @@ struct PlusCard: View {
         let amount: String
         let localId: Int?
         var undone = false
-        var text: String { L10n.f(undone ? "Odebráno: %@ %@" : "Přidáno: %@ %@", name.lowercased(with: L10n.locale), amount) }
+        var text: String { L10n.f(undone ? "Odebráno: %@ %@" : "Přidáno: %@ %@", name.inSentence, amount) }
     }
 
     private var cycleOn: Bool { model.cycle?.enabled == true }
@@ -260,7 +260,7 @@ struct PlusCard: View {
                             .padding(.horizontal, 16).frame(minHeight: 44).background(Palette.blue, in: Capsule())
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel(L10n.f("Přidat %@ %@", L10n.tr(PlusItem.find(pouring)?.title ?? "").lowercased(with: L10n.locale), Units.volumeText(Double(ml))))
+                    .accessibilityLabel(L10n.f("Přidat %@ %@", L10n.tr(PlusItem.find(pouring)?.title ?? "").inSentence, Units.volumeText(Double(ml))))
                 }
             }
             .frame(maxWidth: .infinity)

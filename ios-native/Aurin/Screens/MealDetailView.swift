@@ -281,9 +281,9 @@ struct FoodEntryCard: View {
                 }
             }
             HStack(spacing: 6) {
-                value(L10n.isEnglish ? "C" : "S", entry.carbs, Palette.carbs, letter: Self.darkLetter)
-                value(L10n.isEnglish ? "P" : "B", entry.protein, Palette.protein, letter: Self.darkLetter)
-                value(L10n.isEnglish ? "F" : "T", entry.fat, Palette.fat, letter: Palette.onAccent)
+                value(L10n.pick("S", "C"), entry.carbs, Palette.carbs, letter: Self.darkLetter)
+                value(L10n.pick("B", "P"), entry.protein, Palette.protein, letter: Self.darkLetter)
+                value(L10n.pick("T", "F"), entry.fat, Palette.fat, letter: Palette.onAccent)
             }
             Text(Self.extras(entry)).font(Typo.caption).foregroundStyle(Palette.muted)
         }

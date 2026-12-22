@@ -178,7 +178,9 @@ struct RecoveryTime: Decodable, Equatable {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = utc
         let weekday = calendar.component(.weekday, from: date) - 1
-        if L10n.isEnglish { return "last " + DateFormatters.make("EEEE", locale: L10n.locale, timeZone: utc).string(from: date) }
+        if L10n.isEnglish {
+            return L10n.added(["last Sunday", "last Monday", "last Tuesday", "last Wednesday", "last Thursday", "last Friday", "last Saturday"][weekday])
+        }
         return ["minulou neděli", "minulé pondělí", "minulé úterý", "minulou středu", "minulý čtvrtek", "minulý pátek", "minulou sobotu"][weekday]
     }
 

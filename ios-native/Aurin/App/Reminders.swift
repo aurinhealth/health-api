@@ -378,7 +378,7 @@ enum Reminders {
 
     /// "Upper body strength at 17:30" (Czech "Posilování horní části těla, 17:30").
     static func workoutTitle(_ name: String, at clock: String) -> String {
-        L10n.isEnglish ? name + " at " + clock : name + ", " + clock
+        String(format: L10n.pick("%@, %@", "%@ at %@"), name, clock)
     }
 
     /// The workout reminder's buttons: Open workout and Reschedule (AppDelegate).

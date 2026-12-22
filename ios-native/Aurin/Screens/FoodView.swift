@@ -286,7 +286,7 @@ struct MacroCells: View {
         return VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 5) {
                 Circle().fill(color).frame(width: 7, height: 7)
-                Text(L10n.tr(title)).font(Typo.caption).foregroundStyle(Palette.muted).lineLimit(1)
+                Text(L10n.tr(title)).font(Typo.caption).foregroundStyle(Palette.muted).lineLimit(1).minimumScaleFactor(0.8)
             }
             HStack(alignment: .firstTextBaseline, spacing: 3) {
                 Text(verbatim: Fmt.int(eaten)).font(Typo.number(30)).foregroundStyle(Palette.ink)
@@ -568,7 +568,7 @@ struct DrinksCard: View {
 
     private var quickLabel: String {
         guard let q = quick else { return L10n.tr("Přidat pití") }
-        return L10n.f("Přidat %@ %@", L10n.tr(DrinkKind.find(q.kind)?.label ?? q.kind).lowercased(with: L10n.locale), Units.volumeText(Double(q.ml)))
+        return L10n.f("Přidat %@ %@", L10n.tr(DrinkKind.find(q.kind)?.label ?? q.kind).inSentence, Units.volumeText(Double(q.ml)))
     }
 
     private func quickAdd() async {
@@ -581,7 +581,7 @@ struct DrinksCard: View {
     private func addWithUndo(ml: Int, kind: String) async -> Bool {
         let id = model.addDrinkForUndo(ml: ml, kind: kind)
         adds += 1
-        let text = L10n.f("Přidáno: %@ %@", L10n.tr(DrinkKind.find(kind)?.label ?? kind).lowercased(with: L10n.locale), Units.volumeText(Double(ml)))
+        let text = L10n.f("Přidáno: %@ %@", L10n.tr(DrinkKind.find(kind)?.label ?? kind).inSentence, Units.volumeText(Double(ml)))
         withMotion(.easeOut(duration: 0.2)) { added = (id, text) }
         let shown = adds
         // The favourite's button is free again at once; the line goes after 4 s.

@@ -550,7 +550,7 @@ struct GymSessionView: View {
         guard let best = parts.max(by: { $0.value < $1.value }), best.value > 0 else { return nil }
         let list = ListFormatter()
         list.locale = Fmt.locale
-        let names = shares.filter { part($0.name) == best.key }.prefix(3).map { $0.name.lowercased(with: Fmt.locale) }
+        let names = shares.filter { part($0.name) == best.key }.prefix(3).map { $0.name.inSentence }
         return (L10n.tr(best.key), best.value, list.string(from: names) ?? names.joined(separator: ", "))
     }
 
