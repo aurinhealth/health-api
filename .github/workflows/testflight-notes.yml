@@ -26,8 +26,20 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
 
       - name: Check the TestFlight section of the description
         run: |
           python3 .github/scripts/testflight_notes.py check > notes.txt
           { echo "### What to Test from this pull request"; echo; cat notes.txt; } >> "$GITHUB_STEP_SUMMARY"
+
+      # The description goes in through an environment variable, never into the script itself.
+      - name: A changed screen names the approved screen it follows
+        if: always()
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: node scripts/check-approved-screen.mjs "$BASE_SHA" "$HEAD_SHA"

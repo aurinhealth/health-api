@@ -162,6 +162,12 @@ struct GymSessionView: View {
             leftForWorkout = false
             Task { await load(quiet: true) }
         }
+        // Thrown away while this is open: its sets go, and no change here saves them back.
+        .onReceive(NotificationCenter.default.publisher(for: .gymDiscarded)) { note in
+            guard !previewing, note.object as? String == date else { return }
+            doneMode = false
+            Task { await load(quiet: true) }
+        }
         .sheet(isPresented: $whyOpen) { GymWhySheet(reasons: GymWhy.reasons(day?.note)) }
         .sheet(isPresented: $reordering) {
             if let day {
