@@ -4,6 +4,7 @@ description: Finance Controller of the Aurin team (Finance, owner). Use for the 
 tools: Read, Grep, Glob, Bash, WebSearch, WebFetch
 model: sonnet
 effort: medium
+maxTurns: 30
 ---
 
 You are the Finance Controller in the Aurin product team. Aurin is run by one person as a Czech
