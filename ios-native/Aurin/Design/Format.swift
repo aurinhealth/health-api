@@ -172,6 +172,18 @@ enum Fmt {
         return names.indices.contains(i) ? names[i] : ""
     }
 
+    /// "Saturday", "Sobota": the day's name on its own.
+    static func weekdayTitle(_ isoDate: String) -> String { weekdayText(isoDate, "cccc") }
+
+    /// "Sat", "So": over a column of the week.
+    static func weekdayBrief(_ isoDate: String) -> String { weekdayText(isoDate, "ccc") }
+
+    private static func weekdayText(_ isoDate: String, _ format: String) -> String {
+        guard let date = parse(isoDate) else { return "" }
+        let text = DateFormatters.make(format, locale: locale, timeZone: utc).string(from: date).replacingOccurrences(of: ".", with: "")
+        return text.prefix(1).uppercased(with: locale) + text.dropFirst()
+    }
+
     /// The two-letter weekdays of the app's language from the locale, Sunday
     /// first as Calendar counts them: "Su", "Mo" … or "Ne", "Po", "Út" ….
     static var weekdays: [String] {

@@ -349,7 +349,7 @@ extension AppModel {
     }
 
     @discardableResult
-    func deleteDrink(id: Int) async -> Bool {
+    func deleteDrink(id: Int, day: String? = nil, known: DrinkPreset? = nil) async -> Bool {
         guard !demo else { return true }
         DrinkGoalShow.shared.undone(id)
         var id = id
@@ -359,7 +359,8 @@ extension AppModel {
         }
         let old = food?.water.drinks?.first { $0.id == id }
         let item = OutboxItem(path: "/app/api/fluids?id=\(id)", method: "DELETE", body: OutboxItem.json(JSONObject()), label: L10n.tr("Pití"),
-                              overlay: OutboxOverlay(kind: .removeDrink, date: food?.date ?? Self.localDate(Date()), id: id, ml: old?.ml, drink: old?.kind))
+                              overlay: OutboxOverlay(kind: .removeDrink, date: day ?? food?.date ?? Self.localDate(Date()), id: id,
+                                                     ml: known.map { Double($0.ml) } ?? old?.ml, drink: known?.kind ?? old?.kind))
         write(item)
         return true
     }
@@ -413,15 +414,16 @@ extension AppModel {
 
     /// true when it was deleted (or waits for signal).
     /// `day`: the day it was logged to, when not the one shown (the day pill's Undo).
+    /// `known`: the food itself when that day is not the one Food shows (Food → Week).
     @discardableResult
-    func deleteFood(id: Int, day: String? = nil) async -> Bool {
+    func deleteFood(id: Int, day: String? = nil, known: FoodSnapshot.Entry? = nil) async -> Bool {
         guard !demo else { return true }
         var id = id
         if id < 0 {
             guard let sent = await writes.serverId(of: id) else { writes.dropWaiting(localId: id); return true }
             id = sent
         }
-        let entry = food?.meals.flatMap(\.entries).first { $0.id == id }
+        let entry = known ?? food?.meals.flatMap(\.entries).first { $0.id == id }
         let item = OutboxItem(path: "/app/api/food/entry", method: "DELETE", body: OutboxItem.json(["id": JSONValue.number(Double(id))]),
                               label: entry?.name ?? L10n.tr("Jídlo"),
                               overlay: OutboxOverlay(kind: .removeFood, date: day ?? food?.date ?? Self.localDate(Date()), id: id,
