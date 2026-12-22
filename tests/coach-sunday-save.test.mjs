@@ -230,3 +230,22 @@ test('the same ride saved again and moved comes back on its old day and time', a
   assert.deepEqual(await s.undo(backups), []);
   assert.deepEqual(s.live(), before);
 });
+
+test('the same ride saved again and moved to a day gone by stays there', async () => {
+  const s = await setup();
+  await s.ride(rideA, D[0]);
+  const { backups } = await s.clear(), id = await s.ride(rideA, D[0]);
+  backups.push({ date: D[0], newEventId: id });
+  await editLocalWorkout(s.env, id.replace('planned:', ''), { start_date_local: yesterday + 'T00:00:00' });
+  const before = s.live();
+  await s.undo(backups);
+  assert.deepEqual(s.live(), before);
+});
+
+test('a repeated Undo leaves a gym logged since the first tap', async () => {
+  const s = await setup();
+  await s.gym(today, 'Own gym');
+  await s.log(today);
+  await s.undo([{ date: today, gymDate: today, newEventId: null, newGym: true }]);
+  assert.equal(await s.gymOn(today), 'Own gym');
+});

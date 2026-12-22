@@ -177,9 +177,13 @@ export async function undoDraftWeek(env, backups, today) {
     }
     // The old gym comes back from its values (restoreGym), with its own calendar entry.
     if (b.oldLocalEventId && gym && hasGym.has(b.date)) continue;
-    if (b.newEventId || b.gymDate) gone.push({ ...b, day, newGym: b.newGym ?? Boolean(b.gymDate && !blocked.has(b.date) && (b.date >= today || revive.has(b.date))) });
+    if (b.newEventId || b.gymDate) gone.push({ ...b, day, newGym: Boolean((b.newGym ?? b.gymDate) && !blocked.has(b.date) && (b.date >= today || revive.has(b.date))) });
     else back.push({ ...b, oldEventDeleted: b.oldEventDeleted ?? Boolean(b.oldLocalEventId) });
   }
+  // The same library workout saved again is on the old one's row: a row that stays is not moved back.
+  const goneIds = new Set(gone.map(b => String(b.newEventId || '').replace(/^planned:/, '')));
+  const kept = new Set(backups.map(b => String(b.newEventId || '').replace(/^planned:/, '')).filter(id => id && !goneIds.has(id)));
+  back.splice(0, back.length, ...back.filter(b => !kept.has(b.oldLocalEventId)));
   if (!gone.length && !back.length && backups.length && backups.every(b => b.date < today)) throw new Error(L('Tenhle týden už skončil.', 'That week is already over.'));
   const isNow = async (id, deleted) => { const row = await localWorkout(db, String(id).replace(/^planned:/, '')); return row && (row.status === 'deleted') === deleted; };
   const ops = {
