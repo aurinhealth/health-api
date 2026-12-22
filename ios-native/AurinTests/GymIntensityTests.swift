@@ -7,7 +7,7 @@ final class GymIntensityTests: XCTestCase {
     private func day() -> GymDay {
         var day = GymDay(date: "2026-10-18", values: [], cancelled: nil)
         day.ensureHeader(date: "2026-10-18")
-        day.appendExercise("Cable lateral raise", suggestion: GymSuggestion(warmups: [],
+        day.appendExercise("Cable Lateral Raise", suggestion: GymSuggestion(warmups: [],
                                                                            work: [GymSuggestion.Planned(kg: 10, reps: 12), GymSuggestion.Planned(kg: 10, reps: 12)], line: ""))
         day.appendExercise("Squat", suggestion: GymSuggestion(warmups: [], work: [GymSuggestion.Planned(kg: 100, reps: 5)], line: ""))
         return day

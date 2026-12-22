@@ -97,22 +97,32 @@ struct CoachAllowance: Decodable, Equatable {
 
     var usedUp: Bool { left <= 0 }
 
-    /// The new messages come tomorrow when it is Sunday.
-    static var tomorrow: Bool { Calendar.current.component(.weekday, from: Date()) == 1 }
+    /// The new messages come tomorrow: by the server's day (audit K3), on a
+    /// Sunday when it sent none.
+    static func tomorrow(_ resetsOn: String?, now: Date = Date()) -> Bool {
+        guard let resetsOn else { return Calendar.current.component(.weekday, from: now) == 1 }
+        return resetsOn == AppModel.shift(AppModel.localDate(now), by: 1)
+    }
 
-    /// "3 coach messages left this week" above the field, from 4 left (AI-4).
+    /// "3 coach messages left this week" above the field, from 4 left (AI-4);
+    /// the bought ones apart: "1 coach message left this week. Extra messages: 2."
     var counter: String {
-        L10n.plural("Tento týden zbývá %lld zpráv koučovi.", left)
+        guard let extra, extra > 0 else { return weekLine }
+        return weekLine + " " + L10n.f("Zprávy navíc: %lld.", extra)
+    }
+    /// This week's own messages, without the bought ones.
+    private var weekLine: String {
+        let week = weekLeft ?? left
+        return week > 0 ? L10n.plural("Tento týden zbývá %lld zpráv koučovi.", week) : L10n.tr("Zprávy koučovi na tento týden jsou vyčerpané.")
     }
     /// Settings → Aurin Pro: nothing under 75 %, then what is left and when it renews.
     var settingsLine: String? {
-        if usedUp { return L10n.tr("Zprávy koučovi na tento týden jsou vyčerpané.") + "\n" + Self.comesBack }
+        if usedUp { return L10n.tr("Zprávy koučovi na tento týden jsou vyčerpané.") + "\n" + Self.comesBack(resetsOn) }
         guard near else { return nil }
-        let left = L10n.plural("Tento týden zbývá %lld zpráv koučovi.", self.left)
-        return left + "\n" + L10n.tr(Self.tomorrow ? "Obnoví se zítra." : "Obnoví se v pondělí.")
+        return weekLine + "\n" + L10n.tr(Self.tomorrow(resetsOn) ? "Obnoví se zítra." : "Obnoví se v pondělí.")
     }
-    static var comesBack: String { L10n.tr(tomorrow ? "Další přibudou zítra." : "Další přibudou v pondělí.") }
-    static var placeholder: String { L10n.tr(tomorrow ? "Další zprávy zítra" : "Další zprávy v pondělí") }
+    static func comesBack(_ resetsOn: String?) -> String { L10n.tr(tomorrow(resetsOn) ? "Další přibudou zítra." : "Další přibudou v pondělí.") }
+    static func placeholder(_ resetsOn: String?) -> String { L10n.tr(tomorrow(resetsOn) ? "Další zprávy zítra" : "Další zprávy v pondělí") }
 }
 
 /// Extra coach messages bought in the app: what is left and the purchases (src/coach-packs.js).

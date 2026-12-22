@@ -314,7 +314,7 @@ struct GymSessionView: View {
                 Text(W.tr("NA ŘADĚ: POSILOVNA", "UP NEXT: GYM")).watchFont(12, .semibold).foregroundStyle(W.secondary)
                     .lineLimit(1).minimumScaleFactor(0.7)
                 Text(verbatim: first.map { $0.shown ?? $0.name } ?? W.tr("Posilovna", "Gym")).watchFont(16, .semibold).foregroundStyle(W.ink)
-                    .lineLimit(1).minimumScaleFactor(0.7)
+                    .lineLimit(2).minimumScaleFactor(0.7)
                 Text(exercises + ", " + setsLine).watchFont(12).foregroundStyle(W.secondary)
                 Button {
                     gymWaits = false

@@ -245,7 +245,7 @@ struct GymPlaceView: View {
             [st.label, st.keywords ?? "", st.uses ?? ""].contains { Self.folded($0).contains(q) }
         }
         let named = Set(byName.map(\.id))
-        let hits = catalog.filter { Self.folded($0.name).contains(q) }
+        let hits = catalog.filter { Self.folded($0.name + " " + ($0.search ?? "")).contains(q) }
         let byExercise: [(GymEquipment.Station, String)] = listed.compactMap { st in
             guard !named.contains(st.id) else { return nil }
             let names = hits.filter { ($0.stations ?? []).contains(st.id) }.map(\.name)

@@ -10,20 +10,20 @@ final class GymLive617Tests: XCTestCase {
         var day = GymDay(date: "2026-11-23", values: [], cancelled: nil)
         day.ensureHeader(date: "2026-11-23")
         day.markStarted(Date(timeIntervalSince1970: 1_800_000_000))
-        day.appendExercise("Dead bug", suggestion: GymSuggestion(warmups: [], work: [GymSuggestion.Planned(kg: nil, reps: 6),
+        day.appendExercise("Dead Bug", suggestion: GymSuggestion(warmups: [], work: [GymSuggestion.Planned(kg: nil, reps: 6),
                                                                                     GymSuggestion.Planned(kg: nil, reps: 6)], line: ""))
-        day.appendExercise("Push-up", suggestion: GymSuggestion(warmups: [], work: [GymSuggestion.Planned(kg: nil, reps: 10)], line: ""))
+        day.appendExercise("Push-Up", suggestion: GymSuggestion(warmups: [], work: [GymSuggestion.Planned(kg: nil, reps: 10)], line: ""))
         day.appendExercise("Squat", suggestion: GymSuggestion(warmups: [], work: [GymSuggestion.Planned(kg: 100, reps: 5)], line: ""))
         return day
     }
 
     func testRemovingTheExerciseUnderWayPutsAnotherSetAtHand() {
-        // C2: Dead bug (6 reps) removed: Push-up comes on, and the screen must refill its fields.
+        // C2: Dead Bug (6 reps) removed: Push-Up comes on, and the screen must refill its fields.
         let before = day()
         var after = before
         after.deleteExercise(at: 0)
         XCTAssertNotEqual(TrainingModeView.atHand(before, 0), TrainingModeView.atHand(after, 0))
-        XCTAssertEqual(after.exercises.first?.name, "Push-up")
+        XCTAssertEqual(after.exercises.first?.name, "Push-Up")
         // Removing another exercise leaves the set at hand (and what was typed in it) alone.
         var other = before
         other.deleteExercise(at: 2)

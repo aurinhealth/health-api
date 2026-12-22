@@ -2041,7 +2041,7 @@ struct TrainingModeView: View {
     private func changeRow(_ item: ExerciseChange, first: Bool) -> some View {
         let color: Color = item.better == true ? Palette.green : (item.better == false ? Palette.rust : Palette.muted)
         return HStack(spacing: 8) {
-            Text(item.name).font(Typo.bodyStrong).foregroundStyle(Palette.ink).lineLimit(1)
+            Text(item.name).font(Typo.bodyStrong).foregroundStyle(Palette.ink).lineLimit(2)
             Spacer(minLength: 6)
             Text(item.work).font(Typo.caption).foregroundStyle(Palette.muted).lineLimit(1)
             Text(item.text).font(Typo.caption.weight(.semibold)).foregroundStyle(color).frame(minWidth: 52, alignment: .trailing)
@@ -2831,7 +2831,7 @@ struct TrainingModeView: View {
     private func restoreSpot() {
         guard !finishedSession, let data = UserDefaults.standard.data(forKey: Self.spotKey),
               let spot = try? JSONDecoder().decode(Spot.self, from: data), spot.date == date,
-              let at = day?.exercises.firstIndex(where: { $0.name == spot.exercise && $0.sets.contains { !$0.done } }) else { return }
+              let at = day?.exercises.firstIndex(where: { $0.name == ExerciseName.current(spot.exercise) && $0.sets.contains { !$0.done } }) else { return }
         index = at
         if let end = spot.restEnd, end > Date() { restStart = spot.restStart; restEnd = end; restTotal = spot.restTotal }
     }
@@ -3037,9 +3037,10 @@ struct TrainingModeView: View {
         }
         if live.running {
             let kcal = live.kcal(at: end)
+            // Before the end lets the sensor go: a last beat from elsewhere would rename the source.
+            heartFrom = live.heartSource
             let saved = await live.finish(at: end)
             totals = (active ?? live.minutes(at: end), kcal, live.avgHeartRate, live.maxHeartRate, saved)
-            heartFrom = live.heartSource
             live.reset()
         }
         // The summary comes first, with the sending, the rating and Zahodit trénink.
