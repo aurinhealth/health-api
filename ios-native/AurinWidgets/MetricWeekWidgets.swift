@@ -116,16 +116,14 @@ extension WidgetMetric {
             let left = target - (s.kcal ?? 0)
             return (W.int(max(0, left)), "kcal", L10n.f("z %@", W.int(target)))
         case .water:
-            let litres = !Units.imperial
-            let shown: (Double?) -> String = { ml in litres ? W.decimal((ml ?? 0) / 1000) : W.int(Units.volume(ml ?? 0)) }
-            return (shown(s.waterMl), litres ? "l" : Units.volumeUnit, s.waterTarget.map { L10n.f("cíl %@", shown($0)) })
+            return (WidgetStyle.water(s.waterMl), "", s.waterTarget.map { L10n.f("cíl %@", WidgetStyle.water($0)) })
         case .strain:
             return (W.decimal(s.strain), "", s.strainLow.flatMap { low in s.strainHigh.map { L10n.f("cíl %@ až %@", W.int(low), W.int($0)) } })
         }
     }
 
     /// The small widget: the same dial as Today and Health.
-    @MainActor @ViewBuilder func face(_ s: WidgetSnapshot) -> some View {
+    @MainActor @ViewBuilder func face(_ s: WidgetSnapshot, margins: EdgeInsets) -> some View {
         switch self {
         case .readiness: WidgetFaces.readiness(s)
         case .sleep: WidgetFaces.sleep(s)
@@ -133,7 +131,7 @@ extension WidgetMetric {
         case .restingHR: WidgetFaces.restingHR(s)
         case .steps: WidgetFaces.steps(s)
         case .kcalLeft: WidgetFaces.kcalLeft(s)
-        case .water: WidgetFaces.water(s)
+        case .water: WidgetFaces.water(s, margins: margins)
         case .strain: WidgetFaces.strain(s)
         }
     }
@@ -148,6 +146,7 @@ extension WidgetMetric {
 
 struct MetricWidgetView: View {
     @Environment(\.widgetFamily) private var family
+    @Environment(\.widgetContentMargins) private var margins
     let entry: MetricEntry
 
     var body: some View {
@@ -167,7 +166,7 @@ struct MetricWidgetView: View {
                 }
             default:
                 // The redesign's faces (widgets concept v3): Today's dials.
-                entry.metric.face(s)
+                entry.metric.face(s, margins: margins)
             }
         } else {
             EmptyWidgetView()

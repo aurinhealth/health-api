@@ -137,6 +137,8 @@ enum Reminders {
         let center = UNUserNotificationCenter.current()
         let settings = await center.notificationSettings()
         guard settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional else { return }
+        // Notifications turned on after the free week started: its reminder is planned now.
+        await ProStore.shared.planTrialReminder()
         let requests = await center.pendingNotificationRequests()
         let all = requests.map(\.identifier)
         // Last night's missed-pill question (a pill usually logged near
