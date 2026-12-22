@@ -538,3 +538,26 @@ test('the new homepage tells the sample day of the app',async()=>{
     assert.match(html,new RegExp((path==='/'?'readiness is ':'Připravenost je ')+today.readiness.score+'\\b'));
   }
 });
+
+test('the numbers beside the phone on a computer add up and match the app’s sample day',async()=>{
+  const {homeCopy}=await import('../src/site-home-copy.js');
+  const demo=readFileSync(new URL('../ios-native/Aurin/Data/DemoData.swift',import.meta.url),'utf8');
+  const today=JSON.parse(demo.replaceAll('\r','').match(/json = """\n([\s\S]*?)\n    """/)[1]);
+  const minutes=text=>+(text.match(/(\d+) h/)?.[1]||0)*60+ +(text.match(/(\d+) min/)?.[1]||0);
+  const number=text=>+text.replace(/&nbsp;|[^\d]/g,'');
+  for(const {desk,food,gym} of [homeCopy.en,homeCopy.cs]){
+    assert.equal(minutes(desk.today[0][1]),today.sleep.minutes);
+    assert.equal(minutes(desk.sleep[2][1]),+demo.match(/"inBedMinutes": (\d+)/)[1]);
+    assert.equal(desk.stages.reduce((sum,[,time])=>sum+minutes(time),0),today.sleep.minutes);
+    const workouts=desk.week.flatMap(([,...list])=>list);
+    for(const [,name,time,length] of workouts)assert.equal(minutes(time),length,name);
+    assert.equal(workouts.length,8);
+    // Monday to Wednesday and this morning's run.
+    assert.match(desk.done,/4 (?:of|z) 8/);
+    const target=number(food.sum[4]);
+    assert.equal(food.sum.slice(1,4).reduce((sum,[,kcal])=>sum+number(kcal),0),target);
+    assert.equal(desk.food.reduce((sum,[,kcal])=>sum+number(kcal),0),target);
+    assert.equal(desk.gym.length,number(gym.facts[0]));
+    assert.equal(desk.gym.reduce((sum,[,sets])=>sum+ +sets[0],0),number(gym.facts[1]));
+  }
+});
