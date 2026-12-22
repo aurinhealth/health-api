@@ -75,3 +75,21 @@ test("Skip this week has its own route and survives a profile save", () => {
   assert.match(src, /url\.pathname==='\/app\/api\/food-skip-week'&&request\.method==='POST'/);
   assert.match(src, /if\(!Object\.hasOwn\(sent\|\|\{\},'deficitSkipWeek'\)\)profile\.deficitSkipWeek=normalizeProfile\(before\)\.deficitSkipWeek/);
 });
+
+test("Food → Week takes nothing off for whom a deficit is wrong, whatever the goal", async () => {
+  const { weekKeepsTargets } = await import("../src/deficit-guard.js");
+  const fine = { date: "2026-10-10", state: { status: "active", memories: ["I like rice"] }, goal: "maintain", age: 34, loggedKcal: [2100, 2000], floor: 1600 };
+  assert.equal(weekKeepsTargets(fine), null);
+  assert.equal(weekKeepsTargets({ ...fine, age: 16 }), "young");
+  assert.equal(weekKeepsTargets({ ...fine, goal: "gain_0.25" }), "gain");
+  assert.equal(weekKeepsTargets({ ...fine, state: { memories: ["Jsem těhotná"] } }), "pregnant");
+  for (const memory of ["Kojím dceru", "Kojim dceru", "Jsem kojici matka", "I am breastfeeding", "I am nursing my baby"]) assert.equal(weekKeepsTargets({ ...fine, state: { memories: [memory] } }), "breastfeeding");
+  assert.equal(weekKeepsTargets({ ...fine, state: { memories: ["Saw a kojot on my ride"] } }), null);
+  assert.equal(weekKeepsTargets({ ...fine, state: { status: "sick", memories: [] } }), "sick");
+  assert.equal(weekKeepsTargets({ ...fine, eventDate: "2026-10-18" }), "race");
+  assert.equal(weekKeepsTargets({ ...fine, loggedKcal: [500, 600, 700, 2000] }), "low");
+  assert.equal(weekKeepsTargets({ ...fine, state: null }), "unknown", "an unread memory is no permission");
+  assert.equal(weekKeepsTargets({ ...fine, known: false }), "unknown", "nor an unread profile, weight or log");
+  assert.equal(weekKeepsTargets({ ...fine, training: true }), "training");
+  assert.equal(weekKeepsTargets({ ...fine, state: { memories: ["Works in a nursing home"] } }), null);
+});

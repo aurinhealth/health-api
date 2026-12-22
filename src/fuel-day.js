@@ -132,6 +132,14 @@ export function fuelDay(today = [], tomorrow = [], { later = [], yesterday = [],
   };
 }
 
+// Food → Week takes no food off a hard or long day or a race, nor off the day
+// before or after one (stricter than noDeficit: a hard day's neighbours too,
+// however short the hard session is).
+export function keepsFood(today = [], tomorrow = [], { later = [], yesterday = [] } = {}) {
+  const hard = sessions => sessions.map(sessionType).some(type => type === "hard" || type === "long");
+  return fuelDay(today, tomorrow, { later, yesterday }).noDeficit || hard(tomorrow) || hard(yesterday);
+}
+
 // The share of the evening's extra carbohydrate by meal (the coaches: 50 %
 // dinner, 30 % a late snack, 20 % lunch). Only the meals the user has; a
 // missing late snack's part goes to dinner. {} when none of them is there.

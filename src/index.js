@@ -11,7 +11,7 @@ import { sleepSessionFromRow, joinSplitNights } from "./sleep-sessions.js";
 import { energyBaseline, weeklyGoalKg, MISSING_LABELS, MAX_CALORIE_TARGET, proteinReferenceKg, ageFrom, trendAdjustment, TREND_REASONS } from "./energy-profile.js";
 import { dayMacros, dietSummary } from "./diet.js";
 import { recipesOn } from "./recipes.js";
-import { fuelDay, dayBefore, eveningsKept, profileRaceSession, carbLoadPlan } from "./fuel-day.js";
+import { fuelDay, keepsFood, dayBefore, eveningsKept, profileRaceSession, carbLoadPlan } from "./fuel-day.js";
 import { deficitStop, planFloor } from "./deficit-guard.js";
 import { plannedKcalPerHour } from "./workout-kcal.js";
 import { rideCarbsPerHour as rideCarbsPerHourFor, preRideCarbsGrams } from "./nutrition-intelligence.js";
@@ -2000,6 +2000,10 @@ function activityIsStrength(activity) {
 // tomorrow and the day after, yesterday's done sessions, and whether the
 // week's cap keeps this evening's extra (eveningsKept). One read of the
 // planned week (Monday to the Wednesday after) and yesterday's two.
+// A workout done, from Intervals.icu, as fuel-day.js takes it.
+function intervalsSession(row) {
+  try { const p = JSON.parse(row.payload_json || "{}"); return { type: p.type || p.category || "", name: p.name || "", durationHours: (activityNumber(p, ["moving_time", "elapsed_time", "duration_seconds", "duration"]) || 0) / 3600 || hoursBetween(row.start_time, row.end_time), tss: activityNumber(p, ["icu_training_load", "training_load", "tss"]) }; } catch { return null; }
+}
 async function fuelInputs(env, date, profile = null) {
   const monday = dateDaysFromDate(date, -((new Date(date + "T12:00:00Z").getUTCDay() + 6) % 7));
   const yesterday = dateDaysFromDate(date, -1);
@@ -2025,9 +2029,7 @@ async function fuelInputs(env, date, profile = null) {
   const week = Array.from({ length: 7 }, (_, i) => dateDaysFromDate(monday, i));
   const weekMinutes = week.reduce((sum, d) => sum + on(d).reduce((a, w) => a + Math.round(Number(w.durationHours || 0) * 60), 0), 0);
   const kept = eveningsKept(week.map(d => ({ date: d, ask: dayBefore(on(dateDaysFromDate(d, 1))) })), weekMinutes);
-  const intervals = (done.results || []).map(row => {
-    try { const p = JSON.parse(row.payload_json || "{}"); return { type: p.type || p.category || "", name: p.name || "", durationHours: (activityNumber(p, ["moving_time", "elapsed_time", "duration_seconds", "duration"]) || 0) / 3600 || hoursBetween(row.start_time, row.end_time), tss: activityNumber(p, ["icu_training_load", "training_load", "tss"]) }; } catch { return null; }
-  }).filter(Boolean);
+  const intervals = (done.results || []).map(intervalsSession).filter(Boolean);
   const start = dateDaysFromDate(date, 1);
   const nextRide = [...on(start), ...on(dateDaysFromDate(date, 2))].find(workout => workout?.cycling && Number(workout.durationHours || 0) >= 1);
   return {
@@ -2042,6 +2044,37 @@ async function fuelInputs(env, date, profile = null) {
   };
 }
 
+// The days of a week Food → Week takes nothing off for their training
+// (fuel-day.js keepsFood), for everyone, not only with the recipes. What was
+// planned counts on days gone by too: a watch's record of a hard session often
+// does not say it was hard. Three reads for the whole week; a failed one
+// throws, the caller then cuts nothing.
+export async function daysKeepingFood(env, dates, profile = null) {
+  const from = dateDaysFromDate(dates[0], -1), to = dateDaysFromDate(dates[dates.length - 1], 3);
+  const [planned, done, exercises] = await Promise.all([
+    readDay(env.DB, env.USER_ID, "planned", from, to),
+    readDay(env.DB, env.USER_ID, "activities", from, to),
+    readDay(env.DB, env.USER_ID, "exercises", dayStartUtc(from), dayStartUtc(to))
+  ]);
+  const byDate = {}, add = (date, workout) => { if (date) (byDate[date] ||= []).push(workout); };
+  for (const row of planned.results || []) {
+    let w; try { w = plannedWorkoutInfo(JSON.parse(row.payload_json || "{}")); } catch { continue; }
+    add(String(w.start || row.start_time || "").slice(0, 10), w);
+  }
+  for (const row of done.results || []) {
+    const w = intervalsSession(row);
+    if (w) add(localDate(row.start_time), w);
+  }
+  for (const row of exercises.results || []) {
+    let w; try { w = googleExerciseActivity(row); } catch { continue; }
+    add(localDate(w.start), w);
+  }
+  const race = profileRaceSession(profile, profile?.eventDate);
+  if (race) add(profile.eventDate, race);
+  const on = (date, days) => byDate[dateDaysFromDate(date, days)] || [];
+  return new Set(dates.filter(date => keepsFood(on(date, 0), on(date, 1), { later: on(date, 2), yesterday: on(date, -1) })));
+}
+
 // The coach's memories, for a pregnancy (deficit-guard.js); none when unread.
 async function coachMemories(env) {
   const row = await env.DB.prepare("SELECT json_extract(state_json,'$.memories') AS m FROM athlete_state WHERE user_id=?").bind(env.USER_ID).first().catch(() => null);
@@ -2049,11 +2082,13 @@ async function coachMemories(env) {
 }
 // The kcal eaten on each of the n days before the date that has food logged;
 // a day with nothing logged is left out (deficit-guard.js counts logged days only).
-async function loggedKcalBefore(env, date, n) {
+// null when they could not be read.
+export async function loggedKcalRead(env, date, n) {
   const rows = await env.DB.prepare("SELECT consumed_date AS d, SUM(kcal) AS k FROM food_logs WHERE user_id=? AND consumed_date>=? AND consumed_date<? AND (status IS NULL OR status='eaten') GROUP BY consumed_date")
-    .bind(env.USER_ID, dateDaysFromDate(date, -n), date).all().catch(() => ({ results: [] }));
-  return (rows.results || []).map(r => Number(r.k) || 0);
+    .bind(env.USER_ID, dateDaysFromDate(date, -n), date).all().catch(() => null);
+  return rows && (rows.results || []).map(r => Number(r.k) || 0);
 }
+const loggedKcalBefore = async (env, date, n) => await loggedKcalRead(env, date, n) || [];
 
 // The two reads the deficit stops need, side by side.
 async function stopInputs(env, date) {
