@@ -636,11 +636,14 @@ struct WeekPlanView: View {
                 opened = nil
                 await reload()
                 show(PlanToast(title: L10n.f("Prohozeno s %@", other.title), note: note, cancelled: false, undo: {
-                    try? await PlanSessionActions.swapBack(model, session: a.session, other: other.session)
+                    do { try await PlanSessionActions.swapBack(model, session: a.session, other: other.session) } catch {
+                        self.error = error.localizedDescription
+                    }
                     await reload()
                 }))
             } catch {
                 self.error = error.localizedDescription
+                await reload()
             }
             return
         }

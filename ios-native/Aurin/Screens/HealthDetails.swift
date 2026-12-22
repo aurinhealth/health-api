@@ -76,7 +76,8 @@ struct SleepDetailContent: View {
                     }
                     .padding(.top, 28)
                     // The usual range and one sentence (D-ZDRAVI-17).
-                    Text(verbatim: Self.indexSentence(sleep.index)).font(Typo.caption).foregroundStyle(Palette.muted)
+                    // The range is last night's: it counts nights an earlier one has not seen yet.
+                    Text(verbatim: Self.indexSentence(isLast ? sleep.index : nil)).font(Typo.caption).foregroundStyle(Palette.muted)
                         .fixedSize(horizontal: false, vertical: true).padding(.top, 4)
                     if isLast, let last = sleep.night, last.parts != nil {
                         Card { SleepIndexParts(night: last, wakeups: shownDetail?.night?.stats?.wakeups) }.padding(.top, 10)
@@ -99,7 +100,7 @@ struct SleepDetailContent: View {
                         HStack(alignment: .firstTextBaseline) {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("Spánkový dluh").font(.body).foregroundStyle(Palette.ink)
-                                Text("za posledních 7 nocí").font(Typo.caption).foregroundStyle(Palette.muted)
+                                Text(verbatim: Self.debtNights(debt.nights)).font(Typo.caption).foregroundStyle(Palette.muted)
                             }
                             Spacer()
                             Text(verbatim: TodayDials.length(Double(debt.minutes))).font(Typo.number(28)).foregroundStyle(Palette.ink)
@@ -209,9 +210,10 @@ struct SleepDetailContent: View {
             guard let bed = night.bed.map(late), let wake = night.wake.map(late), wake > bed else { return nil }
             return min(max(bed, from), to)...min(max(wake, from), to)
         }()
-        let need = Double(health.sleep.need)
-        let gap = night.minutes.map { Int((need - $0).rounded()) }
-        let note: String? = gap.map { g in
+        // The night's own need; an earlier night without one gets no comparison.
+        let need = (health.sleep.need(on: date) ?? (isLast ? health.sleep.need : nil)).map(Double.init)
+        let gap = night.minutes.flatMap { m in need.map { Int(($0 - m).rounded()) } }
+        let note: String? = gap.flatMap { g in need.map { (g, $0) } }.map { g, need in
             g > 0 ? L10n.f("o %@ méně než %@", Fmt.duration(g), Fmt.duration(Int(need)))
                 : g < 0 ? L10n.f("o %@ víc než %@", Fmt.duration(-g), Fmt.duration(Int(need))) : L10n.f("přesně %@", Fmt.duration(Int(need)))
         }
@@ -350,6 +352,11 @@ struct SleepDetailContent: View {
         .padding(.horizontal, 16)
         .frame(minHeight: 48)
         .contentShape(Rectangle())
+    }
+
+    /// "over the last 7 nights", or how many of them were measured.
+    static func debtNights(_ nights: Int) -> String {
+        nights >= 7 ? L10n.tr("za posledních 7 nocí") : L10n.f("změřené noci za posledních 7 dní: %@", String(nights))
     }
 
     /// "Usual 75 to 83. The index is the night's length, quality and stages, out of 100."
