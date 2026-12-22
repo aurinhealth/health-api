@@ -162,12 +162,24 @@ wide (60-70 characters). Headlines are one short sentence that ends with a full 
 - **Logos of other services:** their official marks at their own colours, on a panel tile; never recoloured.
 - **Icons:** one set (`src/icons.js`), 24px grid, 2px stroke, round caps, `currentColor`. No emoji.
 - **Share image:** `public/site/og-en.jpg`, 1200×630, re-rendered whenever the hero changes.
-- **Motion** (not built yet; the exact form is being decided in the website review): a section may arrive once when the
-  reader scrolls to it (fade and a short rise, under 1 s). The phone stands still, because the
+- **Motion:** the phone stands still, because the
   [App Store Marketing Guidelines](https://developer.apple.com/app-store/marketing/guidelines/) forbid animating, tilting or
-  cropping Apple product images; only the text, the light and the landscape around it move. A page has at most one bigger
-  animation, on the home page the muscle figure. With `prefers-reduced-motion` nothing moves, and
-  without JavaScript everything is simply visible.
+  cropping Apple product images; the app on its screen may run. The landscape, the light and the text around it move. With
+  `prefers-reduced-motion` nothing moves, and without JavaScript everything is simply visible.
+
+## The new homepage: one day with Aurin
+
+Approved on 2026-12-22, on staging until `NEW_HOME` turns it on (`src/site-home.js`). Its look differs from the pages
+above on purpose; the values live in `public/site/home/home.css`.
+
+- **The day is the layout.** The sample Thursday from 7:02 to bedtime: the sky goes from dawn to night with the scroll and
+  the hills are drawn from that day's data (sleep stages, the run, the sets). No cards, no chapter per tab.
+- **What moves:** the sky and landscape, the muscle figure, the alarm the reader drags, and the app
+  inside the still phone. Each moves with the scroll or a touch, never in a loop that asks for attention.
+- **The meaning never rests on the landscape.** The week is the app's own Week plan screen: a drawn week with a line through
+  seven days was turned down on 2026-12-22, because nobody understood it without captions.
+- **Watches and rings** are plain names, without WHOOP and Ultrahuman wordmarks.
+- Newsreader headlines, green or mint italic for the point of the sentence, as elsewhere on the site.
 
 ## Dark mode
 

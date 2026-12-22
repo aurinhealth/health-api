@@ -5,6 +5,7 @@
 // When the app changes what a section shows, change the section here too.
 // The overview, privacy and terms use /cs/ for Czech. Other public documents are in English.
 import {overviewCopy} from './site-overview-copy.js';
+import {homeHtml, HOME_SCRIPT} from './site-home.js';
 import {DARK_SITE, siteTokens} from './design-system.js';
 import {scriptPolicy} from './web-security.js';
 import {SITE_ORIGIN, SERVER_HOSTS} from './app-origin.js';
@@ -307,6 +308,8 @@ const mark = width => `<svg class="mark" viewBox="6 10 88 80" width="${width}" h
 // in dark mode) in the hero, plain "Get the app" buttons in the nav and at the end.
 // Enable only once the listing is public. Staging previews the complete launch page.
 const APP_STORE_LIVE = false;
+// The new homepage (site-home.js). Off, aurin.health keeps today's overview and only staging shows the new page.
+const NEW_HOME = false;
 const soon = cs => `<span class="soon">${cs ? "Brzy v App Storu" : "Coming soon to the App Store"}</span>`;
 export const APP_STORE_URL = 'https://apps.apple.com/app/id6827125354';
 const BADGE_IMG = '<img src="/site/badges/app-store-black.svg" alt="Download on the App Store" width="156" height="52">';
@@ -439,22 +442,18 @@ addEventListener('keydown',function(e){if(!card.classList.contains('on'))return;
 
 // The app's tabs, as the nav and the footer link to their chapters.
 const TABS = [['today', 'Today'], ['coach', 'Coach'], ['training', 'Training'], ['food', 'Food'], ['health', 'Health']];
+const tabsOf = lang => lang === 'cs' ? [['today','Dnes'],['coach','Kouč'],['training','Trénink'],['food','Jídlo'],['health','Zdraví']] : TABS;
 
 // The share image (link previews on X, Facebook, LinkedIn, Slack, iMessage). The networks keep an image
 // for days by its URL, so ?v= goes up whenever og-en.jpg is rendered again (a JPEG: a tenth of the PNG's size).
 const shareImage = lang => `/site/og-${lang}.jpg?v=18`;
 const SHARE_IMAGE_ALT = 'Aurin: Four sports. One plan. Built around your sleep. The Training screen with this morning’s 8.2 km run and tonight’s strength workout.';
 
-function sitePage({title, description, lang, origin, store, path, body, czech=false, index=true, jsonLd=null, status=200}) {
-  const cs = lang === 'cs';
-  const home = cs ? '/cs/' : '/';
-  const tabs = cs ? [['today','Dnes'],['coach','Kouč'],['training','Trénink'],['food','Jídlo'],['health','Zdraví']] : TABS;
-  const alt = cs ? 'Aurin na iPhonu. V tréninkovém plánu je ranní běh na 8,2 km a večerní posilovna.' : SHARE_IMAGE_ALT;
+// What every page of the site says about itself to browsers, search engines and link previews.
+function siteHead({title, description, lang, origin, path, czech, index = true, jsonLd = null}) {
+  const alt = lang === 'cs' ? 'Aurin na iPhonu. V tréninkovém plánu je ranní běh na 8,2 km a večerní posilovna.' : SHARE_IMAGE_ALT;
   const self = `${origin}${lang === 'cs' ? '/cs' : ''}${path}`;
-  const html = `<!doctype html>
-<html lang="${lang}" class="site">
-<head>
-<meta charset="utf-8">
+  return `<meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 ${DARK_SITE ? '<meta name="theme-color" content="#F3EFE8" media="(prefers-color-scheme:light)">\n<meta name="theme-color" content="#1B1D20" media="(prefers-color-scheme:dark)">' : '<meta name="theme-color" content="#F3EFE8">'}
 <title>${title}</title>
@@ -483,7 +482,35 @@ ${jsonLd ? `<script type="application/ld+json">${JSON.stringify(jsonLd).replace(
 <link rel="icon" href="/logo.svg" type="image/svg+xml">
 <link rel="icon" href="/favicon-96.png" type="image/png" sizes="96x96">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
-<link rel="preload" href="/site/fonts/newsreader.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/site/fonts/newsreader.woff2" as="font" type="font/woff2" crossorigin>`;
+}
+
+// `tabs`: the sections the footer links on the homepage, [id, name].
+function siteFooter(lang, tabs) {
+  const cs = lang === 'cs', home = cs ? '/cs/' : '/';
+  return `<footer class="site-foot"><div class="wrap">
+<p class="well">${cs ? 'Aurin pomáhá s tréninkem a péčí o zdraví. Není to zdravotnický prostředek. Připravenost, Aurin Age a další hodnoty jsou odhady. O svém zdraví se poraď s lékařem.' : `Aurin is a wellness and training app, not a medical device. Readiness, Aurin age and other numbers are estimates, not medical advice. Check with a doctor before making medical decisions.`}</p>
+<div class="top">
+<nav aria-label="Aurin"><h3 translate="no">Aurin</h3><ul>${tabs.map(([id, name]) => `<li><a href="${home}#${id}">${name}</a></li>`).join('')}</ul></nav>
+${cs ? `<nav aria-label="Dokumenty"><h3>Dokumenty</h3><ul><li><a href="/cs/privacy">Soukromí</a></li><li><a href="/cs/terms">Podmínky</a></li><li><a href="/health-data" hreflang="en">Zdravotní údaje (EN)</a></li></ul></nav>
+<nav aria-label="English" lang="en"><h3>English</h3><ul><li><a href="/">Overview</a></li><li><a href="/privacy">Privacy Policy</a></li><li><a href="/terms">Terms of Use</a></li><li><a href="/health-data">Consumer Health Data</a></li></ul></nav>
+<nav aria-label="Pomoc"><h3>Pomoc</h3><ul><li><a href="/support" hreflang="en">Podpora (EN)</a></li><li><a href="/support#problem" hreflang="en">Nahlásit problém (EN)</a></li><li><a href="mailto:${CONTACT_EMAIL}">Napiš nám</a></li><li><a href="https://x.com/aurin_health" rel="me noopener">Aurin na X</a></li></ul></nav>` : `
+<nav aria-label="Documents"><h3>Legal</h3><ul><li><a href="/privacy">Privacy Policy</a></li><li><a href="/terms">Terms of Use</a></li><li><a href="/health-data">Consumer Health Data</a></li></ul></nav>
+<nav aria-label="Česky" lang="cs"><h3>Česky</h3><ul><li><a href="/cs/" hreflang="cs">Přehled</a></li><li><a href="/cs/privacy" hreflang="cs">Soukromí</a></li><li><a href="/cs/terms" hreflang="cs">Podmínky</a></li></ul></nav>
+<nav aria-label="Help"><h3>Help</h3><ul><li><a href="/support">Support</a></li><li><a href="/support#problem">Report a problem</a></li><li><a href="mailto:${CONTACT_EMAIL}">Write to us</a></li><li><a href="https://x.com/aurin_health" rel="me noopener">Aurin on X</a></li></ul></nav>` }
+</div>
+<div class="base"><span lang="en">Apple, the Apple logo, iPhone and Apple Watch are trademarks of Apple Inc., registered in the U.S. and other countries. App Store is a service mark of Apple Inc.</span><span>© 2026 Aurin</span></div>
+</div></footer>`;
+}
+
+function sitePage({title, description, lang, origin, store, path, body, czech=false, index=true, jsonLd=null, status=200}) {
+  const cs = lang === 'cs';
+  const home = cs ? '/cs/' : '/';
+  const tabs = tabsOf(lang);
+  const html = `<!doctype html>
+<html lang="${lang}" class="site">
+<head>
+${siteHead({title, description, lang, origin, path, czech, index, jsonLd})}
 <style>${siteTokens}${siteCss}</style>
 </head>
 <body>
@@ -498,19 +525,7 @@ ${languageFlag(lang)}<svg aria-hidden="true" class="chevron" width="12" height="
 </nav></header>
 ${czech ? languagePicker(lang, path) : ''}
 ${body}
-<footer class="site-foot"><div class="wrap">
-<p class="well">${cs ? 'Aurin pomáhá s tréninkem a péčí o zdraví. Není to zdravotnický prostředek. Připravenost, Aurin Age a další hodnoty jsou odhady. O svém zdraví se poraď s lékařem.' : `Aurin is a wellness and training app, not a medical device. Readiness, Aurin age and other numbers are estimates, not medical advice. Check with a doctor before making medical decisions.`}</p>
-<div class="top">
-<nav aria-label="Aurin"><h3 translate="no">Aurin</h3><ul>${tabs.map(([id, name]) => `<li><a href="${home}#${id}">${name}</a></li>`).join('')}</ul></nav>
-${cs ? `<nav aria-label="Dokumenty"><h3>Dokumenty</h3><ul><li><a href="/cs/privacy">Soukromí</a></li><li><a href="/cs/terms">Podmínky</a></li><li><a href="/health-data" hreflang="en">Zdravotní údaje (EN)</a></li></ul></nav>
-<nav aria-label="English" lang="en"><h3>English</h3><ul><li><a href="/">Overview</a></li><li><a href="/privacy">Privacy Policy</a></li><li><a href="/terms">Terms of Use</a></li><li><a href="/health-data">Consumer Health Data</a></li></ul></nav>
-<nav aria-label="Pomoc"><h3>Pomoc</h3><ul><li><a href="/support" hreflang="en">Podpora (EN)</a></li><li><a href="/support#problem" hreflang="en">Nahlásit problém (EN)</a></li><li><a href="mailto:${CONTACT_EMAIL}">Napiš nám</a></li><li><a href="https://x.com/aurin_health" rel="me noopener">Aurin na X</a></li></ul></nav>` : `
-<nav aria-label="Documents"><h3>Legal</h3><ul><li><a href="/privacy">Privacy Policy</a></li><li><a href="/terms">Terms of Use</a></li><li><a href="/health-data">Consumer Health Data</a></li></ul></nav>
-<nav aria-label="Česky" lang="cs"><h3>Česky</h3><ul><li><a href="/cs/" hreflang="cs">Přehled</a></li><li><a href="/cs/privacy" hreflang="cs">Soukromí</a></li><li><a href="/cs/terms" hreflang="cs">Podmínky</a></li></ul></nav>
-<nav aria-label="Help"><h3>Help</h3><ul><li><a href="/support">Support</a></li><li><a href="/support#problem">Report a problem</a></li><li><a href="mailto:${CONTACT_EMAIL}">Write to us</a></li><li><a href="https://x.com/aurin_health" rel="me noopener">Aurin on X</a></li></ul></nav>` }
-</div>
-<div class="base"><span lang="en">Apple, the Apple logo, iPhone and Apple Watch are trademarks of Apple Inc., registered in the U.S. and other countries. App Store is a service mark of Apple Inc.</span><span>© 2026 Aurin</span></div>
-</div></footer>
+${siteFooter(lang, tabs)}
 ${siteScript}
 </body></html>`;
   return new Response(html, {status, headers:{'content-type':'text/html; charset=utf-8', 'content-language':lang, 'cache-control':'private, max-age=0, must-revalidate', 'Content-Security-Policy':scriptPolicy(siteScript)}});
@@ -519,12 +534,13 @@ ${siteScript}
 // Pages take the request (to pick the host, and /cs/ on the pages that have Czech) or nothing
 // (English on aurin.health, for tests).
 function pageLang(request, czech = false) {
-  if (!request) return {lang: 'en', origin: SITE_ORIGIN, store: APP_STORE_LIVE};
+  if (!request) return {lang: 'en', origin: SITE_ORIGIN, store: APP_STORE_LIVE, newHome: NEW_HOME};
   const url = new URL(request.url);
   // ?lang=cs is the old address: the worker sends it on to /cs/… (entrypoint.js).
   const lang = czech && (url.pathname.startsWith('/cs/') || url.searchParams.get('lang') === 'cs') ? 'cs' : 'en';
   // Absolute links (share image, language versions) keep to the host the page is served on.
-  return {lang, store: APP_STORE_LIVE || url.hostname === 'staging.aurin.health', origin: SERVER_HOSTS.has(url.hostname) ? `https://${url.hostname}` : SITE_ORIGIN};
+  const staging = url.hostname === 'staging.aurin.health';
+  return {lang, store: APP_STORE_LIVE || staging, newHome: NEW_HOME || staging, origin: SERVER_HOSTS.has(url.hostname) ? `https://${url.hostname}` : SITE_ORIGIN};
 }
 
 // Google's policies ask the privacy policy to name every party that receives data, how it is stored and
@@ -565,13 +581,13 @@ export const WEARABLES = ['Apple Watch', 'Fitbit', 'WHOOP', 'Ultrahuman'];
 export const WORDMARKS = {WHOOP: ['whoop', 200, 32], Ultrahuman: ['ultrahuman', 1280, 118]};
 // How each one connects, under its name.
 const VIA = {'Apple Watch': 'Via Apple Health', Fitbit: 'Via Google Health', WHOOP: 'Direct connection', Ultrahuman: 'Direct connection'};
+const via = (w, cs) => cs ? ({'Apple Watch':'Přes Apple Health', Fitbit:'Přes Google Health'}[w] || 'Přímé připojení') : VIA[w];
 const wearable = (w, cs) => {
-  const label = cs ? ({'Apple Watch':'Přes Apple Health', Fitbit:'Přes Google Health'}[w] || 'Přímé připojení') : VIA[w];
-  const mark = WORDMARKS[w], via = `<small>${label}</small>`;
-  if (!mark) return `<li><span class="nm">${w}</span>${via}</li>`;
+  const mark = WORDMARKS[w], label = `<small>${via(w, cs)}</small>`;
+  if (!mark) return `<li><span class="nm">${w}</span>${label}</li>`;
   const [file, wd, ht] = mark;
   const img = `<img src="/site/logos/${file}-black.svg" alt="${w}" width="${wd}" height="${ht}">`;
-  return `<li class="wm ${file}"><span class="nm">${DARK_SITE ? `<picture><source srcset="/site/logos/${file}-white.svg" media="(prefers-color-scheme:dark)">${img}</picture>` : img}</span>${via}</li>`;
+  return `<li class="wm ${file}"><span class="nm">${DARK_SITE ? `<picture><source srcset="/site/logos/${file}-white.svg" media="(prefers-color-scheme:dark)">${img}</picture>` : img}</span>${label}</li>`;
 };
 export const googleDisclosure = () => `<details class="disclosure" lang="en"><summary>Google Health data disclosure</summary><div class="card">
 <p>Aurin is a personal training service that organizes training history, generates strength workouts, uses cycling context, and supports nutrition workflows.</p>
@@ -581,7 +597,8 @@ export const googleDisclosure = () => `<details class="disclosure" lang="en"><su
 <p style="margin:12px 0 0">Aurin’s use and transfer to any other app of information received from Google APIs will adhere to the <a href="${API_POLICY}">Google API Services User Data Policy</a>, including the Limited Use requirements.</p>
 <p style="margin:12px 0 0">The use of information received from Google Health API and/or Developer Tools will adhere to the <a href="${HEALTH_POLICY}">Google Health API Developer and User Data Policy</a>, including the Limited Use requirements.</p></div></details>`;
 
-export function overviewPage(request) {
+// `newHome` false: today's overview also on staging, where it shows its launch state (tests).
+export function overviewPage(request, {newHome = pageLang(request).newHome} = {}) {
   const {lang, origin, store} = pageLang(request, true);
   const cs = lang === 'cs', copy = overviewCopy[lang];
   const {steps, promises, faq, description, coach} = copy;
@@ -644,6 +661,16 @@ export function overviewPage(request) {
      email: CONTACT_EMAIL, sameAs: ['https://x.com/aurin_health']},
     {'@type': 'WebSite', url: origin, name: 'Aurin', inLanguage: lang, publisher: {'@id': `${origin}/#org`}}]};
 
+  if (newHome) {
+    const html = homeHtml({lang, store, storeUrl: APP_STORE_URL, mark: mark(30),
+      head: siteHead({title: copy.title, description, lang, origin, path: '/', czech: true, jsonLd}),
+      footer: siteFooter(lang, [...tabsOf(lang), ['devices', cs ? 'Hodinky a prsteny' : 'Devices'], ['faq', cs ? 'Časté otázky' : 'FAQ']]),
+      devices: WEARABLES.map(w => [w, via(w, cs)])});
+    // Only the page's own script file may run.
+    const script = new URL(HOME_SCRIPT, request ? request.url : SITE_ORIGIN);
+    return new Response(html, {headers: {'content-type': 'text/html; charset=utf-8', 'content-language': lang, 'cache-control': 'private, max-age=0, must-revalidate',
+      'Content-Security-Policy': scriptPolicy('', [script.origin + script.pathname])}});
+  }
   return sitePage({lang, origin, store, path: '/', czech: true, jsonLd,
     title: copy.title,
     description,

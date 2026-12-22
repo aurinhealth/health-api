@@ -3,7 +3,9 @@ import subprocess
 
 root = Path("screens")
 locales = Path(__file__).with_name("locales.txt").read_text().split()
-names = ("training", "readiness-parts", "gym-day", "food-day", "sleep-need", "health")
+# The overview's screens, then the homepage's one day (testDay) with the whole rest between two sets.
+names = ("training", "readiness-parts", "gym-day", "food-day", "sleep-need", "health",
+         "today", "sleep", "week-plan", "bedtime", "training-set", "training-set-2", *(f"training-rest-{i}" for i in range(9)))
 for locale in locales:
     lang = locale.split("_")[0]
     folder = root / "web" / lang
@@ -24,5 +26,5 @@ for locale in locales:
                             "-filter", "Lanczos", "-resize", "600x", "-quality", "80",
                             "-define", "webp:method=6", str(dst)], check=True)
             images.append(str(dst))
-        subprocess.run(["magick", "montage", *images, "-tile", "3x2", "-geometry", "320x660+3+3",
+        subprocess.run(["magick", "montage", *images, "-tile", "7x", "-geometry", "320x660+3+3",
                         str(root / (lang + suffix + ".jpg"))], check=True)
