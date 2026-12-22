@@ -93,7 +93,10 @@ enum W {
 
     static func tr(_ czech: String, _ english: String) -> String { self.english ? english : czech }
 
-    static var locale: Locale { Locale(identifier: english ? "en_US" : "cs_CZ") }
+    /// The app's language with the watch's own region (as L10n.locale on the iPhone).
+    static var locale: Locale { english ? englishLocale : czechLocale }
+    private static let englishLocale = Locale(identifier: "en_" + (Locale.current.region?.identifier ?? "US"))
+    private static let czechLocale = Locale(identifier: "cs_" + (Locale.current.region?.identifier == "SK" ? "SK" : "CZ"))
 
     /// "4 hours 45 minutes" for VoiceOver, where "4:45" reads as a time of day.
     static func spoken(seconds: Double) -> String {

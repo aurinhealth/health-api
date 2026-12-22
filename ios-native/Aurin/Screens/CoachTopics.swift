@@ -176,7 +176,7 @@ struct CoachTopicQuestions: View {
                 if i > 0 { Rectangle().fill(Palette.hairline).frame(height: 1) }
                 HStack(spacing: 8) {
                     Button { send(prompt) } label: {
-                        Text(verbatim: prompt.text).font(.system(size: 15)).foregroundStyle(Palette.ink)
+                        Text(verbatim: prompt.text).scaledFont(15).foregroundStyle(Palette.ink)
                             .multilineTextAlignment(.leading)
                             .frame(maxWidth: .infinity, minHeight: 46, alignment: .leading)
                             .contentShape(Rectangle())
@@ -279,7 +279,7 @@ struct CoachWhyChip: View {
     var body: some View {
         Button(action: ask) {
             HStack(spacing: 6) {
-                Text(verbatim: text).font(.system(size: 15)).foregroundStyle(Palette.ink)
+                Text(verbatim: text).scaledFont(15).foregroundStyle(Palette.ink)
                 if proDot { Circle().fill(Palette.gold).frame(width: 6, height: 6).accessibilityHidden(true) }
             }
             .padding(.horizontal, 14).frame(minHeight: 44)

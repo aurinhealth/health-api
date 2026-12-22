@@ -46,8 +46,10 @@ struct DrinkHistoryView: View {
                         tab("Během dne", on: byTime) { byTime = true }
                     }
                     .padding(.top, 22)
-                    if drinks.isEmpty {
+                    if drinks.isEmpty && inMeals == nil {
                         Text(verbatim: L10n.tr(isToday ? "Dnes zatím nic." : "Zatím nic.")).font(Typo.body).foregroundStyle(Palette.muted).padding(.top, 20)
+                    } else if drinks.isEmpty {
+                        Card { mealsRow }.padding(.top, 14)
                     } else if byTime {
                         timeList.padding(.top, 14)
                     } else {
@@ -141,12 +143,16 @@ struct DrinkHistoryView: View {
     /// The day's goal as a bar, each kind of drink in its own colour.
     private var stackedBar: some View {
         let groups = DrinkHistory.byKind(drinks)
-        let total = max(target, groups.reduce(0) { $0 + $1.hydrationMl })
+        let meals = inMeals?.hydrationMl ?? 0
+        let total = max(target, groups.reduce(meals) { $0 + $1.hydrationMl })
         return GeometryReader { geo in
             HStack(spacing: 3) {
                 ForEach(groups) { g in
                     Rectangle().fill(DrinkHistory.color(g.kind))
                         .frame(width: max(0, geo.size.width * g.hydrationMl / total - 3))
+                }
+                if meals > 0 {
+                    Rectangle().fill(Palette.muted).frame(width: max(0, geo.size.width * meals / total - 3))
                 }
                 Spacer(minLength: 0)
             }
@@ -172,6 +178,29 @@ struct DrinkHistoryView: View {
     }
 
     // MARK: - Lists
+
+    /// What was drunk as part of meals: in the day's number, edited in the meal.
+    private var inMeals: DrinkHistory.KindGroup? { DrinkHistory.inMeals(water) }
+
+    @ViewBuilder
+    private var mealsRow: some View {
+        if let inMeals {
+            HStack(spacing: 12) {
+                Image(systemName: "fork.knife").scaledFont(15, cap: .denseCap)
+                    .foregroundStyle(Palette.muted)
+                    .frame(width: 34, height: 34)
+                    .background(Palette.muted.opacity(0.14), in: Circle())
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Nápoje v jídle").font(Typo.bodyStrong).foregroundStyle(Palette.ink)
+                    Text(L10n.f("vypito %@", Units.volumeText(inMeals.ml))).font(Typo.caption).foregroundStyle(Palette.muted)
+                }
+                Spacer(minLength: 8)
+                Text(Units.volumeText(inMeals.hydrationMl)).font(Typo.number(20)).foregroundStyle(Palette.ink)
+            }
+            .padding(.vertical, 10)
+            .accessibilityElement(children: .combine)
+        }
+    }
 
     private var kindList: some View {
         Card {
@@ -209,6 +238,10 @@ struct DrinkHistoryView: View {
                         }
                     }
                 }
+                if inMeals != nil {
+                    Rectangle().fill(Palette.hairline).frame(height: 1)
+                    mealsRow
+                }
             }
         }
     }
@@ -219,6 +252,10 @@ struct DrinkHistoryView: View {
                 ForEach(DrinkHistory.byPart(drinks), id: \.title) { part in
                     SectionLabel(text: part.title).padding(.top, 12).padding(.bottom, 2)
                     ForEach(part.drinks) { row($0) }
+                }
+                if inMeals != nil {
+                    Rectangle().fill(Palette.hairline).frame(height: 1)
+                    mealsRow
                 }
             }
         }
@@ -292,6 +329,17 @@ enum DrinkHistory {
     struct Part {
         let title: String
         let drinks: [FoodSnapshot.Drink]
+    }
+
+    /// The drinks logged inside meals (src/fluids.js drinkFromFoodEntry): the
+    /// day's total counts them, the list of drinks does not hold them. nil
+    /// under 20 ml, what rounding alone makes.
+    static func inMeals(_ water: FoodSnapshot.Water?) -> KindGroup? {
+        guard let water, let drunk = water.drunkMl, let list = water.drinks else { return nil }
+        let ml = drunk - list.reduce(0) { $0 + ($1.ml ?? 0) }
+        guard ml >= 20 else { return nil }
+        let hydration = (water.ml ?? drunk) - list.reduce(0) { $0 + ($1.hydrationMl ?? $1.ml ?? 0) }
+        return KindGroup(kind: "food", count: 1, ml: ml, hydrationMl: max(0, hydration))
     }
 
     /// Each kind once, the one that hydrated most first.

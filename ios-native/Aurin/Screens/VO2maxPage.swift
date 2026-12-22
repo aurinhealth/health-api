@@ -104,6 +104,11 @@ struct VO2maxDetailContent: View {
         .accessibilityElement(children: .combine)
         if let compared {
             Card { FriendBandsView(value: vo2.value, bands: compared) }
+        } else {
+            Text("Srovnání s ostatními je pro věk 20 až 79 let a potřebuje tvůj věk a pohlaví v Nastavení.")
+                .font(Typo.caption).foregroundStyle(Palette.muted)
+                .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity)
         }
         let points = loaded?.shown ?? vo2.series.map { ChartPoint(date: $0.date, value: $0.value) }
         Card {
@@ -113,7 +118,7 @@ struct VO2maxDetailContent: View {
                         source: L10n.tr("Aurin, aktualizováno denně"))
         }
         .padding(.top, 12)
-        let rows = TrendMath.rows(points, today: points.last?.date ?? health.date, lags: period.weekly ? TrendLags.year : TrendLags.month)
+        let rows = TrendMath.rows((loaded?.before ?? []) + points, today: points.last?.date ?? health.date, lags: period.weekly ? TrendLags.year : TrendLags.month)
         if !rows.isEmpty {
             SectionLabel(text: "Analýza trendu").padding(.top, 28)
             Card { TrendTable(rows: rows, digits: 1) }.padding(.top, 10)
