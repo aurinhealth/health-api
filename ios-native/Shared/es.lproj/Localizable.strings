@@ -5970,7 +5970,7 @@
 "Otevře den" = "Abre el día";
 "Otevře týden po dnech" = "Abre la semana día a día";
 "Snědeno" = "Comido";
-"Snědeno na trénink" = "Entrenamiento comido";
+"%@: snědeno" = "%@ comido";
 "Upravený cíl" = "Objetivo ajustado";
 "Jak počítáme týden" = "Cómo contamos la semana";
 "Bez zápisu" = "Sin registros";

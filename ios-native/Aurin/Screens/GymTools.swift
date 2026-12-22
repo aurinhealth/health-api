@@ -133,6 +133,8 @@ struct ChipFlow<Item: Hashable>: View {
 /// Lays its children out in rows, wrapping to the next row when one is full.
 struct FlowLayout: Layout {
     var spacing: CGFloat = 8
+    /// Each row in the middle instead of from the left.
+    var centered = false
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let width = proposal.width ?? 320
@@ -148,13 +150,20 @@ struct FlowLayout: Layout {
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         var x = bounds.minX, y = bounds.minY, row: CGFloat = 0
+        var line: [(view: LayoutSubview, x: CGFloat, size: CGSize)] = []
+        func place() {
+            let shift = centered ? max(0, (bounds.maxX - (x - spacing)) / 2) : 0
+            for item in line { item.view.place(at: CGPoint(x: item.x + shift, y: y), proposal: ProposedViewSize(item.size)) }
+            line = []
+        }
         for view in subviews {
             let size = view.sizeThatFits(.unspecified)
-            if x > bounds.minX && x + size.width > bounds.maxX { x = bounds.minX; y += row + spacing; row = 0 }
-            view.place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(size))
+            if x > bounds.minX && x + size.width > bounds.maxX { place(); x = bounds.minX; y += row + spacing; row = 0 }
+            line.append((view, x, size))
             x += size.width + spacing
             row = max(row, size.height)
         }
+        place()
     }
 }
 
