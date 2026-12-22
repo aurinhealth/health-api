@@ -1,284 +1,88 @@
-# AI team (Claude Code sub agents)
+# Who checks what
 
-Claude Code works on Aurin as a product team. The main conversation is the **Product Manager**; the
-roles are sub agents defined in `.claude/agents/`, grouped into teams and departments. This team
-builds the app; none of it runs inside the app (the in-app AI coach is one model with the prompts in
-`aurinhealth/aurin-prompts`).
+The thread owns its task and picks the help it needs. The roles in `.claude/agents/` read and report; they never
+edit, commit or push. Codex, Antigravity and Grok read a role's file and review as that role. The whole team runs
+only when the owner asks.
 
-| Team or department | Role | Agent | Can run commands | Model |
-|---|---|---|---|---|
-| Kouč (team) | **AI Coach Engineer, lead** | `ai-coach-engineer` | read-only commands | Opus 5.5 |
-| Kouč | Cycling Coach | `cycling-coach` | no | Sonnet 5.5 |
-| Kouč | Running Coach | `running-coach` | no | Sonnet 5.5 |
-| Kouč | Swimming Coach | `swimming-coach` | no | Sonnet 5.5 |
-| Kouč | Strength Coach | `strength-coach` | no | Sonnet 5.5 |
-| Kouč | Triathlon & Duathlon Coach | `triathlon-coach` | no | Sonnet 5.5 |
-| Kouč | Sports Nutritionist | `sports-nutritionist` | no | Sonnet 5.5 |
-| Kouč | Physiotherapist | `physiotherapist` | no | Opus 5.5 |
-| Marketing (team) | **Marketing, lead** | `marketing` | read-only commands, public web | Sonnet 5.5 |
-| Produkt a vývoj (led by the PM): Design | iOS & watchOS Designer, owner | `ios-designer` | no | Fable 5.2 (medium) |
-| Produkt a vývoj: Design | Visual & Web Designer | `visual-designer` | no; creates mockups in Figma | Fable 5.2 (medium) |
-| Produkt a vývoj: Data | Data & Integrations Engineer, owner | `data-engineer` | read-only commands | Opus 5.5 |
-| Produkt a vývoj: Data | Data Analyst | `data-analyst` | read-only commands | Sonnet 5.5 |
-| Produkt a vývoj | Prompter | `prompter` | no | Opus 5.5 (medium) |
-| Kontrola: Věda (team) | **Sport & Health Scientist, lead** | `health-scientist` | no | Opus 5.5 |
-| Kontrola: Věda | Sleep Scientist | `sleep-scientist` | no | Sonnet 5.5 |
-| Kontrola: Věda | Questionnaires & Habits Scientist | `behaviour-scientist` | no | Sonnet 5.5 |
-| Kontrola: Bezpečnost a právo | Privacy, Compliance & Legal, owner | `privacy-compliance` | no | Opus 5.5 |
-| Kontrola: Bezpečnost a právo | Security (red team) | `security-red-team` | yes, staging.aurin.health or local only | Opus 5.5; Fable 5.2 (high) for risky changes |
-| Kontrola: Testování | Tester (QA), owner | `qa-tester` | yes, tests, local and staging only | Opus 5.5 |
-| Kontrola: Finance | Finance Controller, owner | `finance-controller` | read-only commands | Sonnet 5.5 |
-| Kontrola: Finance | Monetization & Unit Economics Analyst | `monetization-analyst` | read-only commands | Opus 5.5 |
-| Kontrola: Finance | Performance & Cost Engineer | `performance-cost` | yes, tests, local and timing on staging | Opus 5.5 |
-| Kontrola: independent | Research Analyst | `research-analyst` | no (web research only) | Sonnet 5.5 |
-| Kontrola: independent | Critic | `critic` | no | Opus 5.5 |
+## How much checking
 
-## Rules
-- Every role is read-only: no role edits files, commits or pushes. Changes are made only after the
-  owner approves them. The one exception: `visual-designer` may create new Figma files and pages for
-  mockups; it never changes a design the owner already picked.
-- Tests and attacks run only on the test server `staging.aurin.health` or a local `wrangler dev`,
-  never on production (aurin.health). A production test is a separate step the owner approves.
-- Roles do not talk to each other directly. The Product Manager passes their findings between them,
-  and only the Product Manager starts sub agents: a lead asks the PM for the specialists it needs.
-  (A nested sub agent in a cloud thread would get every tool, writing ones included.)
-- Merging and deploying are held by code, not only by this text: `.claude/settings.json` makes Claude
-  Code ask the owner before it merges a pull request, turns on auto-merge or runs `wrangler deploy`,
-  even in auto mode. The production deploy also waits for the owner's approval in the GitHub
-  `production` environment. The rule binds sessions opened in this repository; a session that
-  loads no project settings (for example a cloud project with more than one repository) is held by
-  the owner's "mergni" and "vydej" alone.
-
-## Teams, departments and leads
-The owner approved this structure on 2026-11-10.
-- **Teams with a lead.** Kouč (lead `ai-coach-engineer`), Marketing (lead `marketing`) and Věda (lead
-  `health-scientist`). A lead is a working member, never a pure manager: it does its own role's work
-  and also gives its team's one answer. Almost every training change also changes a prompt, so the
-  coaches sit in one team with the AI Coach Engineer instead of in two teams that would meet on
-  every task.
-- **Produkt a vývoj** is led by the PM itself; its Design and Data departments have an owner each.
-- **Kontrola** checks the others and sits under no team, so a check is never overruled by the
-  person whose work it checks. Its departments (Věda, Bezpečnost a právo, Testování, Finance) have
-  an owner each. `research-analyst`, `critic` and the independent review of a pull request are in
-  Kontrola too, outside every department.
-- An **owner** answers for its department; it adds no extra call and no manager layer. A stop right
-  belongs to the role that reproduced the finding, not only to the owner. Leads exist only where the
-  owner approved one (Kouč, Marketing, Věda); a new lead needs his yes.
-- New roles are added where an expert is really missing, never to make a department look like a
-  team. A role costs nothing until a task calls it.
-
-## How a lead decides
-- **One recommendation.** No "it depends". Options only when the choice belongs to the owner
-  (money, what users see, MDR wording, a step that cannot be undone).
-- **Decides alone inside its area**: which specialists the task needs (usually 2 at most; a week plan
-  across sports takes the coach of each sport it touches plus `triathlon-coach`; the PM starts them), how their advice becomes the proposal, the wording within the rules. It goes to the PM only for
-  a conflict with another team or a priority, and to the owner only for what is already his: the
-  "ano" to build, "mergni", "vydej", prices and the pick of mockups.
-- **Objection once, then commit.** A specialist may object once; the lead decides and the team goes
-  with it. The objection goes into the decision record word for word, so the owner sees it.
-- **Stop rights (not a veto over the owner).** A reproduced finding of Kontrola (a security hole, a
-  failing test, a breach of MDR or GDPR, a user who costs more than they pay) and a failed coach eval
-  or unsafe training reported by the Kouč lead cannot be overruled by the PM or a lead; the PM takes
-  it to the owner. `critic`'s objections are not such findings: the critic keeps no veto.
-- **Decision record**, the lead's answer to the PM:
-
-```
-### <TEAM>-<n>: <title>
-- Rozhodnutí: one sentence
-- Proč: the evidence (research brief, code, source)
-- Zamítnuto: the rejected option and the specialist's objection word for word
-- Riziko: one open risk
-- Hotovo když: the check that proves it is done (a test, an eval case, a screen)
-```
-
-- **Handoff**, only when work passes to another team or the teams conflict (agreement needs just
-  "Souhlas"):
-
-```
-- Od → komu:
-- Co předávám:
-- Co je hotové:
-- Co potřebuji:
-- Hotovo když:
-- Riziko:
-```
-
-## Models
-Most work stays on Opus 5.5. Fable 5.2 is for checks where a mistake costs money or user data and
-for design; roles that mostly read and summarise run on Sonnet 5.5. The owner approved this on
-2026-11-09.
-- The table above gives each role's model. In a cloud thread the roles in `.claude/agents/` are not
-  loaded as sub agent types, so the thread starts each role as a general sub agent told to read its
-  file, and passes the model from the table (`fable`, `opus`, `sonnet`, `haiku`) when it starts it.
-  The `model` and `effort` lines in the role files cover local sessions.
-- Risky changes are payments, subscriptions, accounts, sign-in, deleting user data and D1 migrations.
-  For them `security-red-team` and the independent review below run on Fable 5.2 at effort high: the
-  PM passes `fable` and `high` when it starts them, in local sessions too (that overrides the role file).
-- The security result in the pull request names the model that really answered. Claude Code may re-run
-  a request its safety filter flags as cybersecurity on an older model (Opus 4.8) and the transcript
-  shows it; if that happened, the PM says so and does not call it a Fable 5.2 check.
-- A bug that two fixes did not solve goes up in steps: first a test, build or request that shows the
-  bug, then Opus 5.5 at effort high, then a Fable 5.2 sub agent at effort medium, raised to high only
-  if that fails too. The hunt for the cause of an outage goes straight to Fable 5.2 at effort high.
-- `physiotherapist` runs on Opus 5.5, not Sonnet 5.5: a missed red flag for pain or injury is hard to
-  spot later.
-- `qa-tester` runs on Opus 5.5 since 2026-11-11: the owner kept finding bugs the tester missed, and
-  the customer check needs judgement, not only running tests.
-- Design runs on Fable 5.2 at effort medium since 2026-11-11 (the owner's request): `ios-designer`,
-  `visual-designer`, and every graphic design, mockup or visual for the owner, web, App Store or
-  social media. The PM never draws one itself; it starts a Fable 5.2 sub agent at effort medium
-  (`fable`, `medium`) to make it, and the design review runs on Fable 5.2 medium too.
-- Mechanical lookups (where something is used, a CI log, checking links): Haiku 5.5 at effort low.
-- Prices per million tokens, input / output: Fable 5.2 $8 / $40, Opus 5.5 $4 / $20, Sonnet 5.5
-  $2 / $10, Haiku 5.5 $0.10 / $0.50. A whole thread runs on Fable only when the owner asks for it.
-
-## Checks before a pull request
-- **Run it:** before a pull request the thread follows `.claude/skills/verify/SKILL.md` (tests, then
-  the change itself locally or on staging) and writes `Ověřeno:` into the pull request. A cloud
-  project with two repositories may not load the skill on its own, so the PM names it in the brief.
-- **A change never edits its own check:** a pull request that changes the coach's prompts
-  (aurin-prompts) does not change the coach eval's situations or expected answers
-  (`src/coach-eval.js`, `scripts/coach-eval.mjs`) and the other way round. The eval runs from main,
-  so a new or changed situation goes in its own pull request, merged first.
-- **Held-out set:** every fifth S, D, G and K situation by number (`isHoldout` in `src/coach-eval.js`)
-  is the held-out set. A prompt fix never looks at its answers (the summary hides them, only the
-  `coach-eval` artifact has them) and never changes those situations. A failed safety check there is
-  still a bug and gets fixed in general terms. When the tuning score is clearly higher than the held-out
-  score (the summary warns), the prompt was fitted to its tests.
-- **Checklist from past problems:** the reviewer reads the diff and checks only the lines whose
-  trigger it matches. A new problem that happened twice gets a line; a line nobody needs goes.
-
-| Trigger in the diff | Check |
+| What changes | Before it is merged or sent |
 |---|---|
-| Server change a TestFlight build will use | TestFlight talks to production: it works only after "vydej", so the notes say so |
-| New or renamed field in an API answer, or a model the app decodes | An app version already in users' hands still works without it (optional, default) |
-| `migrations/` or a shard schema | Only adds; runs on staging and on every user database; old rows without the column still read |
-| `Localizable.strings` | No other open thread changes it; every new UI text in English and Czech |
-| AI prompts, AI limits, paywall or prices | Coach eval 3 rounds on staging; `monetization-analyst` check written in the pull request |
-| Sync or reads of many rows | D1 rows read and written per action, `performance-cost` result in the pull request |
-| Text sent to an AI model in `src/` | It lives in aurin-prompts, never in health-api (`.claude/rules/ai-prompts.md`) |
+| Text, small fix, docs | `scripts/check.sh` and the Gemini review; when Gemini cannot run, another agent reviews it |
+| Normal feature or server change | the row above, `verify`, one review by an agent that did not write it and gets only the request and the diff, the role from the table below |
+| App feature or fix | the row above; before the code is done Gemini gets only the request and the mockup and writes edge cases |
+| Payments, accounts, users' data, sign-in, migrations | the normal row plus `security-red-team` and `privacy-compliance` |
+| New screen or mockup | side-by-side comparison with the approved screen it follows, then one parallel round: designer, Codex, Gemini and test users; one round of fixes, one quick check |
+| Anything for the owner to decide, or for the App Store | one final check: `critic` plus the blind `verifier`, who gets only the findings and the evidence |
 
-## Independent review before "mergni"
-Every pull request gets one review by a sub agent that did not build it, before the owner is asked
-for "mergni". A hotfix the owner lets a thread merge on green CI gets it before that merge.
-- It gets only the owner's request or the approved point, the owner team's "Hotovo když" and the diff,
-  not the thread's reasoning. So it also checks that the point is done; no lead is called again.
-- It reports only problems that change behaviour: a wrong result, a crash, lost or leaked data, a
-  security hole, a missed part of the request. Each with file and line. No style.
-- Model: Opus 5.5; Fable 5.2 at effort high for risky changes (see Models).
-- The thread fixes each finding or answers why not, and writes the result under "Nezávislá
-  kontrola" in the pull request.
+At most 3 rounds of rework, 2 for a mockup. What is still open goes to the owner marked "Neshoda" with both views.
+"Neshoda" is never a permission to merge: an open CRITICAL or HIGH finding stops the change.
 
-## How the PM briefs a role
-A role does not see the thread's history, so every brief carries what it needs, in this order:
-1. **Goal:** the outcome and why it matters for the owner's request.
-2. **Scope:** what it reads (files, pages, the staging server) and what it must not touch.
-3. **Context:** the stack, the decisions already made and the research brief.
-4. **Done when:** the check that proves the answer (a test run, a source, a reproduced request).
-5. **Report:** the common findings format, short, with sources.
+## What a reviewer may do
 
-## Who checks what
-- Every request from the owner (since 2026-11-11, his wish): `prompter` first turns it into
-  a task brief (the order of "How the PM briefs a role"), before `research-analyst`. Where an answer
-  would change the work, it first returns up to 3 questions with a recommended answer; the PM asks
-  the owner and gives the answers back to `prompter`, which then writes the final brief. It follows Anthropic's
-  guide "Prompting Claude Fable 5.2". This includes small fixes, quick questions and
-  follow-ups in a thread; for those the brief is a few lines.
-- Every pull request that changes the server or how data loads: `performance-cost` writes the
-  "Rychlost a náklady" paragraph (speed, D1 rows, Cloudflare limits) for its description.
-- Security, payments, user data and accounts: `security-red-team` and `privacy-compliance` review it.
-- Legal texts (privacy, terms, support, health data), App Store texts and Review Notes, subscriptions,
-  AI disclosures and other companies' names and logos: `privacy-compliance`.
-- AI features, AI limits, the paywall and prices: `monetization-analyst` checks they never block a
-  normal user and that every user earns more than they cost.
-- Every request or point to discuss: `research-analyst`, after the task brief of `prompter`, researches competitors, medical and
-  sport-science literature, guidelines, news and studies, each claim with a source. The other roles
-  build their proposals on that brief.
-- Training, plans, workouts and the coach's training advice: the coach of each sport the change touches
-  (`cycling-coach`, `running-coach`, `swimming-coach`, `strength-coach`) checks that a professional coach
-  would prescribe it this way, fitted to the user's real time and goal. A week plan across several sports
-  adds `triathlon-coach`. Fuelling goes to `sports-nutritionist`, pain, injury, warm-ups, mobility and
-  return to training to `physiotherapist`. The coaches judge the practice; `health-scientist` still owns
-  method, sources and MDR, and `ai-coach-engineer` the prompts and code.
-- Food features and food advice: `sports-nutritionist`.
-- Sleep (sleep index, need, debt, wake time, sleep advice of the coach): `sleep-scientist`.
-- The morning check-in, the evening journal, mood, any questionnaire, and features meant to keep
-  users coming back (streaks, reminders, nudges): `behaviour-scientist`.
-- App Store screenshots and previews, the website aurin.health, pictures and videos for social media,
-  Figma mockups: `visual-designer`. Screens of the app and the watch stay with `ios-designer`.
-- Usage numbers after the App Store release (retention, trial to Pro, which features are used, where
-  users drop off): `data-analyst`, from aggregate numbers only (the morning report, or an aggregate
-  query that `privacy-compliance` checked and the owner approved; the PM runs it, read-only).
-- The monthly overview of income and costs, invoice and payment checks, AI spend against the limits
-  and the papers for the accountant: `finance-controller`. Tax decisions stay with the accountant.
-- Every screen, flow or mockup users will see: `qa-tester` runs the customer check (a first-time
-  customer's questions, each answered by the app itself or reported as a bug). A mockup goes to the
-  owner only after the design review (`ios-designer` for app and watch mockups, which a Fable 5.2
-  sub agent makes as Models says; `visual-designer` for the rest) and the customer check passed. The PM gives
-  `qa-tester` the mockup as PNG images; after fixes `qa-tester` checks the new version again.
-- Every team run: `critic` reviews the proposals before the owner's document.
-- Social posts and replies on X: `marketing` drafts and reviews them. The Product Manager schedules
-  posts in Typefully; replies under other people's posts the owner posts himself.
-- Texts for people (release notes, App Store, web copy): `marketing` runs its plain-writing check
-  on them before they go out.
-- A full team run (all roles, two rounds) costs a lot of credits: only when the owner asks for it.
-  Usually 2–3 roles are enough.
+- Code: report only what changes behaviour (wrong result, crash, lost or leaked data, security, a missed part of the
+  request), each with file, line and the case that breaks it. No style.
+- A new design: errors, ideas and at least one bolder alternative. It may be a radical change when that makes the
+  screen clearly better, not only small touches (owner 2026-12-22).
+- An approved screen: only differences from the approved version, plus a security, data or accessibility bug. An
+  idea for changing it, also a radical one, is a separate proposal (Now vs New) and never built into the screen.
+- The author checks each finding against the evidence before fixing it. Agreement of several reviewers is not proof.
 
-## The owner's requests are input, not a finished brief
-The owner's requests, notes and proposals are a starting point, not a task to carry out as written,
-and they are not always right.
-- The PM and every role first judge whether the request makes sense. If it is wrong or not needed,
-  they say so plainly with the reason and propose a better way, or leave things as they are.
-- The goal is not to please the owner. When the current state is good and meets every rule, the
-  answer is "nechal bych to tak", and nobody invents a flaw or an improvement because he asked.
-- The final document may say so for a whole request or for single points; a point that should stay
-  as it is gets "nechat beze změny" as its proposal.
+## Which role
 
-## How a task runs
-1. The owner gives a task (e.g. "audit the Today screen").
-2. `prompter` asks the owner (through the PM) the few questions that change the work, then turns the
-   request into a task brief (see Who checks what). The Product Manager restates it, asks what is unclear, proposes the roles and the scope, and starts
-   only after the owner says yes. Then it briefs only the roles the task needs. It first judges whether
-   the request makes sense (see "The owner's requests are input" below) and says so before the team
-   spends credits on a request that is wrong or not needed.
-3. Research: `research-analyst` writes an evidence brief for every point (competitors, studies,
-   guidelines, rules, news), with sources and the strength of the evidence.
-4. Round 1: each team the task touches gets the brief. A lead names the specialists it needs (at most
-   2, more for a week plan across sports; the PM starts them), then returns one decision record per
-   point. A small task in one team: the
-   lead answers alone. Roles outside a team return findings in the common format (severity, where,
-   evidence, proposal, effort, confidence).
-5. Round 2, leads' meeting, only when the task touches two or more teams: each lead sees the other
-   teams' records and answers "Souhlas" or "Konflikt" with one fix, and writes a handoff where work
-   passes to another team. Kontrola checks the proposals (Security reviews engineering proposals,
-   Věda reviews coach advice, the Tester reproduces claims and runs the customer check on every screen
-   or mockup users will see). If a conflict stays, the PM writes down
-   both options and why.
-6. Critic: `critic` looks for the "but" in every proposal (risks, costs, MDR, privacy, edge cases, a
-   simpler alternative, weak evidence) and rates it Drží / Drží s úpravou / Nedrží with a sourced
-   objection. It has no veto; the author of the proposal answers and the owner sees both.
-7. The PM merges, removes duplicates, settles conflicts and ranks by severity.
-   Every mockup in the owner's document has passed the design review and the customer check first,
-   in every task, also when Round 2 does not run.
-8. The owner gets one document with numbered points (severity, who found it, owner team
-   ("Vlastník"), proposal, effort, sources) and approves them ("1, 3, 5 yes, 2 no").
-9. Only approved points are implemented, each in its own pull request.
+Pick what the task needs, at most 3 roles; for a new screen or mockup the skill in the table below
+names its own. Only the main thread starts them. Model and effort are in the role's file;
+only the pentest before a release runs `security-red-team` at effort `max`.
 
-## Sources
-The "promises against the code" check (`privacy-compliance`), the four-point checklist
-(`performance-cost`) and the merge and deploy rule in `.claude/settings.json` adapt ideas from the
-`intended-vs-implemented`, `performance-audit-static` and `guardrail-hooks` skills in
-[phuryn/product-engineering](https://github.com/phuryn/product-engineering) (MIT, Pawel Huryn), read
-on 2026-11-04. The skills themselves are not installed here: they target another stack and would
-clash with this process.
+| Change | Role |
+|---|---|
+| Server, sync, D1 | `data-engineer`, `performance-cost` (writes "Rychlost a náklady" in the pull request) |
+| iPhone or Watch code | `ios-engineer`, `qa-tester` |
+| Screen or flow | `ios-designer`, `qa-tester` as a first-time customer |
+| Training, food, sleep, habits, injury | the matching coach or scientist; `health-scientist` for claims and MDR |
+| Coach prompts | `ai-coach-engineer`, coach eval in 3 rounds |
+| AI limits, paywall, prices | `monetization-analyst` |
+| Legal texts, consents, subscriptions, AI disclosures, other companies' names | `privacy-compliance` |
+| Social posts | `marketing`, `visual-designer`, `qa-tester` |
+| App Store page, screenshots, website | `marketing`, `visual-designer`, `privacy-compliance` |
+| Invoices, taxes | `finance-controller` |
 
-The "should these pieces change together?" check in `critic` (hidden links, needless links, surplus,
-special cases) and the copied-rule check of `qa-tester` adapt the `untangle-codebase` skill in
-[caldoai/skills](https://github.com/caldoai/skills) (MIT), read on 2026-11-06. The skill itself is not
-installed or run: it refactors a whole codebase in one pass, which clashes with small pull requests
-per area.
+Everything a customer will see gets the customer check of `qa-tester`. "Nezaplatil bych" sends the work back.
 
-The legal checklists of `privacy-compliance` (GDPR art. 13 and 14, DPIA, transfers, consumer terms,
-the AI Act, the Cyber Resilience Act and the Data Act) adapt, in our own words, expert skills read on
-[Lawwe AI](https://lawve.ai) on 2026-11-05; the role file lists them with their licences. Nothing is
-installed and no text is copied.
+A failing test, a security hole, a breach of MDR or GDPR or unsafe training stops the change until it is fixed; the
+owner's "ano" does not replace the fix. A user who costs more than they pay stops it until it is fixed or he decides.
+
+## Checks that are easy to forget
+
+- **Coach eval:** a prompt change never edits the eval's situations or expected answers, and the other way round. A new
+  situation goes in its own pull request, merged first. A prompt fix never looks at the held-out answers (`isHoldout`).
+  A failed safety check there is still a bug: it gets a general fix, not one written for that answer.
+- **Migrations** only add, run on staging and on every user database, and old rows still read.
+- **New UI texts** are in English and Czech. Only one open thread changes `Localizable.strings`.
+- **A bug that two fixes did not solve** first gets a test that shows it, then a stronger model.
+- **Support e-mails, App Store reviews, testers' feedback:** the thread drafts, the owner sends. No diagnosis, no health
+  promise, no other user's data. Health details from an e-mail are never copied anywhere.
+
+## Which skill for which task
+
+Open a skill only when the task is in its row, and only the one that fits. Never open one "to be safe", because every
+opened skill stays in the context to the end. The skills from plugins exist only in Claude's threads.
+
+| Task | Skill |
+|---|---|
+| Before every pull request | `verify` |
+| TestFlight, Vydat, App Store | `release` |
+| Test or review the owner asks for | the matching `test-…` or `revize-…` in `.agents/skills/` |
+| Screen, mockup, look of the app | `aurin-design-review`; `liquid-glass` for bars, buttons and sheets of iOS 26 and 27 |
+| Swift code | `swift-lsp`; `swift-focusengine-pro` only for focus and the Digital Crown |
+| Website | `website-design` |
+| Texts in the app | `ux-writing` from `design-skills` |
+| Accessibility check | `accessibility-audit` from `design-skills` |
+| Store texts, posts, campaigns | `marketing` |
+| Server code, SQL, docs, small fixes | none |
+
+## Credits
+
+Ideas adapted from [phuryn/product-engineering](https://github.com/phuryn/product-engineering) (MIT, Pawel Huryn;
+`privacy-compliance`, `performance-cost`, `.claude/settings.json`), [caldoai/skills](https://github.com/caldoai/skills)
+(MIT; `critic`, `qa-tester`) and [Lawwe AI](https://lawve.ai) (`privacy-compliance`, licences in its file).
