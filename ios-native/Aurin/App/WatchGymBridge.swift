@@ -11,6 +11,8 @@ extension Notification.Name {
     static let watchDraft = Notification.Name("watchDraft")
     /// The workout was discarded on the watch: Training mode of that day closes (object: its date).
     static let watchGymDiscarded = Notification.Name("watchGymDiscarded")
+    /// The server has thrown the day's workout away, from the iPhone or the watch.
+    static let gymDiscarded = Notification.Name("gymDiscarded")
 }
 
 /// The gym on the Apple Watch (AurinWatch/Gym*.swift), both ways: the day's

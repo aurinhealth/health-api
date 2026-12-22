@@ -2024,6 +2024,8 @@ struct ManualWorkoutSheet: View {
         do {
             let result = try await model.api.manualWorkout(requestId: draft.requestId, name: title, date: date, sport: sport, type: type, minutes: minutes, completed: true, rpe: effort, notes: "",
                                                            start: start, heart: measured, pairWith: pairWith)
+            // Today draws the day's workouts from its own data: without this it came only with Today's next load.
+            Task { await model.reloadToday() }
             // Paired: the watch put it in Apple or Google Health already.
             if pairWith != nil {
                 await model.refreshTraining()
