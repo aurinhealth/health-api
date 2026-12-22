@@ -237,3 +237,21 @@ test('a repeated request gets the first answer, also when that one got lost afte
   assert.deepEqual(await again.json(), { status: 'ok', saved: 2, left: 0 });
   assert.equal(s.all(), after);
 });
+
+test('a gym day saved as the rules built it waits for the coach\'s morning suggestion, one with other exercises does not', async () => {
+  const s = await setup();
+  s.env.COACH_FIRST_GYM = 'true';
+  const other = [['WORK', 'Leg Press', 1, 60, 8, '', '', '', '', '']];
+  await s.save({ add: [{ sport: 'gym', date: D[1], draftId: s.draft(D[1]), rows: plan(D[1]).rows }, { sport: 'gym', date: D[2], draftId: s.draft(D[2]), rows: other }], remove: s.remove });
+  const marks = s.raw.sqlite.prepare('SELECT workout_date,source_json FROM gym_coach_pending').all();
+  assert.deepEqual(marks.map(m => m.workout_date), [D[1]]);
+  assert.deepEqual(JSON.parse(marks[0].source_json), (await readGymPlan(s.db, D[1])).values);
+});
+
+test('a morning mark that cannot be written does not fail the saved week', async () => {
+  const s = await setup();
+  s.env.COACH_FIRST_GYM = 'true';
+  s.raw.sqlite.exec('CREATE TABLE gym_coach_pending (broken TEXT)');
+  assert.equal((await s.save({ add: [{ sport: 'gym', date: D[1], draftId: s.draft(D[1]) }], remove: s.remove })).saved, 1);
+  assert.equal(await s.gymOn(D[1]), 'New gym');
+});
