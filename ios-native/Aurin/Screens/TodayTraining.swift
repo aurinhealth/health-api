@@ -135,7 +135,7 @@ struct TodayTrainingRow: View {
             // The concept's sport disc, pale while ahead, as Week plan (never a dashed ring).
             SportDisc(sport: item.sport ?? "other", type: item.session?.type, state: .ahead, size: 36)
             VStack(alignment: .leading, spacing: 2) {
-                Text(verbatim: meta).font(Typo.caption).foregroundStyle(Palette.muted).lineLimit(1)
+                Text(verbatim: meta).font(Typo.caption).foregroundStyle(Palette.muted).lineLimit(1).minimumScaleFactor(0.8)
                 // An eased session's title is already the easy one (the original is eased.title).
                 Text(verbatim: item.title).font(Typo.bodyStrong).foregroundStyle(Palette.ink).lineLimit(2)
             }
