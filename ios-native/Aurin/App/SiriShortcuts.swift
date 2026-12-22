@@ -326,7 +326,7 @@ struct LogDrinkIntent: AppIntent {
     static let authenticationPolicy = SiriAccess.policy
 
     /// What one drink may be, in ml.
-    static let range: ClosedRange<Int> = 10...3000
+    static let range = PendingDrinks.range
 
     @Parameter(title: "Pití", default: .water)
     var drink: SiriDrink

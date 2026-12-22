@@ -529,10 +529,10 @@ final class APIClient: @unchecked Sendable {
     /// A done one comes back with where it was sent (Aurin posílá).
     @discardableResult
     /// `type`: an Intervals.icu type picked under More (sport "other") or a kind of the sport itself.
-    func manualWorkout(name: String, date: String, sport: String, type: String? = nil, minutes: Int, completed: Bool, rpe: Int?, notes: String,
+    func manualWorkout(requestId: UUID, name: String, date: String, sport: String, type: String? = nil, minutes: Int, completed: Bool, rpe: Int?, notes: String,
                        start: Date? = nil, heart: WindowHeartRate? = nil, pairWith: String? = nil) async throws -> ManualWorkoutResult {
         var body: JSONObject = ["name": .string(name), "date": .string(date), "sport": .string(sport), "minutes": .number(Double(minutes)),
-                                "completed": .bool(completed), "notes": .string(notes), "requestId": .string(UUID().uuidString)]
+                                "completed": .bool(completed), "notes": .string(notes), "requestId": .string(requestId.uuidString)]
         if let type { body["type"] = .string(type) }
         if let rpe { body["rpe"] = .number(Double(rpe)) }
         if let start {
