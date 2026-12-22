@@ -67,6 +67,7 @@ test("Food → Week takes nothing off for whom a deficit is wrong, whatever the 
   const fine = { date: "2026-10-10", state: { status: "active", memories: ["I like rice"] }, goal: "maintain", age: 34, loggedKcal: [2100, 2000], floor: 1600 };
   assert.equal(weekKeepsTargets(fine), null);
   assert.equal(weekKeepsTargets({ ...fine, age: 16 }), "young");
+  assert.equal(weekKeepsTargets({ ...fine, goal: "gain_0.25" }), "gain");
   assert.equal(weekKeepsTargets({ ...fine, state: { memories: ["Jsem těhotná"] } }), "pregnant");
   for (const memory of ["Kojím dceru", "I am breastfeeding"]) assert.equal(weekKeepsTargets({ ...fine, state: { memories: [memory] } }), "breastfeeding");
   assert.equal(weekKeepsTargets({ ...fine, state: { memories: ["Saw a kojot on my ride"] } }), null);
