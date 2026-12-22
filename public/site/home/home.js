@@ -176,6 +176,7 @@ function surface(w,h){
  el.width=Math.ceil(w);el.height=Math.ceil(h);
  return el.getContext('2d');
 }
+const roomy=matchMedia('(min-width:1000px) and (min-height:501px)');
 let W,H,D,layers,grain,stars,starField,background,lastSky,pan=0,alarmLight=0;
 function slope(i,x){
  const u=x-.52;
@@ -197,7 +198,7 @@ function pine(c,x,y,h){
 }
 function prepare(){
  seed=708;lights.clear();
- W=innerWidth;H=sky.clientHeight;D=Math.min(devicePixelRatio,mobile.matches?1.5:2,Math.sqrt(470000/(W*H)));
+ W=innerWidth;H=sky.clientHeight;D=Math.min(devicePixelRatio,mobile.matches?1.5:2,Math.sqrt((roomy.matches?1100000:470000)/(W*H)));
  sky.width=Math.ceil(W*D);sky.height=Math.ceil(H*D);ctx.scale(D,D);
  const colors=['#c1cbaa','#97b59d','#70a293','#44857c','#225e59','#113e3f','#082c30'];
  stars=Array.from({length:350},()=>[random()*W,random()*H,random()*1.45]);
@@ -275,7 +276,8 @@ function covered(boxes,sx,sy,night){
  for(const b of boxes){
   if(b.phone)continue;
   const dx=Math.max(0,b.left-sx*W,sx*W-b.right),dy=Math.max(0,b.top-sy*H,sy*H-b.bottom);
-  veil=Math.max(veil,1-ease((Math.hypot(dx,dy)-radius*.4)/(radius*.75)));
+  const [near,far]=roomy.matches?[.8,.6]:[.4,.75];
+  veil=Math.max(veil,1-ease((Math.hypot(dx,dy)-radius*near)/(radius*far)));
  }
  return veil;
 }
@@ -401,7 +403,7 @@ function paint(name,p,y,night,dusk,lift,sunX,sunY,evening,veil=0,alarm=0,boxes=[
  }
  if(name==='ridge'||name==='run'||name==='horizon')ctx.translate(0,drift);
  if(name==='ridge'){
-  const sink=ease((p-.39)/.48),start=mix(mobile.matches?.155:.085,0,sink);
+  const sink=ease((p-.39)/.48),start=mix(mobile.matches?.155:roomy.matches?(1-Math.min(.9,2.25*H/W))/2+.065:.085,0,sink);
   const ridge=t=>sleepTrace((t-start)/(1-start))-.15*(1-sink);
   if(sink<1){
    ctx.globalAlpha=fade*(1-sink);
@@ -583,6 +585,7 @@ function touch(el,p){show(el,Math.sin(Math.PI*clamp(p))*.89)}
 function today(p,t){
  const a=ease((p-.18)/.21);
  show($('.intro'),mobile.matches?1:clamp(1-2*a));fade($('.morning'),mobile.matches?1:clamp(2*a-1));
+ if(roomy.matches){fade($('.now-facts'),clamp(1-2*a));fade($('.night-facts'),clamp(2*a-1))}
  const q=ease((p-.25)/.29);
  const sleep=$('#sleep-screen');
  show(sleep,q>0?1:0);sleep.style.clipPath='circle('+114*q+'% at 20% 62%)';
@@ -607,7 +610,7 @@ function food(p){
  show(kcal,step<2?1:0);show($('.tally'),step<2?1:0);
  show($('.earned'),step<1?1:0);show($('.bar-run'),step<1?1:0);show($('.bar-gym'),step<2?1:0);show($('.planned'),step<2?1:0);
  all('.sum div').forEach((el,i)=>show(el,i<=step?1:0));
- show($('.sum strong'),step===2?1:0);
+ show($('.sum strong'),step===2?1:0);show($('#food .row div:last-child'),step===2?1:0);
 }
 // The app's own screens: the set, ten seconds of the rest after another, the next set.
 const rests=all('.rests img');
@@ -769,7 +772,7 @@ function measure(s){
  }
  s.boxes=[];
  if(s.el.classList.contains('cut'))return;
- for(const el of s.el.querySelectorAll('h1,h2,p,b,.key span,.sum,.levels,.sports,.download,.button,.clock')){
+ for(const el of s.el.querySelectorAll('h1,h2,p,b,.side,.key span,.sum,.levels,.sports,.download,.button,.clock')){
   if(!el.offsetHeight||el.closest('.phone'))continue;
   const r=el.getBoundingClientRect();
   let left=r.left,right=r.right;
@@ -827,7 +830,7 @@ function render(t){
    case 'ridge':s.el.style.setProperty('--labels',1-ease((p-.34)*6));break;
    case 'run':
     $('#run span').textContent=(8.2*clamp(p/.93)).toFixed(1).replace('.',words.point);
-    fade($('#run p'),p>=.93?1:0);break;
+    fade($('#run p'),p>=.93?1:0);fade($('#run .side'),ease((p-.8)*6));break;
    case 'food':food(p);break;
    case 'muscles':muscles(p);break;
    case 'coach':coach(p);break;
@@ -867,6 +870,21 @@ function render(t){
   const last=ease(at('horizon')+1);
   sx=mix(sx,.87,last);sy=mix(sy,.5,last);lift-=.2*last;
  }
+ // On a computer the sun stands behind the edge of the phone and lights it from there.
+ if(roomy.matches){
+  const edge=(name,side)=>scenes.find(s=>s.id===name).device[side]/W;
+  const go=name=>ease(at(name)+1);
+  const tuck=.3*Math.min(.088,.085*H/W);
+  sx=mix(edge('today','left'),.5,go('ridge'));sy=mix(.6,.17,go('ridge'));
+  sx=mix(sx,edge('week','left'),go('week'));sy=mix(sy,.24,go('week'));
+  sx=mix(sx,.8,go('run'));sy=mix(sy,.35,go('run'));
+  sx=mix(sx,edge('food','right')-tuck,go('food'));sy=mix(sy,.2,go('food'));
+  if(at('training')>-1){
+   sx=mix(edge('training','right')-tuck,edge('health','left'),go('health'));sy=.24;
+   sx=mix(sx,.47,go('alarm'));sy=mix(sy,.17-alarmLight*.1,go('alarm'));
+   sx=mix(sx,.87,go('horizon'));sy=mix(sy,.53,go('horizon'));
+  }
+ }
  if(id==='end'){sx=.5;sy=.78-.24*ease(at('end')+.95);lift=.14}
  // Let the hills descend into the gutter as the next title comes up.
  for(const name of ['ridge','week','food','run','health','alarm','horizon']){
@@ -878,7 +896,7 @@ function render(t){
  // The night rises over the sun, then the moon climbs with its edge.
  const evening=at('health');
  if(evening>-1&&evening<0){
-  sy=evening<=-.6?mix(.63,.69,ease((evening+1)/.4)):Math.max(.275,.15-evening);
+  sy=evening<=-.6?mix(roomy.matches?.24:.63,.69,ease((evening+1)/.4)):Math.max(roomy.matches?.24:.275,.15-evening);
  }
  const veil=covered(boxes,sx,sy,night);
  const alarm=clamp(1-Math.abs(at('alarm')));

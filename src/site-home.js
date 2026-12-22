@@ -7,7 +7,7 @@ import {homeCopy} from './site-home-copy.js';
 import {overviewCopy} from './site-overview-copy.js';
 
 // Goes up with every change of home.css or home.js, so a browser never mixes an old one with a new page.
-const VERSION = 2;
+const VERSION = 3;
 export const HOME_SCRIPT = `/site/home/home.js?v=${VERSION}`;
 export const HOME_STYLES = `/site/home/home.css?v=${VERSION}`;
 // The rest between two sets, one screen every ten seconds.
@@ -38,6 +38,13 @@ export function homeHtml({lang, store, storeUrl, head, footer, mark, devices}) {
   const scene = (id, cls, length, body) => `<section id="${id}" class="${cls}" style="--n:${length}"><div class="stage"><div class="layout">\n${body}\n</div></div></section>`;
   const direct = label => store ? `<a class="button" href="#download">${label}</a><noscript><a class="button direct" href="${storeUrl}">${label}</a></noscript>` : `<a class="button" href="#how">${t.see}</a>`;
   const i = names => names.split(' ').map(c => `<i class="${c}"></i>`).join('');
+  // A computer has room for the app's numbers beside the phone; a phone's visitor reads them on the screen itself.
+  const figures = (cls, rows) => `<dl class="side ${cls}">${rows.map(([name, value, note]) => `<div><dt>${name}</dt><dd>${value.replace(/ /g, '&nbsp;')}${note ? `<small>${note}</small>` : ''}</dd></div>`).join('')}</dl>`;
+  const sport = {ride: 0, run: 1, swim: 2, gym: 3};
+  const calendar = `<div class="side plan"><p>${t.desk.done}</p><ol class="days" role="list">${t.desk.week.map(([day, ...list], n) => `<li${n === 3 ? ' class="now"' : ''}><h3>${day}</h3>${list
+    .map(([kind, name, time, minutes], k) => `<div class="${kind}${n < 3 || (n === 3 && !k) ? ' done' : ''}" style="--m:${minutes}"><b>${t.sports[sport[kind]]}</b><span>${name}</span><small>${time.replace(/ /g, '&nbsp;')}</small></div>`).join('')}</li>`).join('')}</ol></div>`;
+  const states = t.muscles.legend.map((state, n) => `<div><dt>${state}</dt><dd>${t.words.muscles.filter((m, k) => n === (k < 3 ? 0 : k === 3 ? 1 : 2))
+    .map(([name]) => name).filter((name, k) => n < 2 || [2, 3, 6, 9, 12].includes(k)).join('<br>')}</dd></div>`).join('');
   const faq = shared.faq.map(([q, a], n) => [q, n ? a : t.watch]);
 
   return `<!doctype html>
@@ -66,24 +73,28 @@ ${scene('today', 'scene', 1.84, `<div class="intro"><h1>${t.heading}</h1>
 </div>
 <div class="morning"><b>${t.morning.kick.join(SLASH)}</b><h2>${t.morning.title}</h2>
 <p>${t.morning.text}</p><p class="explain">${t.morning.more}</p></div>
+${figures('now-facts', t.desk.today)}${figures('night-facts', t.desk.sleep)}
 ${phone(t.phones.today, screen('today', 'today', {inside: '<span class="score"></span>' + i('ring ring ring write touch')}) + screen('sleep', 'sleep', {alt: true, inside: i('arc plot')}))}`)}
 
 ${scene('ridge', 'scene wide', 1.35, `<div><b>${t.night.kick}</b><h2>${t.night.title}</h2>
-<div class="levels">${t.night.levels.map(l => `<span>${l}</span>`).join('')}</div><p>${t.night.text}</p></div>`)}
+<div class="levels">${t.night.levels.map(l => `<span>${l}</span>`).join('')}</div><p>${t.night.text}</p></div>${figures('row', t.desk.stages)}`)}
 
 ${scene('week', 'scene', 1.35, `<div><b>${t.week.kick}</b><h2>${t.week.title}</h2><p>${t.week.text}</p></div>
+${calendar}
 ${phone(t.phones.week, screen('week-plan', 'week-plan'))}`)}
 
-${scene('run', 'scene wide', 1.46, `<div><b>${t.run.kick.join(SLASH)}</b><h2><span>${t.run.km}</span> <em>km</em></h2><p>${t.run.facts.join(SLASH)}</p></div>`)}
+${scene('run', 'scene wide', 1.46, `<div><b>${t.run.kick.join(SLASH)}</b><h2><span>${t.run.km}</span> <em>km</em></h2><p>${t.run.facts.join(SLASH)}</p></div>${figures('row', t.desk.run)}`)}
 
 ${scene('food', 'scene', 1.35, `<div><b>${t.food.kick}</b><h2>${t.food.title}</h2><p>${t.food.text}</p><p class="more">${t.food.more}</p></div>
+${figures('row', t.desk.food)}
 <div class="sum"><b>${t.food.sum[0]}</b>${t.food.sum.slice(1, 4).map(([name, kcal]) => `<div>${name} <span>${kcal}</span></div>`).join('')}<strong>${t.food.sum[4]}</strong></div>
 ${phone(t.phones.food, screen('food-day', 'food-day', {inside: '<span class="kcal"></span>' + i('tally earned planned bar-run bar-gym')}))}`)}
 
 ${scene('muscles', 'cut scene wide', 1.65, `<div class="copy"><b>${t.muscles.kick}</b><h2>${t.muscles.title}</h2><p>${t.muscles.text}</p>
 <div class="legend">${t.muscles.legend.map(l => `<span>${l}</span>`).join('')}</div></div>
 <figure><div class="fig"><img loading="lazy" src="/site/home/muscles/f00.webp" width="640" height="1000" style="height:auto" alt="${t.muscles.alt}"><canvas aria-hidden="true"></canvas></div>
-<figcaption hidden><button type="button" aria-label="${t.muscles.left}">←</button> ${t.muscles.hint} <button type="button" aria-label="${t.muscles.right}">→</button><output></output></figcaption></figure>`)}
+<figcaption hidden><button type="button" aria-label="${t.muscles.left}">←</button> ${t.muscles.hint} <button type="button" aria-label="${t.muscles.right}">→</button><output></output></figcaption></figure>
+<dl class="side states">${states}</dl>`)}
 
 ${scene('coach', 'cut scene wide', 1.67, `<div><b>${t.coach.kick}</b><div class="axis">
 <div class="fact"><canvas aria-hidden="true"></canvas><span>${t.coach.facts[0]}</span></div>
@@ -92,11 +103,13 @@ ${scene('coach', 'cut scene wide', 1.67, `<div><b>${t.coach.kick}</b><div class=
 <h2>${t.coach.advice[0].map(w => `<span>${w}</span>`).join(' ')} <em>${t.coach.advice[1].map(w => `<span>${w}</span>`).join(' ')}</em></h2><small>${t.coach.small}</small></div>`)}
 
 ${scene('training', 'scene', 2, `<div><b>${t.gym.kick.join(SLASH)}</b><h2>${t.gym.title}</h2><p>${t.gym.text}</p><p>${t.gym.facts.join(SLASH)}</p></div>
+<div class="side sets"><b>${t.desk.gymTitle}</b>${figures('', t.desk.gym)}</div>
 ${phone(t.phones.gym, screen('gym-day', 'gym-day', {inside: i('touch')}) + screen('training-set', 'training-set', {alt: true, inside: i('touch')})
     + screen('training-rest', REST_SCREENS[0], {alt: true, picture: `<div class="rests">${REST_SCREENS.map((name, n) => image(name)
       .replace('<img ', `<img class="${n ? '' : 'on'}" `)).join('')}</div>`}) + screen('training-set-2', 'training-set-2', {alt: true}))}`)}
 
 ${scene('health', 'scene night', 1.2, `<div><b>${t.bed.kick.join(SLASH)}</b><h2>${t.bed.title}</h2><p>${t.bed.text}</p></div>
+${figures('row', t.desk.bed)}
 ${phone(t.phones.bed, screen('bedtime', 'bedtime-dark', {dark: 'bedtime-dark', inside: i('track luna')}))}`)}
 
 ${scene('alarm', 'scene night', 1, `<div><h2>${t.alarm.title}</h2><p><span class="interactive">${t.alarm.drag}</span> ${t.alarm.text}</p></div>
