@@ -162,7 +162,7 @@ enum GymLiveActivity {
 
     /// "3 z 5 cviků", "exercise 3 of 5".
     static func exercisesLine(_ n: Int, of total: Int) -> String {
-        if L10n.isEnglish { return "exercise \(n) of \(total)" }
+        if L10n.isEnglish { return String(format: L10n.added("exercise %1$@ of %2$@"), String(n), String(total)) }
         return "\(n) \(preposition(total)) \(total) " + (total == 1 ? "cviku" : "cviků")
     }
 
@@ -170,7 +170,7 @@ enum GymLiveActivity {
     static func setLine(_ set: GymSet, of total: Int) -> String {
         // "P" (pravá) reads "R" in English (GymSides.letter).
         let side = set.side.map { ", " + GymSides.letter($0) } ?? ""
-        if L10n.isEnglish { return "set \(set.number) of \(total)" + side }
+        if L10n.isEnglish { return String(format: L10n.added("set %1$@ of %2$@"), String(set.number), String(total)) + side }
         return "série \(set.number) \(preposition(total)) \(total)" + side
     }
 
@@ -183,12 +183,12 @@ enum GymLiveActivity {
 
     private static var labels: GymActivityAttributes.Labels {
         .init(rest: L10n.tr("Pauza"),
-              next: L10n.isEnglish ? "Next" : "Další",
-              then: L10n.isEnglish ? "Then" : "Potom",
+              next: L10n.pick("Další", "Next"),
+              then: L10n.pick("Potom", "Then"),
               plus: "+30 s",
               skipRest: L10n.tr("Přeskočit pauzu"),
               skip: L10n.tr("Přeskočit"),
               setDone: L10n.tr("Série hotová"),
-              total: L10n.isEnglish ? "total" : "celkem")
+              total: L10n.pick("celkem", "total"))
     }
 }

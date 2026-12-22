@@ -1795,7 +1795,7 @@ struct PlanProposalBlock: View {
     let action: CoachAction
     var decided = false
 
-    private var dayNames: [String] { Fmt.weekdaysFromMonday.map { L10n.isEnglish ? $0 : $0.lowercased(with: Fmt.locale) } }
+    private var dayNames: [String] { Fmt.weekdaysFromMonday.map { L10n.language == "en" ? $0 : $0.inSentence } }
 
     var body: some View {
         let card = action.trainingPlan

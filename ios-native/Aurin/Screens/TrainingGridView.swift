@@ -61,7 +61,7 @@ enum YearGrid {
         let f = DateFormatter()
         f.locale = Fmt.locale
         f.timeZone = TimeZone(identifier: "UTC")
-        f.dateFormat = format
+        if L10n.usesOwnFormats { f.setLocalizedDateFormatFromTemplate(format) } else { f.dateFormat = format }
         return Fmt.capitalized(f.string(from: date))
     }
 }

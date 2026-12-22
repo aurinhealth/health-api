@@ -31,13 +31,13 @@ struct JournalMoodSheet: View {
                              ("Úzkost", "Anxious"), ("Podráždění", "Irritated"), ("Smutek", "Sad"), ("Zahlcení", "Overwhelmed")]
     static let colors = [Palette.indigo, Palette.blue, Palette.muted, Palette.gold, Palette.amberBar]
 
-    private static func text(_ pair: (String, String)) -> String { L10n.isEnglish ? pair.1 : pair.0 }
+    static func text(_ pair: (String, String)) -> String { L10n.pick(pair.0, pair.1) }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(verbatim: L10n.isEnglish ? "How do you feel?" : "Jak se cítíš?")
+                    Text(verbatim: L10n.pick("Jak se cítíš?", "How do you feel?"))
                         .font(Typo.heading(28, relativeTo: .title)).foregroundStyle(Palette.ink)
                     Text(verbatim: Fmt.capitalized(JournalStyle.weekday(date))).font(Typo.small).foregroundStyle(Palette.muted)
                 }
@@ -48,7 +48,7 @@ struct JournalMoodSheet: View {
                 .frame(maxWidth: .infinity)
                 .padding(.top, 6)
                 MoodScale(level: $level)
-                Text(verbatim: L10n.isEnglish ? "DESCRIBES IT BEST" : "CO TO VYSTIHUJE")
+                Text(verbatim: L10n.pick("CO TO VYSTIHUJE", "DESCRIBES IT BEST"))
                     .font(.caption.weight(.medium)).tracking(1.4).foregroundStyle(Palette.muted)
                     .padding(.top, 4)
                 FlowLayout(spacing: 8) {
@@ -154,15 +154,15 @@ struct MoodScale: View {
             }
             .frame(height: 36)
             HStack {
-                Text(verbatim: L10n.isEnglish ? "Very unpleasant" : "Velmi nepříjemná")
+                Text(verbatim: L10n.pick("Velmi nepříjemná", "Very unpleasant"))
                 Spacer()
-                Text(verbatim: L10n.isEnglish ? "Very pleasant" : "Velmi příjemná")
+                Text(verbatim: L10n.pick("Velmi příjemná", "Very pleasant"))
             }
             .font(.caption).foregroundStyle(Palette.muted)
         }
         .accessibilityElement()
-        .accessibilityLabel(L10n.isEnglish ? "Mood" : "Nálada")
-        .accessibilityValue(L10n.isEnglish ? JournalMoodSheet.words[level - 1].1 : JournalMoodSheet.words[level - 1].0)
+        .accessibilityLabel(L10n.pick("Nálada", "Mood"))
+        .accessibilityValue(JournalMoodSheet.text(JournalMoodSheet.words[level - 1]))
         .accessibilityAdjustableAction { direction in
             switch direction {
             case .increment: level = min(5, level + 1)

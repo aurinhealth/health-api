@@ -15,9 +15,9 @@ enum WidgetSize: String, CaseIterable, Identifiable, Codable {
     /// are not looked up in the translations.
     var title: String {
         switch self {
-        case .small: return L10n.isEnglish ? "Small" : "Malý"
-        case .medium: return L10n.isEnglish ? "Medium" : "Střední"
-        case .large: return L10n.isEnglish ? "Large" : "Velký"
+        case .small: return L10n.pick("Malý", "Small")
+        case .medium: return L10n.pick("Střední", "Medium")
+        case .large: return L10n.pick("Velký", "Large")
         }
     }
 }
@@ -161,7 +161,7 @@ enum WidgetKind: String, CaseIterable, Identifiable {
         case .plan: return "Den"
         case .zones: return "Aktivní minuty v zónách"
         case .musclesFigure: return MuscleFatigue.title
-        case .musclesGlance: return L10n.isEnglish ? "Muscles at a glance" : "Svaly v kostce"
+        case .musclesGlance: return L10n.pick("Svaly v kostce", "Muscles at a glance")
         case .food: return "Jídlo"
         case .drinks: return "Pití a hydratace"
         case .macros: return "Makroživiny"

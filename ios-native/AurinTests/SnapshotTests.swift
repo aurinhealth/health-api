@@ -643,6 +643,26 @@ final class SnapshotTests: XCTestCase {
         XCTAssertEqual(CoachSteps.summary(steps), "Looked at Saturday's plan, looked at the forecast")
     }
 
+    /// The main screens in German, French and Spanish: their longer words must fit.
+    func testGermanFrenchSpanish() throws {
+        defer {
+            L10n.setLanguage("cs")
+            UserDefaults.standard.removeObject(forKey: "AppleLanguages")
+        }
+        for language in ["de", "fr", "es"] {
+            L10n.setLanguage(language)
+            let model = AppModel(demo: true)
+            try render("today-" + language) { TodayContent(today: DemoData.today).padding(.top, 50).padding(.bottom, 40).environment(model).environment(\.locale, L10n.locale) }
+            try render("training-" + language, glow: Palette.Glow.training) { TrainingContent(training: DemoData.training).padding(.top, 50).padding(.bottom, 40).environment(model).environment(\.locale, L10n.locale) }
+            try render("food-" + language, glow: Palette.Glow.food) { FoodContent(food: DemoData.food).padding(.top, 50).padding(.bottom, 40).environment(model).environment(\.locale, L10n.locale) }
+            // A NavigationStack does not measure its height.
+            try render("health-" + language, glow: Palette.Glow.health, height: 1500, window: true) { NavigationStack { ScrollView { HealthContent(health: DemoData.health) }.scrollIndicators(.hidden) }.padding(.top, 50).padding(.bottom, 40).environment(model).environment(\.locale, L10n.locale) }
+            try render("health-weight-" + language, glow: Palette.Glow.health) { HealthValueContent(value: .constant(.weight), period: .constant(.days30)).padding(16).padding(.top, 30).environment(model).environment(\.locale, L10n.locale) }
+            try render("settings-" + language, height: 1100) { NavigationStack { SettingsMenu(store: SettingsStore(api: APIClient(), demo: true)) }.environment(model).environment(\.locale, L10n.locale) }
+            try render("language-" + language, height: 844) { NavigationStack { LanguageSettingsView() }.environment(model).environment(\.locale, L10n.locale) }
+        }
+    }
+
     func testEnglishAndImperial() throws {
         L10n.setLanguage("en")
         Units.setSystem("imperial")

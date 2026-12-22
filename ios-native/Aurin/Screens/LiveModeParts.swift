@@ -26,7 +26,7 @@ struct LiveStatsPanel: View {
                     cell(L10n.tr("Celkem"), Self.clock(live, at: context.date), nil)
                     if let bpm = live.heartRate {
                         divider
-                        cell(L10n.tr("Tep"), Fmt.int(bpm), "bpm", dim: live.heartQuiet)
+                        cell(L10n.pick("Tep", "Heart rate"), Fmt.int(bpm), "bpm", dim: live.heartQuiet)
                     }
                     divider
                     cell(L10n.tr("Kalorie"), live.kcal.map { Fmt.int($0) } ?? "–", "kcal")

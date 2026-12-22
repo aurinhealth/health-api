@@ -3,11 +3,13 @@ import SwiftUI
 
 /// The app's language (Settings → Jazyk). Czech is the source language: every
 /// Czech text is its own key, and en.lproj/Localizable.strings holds the
-/// hand-written English for it. Server-made texts follow X-Interface-Language.
+/// hand-written English for it. German, French and Spanish have the same tables
+/// (health-api localization/ writes them); a text they miss shows in English.
+/// Server-made texts follow X-Interface-Language.
 enum L10n {
     static let key = "language"
 
-    /// "cs" or "en". Kept in the App Group too, so the widgets speak the same language.
+    /// One of `choices`. Kept in the App Group too, so the widgets speak the same language.
     /// Until Settings → Jazyk is chosen, the app (and the widgets) follow the phone.
     /// Every translated text asks, so the app reads it once and keeps it
     /// (setLanguage changes it). The widgets run in a process of their own,
@@ -23,8 +25,9 @@ enum L10n {
     }
 
     private static var stored: String {
-        UserDefaults(suiteName: WidgetSnapshot.group)?.string(forKey: key)
+        let value = UserDefaults(suiteName: WidgetSnapshot.group)?.string(forKey: key)
             ?? UserDefaults.standard.string(forKey: key) ?? defaultLanguage
+        return choices.contains { $0.value == value } ? value : "en"
     }
 
     /// The app itself, not the widget extension.
@@ -38,18 +41,37 @@ enum L10n {
         URL(string: language == "cs" ? "https://aurin.health/cs/\(page)" : "https://aurin.health/\(page)")!
     }
 
+    /// The languages of Settings → Jazyk, each in its own words.
+    static let choices: [(value: String, label: String)] = [
+        ("cs", "Čeština"), ("en", "English"), ("de", "Deutsch"), ("fr", "Français"), ("es", "Español")
+    ]
+
     /// The language before anyone chose one: the phone's. Czech and Slovak phones
-    /// get Czech, every other phone English.
+    /// get Czech, German, French and Spanish ones their own, every other phone English.
     static var defaultLanguage: String { defaultLanguage(for: Locale.preferredLanguages) }
 
     static func defaultLanguage(for preferred: [String]) -> String {
         let first = preferred.first?.lowercased() ?? ""
-        return first.hasPrefix("cs") || first.hasPrefix("sk") ? "cs" : "en"
+        let code = String(first.prefix { $0.isLetter })
+        if code == "sk" { return "cs" }
+        return choices.contains { $0.value == code } ? code : "en"
     }
 
-    static var isEnglish: Bool { language == "en" }
+    /// Every language but Czech: a place that knows only two languages shows its
+    /// English to a German, never its Czech.
+    static var isEnglish: Bool { language != "cs" }
 
-    static var locale: Locale { isEnglish ? englishLocale : czechLocale }
+    /// German, French and Spanish: dates are written by the locale's own pattern.
+    static var usesOwnFormats: Bool { added[language] != nil }
+
+    /// The watch app speaks Czech and English only.
+    static var watchLanguage: String { language == "cs" ? "cs" : "en" }
+
+    static var locale: Locale { locale(for: language) }
+    private static func locale(for language: String) -> Locale {
+        if added[language] != nil { return Locale(identifier: language + (region.map { "_" + $0 } ?? "")) }
+        return language == "cs" ? czechLocale : englishLocale
+    }
     // The language's texts with the phone region's formats (dates, decimal mark):
     // English in the UK writes "8 October" and in Germany "62,5". No region: the US.
     // Czech shows only on Czech and Slovak phones; elsewhere it keeps Czech formats.
@@ -79,6 +101,7 @@ enum L10n {
 
     private static let english: Bundle? = bundle("en")
     private static let czech: Bundle? = bundle("cs")
+    private static let added: [String: Bundle] = ["de", "fr", "es"].reduce(into: [:]) { $0[$1] = bundle($1) }
     private static func bundle(_ language: String) -> Bundle? {
         Bundle.main.path(forResource: language, ofType: "lproj").flatMap(Bundle.init(path:))
             ?? Bundle(for: Marker.self).path(forResource: language, ofType: "lproj").flatMap(Bundle.init(path:))
@@ -88,17 +111,33 @@ enum L10n {
     /// The text in the app's language; a text without a translation stays as it is.
     static func tr(_ text: String) -> String { tr(text, in: language) }
 
-    /// The text in another language than the app's, "cs" or "en": the coach's
+    /// Both languages written at the place, where the same Czech word means other
+    /// things elsewhere ("Střední" is a size and a heart rate zone).
+    static func pick(_ czech: String, _ english: String) -> String {
+        language == "cs" ? czech : added(english)
+    }
+
+    /// An English text written in the code in the app's language, out of the
+    /// language's Inline.strings; without one it stays English.
+    static func added(_ english: String) -> String {
+        added[language]?.localizedString(forKey: english, value: english, table: "Inline") ?? english
+    }
+
+    /// The text in another language than the app's: the coach's
     /// questions follow the language the athlete writes to the coach in.
     static func tr(_ text: String, in language: String) -> String {
-        guard language == "en", let english, !text.isEmpty else { return text }
+        guard language != "cs", !text.isEmpty else { return text }
         let missing = "\u{1}"
-        let found = english.localizedString(forKey: text, value: missing, table: nil)
+        func lookup(_ key: String) -> String {
+            if let found = added[language]?.localizedString(forKey: key, value: missing, table: nil), found != missing { return found }
+            return english?.localizedString(forKey: key, value: missing, table: nil) ?? missing
+        }
+        let found = lookup(text)
         if found != missing { return found }
         // "Světlý" made from "světlý": the same text with a capital letter.
         if let first = text.first, first.isUppercase {
             let lower = first.lowercased() + text.dropFirst()
-            let found = english.localizedString(forKey: lower, value: missing, table: nil)
+            let found = lookup(lower)
             if found != missing { return found.prefix(1).uppercased() + found.dropFirst() }
         }
         return text
@@ -110,7 +149,7 @@ enum L10n {
     }
 
     static func f(_ format: String, in language: String, _ args: CVarArg...) -> String {
-        String(format: tr(format, in: language), locale: language == "en" ? englishLocale : czechLocale, arguments: args)
+        String(format: tr(format, in: language), locale: locale(for: language), arguments: args)
     }
 
     /// The language a message is written in, "cs" or "en", nil when it can't be
@@ -128,12 +167,18 @@ enum L10n {
 
     /// A text with a count, in the form the count asks for: L10n.plural("%lld dní", 5)
     /// is "5 dní" (1 den, 2 dny) and in English "5 days". Each language's forms live
-    /// in its Plurals.stringsdict (Czech one, few and other; English one and other),
+    /// in its Plurals.stringsdict (Czech one, few and other; the others one and other),
     /// keyed by the Czech text for five. The arguments go in the key's order.
     static func plural(_ key: String, _ args: CVarArg...) -> String {
-        let format = (isEnglish ? english : czech)?.localizedString(forKey: key, value: key, table: "Plurals") ?? key
+        let format = (added[language] ?? (isEnglish ? english : czech))?.localizedString(forKey: key, value: key, table: "Plurals") ?? key
         return String(format: format, locale: locale, arguments: args)
     }
+}
+
+extension StringProtocol {
+    /// A word put inside a sentence, without its capital: "Voda" → "voda".
+    /// German keeps it, its nouns are written with one.
+    var inSentence: String { L10n.language == "de" ? String(self) : lowercased(with: L10n.locale) }
 }
 
 extension Text {

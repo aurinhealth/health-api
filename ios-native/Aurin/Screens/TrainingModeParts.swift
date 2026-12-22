@@ -290,7 +290,7 @@ struct GymSetTableHeader: View {
             // In the live table "SÉRIE" may be wider than the set numbers: it takes what it needs.
             Text("Série").lineLimit(1).fixedSize().frame(minWidth: labelWidth, alignment: .leading)
             // English "Last time" was cut to "LAST TI…" in the live table: "Last" fits.
-            Text(verbatim: L10n.isEnglish ? "Last" : L10n.tr("Minule")).lineLimit(1).minimumScaleFactor(0.8).frame(maxWidth: .infinity, alignment: .leading)
+            Text(verbatim: L10n.pick("Minule", "Last")).lineLimit(1).minimumScaleFactor(0.8).frame(maxWidth: .infinity, alignment: .leading)
             if !noWeight { unit.frame(width: kgWidth) }
             Text("Opak.").lineLimit(1).fixedSize().frame(width: repsWidth)
             if effort {
@@ -747,7 +747,7 @@ struct MinimizedGymBar: View {
         } else if live.clockStart != nil {
             HStack(alignment: .firstTextBaseline, spacing: 4) {
                 Text(verbatim: Self.clock(Int(live.elapsed(at: now)))).font(Typo.number(24)).foregroundStyle(Palette.ink).monospacedDigit()
-                Text(verbatim: L10n.isEnglish ? "total" : "celkem").font(Typo.caption).foregroundStyle(Palette.muted)
+                Text(verbatim: L10n.pick("celkem", "total")).font(Typo.caption).foregroundStyle(Palette.muted)
             }
         }
     }

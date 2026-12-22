@@ -251,7 +251,7 @@ final class WatchBridge: NSObject {
         let server = api.baseURL.absoluteString.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
         return WatchSession(server: server, name: cookie.name, value: cookie.value,
                             expires: api.baseURL.host().flatMap(SessionKeychain.expires) ?? cookie.expiresDate,
-                            apiLevel: APIClient.apiLevel, language: L10n.language, imperial: Units.imperial,
+                            apiLevel: APIClient.apiLevel, language: L10n.watchLanguage, imperial: Units.imperial,
                             account: Outbox.account)
     }
 
@@ -344,7 +344,7 @@ final class WatchBridge: NSObject {
             evening: tonight?.date, wake: tonight?.wake.map(clock), wakeOnce: tonight?.wakeOnce,
             bedtime: tonight?.bedtime.map(clock), inBed: tonight?.inBed, sleep: tonight?.sleep ?? tonight?.need,
             others: OtherAlarm.list(profile?["wakeAlarms"]).map { .init(time: $0.time, days: $0.days) }) : nil
-        return WatchSnapshot(date: today.date, updated: Date(), language: L10n.language,
+        return WatchSnapshot(date: today.date, updated: Date(), language: L10n.watchLanguage,
                              readiness: today.readiness.score, zone: today.readiness.zone, learningDays: today.readiness.learningDays,
                              numbersLine: today.readiness.numbersLine, numbersOff: today.readiness.numbersOff,
                              headline: today.summary?.headline, summary: today.summary?.text,
@@ -569,7 +569,7 @@ extension WatchBridge: WCSessionDelegate {
         for block in workout.steps ?? [] {
             for (i, s) in (block.steps ?? []).enumerated() {
                 steps.append(WatchPlan.step(seconds: s.durationSeconds, low: s.percentLow, high: s.percentHigh, note: s.note, intensity: s.intensity,
-                                            meters: s.meters, rest: s.rest == true, swim: swim, english: L10n.isEnglish,
+                                            meters: s.meters, rest: s.rest == true, swim: swim, english: L10n.watchLanguage == "en",
                                             repeats: max(1, block.repeats ?? 1), first: i == 0,
                                             watts: (s.wattsLow, s.wattsHigh), pace: (s.paceSlow, s.paceFast), hr: (s.hrLow, s.hrHigh)))
             }

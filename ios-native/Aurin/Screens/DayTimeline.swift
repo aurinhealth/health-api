@@ -136,7 +136,8 @@ struct DayTimeline: View {
                 .accessibilityLabel(Fmt.hoursMinutesSpoken(sleep.minutes))
             HStack(spacing: 6) {
                 if let hrv = today.hrv?.value { DayChip(label: "HRV", value: Fmt.int(hrv), unit: "ms") }
-                if let rhr = today.restingHR?.value { DayChip(label: L10n.tr("Tep"), value: Fmt.int(rhr), unit: "bpm") }
+                // L10n.pick: the long German, French and Spanish words don't fit a chip.
+                if let rhr = today.restingHR?.value { DayChip(label: L10n.pick("Tep", "Heart rate"), value: Fmt.int(rhr), unit: "bpm") }
             }
             .padding(.top, 4)
         }
@@ -235,7 +236,7 @@ struct DayTimeline: View {
         } else if item.status == "missed" {
             Text("Nesplněno").font(Typo.caption.weight(.semibold)).foregroundStyle(Palette.rust)
         } else {
-            Text("Začít").font(.footnote.weight(.semibold)).foregroundStyle(Palette.onButton)
+            Text("Začít").font(.footnote.weight(.semibold)).foregroundStyle(Palette.onButton).lineLimit(1).fixedSize()
                 .padding(.horizontal, 14).frame(height: 30)
                 .background(Palette.button, in: Capsule())
         }

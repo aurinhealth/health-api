@@ -90,7 +90,7 @@ extension AurinAgeText {
             return (L10n.tr(what), L10n.f("Mohl by ti ubrat asi %@ roku z Aurin age.", Fmt.decimal(best.value, digits: 1)))
         }
         if let top = groups(age.parts).min(by: { $0.years < $1.years }), top.years < -0.05 {
-            return (L10n.f("Nejvíc pro tebe dělá %@.", L10n.isEnglish ? L10n.tr(groupTitle(top.key)) : L10n.tr(groupTitle(top.key)).lowercased(with: Fmt.locale)), L10n.tr("Drž to tak dál."))
+            return (L10n.f("Nejvíc pro tebe dělá %@.", L10n.language == "en" ? L10n.tr(groupTitle(top.key)) : L10n.tr(groupTitle(top.key)).inSentence), L10n.tr("Drž to tak dál."))
         }
         return (L10n.tr("Aurin age se počítá z kondice, síly a spánku."), nil)
     }

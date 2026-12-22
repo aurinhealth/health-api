@@ -107,7 +107,7 @@ struct DrinkPresetRow: View {
         }
         .buttonStyle(.plain)
         .disabled(busy != nil)
-        .accessibilityLabel(L10n.f("Přidat %@ %@", L10n.tr(kind?.label ?? p.kind).lowercased(with: L10n.locale), Units.volumeText(Double(p.ml))))
+        .accessibilityLabel(L10n.f("Přidat %@ %@", L10n.tr(kind?.label ?? p.kind).inSentence, Units.volumeText(Double(p.ml))))
     }
 }
 

@@ -9,7 +9,7 @@ options:
     # only way into /auth/app/connect (src/native-connect.js).
     iOS: "17.4"
   createIntermediateGroups: true
-  # Czech is the source language; en.lproj (Shared/) holds the English.
+  # Czech is the source language; {en,de,fr,es}.lproj (Shared/) hold the others.
   developmentLanguage: cs
 settings:
   base:
@@ -158,7 +158,7 @@ targets:
       - path: Shared
         # Siri phrases belong to the app's AurinShortcuts only.
         excludes:
-          - "en.lproj/AppShortcuts.strings"
+          - "*.lproj/AppShortcuts.strings"
       - path: Privacy/Widgets/PrivacyInfo.xcprivacy
         buildPhase: resources
       # The redesign's numbers and coach sentence (WidgetStyle.serif / italic).
