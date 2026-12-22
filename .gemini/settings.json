@@ -1,0 +1,24 @@
+{
+  "context": {
+    "fileName": [
+      "AGENTS.md",
+      "GEMINI.md"
+    ]
+  },
+  "hooks": {
+    "BeforeTool": [
+      {
+        "matcher": "write_file|replace",
+        "hooks": [
+          {
+            "name": "checkpoint",
+            "type": "command",
+            "command": "bash \"$GEMINI_PROJECT_DIR/scripts/agent-checkpoint.sh\"",
+            "timeout": 10000,
+            "description": "Snapshot uncommitted changes before an edit (AGENTS.md)"
+          }
+        ]
+      }
+    ]
+  }
+}
