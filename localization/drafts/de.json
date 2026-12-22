@@ -7260,7 +7260,6 @@
 "e2d9c7359015ae005dc8":["%#@n@", "reviewed"],
 "e2de62b01718b784b06b":["Bearbeite diese Anfrage kurz: antworte mit höchstens 90 Wörtern, ein Satz Begründung pro Aktion. Zähl nicht den ganzen Kalender auf.", "reviewed"],
 "e2df807ded076e00c9c6":["Üblich ab", "reviewed"],
-"e2e532faa664d5391ab3":["Die gewählten Muskelgruppen füllen etwa {0} min; füge für ein längeres Training eine weitere Muskelgruppe hinzu. ", "reviewed"],
 "e2e6d9d1cb65fea435a5":["Tage mit ✓", "reviewed"],
 "e2eb6769d6c76c5a4ad1":["Lauf-Geh-Wiederholungen ", "reviewed"],
 "e2f1fea86fc023b7840c":["Satz %@ von %@", "reviewed"],
@@ -13309,5 +13308,10 @@
 "a37a4205b62911942e5e":["Deine HRV liegt unter deinem üblichen Bereich: {0} ms.", "reviewed"],
 "680b171a031e1d71c871":["Dein Ruhepuls liegt über deinem üblichen Bereich: {0}.", "reviewed"],
 "44017e0764359898b936":["Für morgen ist eine harte Einheit geplant: {0}.", "reviewed"],
-"6880f14eca88eb0e1bf7":["Noch in Erholung: {0}.", "reviewed"]
+"6880f14eca88eb0e1bf7":["Noch in Erholung: {0}.", "reviewed"],
+"d271f5757e87fb873aa2":["Dieses Training dauert etwa {0} statt {1} Min. ", "reviewed"],
+"208292ebbe99e111944d":["Dieses Training dauert etwa {0} statt {1} Minuten: Deine Erholung ist heute niedriger, daher sind es weniger Sätze. ", "reviewed"],
+"11a0e57988208d3209ea":["Dieses Training dauert etwa {0} statt {1} Minuten: Du trainierst mehrere Tage in Folge im Gym, daher sind es weniger Sätze. ", "reviewed"],
+"b8b28332ee38941a6476":["Dieses Training dauert etwa {0} statt {1} Minuten: Muskeln, die von einem anderen Sport müde sind, bekommen weniger Sätze. ", "reviewed"],
+"eda2417120826d9dd1ad":["Dieses Training dauert etwa {0} statt {1} Minuten; füge für ein längeres Training eine weitere Muskelgruppe hinzu. ", "reviewed"]
 }
