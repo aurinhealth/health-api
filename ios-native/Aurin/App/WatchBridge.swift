@@ -152,7 +152,8 @@ final class WatchBridge: NSObject {
     }
 
     /// A glass of water from the watch's Food page: through the app's outbox
-    /// when it runs (Today reloads and comes back to the watch), else straight to the server.
+    /// when it runs (Today reloads and comes back to the watch), else through the
+    /// outbox file (keepAndSend).
     func addWater(ml: Int, kind: String = "water", at: Date = Date()) async {
         let kind = DrinkKind.find(kind) == nil ? "water" : kind
         // Never in the future (a watch clock ahead of the iPhone's).
@@ -161,7 +162,26 @@ final class WatchBridge: NSObject {
             model.addDrinkToday(ml: ml, kind: kind, at: at)
             return
         }
-        _ = try? await APIClient().sendQueued(AppModel.drinkItem(ml: ml, kind: kind, date: AppModel.localDate(at), at: at))
+        await Self.keepAndSend(AppModel.drinkItem(ml: ml, kind: kind, date: AppModel.localDate(at), at: at), api: APIClient())
+    }
+
+    /// A write while the app's model does not run: kept in the outbox file
+    /// first, then sent. Without signal, on a server error or with an expired
+    /// session it stays there and the app sends it when it opens. The server
+    /// takes a second send of the same requestId as the first one.
+    static func keepAndSend(_ item: OutboxItem, api: APIClient) async {
+        // Signed out ("Odhlásit se" forgets the account): it is no one's and never goes to the next one.
+        guard item.owner != nil || api.hasSession else { return }
+        OutboxStore.save(OutboxStore.load() + [item])
+        guard api.hasSession else { return }
+        do {
+            _ = try await api.sendQueued(item)
+        } catch {
+            if case .reject = WriteVerdict.of(error) {} else { return }
+        }
+        // The app opened meanwhile: its queue read the file and settles the item itself.
+        guard AppModel.live == nil else { return }
+        OutboxStore.save(OutboxStore.load().filter { $0.id != item.id })
     }
 
     /// Food → Drinks: the favourite drinks in their usual glasses, for the watch.

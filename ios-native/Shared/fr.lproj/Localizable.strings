@@ -1222,7 +1222,6 @@
 "fotka, jméno, věk a výška" = "photo, nom, âge et taille";
 "Zatím není nic propojené." = "Rien n’est encore connecté.";
 "Synchronizovat vše" = "Tout synchroniser";
-"Sloučit stejné záznamy" = "Fusionner les doublons";
 "Když stejnou noc nebo trénink pošle víc zdrojů, započítá se jednou." = "Quand plusieurs sources envoient la même nuit ou la même séance, elle ne compte qu’une fois.";
 "Opravit" = "Corriger";
 "Spravovat" = "Gérer";
@@ -4272,7 +4271,6 @@
 "Pas" = "Tour de taille";
 "Další krok k odhadu Aurin age: jeden odhad VO2max. Stačí 20 minut v kuse na kole s wattmetrem a tepem, nebo běh venku s hodinkami." = "Prochaine étape vers ton Aurin Age : une estimation de VO2max. Une sortie vélo régulière de 20 minutes avec puissance et fréquence cardiaque, ou une course en extérieur avec ta montre.";
 "Další krok k odhadu Aurin age: připoj hodinky nebo prsten a dej si 20 minut v kuse na kole s wattmetrem nebo běhu venku." = "Prochaine étape vers ton Aurin Age : connecte une montre ou une bague, puis fais une sortie vélo régulière de 20 minutes avec puissance ou une course en extérieur.";
-"Další krok k odhadu Aurin age: týden spánku s hodinkami nebo pravidelná posilovna." = "Prochaine étape vers ton Aurin Age : une semaine de sommeil avec ta montre, ou de la musculation régulière.";
 "Sbírám tvoje data." = "Collecte de tes données.";
 "Posledních 12 týdnů" = "12 dernières semaines";
 "Spánek je tvoje největší šance." = "Le sommeil est ton meilleur levier.";
@@ -4910,8 +4908,6 @@
 "Kůže tepleji" = "Peau plus chaude";
 "Kůže chladněji" = "Peau plus froide";
 "průměr %@ za týden" = "moy. %@ cette semaine";
-"Tečka je minulá noc. Zelený oblouk je tvoje obvyklé rozmezí za 30 dní." = "Le point est la nuit dernière. L’arc vert est ta plage habituelle sur 30 jours.";
-"Tečka je poslední noc s měřením. Zelený oblouk je tvoje obvyklé rozmezí za 30 dní." = "Le point est la dernière nuit avec une mesure. L’arc vert est ta plage habituelle sur 30 jours.";
 "roku mladší" = "ans de moins";
 "roku starší" = "ans de plus";
 "Čára se začne kreslit po dvou týdnech odhadů." = "La courbe commence après deux semaines d’estimations.";
@@ -5918,3 +5914,12 @@
 "Posilovna: jak dlouho trvá Auto" = "Musculation : durée du mode Auto";
 "Posilovna: moje rozcvičky" = "Musculation : mes échauffements";
 "Posilovna: moje protažení" = "Musculation : mes étirements";
+"Nápoje v jídle" = "Boissons dans les repas";
+"Prohození se nedokončilo. Podívej se, na kterém dni oba tréninky jsou, a případně jeden přesuň." = "L’échange n’a pas abouti. Vérifie à quel jour se trouvent les deux séances et déplaces-en une si besoin.";
+"Stejné záznamy" = "Doublons";
+"Další krok k odhadu Aurin age: aspoň 10 nocí s hodinkami za 30 dní, nebo pravidelná posilovna." = "Prochaine étape vers ton Aurin Age : au moins 10 nuits avec ta montre en 30 jours, ou de la musculation régulière.";
+"Aurin age se ukazuje od 20 let a potřebuje tvůj věk a pohlaví v Nastavení." = "L’Aurin Age s’affiche à partir de 20 ans et nécessite ton âge et ton sexe dans les réglages.";
+"Srovnání s ostatními je pro věk 20 až 79 let a potřebuje tvůj věk a pohlaví v Nastavení." = "La comparaison avec les autres couvre les 20 à 79 ans et nécessite ton âge et ton sexe dans les réglages.";
+"Každý bod je týdenní průměr odhadu Aurinu." = "Chaque point est une moyenne hebdomadaire de l’estimation d’Aurin.";
+"změřené noci za posledních 7 dní: %@" = "nuits mesurées ces 7 derniers jours : %@";
+"Tečka je poslední noc s měřením. Zelený oblouk je tvoje obvyklé rozmezí." = "Le point est la dernière nuit avec une mesure. L’arc vert est ta plage habituelle.";

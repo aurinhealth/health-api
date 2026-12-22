@@ -238,7 +238,7 @@ struct HealthValueContent: View {
                         .padding(.top, 10)
                     }
                 } else {
-                    let rows = TrendMath.rows(points, today: lastDay(points), lags: period.weekly ? TrendLags.year : TrendLags.month)
+                    let rows = TrendMath.rows((loaded?.before ?? []) + points, today: lastDay(points), lags: period.weekly ? TrendLags.year : TrendLags.month)
                     if !rows.isEmpty {
                         SectionLabel(text: "Analýza trendu").padding(.top, 28)
                         Card { TrendTable(rows: rows, unit: L10n.tr(value.unit), digits: value.digits) }.padding(.top, 10)
@@ -522,7 +522,7 @@ struct HealthValueContent: View {
                                       usual: usual(h.low, h.high, value), local: points(h.series, low: h.low, high: h.high), current: Self.current(h.value, h.series, health?.date))
         case .respiration:
             guard let r = health?.respiration else { return HealthValueReading(text: "–") }
-            let low = r.baseline.map { $0 - 0.5 }, high = r.baseline.map { $0 + 0.5 }
+            let low = r.usual?.lowerBound, high = r.usual?.upperBound
             return HealthValueReading(value: r.value, text: text(r.value),
                                       label: dayLabel("Minulá noc, dechů za minutu ve spánku", "Dechů za minutu ve spánku %@", measured: r.series.last?.date, day: health?.date),
                                       state: state.map { shownState($0, value: r.value, low: low, high: high, digits: value.digits) } ?? (r.elevated ? .off(above: true) : nil),

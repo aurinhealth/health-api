@@ -39,7 +39,7 @@ struct CoachGymCard: View {
                     HStack {
                         Text(verbatim: c.name).foregroundStyle(Palette.ink)
                         Spacer(minLength: 8)
-                        Text(verbatim: "\(c.old) → \(c.new) kg").foregroundStyle(Palette.green).fontWeight(.semibold).monospacedDigit()
+                        Text(verbatim: "\(LiftWeight.shown(c.old) ?? c.old) → \(LiftWeight.shown(c.new) ?? c.new) \(LiftWeight.unit())").foregroundStyle(Palette.green).fontWeight(.semibold).monospacedDigit()
                     }
                     .font(Typo.caption)
                 }

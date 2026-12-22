@@ -1225,7 +1225,9 @@
 "fotka, jméno, věk a výška" = "photo, name, age and height";
 "Zatím není nic propojené." = "Nothing is connected yet.";
 "Synchronizovat vše" = "Sync everything";
-"Sloučit stejné záznamy" = "Merge duplicate records";
+"Nápoje v jídle" = "Drinks in meals";
+"Prohození se nedokončilo. Podívej se, na kterém dni oba tréninky jsou, a případně jeden přesuň." = "The swap didn't finish. Check which day both workouts are on and move one if needed.";
+"Stejné záznamy" = "Duplicate records";
 "Když stejnou noc nebo trénink pošle víc zdrojů, započítá se jednou." = "When several sources send the same night or workout, it counts once.";
 "Opravit" = "Fix";
 "Spravovat" = "Manage";
@@ -4466,7 +4468,9 @@
 "Pas" = "Waist";
 "Další krok k odhadu Aurin age: jeden odhad VO2max. Stačí 20 minut v kuse na kole s wattmetrem a tepem, nebo běh venku s hodinkami." = "Next step to your Aurin age: one VO2max estimate. A steady 20-minute ride with power and heart rate, or an outdoor run with your watch.";
 "Další krok k odhadu Aurin age: připoj hodinky nebo prsten a dej si 20 minut v kuse na kole s wattmetrem nebo běhu venku." = "Next step to your Aurin age: connect a watch or ring, then a steady 20-minute ride with power or an outdoor run.";
-"Další krok k odhadu Aurin age: týden spánku s hodinkami nebo pravidelná posilovna." = "Next step to your Aurin age: a week of sleep with your watch, or regular strength training.";
+"Další krok k odhadu Aurin age: aspoň 10 nocí s hodinkami za 30 dní, nebo pravidelná posilovna." = "Next step to your Aurin age: at least 10 nights with your watch in 30 days, or regular strength training.";
+"Aurin age se ukazuje od 20 let a potřebuje tvůj věk a pohlaví v Nastavení." = "Aurin age shows from the age of 20 and needs your age and sex in Settings.";
+"Srovnání s ostatními je pro věk 20 až 79 let a potřebuje tvůj věk a pohlaví v Nastavení." = "The comparison with others covers ages 20 to 79 and needs your age and sex in Settings.";
 "Sbírám tvoje data." = "Collecting your data.";
 "Posledních 12 týdnů" = "Last 12 weeks";
 "Spánek je tvoje největší šance." = "Sleep is your biggest chance.";
@@ -4494,6 +4498,7 @@
 "Není součástí Aurin age." = "Not part of your Aurin age.";
 "Připravenost potřebuje spánek, HRV a klidový tep z hodinek nebo prstenu. Do té doby se plán řídí tvým tréninkem." = "Readiness needs sleep, HRV and resting heart rate from a watch or ring. Until then, your plan follows your training.";
 "Připojit zařízení" = "Connect a device";
+"Každý bod je týdenní průměr odhadu Aurinu." = "Each point is a week's average of Aurin's estimate.";
 "Každý bod je odhad Aurinu z toho dne." = "Each point is Aurin's estimate that day.";
 "Jak snížit Aurin age?" = "How can I lower my Aurin age?";
 "Co mi nejvíc pomáhá?" = "What helps me most?";
@@ -5105,6 +5110,7 @@
 "Naplánovat noc" = "Plan tonight";
 "večerka a budík" = "bedtime and alarm";
 "v posteli do %@, budík v %@" = "in bed by %1$@, alarm at %2$@";
+"změřené noci za posledních 7 dní: %@" = "nights measured in the last 7 days: %@";
 "za posledních 7 nocí" = "over the last 7 nights";
 "průměr %@ bpm" = "average %@ bpm";
 "Index spánku" = "Sleep index";
@@ -5138,8 +5144,8 @@
 "Kůže tepleji" = "Skin warmer";
 "Kůže chladněji" = "Skin cooler";
 "průměr %@ za týden" = "avg %@ this week";
-"Tečka je minulá noc. Zelený oblouk je tvoje obvyklé rozmezí za 30 dní." = "Dot is last night. Green arc is your usual 30-day range.";
-"Tečka je poslední noc s měřením. Zelený oblouk je tvoje obvyklé rozmezí za 30 dní." = "Dot is the latest night with a measurement. Green arc is your usual 30-day range.";
+"Tečka je minulá noc. Zelený oblouk je tvoje obvyklé rozmezí." = "Dot is last night. Green arc is your usual range.";
+"Tečka je poslední noc s měřením. Zelený oblouk je tvoje obvyklé rozmezí." = "Dot is the latest night with a measurement. Green arc is your usual range.";
 "roku mladší" = "years younger";
 "roku starší" = "years older";
 "Čára se začne kreslit po dvou týdnech odhadů." = "The line starts after two weeks of estimates.";
