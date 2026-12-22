@@ -52,8 +52,7 @@ extension TodaySnapshot {
     /// What the workouts still planned today add to the strain: the empty
     /// circle of the card, and the same number the Apple Watch shows.
     var strainStillPlanned: Double {
-        let done = sessionTss("done")
-        return Swift.max(0, StrainDetailContent.strain(tss: done + sessionTss("planned")) - StrainDetailContent.strain(tss: done))
+        StrainDetailContent.strain(adding: sessionTss("planned"), to: strain.score ?? 0)
     }
 }
 
@@ -70,6 +69,13 @@ struct StrainDetailContent: View {
 
     /// The same 0–21 scale as the planned strain on the server (app-today.js).
     static func strain(tss: Double) -> Double { tss > 0 ? 21 * (1 - exp(-tss / 90)) : 0 }
+
+    /// What a workout adds to a day that already has a score. The server puts
+    /// the workouts and the steps on one curve (dayStrainParts), so the same
+    /// workout adds less the higher the day already is.
+    static func strain(adding tss: Double, to score: Double) -> Double {
+        strain(tss: tss) * max(0, 1 - score / 21)
+    }
 
     private var sessions: [WeekSession] {
         today.plan.compactMap { $0.kind == "workout" ? $0.session : nil }
@@ -116,7 +122,7 @@ struct StrainDetailContent: View {
                 .font(Typo.body).foregroundStyle(Palette.muted)
                 .frame(maxWidth: .infinity).padding(.top, 22)
         }
-        StrainCard(day: StrainDay(today: today, split: split))
+        StrainCard(day: StrainDay(today: today, split: split, past: past))
             .padding(.top, past ? 14 : 20)
         let points = strainPoints
         // The grey band is drawn only after 7 earlier days: never name it
@@ -223,7 +229,7 @@ struct StrainDetailContent: View {
                           value: share(split.training, s.tss, of: doneTss), planned: false)
             }
             Rectangle().fill(Palette.hairline).frame(height: 1)
-            StrainRow(symbol: "figure.walk", color: Palette.ink, title: L10n.tr("Pohyb během dne"), meta: movementMeta,
+            StrainRow(symbol: "figure.walk", color: Palette.ink, title: L10n.pick("Pohyb během dne", "Daily movement"), meta: movementMeta,
                       value: split.movement, planned: false)
             ForEach(open) { s in
                 Rectangle().fill(Palette.hairline).frame(height: 1)

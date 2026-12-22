@@ -37,6 +37,30 @@ final class StrainCardTests: XCTestCase {
         XCTAssertEqual(Self.states[0].day.spoken, "Strain 8.4 of 21. target 10.3 to 13.3. Below target. Within target after the gym, Gym 12.4")
     }
 
+    /// The server adds the workouts and the steps on one curve: after 60 TSS a
+    /// day at 8.4 ends at 14.5, not at 8.4 + 10.2.
+    func testAWorkoutAddsLessToABusierDay() {
+        XCTAssertEqual(StrainDetailContent.strain(adding: 60, to: 0), StrainDetailContent.strain(tss: 60), accuracy: 0.001)
+        XCTAssertEqual(8.4 + StrainDetailContent.strain(adding: 60, to: 8.4), 14.53, accuracy: 0.01)
+        XCTAssertEqual(StrainDetailContent.strain(tss: 40) + StrainDetailContent.strain(adding: 60, to: StrainDetailContent.strain(tss: 40)),
+                       StrainDetailContent.strain(tss: 100), accuracy: 0.001)
+        XCTAssertEqual(StrainDetailContent.strain(adding: 0, to: 8.4), 0)
+        XCTAssertEqual(StrainDetailContent.strain(adding: 60, to: 21), 0)
+    }
+
+    /// Already above the target: the workout ahead is not what takes the day there.
+    func testADayAboveItsTargetSaysSoWithAPlanAhead() {
+        let day = StrainDay(score: 15, target: Self.target, planned: 2, plannedSports: ["strength"])
+        XCTAssertEqual(day.note, "1.7 above target")
+        XCTAssertEqual(day.planText, "Gym 17.0")
+        XCTAssertFalse(day.within)
+    }
+
+    func testAPastDayWithoutStrain() {
+        XCTAssertEqual(StrainDay(score: 0, past: true).note, "No strain recorded")
+        XCTAssertEqual(StrainDay(score: 0).note, "No strain recorded yet")
+    }
+
     func testThePlanMayMissTheTarget() {
         func note(_ planned: Double, _ sports: [String]) -> String? {
             StrainDay(score: 8.4, target: Self.target, planned: planned, plannedSports: sports).note
@@ -194,6 +218,9 @@ final class StrainCardTests: XCTestCase {
             let controller = UIHostingController(rootView: view)
             controller.safeAreaRegions = []
             controller.overrideUserInterfaceStyle = style
+            // A first pass at the real width: the card knows only then whether the plan goes under the picture.
+            controller.view.frame = CGRect(x: 0, y: 0, width: width, height: 2000)
+            controller.view.layoutIfNeeded()
             let fitted = controller.sizeThatFits(in: CGSize(width: width, height: .greatestFiniteMagnitude)).height
             let size = CGSize(width: width, height: min(ceil(fitted), 4000))
             let window = UIWindow(windowScene: scene)

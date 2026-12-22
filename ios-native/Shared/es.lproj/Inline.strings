@@ -181,12 +181,13 @@
 "Daily movement" = "Movimiento diario";
 "Plan" = "Plan";
 "No strain recorded yet" = "Aún no hay esfuerzo registrado";
+"No strain recorded" = "Sin esfuerzo registrado";
 "%@ above target" = "%@ por encima del objetivo";
 "Above target" = "Por encima del objetivo";
 "Below target" = "Por debajo del objetivo";
 "Within target" = "Dentro del objetivo";
 "after the ride" = "después del ciclismo";
-"after the run" = "después de la carrera";
+"after the run" = "después de correr";
 "after the swim" = "después de nadar";
 "after the gym" = "después del gimnasio";
 "after today’s plan" = "después del plan de hoy";

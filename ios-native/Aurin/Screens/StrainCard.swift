@@ -14,10 +14,12 @@ struct StrainDay: Equatable {
     var plannedSports: [String] = []
     /// The done workouts by sport and the rest of the day's movement; empty without a workout.
     var parts: [Part] = []
+    /// A day that is over: nothing more is coming.
+    var past = false
 
     /// - Parameters:
     ///   - planned: what the sessions still planned add to the score.
-    init(score: Double, target: ClosedRange<Double>? = nil, planned: Double = 0, plannedSports: [String] = [], parts: [Part] = []) {
+    init(score: Double, target: ClosedRange<Double>? = nil, planned: Double = 0, plannedSports: [String] = [], parts: [Part] = [], past: Bool = false) {
         // Judged by the numbers the card shows, so 13.3 is never "above" 13.3.
         self.score = Self.tenth(score)
         self.target = target
@@ -26,17 +28,18 @@ struct StrainDay: Equatable {
             self.plannedSports = plannedSports
         }
         self.parts = parts
+        self.past = past
     }
 
     /// - Parameters:
     ///   - split: the score's training, movement and planned part (StrainDetailContent).
-    init(today: TodaySnapshot, split: (training: Double, movement: Double, planned: Double)) {
+    init(today: TodaySnapshot, split: (training: Double, movement: Double, planned: Double), past: Bool = false) {
         let sessions = today.plan.compactMap { $0.kind == "workout" ? $0.session : nil }
         let score = today.strain.score ?? 0
         let target = today.strain.target.map { $0.low...max($0.low, $0.high) }
         self.init(score: score, target: target, planned: split.planned,
                   plannedSports: sessions.filter { $0.status == "planned" && ($0.tss ?? 0) > 0 }.map(\.sport),
-                  parts: Self.parts(score: score, training: split.training, done: sessions.filter { $0.status == "done" }))
+                  parts: Self.parts(score: score, training: split.training, done: sessions.filter { $0.status == "done" }), past: past)
     }
 
     private static func tenth(_ value: Double) -> Double { (value * 10).rounded() / 10 }
@@ -91,7 +94,7 @@ struct StrainDay: Equatable {
 
     /// The score itself against the target.
     var status: String? {
-        if score == 0 { return L10n.pick("Zatím bez námahy", "No strain recorded yet") }
+        if score == 0 { return past ? L10n.pick("Bez námahy", "No strain recorded") : L10n.pick("Zatím bez námahy", "No strain recorded yet") }
         guard let target else { return nil }
         if score > target.upperBound {
             return String(format: L10n.pick("%@ nad cílem", "%@ above target"), Fmt.decimal(score - target.upperBound))
@@ -102,9 +105,9 @@ struct StrainDay: Equatable {
     /// Only a day that is done and in its target gets the tick.
     var within: Bool { estimate == nil && score > 0 && target?.contains(score) == true }
 
-    /// "Within target after the gym"
+    /// "Within target after the gym"; a day already above its target says that instead.
     private var afterPlan: String? {
-        guard let estimate, let target else { return nil }
+        guard let estimate, let target, score <= target.upperBound else { return nil }
         let place = estimate > target.upperBound ? L10n.pick("Nad cílem", "Above target")
             : estimate < target.lowerBound ? L10n.pick("Pod cílem", "Below target") : L10n.pick("V cíli", "Within target")
         let after: String
@@ -160,7 +163,7 @@ struct StrainCard: View {
             }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(Text(verbatim: day.spoken))
-            if !day.parts.isEmpty { StrainCardParts(parts: day.parts) }
+            if !day.parts.isEmpty { StrainCardParts(parts: day.parts).frame(maxWidth: Self.maxWidth) }
         }
         .padding(.bottom, 14)
         .frame(maxWidth: .infinity)
@@ -176,7 +179,7 @@ struct StrainCard: View {
         }
     }
 
-    /// A wide window (iPhone Duo open) keeps the arc its phone size in the middle.
+    /// A wide window (iPhone Duo open) keeps the arc and the parts their phone size in the middle.
     private static let maxWidth: CGFloat = 440
 
     private var still: Bool { !moves || reduceMotion || LowPower.shared.on }
@@ -192,6 +195,8 @@ struct StrainCard: View {
             .aspectRatio(StrainArc.box.width / StrainArc.box.height, contentMode: .fit)
             .frame(maxWidth: Self.maxWidth)
             .frame(maxWidth: .infinity)
+            // As tall as its width asks: with less height the arc would shrink towards the number.
+            .fixedSize(horizontal: false, vertical: true)
             .background {
                 Image("StrainLandscape").resizable()
                     .mask(LinearGradient(stops: [.init(color: .black, location: 0.79), .init(color: .clear, location: 1)],
@@ -395,7 +400,7 @@ struct StrainArcDrawing: View, @preconcurrency Animatable {
         let ticks = Font(labels.tickFont as CTFont)
         let grown = labels.tickFont.pointSize / 14
         draw(Text(verbatim: Fmt.decimal(value)).font(Typo.number(72)).kerning(-2.9).foregroundColor(Palette.ink),
-             x: arc.center.x, baseline: 143 * arc.unit)
+             x: arc.center.x, baseline: 149 * arc.unit)
         draw(Text(verbatim: L10n.f("z %@", "21")).font(Font(labels.unitFont as CTFont)).foregroundColor(Palette.ink),
              x: arc.center.x, baseline: (143 + 36 * grown) * arc.unit)
         for (value, x) in [("0", 29.0), ("21", 325.0)] {

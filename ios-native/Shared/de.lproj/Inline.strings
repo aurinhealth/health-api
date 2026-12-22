@@ -181,6 +181,7 @@
 "Daily movement" = "Alltagsbewegung";
 "Plan" = "Plan";
 "No strain recorded yet" = "Noch keine Belastung erfasst";
+"No strain recorded" = "Keine Belastung erfasst";
 "%@ above target" = "%@ über dem Ziel";
 "Above target" = "Über dem Ziel";
 "Below target" = "Unter dem Ziel";

@@ -68,14 +68,14 @@ struct StrainArc {
     func planLabel(_ size: CGSize, estimate: Double, score: Double, target: CGRect?) -> PlanLabel? {
         let p = point(estimate), sun = point(score)
         let reach = marker + 4 * unit
-        let taken = [target?.insetBy(dx: -4 * unit, dy: 0),
+        let taken = [target?.insetBy(dx: -4 * unit, dy: -2 * unit),
                      CGRect(x: sun.x - reach, y: sun.y - reach, width: 2 * reach, height: 2 * reach)].compactMap { $0 }
         func free(_ r: CGRect) -> Bool {
             r.minX >= margin && r.maxX <= width - margin && r.minY >= 0 && !taken.contains { $0.intersects(r) }
         }
         let sides: [CGFloat] = estimate >= Self.scale / 2 ? [1, -1] : [-1, 1]
-        for side in sides {
-            let near = p.x + side * 31 * unit
+        for (side, gap) in sides.flatMap({ side in [CGFloat(40), 31].map { (side, $0) } }) {
+            let near = p.x + side * gap * unit
             let x = side > 0 ? near : near - size.width
             let bottom = min(p.y, top(from: x, to: x + size.width) - 2 * unit)
             let frame = CGRect(x: x, y: bottom - size.height, width: size.width, height: size.height)
@@ -83,7 +83,7 @@ struct StrainArc {
             guard p.y - bottom < 14 * unit, free(frame) else { continue }
             return PlanLabel(frame: frame, leader: [CGPoint(x: p.x + side * (marker + 3 * unit), y: p.y - 3 * unit),
                                                     CGPoint(x: p.x + side * 22 * unit, y: frame.midY),
-                                                    CGPoint(x: p.x + side * 28 * unit, y: frame.midY)])
+                                                    CGPoint(x: p.x + side * (gap - 5) * unit, y: frame.midY)])
         }
         for step in 0...8 {
             for side in step == 0 ? [CGFloat(0)] : sides {
