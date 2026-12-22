@@ -23,6 +23,8 @@ test('week targets without prefs use the saved week plan', async () => {
     getWeekPlan: async (_db, start) => { seen.start = start; return saved; },
     sportOfType: () => null, activityFromRow: () => null,
     weekForecast: async (env, ctx, location) => { seen.location = location; return {}; },
+    // A slow database: the forecast's own time limit starts only once the version is read.
+    cacheVersion: async () => { await new Promise(resolve => setTimeout(resolve, 20)); assert.ok(!('location' in seen)); seen.version = true; },
     weeklyRunCap: () => null, planningHistory: async () => [],
     planForWeek: async () => ({ plan: { id: 1 }, roles: {}, load: null, apply: t => ({ ...t, items: [{ date: '2026-10-19', sport: 'ride', slot: 0, plan: { workoutId: 'z2-60' } }] }) }),
     planWeekRoles: days => { seen.days = days; return {}; }, freeMinutes: () => [], roleTime: () => ({}),
@@ -35,6 +37,7 @@ test('week targets without prefs use the saved week plan', async () => {
   const env = { DB: { prepare: () => ({ bind: () => empty }) }, USER_ID: 1 };
   const targets = await context.computeWeekTargets(env, {}, '2026-10-19');
   assert.equal(seen.start, '2026-10-19');
+  assert.ok(seen.version && 'location' in seen);
   assert.equal(seen.prefs, saved);
   assert.deepEqual(seen.days, saved.days);
   assert.equal(targets.items[0].plan.workoutId, 'z2-60');
@@ -51,6 +54,7 @@ test('week targets count today\'s planned run once against the running cap', asy
       localToday: () => '2026-10-21', localDate: t => String(t).slice(0, 10),
       handleDashboardApi: async () => Response.json({ wellness: [] }), cached: (_env, _ctx, _key, compute) => compute(),
       getWeekPlan: async () => ({ days: [[], [], [], [], [], [], []], location: null, availability: [] }),
+      cacheVersion: async () => {},
       sportOfType: type => /run/i.test(type) ? 'run' : null, activityFromRow: r => ({ minutes: JSON.parse(r.payload_json).minutes }),
       weekForecast: async () => ({}), weeklyRunCap: () => ({ cap: 120 }), planningHistory: async () => [],
       planForWeek: async () => ({ plan: null, roles: {}, load: null, apply: t => t }),

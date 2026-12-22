@@ -1511,7 +1511,8 @@ async function computeWeekTargets(env,ctx,start,prefs,{original=false,calendar=f
     gymDaysLoading=env.DB.prepare("SELECT DISTINCT workout_date FROM strength_sets WHERE user_id=? AND workout_date>=? AND workout_date<?").bind(env.USER_ID,start,end).all().catch(()=>({results:[]})),
     historyLoading=planningHistory(env,start,84).catch(()=>[]),planLoading=planForWeek(env,ctx,start),
     healthLoading=googleHealthFor(env,ctx,today).catch(()=>({})),
-    weatherLoading=weekForecast(env,ctx,prefs.location,start).catch(()=>({}));
+    // The version first: a slow database must not use up the forecast's 2.5 s (WEATHER_WAIT_MS).
+    weatherLoading=cacheVersion(env.DB).then(()=>weekForecast(env,ctx,prefs.location,start)).catch(()=>({}));
   // Awaited below; a failure before that is not left unhandled.
   planLoading.catch(()=>{});
   const fitness=await cached(env,ctx,'fitness:42',()=>handleDashboardApi(new Request('https://internal/app/api/fitness?days=42'),env,ctx,new URL('https://internal/app/api/fitness?days=42')).then(r=>r.json())).catch(()=>({}));
