@@ -11,7 +11,7 @@ if (!dir) throw Error('Pass the unzipped Aurin-localized directory');
 const locales = readFileSync(join(root, 'scripts/site-locales/locales.txt'), 'utf8').trim().split(/\s+/);
 const names = ['training', 'gym-day', 'food-day', 'sleep-need', 'health', 'readiness-parts',
   // The homepage's one day (src/site-home.js).
-  'today', 'sleep', 'bedtime', 'training-set', ...REST_SCREENS, 'training-set-2'];
+  'today', 'sleep', 'week-plan', 'bedtime', 'training-set', ...REST_SCREENS, 'training-set-2'];
 const outputs = new Map();
 for (const locale of locales) {
   const lang = locale.split('_')[0];

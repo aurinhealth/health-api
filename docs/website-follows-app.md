@@ -34,7 +34,7 @@ aurin.health keeps today's overview until `NEW_HOME` in `src/site-pages.js` is o
 
 - It tells the app's sample Thursday in numbers (sleep, the run, the calorie target, sets, bedtime). When
   `DemoData.swift` changes, change the words, the drawn night and line in `home.js`, and take the screens again.
-- The same localized simulator workflow takes its screens (`testDay`): Today, sleep, bedtime, and a real set of
+- The same localized simulator workflow takes its screens (`testDay`): Today, sleep, Week plan, bedtime, and a real set of
   squats with the whole rest, one picture every ten seconds. Never write a number over the workout's screens.
 - The muscle figure's 72 frames are in `public/site/home/muscles/`, the map of taps in `public/site/muscles/ids.png`.
 - After a change of `home.css` or `home.js` raise `VERSION` in `src/site-home.js`.

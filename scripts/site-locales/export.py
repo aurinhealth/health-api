@@ -5,7 +5,7 @@ root = Path("screens")
 locales = Path(__file__).with_name("locales.txt").read_text().split()
 # The overview's screens, then the homepage's one day (testDay) with the whole rest between two sets.
 names = ("training", "readiness-parts", "gym-day", "food-day", "sleep-need", "health",
-         "today", "sleep", "bedtime", "training-set", "training-set-2", *(f"training-rest-{i}" for i in range(9)))
+         "today", "sleep", "week-plan", "bedtime", "training-set", "training-set-2", *(f"training-rest-{i}" for i in range(9)))
 for locale in locales:
     lang = locale.split("_")[0]
     folder = root / "web" / lang

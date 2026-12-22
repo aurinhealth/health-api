@@ -121,9 +121,9 @@ figcaption{position:relative;z-index:2}
 .orbit i{position:absolute;left:2%;top:1%;width:68%;aspect-ratio:1;border-radius:50%;background:radial-gradient(ellipse at 28% 22%,#fffde1 1%,#fff5b588 11%,transparent 34%),radial-gradient(circle at 42% 34%,#ffdd72,#f29425 51%,#a94e12 65%,#ffce69 73%);box-shadow:inset 4px 6px 14px #fff3ae,0 0 75px #ffae493d}
 .orbit i+i{left:31%;top:30%;background:radial-gradient(ellipse at 24% 20%,#fffed0,#c2ffdb77 11%,transparent 34%),radial-gradient(circle at 41% 32%,#8df2b3,#25ac7c 47%,#05675b 66%,#80dca6 75%);box-shadow:inset 4px 5px 16px #efffd3,0 0 80px #58efae38;opacity:.94}
 #coach small{display:block;margin-top:24px}
-#training .phone{grid-area:1/1}
-#training .layout{grid-template-columns:42% 47%}
-#training .layout>div:first-child{grid-column:2}
+#training .phone,#week .phone{grid-area:1/1}
+#training .layout,#week .layout{grid-template-columns:42% 47%}
+#training .layout>div:first-child,#week .layout>div:first-child{grid-column:2}
 .clock{width:min(44vw,66svh);aspect-ratio:1;border-radius:50%;position:relative;display:grid;align-content:center;justify-items:center;border:1px solid #fff9}
 .clock:before{content:"";position:absolute;inset:2%;border-radius:50%;background:repeating-conic-gradient(#fff9 0deg .32deg,transparent .32deg 5deg);mask:radial-gradient(closest-side,transparent 92%,black 93%)}
 .clock input{position:absolute;inset:0;opacity:0;width:100%;height:100%;touch-action:none;cursor:grab;z-index:2;margin:0}
@@ -170,7 +170,7 @@ figcaption{position:relative;z-index:2}
  .button{min-height:36px;padding:0 15px}
  .logo{font-size:26px}
  .mark{width:25px}
- .layout,#training .layout,#food .layout,#muscles .layout{width:90%;grid-template-columns:100%;text-align:center;gap:3svh}
+ .layout,#training .layout,#week .layout,#food .layout,#muscles .layout{width:90%;grid-template-columns:100%;text-align:center;gap:3svh}
  .layout p,.layout p.more{font-size:15px;margin:12px auto 0;line-height:1.38}
  .layout b{font-size:11px;margin-bottom:14px}
  .layout h2,#end h2,#food h2,#muscles h2{font-size:min(12vw,6.6svh)}
@@ -181,8 +181,8 @@ figcaption{position:relative;z-index:2}
  .download{margin:auto}
  .download img:first-child{width:126px}
  #today .phone{width:min(66vw,28svh)}
- #training .phone,#food .phone{grid-area:2/1}
- #training .layout>div:first-child{grid-column:1}
+ #training .phone,#week .phone,#food .phone{grid-area:2/1}
+ #training .layout>div:first-child,#week .layout>div:first-child{grid-column:1}
  #training small{font-size:12px;margin-top:8px}
  #run h2{font-size:26vw}
  .wide .layout{padding-inline:5%}
@@ -232,6 +232,7 @@ h1 em{letter-spacing:-.05em}
 #coach h2{font-size:min(6.6vw,10svh)}
 #training .layout>div:first-child{align-self:center}
 #training h2{font-size:min(6.8vw,11svh)}
+#week h2{font-size:min(5.8vw,10svh)}
 #training small{font-size:14px}
 #training .phone{grid-row:1}
 #health .phone{--text:#fff}
@@ -244,12 +245,12 @@ h1 em{letter-spacing:-.05em}
 @media(prefers-color-scheme:dark){
  .score{background:#1d2527}
  .kcal{background:#201f22}
- .scene:not(.night):not(#week,#coach,#muscles){background-image:url(dusk.webp)}
- .live .scene:not(.night):not(#week,#coach,#muscles){background:none}
+ .scene:not(.night):not(#coach,#muscles){background-image:url(dusk.webp)}
+ .live .scene:not(.night):not(#coach,#muscles){background:none}
 }
 @media(max-width:760px){
  .download .qr{display:none}
- .layout h2,#end h2,#food h2,#muscles h2,#training h2,#coach h2{font-size:min(12vw,6.6svh)}
+ .layout h2,#end h2,#food h2,#muscles h2,#training h2,#week h2,#coach h2{font-size:min(12vw,6.6svh)}
  #training .phone{grid-row:2}
  .live .morning{margin:0}
  .layout p{max-width:355px}
@@ -511,8 +512,8 @@ body:not(.live) .levels{display:none}
  .live .scene:not(.night,.cut){--green:#b7fbd9}
 }
 @media(min-width:761px){
- #training .phone{margin-left:0}
- #training .layout{grid-template-columns:38% 45%}
+ #training .phone,#week .phone{margin-left:0}
+ #training .layout,#week .layout{grid-template-columns:38% 45%}
 }
 .live .fact:after{content:"";position:absolute;top:50%;left:50%;width:11px;height:11px;border-radius:50%;background:#ffdf91;box-shadow:0 0 16px 6px #ffae45;transform:translate(calc(-50% + var(--travel,0px)),-50%);opacity:var(--signal,0)}
 .live .fact:last-child:after{background:#b0f3cb;box-shadow:0 0 16px 6px #46b98a}
@@ -525,55 +526,6 @@ body:not(.live) .levels{display:none}
 .bar-gym{inset:41.4% 3% 57.4% 89%}
 @media(prefers-color-scheme:dark){.capture{--track:#38363a}}
 @media(max-width:760px){#muscles .legend{justify-content:center}}
-
-/* A single painted profile, seven equal spans. The title stays in the sky. */
-#week{--edge:#a6d9d3;--near:#082c30;--panorama:url(week.webp);background:var(--edge)}
-#week:after{background:var(--near)}
-#week .stage:after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(var(--edge),transparent 6%,transparent 93%,var(--near))}
-#week .stage,#week .layout,.rail,.strip{height:100svh}
-#week .stage{padding:0;background:none}
-#week .layout{width:100%;padding:0;position:relative}
-.week-title{position:absolute;inset:9% 0 auto;z-index:1;pointer-events:none}
-#week h2{font-size:min(6.6vw,10svh)}
-#week p{margin:1em auto 0}
-.rail{overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain;scrollbar-width:none;scroll-snap-type:x mandatory}
-.live .rail{scroll-snap-type:none}
-.rail:focus-visible{outline-offset:-5px}
-.strip{display:flex;position:relative;width:calc(700% / 3);padding:0;margin:0;list-style:none;overflow:clip}
-.strip:before,.strip:after{content:"";position:absolute;inset:0;transform-origin:46.8% 70%;transform:var(--approach,none);pointer-events:none}
-.strip:before{background:var(--panorama) center/100% 100%}
-.strip:after{
- /* Keep the solar disc circular even on the narrowest screens.
-    The clip follows the distant saddle above Thursday's trail. */
- background:radial-gradient(circle min(5.2svh,10vw) at 46.14% 56.6%,#fffef1,#ffdc87 98%,transparent);
- clip-path:polygon(43% 46%,44% 58%,44.7% 59%,45.16% 59.48%,45.67% 59.28%,45.8% 59.47%,46.06% 59.14%,46.31% 59.19%,46.7% 58.66%,47.08% 58.99%,47.33% 58.91%,47.72% 59.56%,48.23% 59.79%,49% 60.42%,49% 46%);
-}
-.strip li{position:relative;z-index:1;flex:1;top:33%;height:max-content;scroll-snap-align:center}
-.strip li.thursday{scroll-initial-target:nearest}
-#week b{margin:0 0 1.1svh;font-size:clamp(12px,1vw,16px);letter-spacing:.18em}
-.strip h3{font:400 min(3.55vw,6svh)/1 var(--serif);letter-spacing:-.045em}
-.strip .thursday h3{font-size:min(4.5vw,7.4svh)}
-.thursday span{display:block;font-size:clamp(15px,1.3vw,20px);margin-top:.65svh}
-@media(min-width:761px){
- body:not(.live) .strip{width:100%}
- body:not(.live) .strip:after{display:none}
- body:not(.live) .strip h3{font-size:2.1vw}
- body:not(.live) .thursday span{font-size:clamp(12px,1vw,16px)}
-}
-@media(max-width:760px){
- .live #week{min-height:270svh}
- #week h2{font-size:min(11.9vw,7.4svh)}
- #week em{display:block}
- #week p{width:84%;font-size:clamp(14px,3.8vw,16px);margin-top:1.6svh;text-wrap:balance}
- .strip{width:532%}
- .strip li{top:35%}
- .strip h3{font-size:min(10vw,6svh)}
- .strip .thursday h3{font-size:min(12vw,7svh)}
- #week b{margin-bottom:.8svh}
-}
-@media(prefers-color-scheme:dark){
- #week{--edge:#103643;--near:#061b24;--panorama:url(week-dark.webp);--green:#b7fbd9}
-}
 
 /* The set, the rest and the next set are the app's own screens, one after another. */
 .rests{position:relative;aspect-ratio:600/1220}

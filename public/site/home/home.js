@@ -363,7 +363,7 @@ function paint(name,p,y,night,dusk,lift,sunX,sunY,evening,light=1,alarm=0,boxes=
   ctx.fillStyle=gradient(ctx,front-.19*H,.245*H,['#11546700','#154154b8','#0f2c40f5']);
   ctx.fillRect(0,0,W+2,H+2);ctx.globalAlpha=1;
  }
- const fade=ease((p+.5)*8)*(1-ease(name==='ridge'?(p-1.6)*4:(p-1)*(name==='horizon'?16:3.5)));
+ const fade=ease((p+.5)*8)*(1-ease((p-1)*(name==='horizon'?16:name==='ridge'?2.6:3.5)));
  ctx.save();
  const drift=H*(clamp(p)-p);
  ctx.globalAlpha=fade;
@@ -439,7 +439,6 @@ function paint(name,p,y,night,dusk,lift,sunX,sunY,evening,light=1,alarm=0,boxes=
  }
 }
 
-// The week and the coach
 // The two original coach illustrations.
 const path=t=>.86-.30*t+.049*Math.sin(13*t)+.014*Math.sin(29*t);
 const steps=t=>.71-.009*Math.min(17,Math.floor(t*18))+.02*crags(t*5);
@@ -507,7 +506,6 @@ function saturday(sat){
  }
 }
 function sports(){
- setupWeek();
  const [trail,sat]=all('.fact canvas');
  const c=trail.getContext('2d');trail.width=560;trail.height=700;
  c.drawImage(backdrop('gym',2),0,0);
@@ -541,78 +539,6 @@ function coach(p){
  all('#coach h2 span').forEach((el,i)=>{
   show(el,i<3?1:ease((p-.5-(i-3)*.07)*10));
  });
-}
-
-// Let the browser pan the same landscape for touch, keys and vertical scroll.
-const rail=document.querySelector('.rail'),strip=rail.firstElementChild;
-let weekOffset=0,weekProgress=0,manualAt=0,weekWidth,release;
-function setupWeek(){
- const place=()=>{
-  measureDays();
-  if(weekWidth===rail.clientWidth)return fadeDays();
-  release=undefined;
-  weekWidth=rail.clientWidth;
-  if(live)week(weekProgress,0);
-  else if(mobile.matches)rail.scrollLeft=(rail.scrollWidth-weekWidth)/2;
- };
- place();fadeDays();
- document.fonts.ready.then(place);
- addEventListener('resize',place);
- rail.addEventListener('keydown',e=>{
-  if(!['ArrowLeft','ArrowRight'].includes(e.key))return;
-  e.preventDefault();
-  const day=rail.scrollWidth/7;
-  const target=rail.scrollLeft+(e.key==='ArrowRight'?day:-day);
-  rail.scrollLeft=target;
-  remember();
- });
- function remember(){
-  if(live){
-   manualAt=weekProgress;
-   weekOffset=rail.scrollLeft/(rail.scrollWidth-rail.clientWidth)-tour(weekProgress);
-  }
- }
- let touched=false;
- rail.addEventListener('touchend',()=>{touched=true;remember()});
- // The strip keeps gliding after the finger leaves.
- rail.addEventListener('scrollend',()=>{if(touched)remember();touched=false});
- rail.addEventListener('scroll',fadeDays,{passive:true});
- rail.addEventListener('wheel',e=>{if(e.deltaX)requestAnimationFrame(remember)},{passive:true});
-}
-function tour(p){
- return ease(p/.61)-.5*ease((p-.67)/.25);
-}
-// A label fades before the edge of the window would cut it.
-const days=[...strip.children].map(el=>({el,label:el.querySelector('h3')}));
-function fadeDays(){
- const view=rail.clientWidth,x=rail.scrollLeft,day=strip.clientWidth/7,near=view*.02,far=view*.09;
- days.forEach(({el,label},i)=>{
-  const centre=(i+.5)*day-x,half=labelWidths[i]/2;
-  const room=Math.min(centre-half,view-centre-half);
-  if(live||mobile.matches)el.style.opacity=clamp((room-near)/(far-near));
- });
-}
-let labelWidths=[];
-function measureDays(){
- labelWidths=days.map(({label})=>{const r=document.createRange();r.selectNodeContents(label);return r.getBoundingClientRect().width});
-}
-function week(p,exit){
- weekProgress=p;
- const span=rail.scrollWidth-rail.clientWidth;
- if(exit>0){
-  release??=rail.scrollLeft;
-  rail.scrollLeft=mix(release,span/2,ease(exit/.42));
- }else{
-  release=undefined;
-  const distance=p>=manualAt?1-manualAt:manualAt;
-  const correction=weekOffset*(1-ease(Math.abs(p-manualAt)/Math.max(.05,distance)));
-  rail.scrollLeft=span*(tour(p)+correction);
- }
- // The morning segment uses the same path as the next scene. Move
- // towards it only once the labels have left the viewport.
- const z=ease((exit-.42)/.46);
- strip.style.setProperty('--approach',z?
-  'translateX('+z*3.2+'%) scale('+(1+z*(mobile.matches?.8:1.55))+')':'none');
 }
 
 // The scenes
@@ -862,11 +788,10 @@ function render(t){
   // Once a sequence is at its endpoint, scrolling the next section
   // should not rewrite its text, recalculate layout or replay its clip.
   const playing=s.id==='today'&&t-started<3800;
-  if(!playing&&s.last===p&&s.id!=='week'&&s.id!=='muscles')continue;
+  if(!playing&&s.last===p&&s.id!=='muscles')continue;
   s.last=playing?null:p;
   switch(s.id){
    case 'today':today(p,t-started);if(t-started<3800)queue();break;
-   case 'week':week(p,clamp((pos-s.length+s.h)/s.h));break;
    case 'ridge':s.el.style.setProperty('--labels',1-ease((p-.34)*6));break;
    case 'run':
     $('#run span').textContent=(8.2*clamp(p/.93)).toFixed(1).replace('.',words.point);
@@ -881,7 +806,7 @@ function render(t){
  if(!active)return;
  const {id,p,pos,length,h}=active;
  if((id==='coach'&&pos<=0)||(id==='muscles'&&pos>=length-H))return;
- if(['week','muscles','coach'].includes(id)&&pos>=0&&pos<=length-H)return;
+ if(['muscles','coach'].includes(id)&&pos>=0&&pos<=length-H)return;
  const stamp=[id,y,pan,alarmLight].join('/');
  if(stamp===lastPaint)return;
  lastPaint=stamp;
@@ -894,6 +819,9 @@ function render(t){
  const wide=ease(at('ridge')+1)-ease(at('food')+1);
  sx=mix(sun,.82,wide);sy=mix(.719,.35,wide);lift-=.12*wide;const chart=ease(at('ridge')+1)-ease(at('week')+1);
  lift+=chart*(small?.24:.12);
+ // The week's phone stands on the left, so the sun waits between it and the words.
+ const plan=ease(at('week')+1)-ease(at('run')+1);
+ sx=mix(sx,small?.9:.435,plan);sy=mix(sy,.6,plan);
  const foodArc=ease(at('food')+1);
  if(at('food')>-1&&at('muscles')<.7){
   sx=mix(.82,small?.91:.79,foodArc);sy=mix(.35,small?.54:.127,foodArc);
@@ -909,20 +837,18 @@ function render(t){
  }
  if(id==='end'){sx=.5;sy=.78-.24*ease(at('end')+.95);lift=.14}
  // Let the hills descend into the gutter as the next title comes up.
- for(const name of ['ridge','food','run','health','alarm','horizon']){
+ for(const name of ['ridge','week','food','run','health','alarm','horizon']){
   const t=-at(name);
   if(t>0&&t<1)lift+=.105*ease(t*3)*ease((1-t)*3);
  }
  const progress=p>0&&p<1?p:pos<0?pos/H:pos>length-h?1+(pos-length+h)/H:p;
  const mute=1-ease((at('alarm')+1)*1.5)+ease(at('horizon')+1);
  if(id==='run'&&pos<0)sy+=.15*ease(-pos/H*3);
- const edge=ease((-at('week')-.51)*5)+ease((at('run')+.34)*5);
  // The sun goes out before the moon comes up, so no grey disc hangs in the dusk.
  const h1=at('health'),swap=h1>-1&&h1<0?1-ease((h1+1)*5)+ease((h1+.3)*4):1;
- const light=clearance(boxes,sx,sy,night)*mute*edge*swap;
+ const light=clearance(boxes,sx,sy,night)*mute*swap;
  const alarm=clamp(1-Math.abs(at('alarm')));
- const leaving=id==='week'&&pos<0;
- paint(leaving?'ridge':id,leaving?2+pos/H:progress,y,night,dusk,lift,sx,sy,-at('health'),light,alarm,boxes);
+ paint(id,progress,y,night,dusk,lift,sx,sy,-at('health'),light,alarm,boxes);
 }
 function queue(){if(!scheduled){scheduled=true;requestAnimationFrame(render)}}
 edges();sports();size();slider.oninput();

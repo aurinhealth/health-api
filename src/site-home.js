@@ -71,10 +71,8 @@ ${phone(t.phones.today, screen('today', 'today', {inside: '<span class="score"><
 ${scene('ridge', 'scene wide', 1.35, `<div><b>${t.night.kick}</b><h2>${t.night.title}</h2>
 <div class="levels">${t.night.levels.map(l => `<span>${l}</span>`).join('')}</div><p>${t.night.text}</p></div>`)}
 
-${scene('week', 'cut scene wide', 2.38, `<div class="week-title"><h2>${t.week.title}</h2><p>${t.week.text}</p></div>
-<div class="rail" tabindex="0" role="region" aria-label="${t.week.label}"><ol class="strip">
-${t.week.days.map(([day, title, more]) => `<li${more ? ' class="thursday"' : ''}><b>${day}</b><h3>${title}</h3>${more ? `<span>${more}</span>` : ''}</li>`).join('\n')}
-</ol></div>`)}
+${scene('week', 'scene', 1.35, `<div><b>${t.week.kick}</b><h2>${t.week.title}</h2><p>${t.week.text}</p></div>
+${phone(t.phones.week, screen('week-plan', 'week-plan'))}`)}
 
 ${scene('run', 'scene wide', 1.46, `<div><b>${t.run.kick.join(SLASH)}</b><h2><span>${t.run.km}</span> <em>km</em></h2><p>${t.run.facts.join(SLASH)}</p></div>`)}
 

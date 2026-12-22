@@ -174,9 +174,10 @@ above on purpose; the values live in `public/site/home/home.css`.
 
 - **The day is the layout.** The sample Thursday from 7:02 to bedtime: the sky goes from dawn to night with the scroll and
   the hills are drawn from that day's data (sleep stages, the run, the sets). No cards, no chapter per tab.
-- **What moves:** the sky and landscape, the week's panorama, the muscle figure, the alarm the reader drags, and the app
+- **What moves:** the sky and landscape, the muscle figure, the alarm the reader drags, and the app
   inside the still phone. Each moves with the scroll or a touch, never in a loop that asks for attention.
-- **The week** is one panorama with a line through seven days, not seven cards.
+- **The meaning never rests on the landscape.** The week is the app's own Week plan screen: a drawn week with a line through
+  seven days was turned down on 2026-12-22, because nobody understood it without captions.
 - **Watches and rings** are plain names, without WHOOP and Ultrahuman wordmarks.
 - Newsreader headlines, green or mint italic for the point of the sentence, as elsewhere on the site.
 

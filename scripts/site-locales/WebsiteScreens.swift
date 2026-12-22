@@ -40,7 +40,7 @@ final class WebsiteScreens: XCTestCase {
         }
     }
 
-    /// The homepage's one day: Today, last night, tonight's bedtime, and the squat of the evening workout as it
+    /// The homepage's one day: Today, last night, the week's plan, tonight's bedtime, and the squat of the evening workout as it
     /// really runs, set by set with the whole rest, so the page shows the app and never a number written over it.
     func testDay() throws {
         continueAfterFailure = false
@@ -72,7 +72,7 @@ final class WebsiteScreens: XCTestCase {
                     if !button.isHittable { app.swipeUp() }
                     button.tap()
                 }
-                for (name, flag, route) in [("today", "-tab", "today"), ("sleep", "-open", "sleep"), ("bedtime", "-open", "sleep-settings")] {
+                for (name, flag, route) in [("today", "-tab", "today"), ("sleep", "-open", "sleep"), ("week-plan", "-open", "week-plan"), ("bedtime", "-open", "sleep-settings")] {
                     launch(flag, route)
                     try shot(name)
                 }
