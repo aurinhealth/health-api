@@ -14,6 +14,7 @@ import { followingTime } from './planned-links.js';
 import { readGymPlan, storedPlanValues, saveStatement, cancelStatement, restoreGymPlan } from './gym-plan-store.js';
 import { strengthPlanToIntervalsEvent } from './intervals-strength.js';
 import { planStarted } from './coach-gym-adjustment.js';
+import { markGymForMorning } from './gym-morning.js';
 
 const MAX = 28;
 const invalid = () => new Error(L('Neplatný plán týdne.', 'Invalid week plan.'));
@@ -69,7 +70,7 @@ export async function saveWeek(env, { add = [], remove = [] } = {}, { today, gym
   }
 
   // The new ones, each prepared as the app saves a single one.
-  const made = [], keys = new Map(), levels = {};
+  const made = [], keys = new Map(), levels = {}, forMorning = [];
   let thresholds;
   for (const [i, x] of add.entries()) {
     let event, workout = null, rendered = null;
@@ -77,9 +78,10 @@ export async function saveWeek(env, { add = [], remove = [] } = {}, { today, gym
       const gym = gyms.get(x.date);
       if (gym.started) continue;
       if ((gym.live && !gym.goes) || keys.has(GYM_KEY + x.date)) throw new Error(L('Na tento den již existuje gym plán. Otevři jej a uprav ho.', 'A gym plan already exists for this day. Open it and edit it.'));
-      const { row, draft, plan, confirmed } = await gymDraft(x);
+      const { row, draft, plan, confirmed, asBuilt } = await gymDraft(x);
       if (confirmed) throw changed();
       if (plan.date !== x.date) throw invalid();
+      if (asBuilt) forMorning.push(x.date);
       event = strengthPlanToIntervalsEvent(plan, { durationMinutes: draft.minutes, startTime: draft.startTime || '00:00' });
       guard("EXISTS(SELECT 1 FROM coach_inbox WHERE user_id=? AND id=? AND status!='confirmed')", db.userId, row.id);
       writes.push(saveStatement(db, x.date, await storedPlanValues(db, plan)),
@@ -139,6 +141,9 @@ export async function saveWeek(env, { add = [], remove = [] } = {}, { today, gym
     if (/malformed JSON|UNIQUE constraint/i.test(String(error?.message))) throw changed();
     throw error;
   });
+
+  // On its morning the coach may suggest changes to a gym day the rules built (gym-morning.js).
+  for (const date of forMorning) await markGymForMorning(env, date).catch(error => console.error('Gym morning mark failed', error.message));
 
   // Workouts only Intervals.icu holds go there, once the new week is in: one that does not go is left over, nothing is lost.
   let left = 0;

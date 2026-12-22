@@ -301,6 +301,8 @@ export async function confirmableGym(env,body,state){
   if(row.status==='confirmed')return {row,confirmed:true};
   const draft=parseRenamed(row.draft_json),plan=draft.plan;
   if(draft.kind!=='gym_preview'||!plan||plan.date<localToday())throw new Error(L('Neplatný nebo starý návrh.', 'Invalid or outdated proposal.'));
+  // asBuilt: the exercises are the ones the rules chose (the coach's morning edit, gym-morning.js).
+  const exercisesOf=rows=>(rows||[]).map(r=>String(r?.[0]||'').toUpperCase()+':'+(r?.[1]||'')).join('|'),built=exercisesOf(plan.rows);
   // The proposal as changed in its preview (exercises from the catalog or the proposal itself).
   if(Array.isArray(body.rows))plan.rows=cleanGymRows(body.rows,new Set([...catalogNames(),...(plan.rows||[]).map(r=>r?.[1]).filter(Boolean)]));
   // Stretching follows the exercises as changed in the preview.
@@ -314,7 +316,7 @@ export async function confirmableGym(env,body,state){
     if(plan.spare)plan.spare={warmup:plan.spare.warmup?all.warmup:null,stretching:plan.spare.stretching?all.stretching:null};
     if(setup)plan.cardio=cardioFor(setup,size.cardio);
   }
-  return {row,draft,plan,confirmed:false};
+  return {row,draft,plan,confirmed:false,asBuilt:exercisesOf(plan.rows)===built};
 }
 
 // The day's gym plan, its confirmation and an exercise's technique.
