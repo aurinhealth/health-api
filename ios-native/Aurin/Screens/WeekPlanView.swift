@@ -703,6 +703,7 @@ struct WeekPlanView: View {
         defer { working = nil }
         let available = weekPlans[date >= nextMonday ? nextMonday : monday].map { WeekPlanPrefs.available($0.prefs)[ISODay.weekdayIndex(date)] } ?? -1
         do {
+            if sport == "gym", let refusal = WeekPlanGenerator.refusal(sport, there: try await sessions(sport, on: date)) { throw APIError.message(refusal) }
             try await WeekPlanGenerator.add(model, sport: sport, date: date, available: available)
             error = nil
             withMotion(.snappy) { adding = nil; addSport = nil }

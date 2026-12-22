@@ -3542,7 +3542,6 @@
 "Pauza %@" = "Rest %@";
 "Záloha na iPhonu" = "Backup on iPhone";
 "Hodinky zvoní první. Když je nevypneš, za 5 minut zazvoní iPhone. Čas budíku je stejný jako v Nastavení → Spánek." = "The watch rings first. If you don't stop it, your iPhone rings 5 minutes later. The wake time is the one in Settings → Sleep.";
-"Snímky z videa: %@" = "Frames from the video: %@";
 "Ranní běh: 8,2 km za 42 minut, tempo 5:07/km. Den po 14 km to nebylo úplně lehké a nohy se ještě zotavují, tak dnes dřep jen krátce, 4×3. K odpolední svačině si dej sacharidy." = "This morning's run: 8.2 km in 42 minutes at 5:07/km. A day after 14 km that wasn't quite easy and your legs are still recovering, so tonight's squats stay short at 4×3. Have carbs with your afternoon snack.";
 "Zítra jen lehká jízda v Z2, ať máš v sobotu čerstvé nohy na dlouhý běh." = "Tomorrow just an easy Z2 ride, so your legs are fresh for Saturday's long run.";
 "Proč mám 78 po pouhých 7 hodinách spánku?" = "Why 78 after only 7 hours of sleep?";
@@ -4604,6 +4603,7 @@
 "Nastavení plánu" = "Plan settings";
 "Nastavit můj plán" = "Set up my plan";
 "Nejdřív vyber sport." = "Pick a sport first.";
+"Posilovna už na tenhle den je. Vyber jiný den." = "This day already has a gym workout. Pick another day.";
 "Plán se nepodařilo sestavit. Nastavení je uložené." = "Couldn't build your plan. Your settings are saved.";
 "Přeplánuje %@ až %@. Hotové tréninky zůstanou." = "Replans %1$@ to %2$@. Finished workouts stay.";
 "Přidat trénink" = "Add workout";
