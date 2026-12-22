@@ -528,7 +528,7 @@ body:not(.live) .levels{display:none}
 @media(max-width:760px){#muscles .legend{justify-content:center}}
 
 /* The set, the rest and the next set are the app's own screens, one after another. */
-.rests{position:relative;aspect-ratio:600/1220}
+.capture>.rests{position:relative;aspect-ratio:600/1220}
 .rests img{position:absolute;inset:0;visibility:hidden}
 .rests img.on{visibility:visible}
 .soon{font-weight:600}
