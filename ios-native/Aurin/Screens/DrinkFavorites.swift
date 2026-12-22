@@ -27,6 +27,7 @@ enum DrinkPrefs {
 
     static func setAmounts(_ kind: String, _ values: [Int]) {
         UserDefaults.standard.set(Array(Set(values)).sorted().map(String.init).joined(separator: ","), forKey: amountsKey(kind))
+        if kind == "water" { WidgetBridge.updateGlass() }
     }
 
     /// The glass a drink is usually drunk in, for the one-tap choices.
