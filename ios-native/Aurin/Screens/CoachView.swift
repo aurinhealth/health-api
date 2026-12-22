@@ -418,9 +418,10 @@ struct CoachView: View {
 
     /// The topics on the opening without a subject (the subject has its own questions);
     /// with the week's messages used up under any conversation, only the questions
-    /// answered from data (free, no AI).
+    /// answered from data (free, no AI). Not while an interrupted answer waits to be loaded:
+    /// loadAnswer would take a data answer for it.
     private var showsTopics: Bool {
-        (usedUp || messages.isEmpty && current == nil) && !sending && !needsConsent && !needsSubscription && !focused
+        (usedUp && unfinished == nil || messages.isEmpty && current == nil) && !sending && !needsConsent && !needsSubscription && !focused
     }
 
     /// The main endurance sport of the week, for the topics' questions.
@@ -1129,7 +1130,8 @@ struct CoachView: View {
         if !again, !usedUp { input = "" }
         error = nil
         aiNoteSeen = true
-        messages.removeAll { $0.mine && $0.failed != nil }
+        // Only a data question that failed: a message to the coach keeps its Try again.
+        messages.removeAll { $0.mine && $0.failed != nil && $0.prompt != nil }
         let mine = Bubble(mine: true, text: prompt.text)
         messages.append(mine)
         sending = true
@@ -1138,8 +1140,8 @@ struct CoachView: View {
         let result = try? await model.api.dataAnswer(intent: intent, range: prompt.range, chatId: chatId, ghost: ghost)
         sending = false
         // The data did not load: said under the question with Try again, no AI instead.
-        // Used up, no answer at all says so too: the coach (AI) can't step in.
-        if let failure = result?.failure ?? (usedUp && result?.card == nil ? L10n.tr("Odpověď z dat se teď nepodařilo načíst.") : nil) {
+        // Used up, or tried again: no answer at all says so too, never a message to the coach (AI) instead.
+        if let failure = result?.failure ?? ((usedUp || again) && result?.card == nil ? L10n.tr("Odpověď z dat se teď nepodařilo načíst.") : nil) {
             edit(mine.id) { $0.failed = failure; $0.prompt = prompt }
             return
         }
@@ -1154,6 +1156,7 @@ struct CoachView: View {
         var reply = Bubble(mine: false, text: "")
         reply.data = card
         reply.serverId = result.messageId
+        if let id = result.messageId { Self.dataAnswers.insert(id) }
         reply.at = Date()
         messages.append(reply)
         if let chat = result.chatId {
@@ -1213,13 +1216,27 @@ struct CoachView: View {
         }
     }
 
+    /// The answers from data given since the app started, by the server's id.
+    private static var dataAnswers: Set<Int> = []
+
+    /// When the coach was last written to in a chat: a question answered from data
+    /// (and its answer) is no message to the coach, the server does not count it either.
+    static func lastCoachTurn(_ messages: [ChatMessage], dataAnswers: Set<Int>) -> Date? {
+        messages.indices.filter { i in
+            let answer = messages[i].role == "user" ? i + 1 : i
+            guard messages.indices.contains(answer), let id = messages[answer].serverId else { return true }
+            return !dataAnswers.contains(id)
+        }
+        .compactMap { ChatsPanel.date(messages[$0].createdAt) }.max()
+    }
+
     private func show(_ chat: ChatDetail) {
         chatId = chat.id
         if aboutSubject { keepChat(chat.id) }
         // A conversation written in the last 30 minutes may still go on with the week used up
         // (src/coach-allowance.js checkCoachMessage): the field stays open and the server
         // decides; a refused message stays in the field (audit K14).
-        runningChat = chat.messages.compactMap { ChatsPanel.date($0.createdAt) }.max().map { Date().timeIntervalSince($0) < 30 * 60 } ?? false
+        runningChat = Self.lastCoachTurn(chat.messages, dataAnswers: Self.dataAnswers).map { Date().timeIntervalSince($0) < 30 * 60 } ?? false
         usedUp = allowance?.usedUp == true && !runningChat
         // The proposals stay under the answer they came with, decided or still open.
         let actions = chat.actions ?? []
