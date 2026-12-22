@@ -598,6 +598,7 @@ function gym(p){
 }
 function bedtime(p){
  const u=1-ease(p*1.35);show($('.track'),u>0?1:0);
+ $('.track').style.setProperty('--early',u*27+'deg');
  $('.luna').style.transform='rotate('+(-u*27)+'deg)';
  show($('.luna'),u>0?1:0);
 }
