@@ -793,6 +793,11 @@ struct DataAnswer: Decodable, Equatable {
     let card: Card?
     let chatId: Int?
     let messageId: Int?
+    /// "failed" when the data did not load, with the sentence for it; nothing is saved then.
+    var status: String? = nil
+    var message: String? = nil
+
+    var failure: String? { status == "failed" ? message : nil }
 
     struct Card: Decodable, Equatable {
         let intent: String
