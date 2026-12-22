@@ -179,9 +179,9 @@ test("the day before openers keeps a rest day's carbohydrate and no raised minim
 });
 
 test("Food → Week keeps the food of a hard or long day and of the days next to it", () => {
-  const hard = ride(75, { name: "VO2max 5x4" }), long = ride(180), easy = ride(45);
-  assert.equal(fuelDay([hard]).type, "hard");
-  for (const w of [hard, long]) {
+  const hard = ride(75, { name: "VO2max 5x4" }), short = run(45, { name: "VO2max 5x3" }), long = ride(180), easy = ride(45);
+  for (const w of [hard, short]) assert.equal(fuelDay([w]).type, "hard");
+  for (const w of [hard, short, long]) {
     assert.equal(keepsFood([w]), true);
     assert.equal(keepsFood([], [w]), true, "the day before");
     assert.equal(keepsFood([], [], { yesterday: [w] }), true, "the day after");

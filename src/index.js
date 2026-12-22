@@ -2045,11 +2045,12 @@ async function fuelInputs(env, date, profile = null) {
 }
 
 // The days of a week Food → Week takes nothing off for their training
-// (fuel-day.js keepsFood), for everyone, not only with the recipes. A day gone
-// by counts what was done, a day ahead what is planned, today both. Three
-// reads for the whole week; a failed one throws, the caller then cuts nothing.
+// (fuel-day.js keepsFood), for everyone, not only with the recipes. What was
+// planned counts on days gone by too: a watch's record of a hard session often
+// does not say it was hard. Three reads for the whole week; a failed one
+// throws, the caller then cuts nothing.
 export async function daysKeepingFood(env, dates, profile = null) {
-  const from = dateDaysFromDate(dates[0], -1), to = dateDaysFromDate(dates[dates.length - 1], 3), today = localToday();
+  const from = dateDaysFromDate(dates[0], -1), to = dateDaysFromDate(dates[dates.length - 1], 3);
   const [planned, done, exercises] = await Promise.all([
     readDay(env.DB, env.USER_ID, "planned", from, to),
     readDay(env.DB, env.USER_ID, "activities", from, to),
@@ -2058,8 +2059,7 @@ export async function daysKeepingFood(env, dates, profile = null) {
   const byDate = {}, add = (date, workout) => { if (date) (byDate[date] ||= []).push(workout); };
   for (const row of planned.results || []) {
     let w; try { w = plannedWorkoutInfo(JSON.parse(row.payload_json || "{}")); } catch { continue; }
-    const date = String(w.start || row.start_time || "").slice(0, 10);
-    if (date >= today) add(date, w);
+    add(String(w.start || row.start_time || "").slice(0, 10), w);
   }
   for (const row of done.results || []) {
     const w = intervalsSession(row);

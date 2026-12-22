@@ -4577,8 +4577,9 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       // One Google Health read covers the week up to today, as on /app/api/week;
       // in this week it is the Food screen's own read of today, so today's
       // target matches it. A week ahead has nothing measured and reads none.
-      const [profile,health]=await Promise.all([dashboardProfile(env).catch(()=>null),
-        dates[0]<=today?googleHealthFor(env,ctx,dates[6]<today?dates[6]:today).catch(()=>null):null]);
+      let shared=true;const failed=()=>{shared=false;return null};
+      const [profile,health]=await Promise.all([dashboardProfile(env).catch(failed),
+        dates[0]<=today?googleHealthFor(env,ctx,dates[6]<today?dates[6]:today).catch(failed):null]);
       const healthToday=dates.includes(today)?health:null;
       const day=async date=>{
         // The day's drinks with the same goal as on Food; a day ahead has none yet.
@@ -4588,7 +4589,7 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
         const built=buildFood({date,daily,food:food||{},fluids:drinks||{}});
         // A day with nothing logged is "nezapsáno", not 0 kcal (app-food-week.js).
         // A day with a part that could not be read is not kept in the cache.
-        return {...weekDay(built),...(analysis&&food&&drinks?{}:{degraded:true})};
+        return {...weekDay(built),...(analysis&&food&&drinks&&shared?{}:{degraded:true})};
       };
       // Days gone by are cached until the user changes something (the cache version).
       const days=await mapLimit(dates,3,date=>date<today?cached(env,ctx,'food-week-day2:'+date,()=>day(date),{ttl:600}):day(date));
