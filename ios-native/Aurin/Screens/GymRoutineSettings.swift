@@ -28,6 +28,7 @@ extension GymPreferences.MyRoutine {
 /// same page as its row in Posilovna.
 struct RoutineSportsSettingsView: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.dynamicTypeSize) private var textSize
     @State private var prefs: GymPreferences?
 
     var body: some View {
@@ -47,8 +48,11 @@ struct RoutineSportsSettingsView: View {
     }
 
     private func link(_ kind: GymRoutineKind) -> some View {
-        NavigationLink { GymRoutineSettingsView(kind: kind) } label: {
-            SettingsRow(title: kind.title, value: prefs.map { prefs in GymRoutineKind.sportsValue { prefs.isOn(kind, sport: $0) } })
+        let sports = prefs.map { prefs in GymRoutineKind.sportsValue { prefs.isOn(kind, sport: $0) } }
+        // Under the title at the accessibility text sizes, where beside it the list was cut ("Run, …").
+        let under = textSize.isAccessibilitySize
+        return NavigationLink { GymRoutineSettingsView(kind: kind) } label: {
+            SettingsRow(title: kind.title, subtitle: under ? sports : nil, value: under ? nil : sports)
         }
         .buttonStyle(.plain)
     }
