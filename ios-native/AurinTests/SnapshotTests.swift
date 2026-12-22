@@ -250,6 +250,29 @@ final class SnapshotTests: XCTestCase {
         try render("today-den", height: 760) { DayTimeline(today: DemoData.today).padding(24).environment(AppModel(demo: true)) }
     }
 
+    /// The short warm-up and stretching around a ride, run or swim: Start, a tick,
+    /// Skipped with Undo and Resume, at the usual and the largest text size.
+    func testDayTimelineRoutines() throws {
+        let routine = GymStretching(minutes: 5, items: ["a", "b", "c"].map { GymStretching.Item(id: $0, name: $0, seconds: 30, sides: false) })
+        let workout = { (sport: String, time: String, done: Bool) in
+            TodaySnapshot.PlanItem(kind: "workout", time: time, title: L10n.tr(sport == "ride" ? "Kolo" : sport == "run" ? "Běh" : "Plavání"),
+                                   detail: "45 min", done: done, sport: sport, status: done ? "done" : "planned")
+        }
+        var today = DemoData.today
+        today.plan = [workout("ride", "07:30", true), workout("run", "09:00", true), workout("swim", "11:00", true), workout("ride", "17:30", false), workout("run", "19:00", false)]
+        today.sportRoutines = Dictionary(uniqueKeysWithValues: ["ride", "run", "swim"].map { ($0, SportRoutines(warmup: routine, stretching: routine)) })
+        let rows = SportRoutine.stretching(in: today)
+        XCTAssertEqual(rows.count, 3)
+        var log = SportRoutineLog.skipping(rows[0], true, in: "")
+        log = SportRoutineLog.adding("a", to: rows[1], in: log)
+        for id in ["a", "b", "c"] { log = SportRoutineLog.adding(id, to: rows[2], in: log) }
+        let before = UserDefaults.standard.string(forKey: SportRoutineLog.key)
+        UserDefaults.standard.set(log, forKey: SportRoutineLog.key)
+        defer { UserDefaults.standard.set(before, forKey: SportRoutineLog.key) }
+        try render("today-den-routines", height: 1300) { DayTimeline(today: today).padding(24).environment(AppModel(demo: true)) }
+        try render("today-den-routines-ax5", height: 3600, typeSize: .accessibility5) { DayTimeline(today: today).padding(24).environment(AppModel(demo: true)) }
+    }
+
     /// Today's month calendar (concept b-podstranky-04): serif month, the
     /// number inside its ring, a dashed ring on a day without data.
     func testMonthCalendarSheet() throws {
