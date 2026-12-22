@@ -4,6 +4,10 @@ import {existsSync,readFileSync,readdirSync,statSync} from 'node:fs';
 import worker from '../src/entrypoint.js';
 import {notFoundPage,overviewPage,privacyPage,termsPage,supportPage,healthDataPage,robotsTxt,sitemapXml,googleDisclosure,GOOGLE_DISCLOSURE_ON_HOME,WEARABLES,WORDMARKS,HERO_COACH,APP_STORE_URL} from '../src/site-pages.js';
 
+// Today's overview stays on aurin.health until the new homepage (NEW_HOME) replaces it. Staging already shows the
+// new one, so the tests of today's launch state ask for it by name.
+const todaysPage=request=>overviewPage(request,{newHome:false});
+
 test('the overview keeps what Google verification reads on the homepage',async()=>{
   const html=await overviewPage().text();
   assert.match(html,/<title>Aurin/);
@@ -57,7 +61,7 @@ test('every web locale has its own complete simulator set, theme variants and sh
   for (const locale of locales) {
     const lang = locale.split('_')[0];
     const prefix = lang === 'en' ? '' : lang + '/';
-    const html = await overviewPage(new Request('https://staging.aurin.health/' + prefix)).text();
+    const html = await todaysPage(new Request('https://staging.aurin.health/' + prefix)).text();
     assert.ok(html.includes('<html lang="' + lang + '"'));
     const card = 'og-' + lang + '.jpg';
     assert.ok(existsSync(new URL('../public/site/' + card, import.meta.url)));
@@ -106,7 +110,7 @@ test('the coach’s card in the hero is the sample morning the app shows',async(
 
 test('both launch states keep plan details out of the hero and show the coach before the phone',async()=>{
   for(const host of ['aurin.health','staging.aurin.health']){
-    const html=await overviewPage(new Request('https://'+host+'/')).text();
+    const html=await todaysPage(new Request('https://'+host+'/')).text();
     const hero=html.match(/<section class="hero">([\s\S]*?)<\/section>/)[1];
     assert.doesNotMatch(hero,/\bFree\b|Aurin Pro/);
     assert.match(hero,/<div class="coach">[\s\S]*<summary>Why fewer squats\?<\/summary>[\s\S]*<div class="stage">/);
@@ -135,7 +139,8 @@ test('URLs select the language independently of cookies and browser preferences'
 
 test('Czech homepage keeps local links, sample values and launch state on both hosts',async()=>{
   for(const host of ['aurin.health','staging.aurin.health']){
-    const response=await worker.fetch(new Request('https://'+host+'/cs/',{headers:{'accept-language':'en'}}),{},{waitUntil(){}});
+    const request=new Request('https://'+host+'/cs/',{headers:{'accept-language':'en'}});
+    const response=host==='aurin.health'?await worker.fetch(request,{},{waitUntil(){}}):todaysPage(request);
     assert.equal(response.status,200);
     assert.equal(response.headers.get('content-language'),'cs');
     const html=await response.text();
@@ -170,7 +175,7 @@ test('before launch only staging advertises a download, including shared navigat
 });
 
 test('the overview speaks English and leads to the App Store, with no waitlist left',async()=>{
-  const en=await overviewPage(new Request('https://staging.aurin.health/')).text();
+  const en=await todaysPage(new Request('https://staging.aurin.health/')).text();
   assert.match(en,/src="\/site\/qr-app-store\.svg"/);
   assert.ok(en.includes('"downloadUrl":"'+APP_STORE_URL+'"'));
   assert.doesNotMatch(en,/Coming soon/);
@@ -449,7 +454,7 @@ test('the privacy policy gives the log ceiling, the answer deadline, the home au
 });
 
 test('language dialog links only to published translations of this page',async()=>{
-  for(const [page,path] of [[overviewPage,'/'],[privacyPage,'/privacy'],[termsPage,'/terms']]){
+  for(const [page,path] of [[todaysPage,'/'],[privacyPage,'/privacy'],[termsPage,'/terms']]){
     for(const lang of ['en','cs']){
       const cs=lang==='cs';
       const html=await page(new Request('https://staging.aurin.health'+(cs?'/cs':'')+path)).text();
@@ -471,4 +476,64 @@ test('language dialog links only to published translations of this page',async()
   }
   for(const page of [supportPage,healthDataPage])
     assert.doesNotMatch(await page().text(),/aria-controls="languages"/);
+});
+
+const STAGING='https://staging.aurin.health';
+const newHome=async path=>worker.fetch(new Request(STAGING+path),{},{waitUntil(){}});
+
+test('the new homepage is on staging only, tells one day in order and loads only files that exist',async()=>{
+  for(const path of ['/','/cs/']){
+    const live=await (await worker.fetch(new Request('https://aurin.health'+path),{},{waitUntil(){}})).text();
+    assert.doesNotMatch(live,/site\/home\//,'aurin.health keeps today’s overview');
+    const response=await newHome(path),html=await response.text(),lang=path==='/'?'en':'cs';
+    assert.equal(response.status,200);
+    assert.equal(response.headers.get('content-language'),lang);
+    assert.ok(html.includes('<html lang="'+lang+'"'));
+    const ids=[...html.matchAll(/<section(?: class="[^"]*")? id="([a-z]+)"/g)].map(m=>m[1]);
+    assert.deepEqual(ids,['today','ridge','week','run','food','muscles','coach','training','health','alarm','horizon','devices','privacy','faq','end']);
+    // Every link inside the page has its target.
+    for(const [,id] of html.matchAll(/href="(?:\/cs)?\/?#([a-z]+)"/g))assert.ok(html.includes('id="'+id+'"'),'#'+id);
+    const files=new Set([...html.matchAll(/["(]\/site\/([^"?)]+)/g)].map(m=>m[1]));
+    for(const name of ['home.css','home.js'])for(const [,file] of readFileSync(new URL('../public/site/home/'+name,import.meta.url),'utf8').matchAll(/\/site\/([\w./-]+\.\w+)/g))files.add(file);
+    for(const file of files)assert.ok(existsSync(new URL('../public/site/'+file,import.meta.url)),file);
+    // The phones show the app in the page's language, in both looks.
+    const shots=[...files].filter(f=>f.startsWith('app/'));
+    assert.ok(shots.length>=30,'screens: '+shots.length);
+    for(const shot of shots)assert.equal(shot.startsWith('app/cs/'),lang==='cs',shot);
+    assert.doesNotMatch(html,/undefined|\[object/);
+    assert.doesNotMatch(html.replace(/<style[\s\S]*?<\/style>/g,''),/·/);
+    assert.doesNotMatch(html,/unlimited|neomezen|waitlist|TestFlight|[$€]\s?\d|\d\s?Kč/i);
+  }
+  for(let i=0;i<72;i++)assert.ok(existsSync(new URL(`../public/site/home/muscles/f${String(i).padStart(2,'0')}.webp`,import.meta.url)),'frame '+i);
+});
+
+test('the new homepage allows only its own script and offers the other language and the App Store',async()=>{
+  for(const [path,other] of [['/','/cs/'],['/cs/','/']]){
+    const response=await newHome(path),html=await response.text();
+    const policy=response.headers.get('content-security-policy').match(/script-src ([^;]+)/)[1];
+    assert.equal(policy.trim(),STAGING+'/site/home/home.js');
+    assert.equal((html.match(/<script(?! type="application\/(?:ld\+)?json")/g)||[]).length,1);
+    assert.match(html,new RegExp('<a href="'+other+'" lang="(?:en|cs)" hreflang="(?:en|cs)">(?:English|Česky)</a>'));
+    assert.ok(html.includes('<link rel="canonical" href="https://aurin.health'+path+'"'));
+    assert.ok(html.includes('href="'+APP_STORE_URL+'"'));
+  }
+  const {homeHtml}=await import('../src/site-home.js');
+  for(const lang of ['en','cs']){
+    const html=homeHtml({lang,store:false,storeUrl:APP_STORE_URL,head:'',footer:'',mark:'',devices:[]});
+    assert.doesNotMatch(html,/apps\.apple\.com|qr-app-store|<a[^>]+#download/,'no download before the App Store release');
+    assert.match(html,lang==='cs'?/Brzy v App Storu/:/Coming soon to the App Store/);
+  }
+});
+
+test('the new homepage tells the sample day of the app',async()=>{
+  const demo=readFileSync(new URL('../ios-native/Aurin/Data/DemoData.swift',import.meta.url),'utf8');
+  const today=JSON.parse(demo.replaceAll('\r','').match(/json = """\n([\s\S]*?)\n    """/)[1]);
+  const km=demo.match(/"minutes": 42,.*?"distanceKm": ([0-9.]+)/)[1];
+  const slept=`${Math.floor(today.sleep.minutes/60)}&nbsp;h ${today.sleep.minutes%60}&nbsp;min`;
+  for(const [path,distance] of [['/',km],['/cs/',km.replace('.',',')]]){
+    const html=await (await newHome(path)).text();
+    assert.ok(html.includes(slept),slept);
+    assert.ok(html.includes('<span>'+distance+'</span> <em>km</em>'),distance);
+    assert.match(html,new RegExp((path==='/'?'readiness is ':'Připravenost je ')+today.readiness.score+'\\b'));
+  }
 });

@@ -26,6 +26,19 @@ as guidance, applying judgment in each language.
    Include localized Apple artwork when available. Run tests/site-pages.test.mjs before merging.
 4. Check the deployed staging links and images in both appearances. A capture never publishes anything.
 
+## The new homepage (`src/site-home.js`)
+
+One day with Aurin, approved on 2026-12-22 (`web-home` in aurin-domov `design/schvalene.md`). Staging shows it;
+aurin.health keeps today's overview until `NEW_HOME` in `src/site-pages.js` is on. Words are in
+`src/site-home-copy.js`, look and motion in `public/site/home/`.
+
+- It tells the app's sample Thursday in numbers (sleep, the run, the calorie target, sets, bedtime). When
+  `DemoData.swift` changes, change the words, the drawn night and line in `home.js`, and take the screens again.
+- The same localized simulator workflow takes its screens (`testDay`): Today, sleep, bedtime, and a real set of
+  squats with the whole rest, one picture every ten seconds. Never write a number over the workout's screens.
+- The muscle figure's 72 frames are in `public/site/home/muscles/`, the map of taps in `public/site/muscles/ids.png`.
+- After a change of `home.css` or `home.js` raise `VERSION` in `src/site-home.js`.
+
 ## Overview sections and phones
 
 - Each chapter matches the app. Use the localized simulator workflow above for the six overview screens.
