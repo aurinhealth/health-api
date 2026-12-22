@@ -1016,18 +1016,37 @@ final class SnapshotTests: XCTestCase {
         }
     }
 
-    /// The top of a finished gym workout (concept 08, Summary).
-    func testWorkoutDoneSummary() throws {
-        try render("workout-done", glow: Palette.Glow.gym, height: 900) {
-            VStack {
-                WorkoutDoneSummary(title: "Lower body strength", when: "Today, 17:30 to 18:25", sources: ["Aurin", "Apple Watch"],
-                                   doneSets: 28, plannedSets: 28,
-                                   strain: .init(workout: 8.8, dayFrom: 8.2, dayTo: 12.8, target: (low: 11, high: 14)),
-                                   records: [.init(name: "Back squat", value: "102.5", unit: "kg × 6", was: "100 kg")],
-                                   minutes: 55, volume: (value: "19,620", unit: "kg"), volumeChange: "+600 kg",
-                                   exercises: 9, avgHr: 122, kcal: 410)
-                    .padding(.horizontal, 20)
-            }
+    /// A finished gym workout (approved screen training-summary).
+    private func complete(_ kind: WorkoutComplete.Kind, reps: String = "8") -> some View {
+        let set = { (row: Int, reps: String) in
+            GymSet(row: row, warmup: false, number: String(row), plannedKg: "65", plannedReps: "8", kg: "65", reps: reps, rpe: nil, done: true, note: nil)
+        }
+        let day = [GymExercise(name: "Bench Press", superset: nil, sets: [set(1, "8"), set(2, "8"), set(3, "8"), set(4, reps)])]
+        let whole = kind == .planned
+        return WorkoutComplete(
+            kind: kind, score: whole ? GymScore(day) : nil, doneSets: whole ? 4 : 9, plannedSets: whole ? 4 : 25,
+            numbers: [.init(label: "Time", value: "68", unit: "min"), .init(label: "Strain", value: "8.6"),
+                      .init(label: "Avg heart rate", value: "121", unit: "bpm"), .init(label: "Calories", value: "375", unit: "kcal")],
+            records: kind == .first ? [] : [.init(name: "Bench press", value: "65 kg × 8", was: "62.5 kg × 8"), .init(name: "Lat pulldown", value: "40 kg × 12", was: "35 kg × 12"),
+                                            .init(name: "Seated row", value: "45 kg × 10", was: "40 kg × 10")],
+            loads: [.init(muscle: "back", sets: 8, ready: "Fri"), .init(muscle: "biceps", sets: 5.5, ready: "Thu"), .init(muscle: "shoulders", sets: 4.2, ready: "Wed"),
+                    .init(muscle: "chest", sets: 3.5, ready: "Wed"), .init(muscle: "quads", sets: 3, ready: "Wed"), .init(muscle: "triceps", sets: 1.5, ready: "Tomorrow")],
+            exercises: [.init(id: "1", name: "Bench press", grade: kind == .first ? .first : .record, sets: "4 sets of 65 kg × 8", next: "67.5 kg × 8"),
+                        .init(id: "2", name: "Bulgarian split squat", grade: kind == .first ? .first : .short(1), sets: "2 sets of 16 kg × 8, 16 kg × 7", next: "16 kg × 8"),
+                        .init(id: "3", name: "Lateral raise", grade: kind == .early ? .sets(1, of: 2) : .onPlan, sets: "2 sets of 8 kg × 15", next: "8 kg × 17")],
+            also: ["Warm-up", "Stretching"], still: true)
+            .padding(20)
+            .background { TrainingBackground() }
+    }
+
+    func testWorkoutComplete() throws {
+        try render("training-summary", height: 1240) { complete(.planned, reps: "7") }
+        try render("training-summary-first", height: 1080) { complete(.first) }
+        try render("training-summary-early", height: 1200) { complete(.early) }
+        try render("training-summary-free", height: 1200) { complete(.free) }
+        try render("training-summary-large", height: 2600, typeSize: .accessibility1) { complete(.planned) }
+        try render("training-summary-feel", height: 220) {
+            WorkoutFeelCard(date: "2026-12-22").padding(20).background { TrainingBackground() }.environment(AppModel(demo: true))
         }
     }
 
