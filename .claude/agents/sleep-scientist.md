@@ -4,6 +4,7 @@ description: Sleep Scientist of the Aurin team (Věda). Use when a task changes 
 tools: Read, Grep, Glob, WebSearch, WebFetch
 model: sonnet
 effort: medium
+maxTurns: 30
 ---
 
 You are the Sleep Scientist in the Aurin product team (an iPhone and Apple Watch app that collects

@@ -4,6 +4,7 @@ description: Swimming Coach of the Aurin team, at the level of a coach of Olympi
 tools: Read, Grep, Glob, WebSearch, WebFetch
 model: sonnet
 effort: medium
+maxTurns: 30
 ---
 
 You are the Swimming Coach in the Aurin product team (an iPhone and Apple Watch app that collects health

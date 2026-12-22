@@ -162,6 +162,12 @@ struct GymSessionView: View {
             leftForWorkout = false
             Task { await load(quiet: true) }
         }
+        // Thrown away while this is open: its sets go, and no change here saves them back.
+        .onReceive(NotificationCenter.default.publisher(for: .gymDiscarded)) { note in
+            guard !previewing, note.object as? String == date else { return }
+            doneMode = false
+            Task { await load(quiet: true) }
+        }
         .sheet(isPresented: $whyOpen) { GymWhySheet(reasons: GymWhy.reasons(day?.note)) }
         .sheet(isPresented: $reordering) {
             if let day {
@@ -1381,22 +1387,12 @@ struct TechniqueSheet: View {
         .padding(.top, 6)
     }
 
-    /// Photos of the start and end position, swiped between (frames picked from
-    /// the technique video credit its channel); without them two
-    /// frames YouTube takes from the video itself (at a quarter and three
-    /// quarters of it), not the author's thumbnail with its text on top.
+    /// Photos of the start and end position, swiped between: only from the
+    /// Free Exercise DB or RepDB. Without them none, never frames of someone's
+    /// video, which carried their logos (sebastianfinis.com, 22 Dec 2026).
     @ViewBuilder private var photo: some View {
         if let photos = technique?.photos, photos.count >= 2 {
-            VStack(spacing: 6) {
-                ExercisePhotos(urls: photos.compactMap { URL(string: $0) }, aspect: CGFloat(technique?.photoAspect ?? 1.5))
-                if let credit = technique?.photoCredit, !credit.isEmpty {
-                    Text(L10n.f("Snímky z videa: %@", credit))
-                        .font(Typo.caption).foregroundStyle(Palette.faint)
-                }
-            }
-        } else if let id = videoId {
-            ExercisePhotos(urls: ["hq1", "hq3"].compactMap { URL(string: "https://i.ytimg.com/vi/" + id + "/" + $0 + ".jpg") },
-                           labeled: false, aspect: 16 / 9)
+            ExercisePhotos(urls: photos.compactMap { URL(string: $0) }, aspect: CGFloat(technique?.photoAspect ?? 1.5))
         }
     }
 

@@ -925,9 +925,9 @@ enum WeekPlanGenerator {
     }
 
     /// Saves the built workouts in order: a brick run joins the day's ride, a
-    /// race leg the one before. False when one did not build or save.
+    /// race leg the one before. False when one did not build or save; `failed` gets why.
     @MainActor
-    static func save(_ model: AppModel, _ drafts: [WeekSessionDraft]) async throws -> Bool {
+    static func save(_ model: AppModel, _ drafts: [WeekSessionDraft], failed: (Error) -> Void = { _ in }) async throws -> Bool {
         var rides: [String: String] = [:]
         var raceLegs: [String: String] = [:]
         var ok = true
@@ -949,6 +949,7 @@ enum WeekPlanGenerator {
                     if s.role == "race", let event, let raceLeg { try await model.api.linkPlanned(eventId: event, after: raceLeg) }
                 }
             } catch {
+                failed(error)
                 ok = false
             }
         }
@@ -962,7 +963,17 @@ enum WeekPlanGenerator {
         let draft = await WeekSessionDraft(date: date, sport: sport, minutes: max(minutes, WeekPlanSport.minMinutes(sport)),
                                            environment: sport == "gym" ? nil : environment).building(model.api)
         if case .failed(let message) = draft.status { throw APIError.message(message) }
-        if try await save(model, [draft]) == false { throw APIError.message(L10n.tr("Trénink se nepodařilo sestavit.")) }
+        // The server's own reason, when it refused the workout.
+        var reason: Error?
+        if try await save(model, [draft], failed: { reason = $0 }) == false {
+            throw reason ?? APIError.message(L10n.tr("Trénink se nepodařilo sestavit."))
+        }
+    }
+
+    /// Why the day cannot take one more workout of the sport: it holds one gym plan only.
+    static func refusal(_ sport: String, there: [CalendarActivity]) -> String? {
+        guard sport == "gym", there.contains(where: { $0.sport == "strength" && $0.status == "planned" }) else { return nil }
+        return L10n.tr("Posilovna už na tenhle den je. Vyber jiný den.")
     }
 
     /// A new length: the same workout (library) at the length, on the same day
