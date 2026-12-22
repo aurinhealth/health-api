@@ -1727,7 +1727,8 @@ struct ManualWorkoutSheet: View {
     @State private var other: ActivityTypeOption?
     @State private var pickingType = false
     @State private var minutes = 60
-    @State private var day = Date()
+    /// The day and the clock time of the start, once picked.
+    @State private var day: Date?
     @State private var start = Date()
     @State private var startMoved = false
     @State private var pickingStart = false
@@ -1753,19 +1754,8 @@ struct ManualWorkoutSheet: View {
     static let longest: [String: Int] = ["ride": 600, "run": 360, "swim": 240, "gym": 240, "other": 600]
     private var longest: Int { Self.longest[sport] ?? 600 }
 
-    /// The day with the start's clock time; not moved, it ends now (or the
-    /// day's same time), so the start is that minus the length.
     private var startAt: Date {
-        let calendar = Calendar.current
-        let latest = openedAt.addingTimeInterval(-Double(minutes) * 60)
-        if startMoved {
-            let clock = calendar.dateComponents([.hour, .minute], from: start)
-            let at = calendar.date(bySettingHour: clock.hour ?? 0, minute: clock.minute ?? 0, second: 0, of: day) ?? day
-            return min(at, latest)
-        }
-        let clock = calendar.dateComponents([.hour, .minute], from: openedAt)
-        let end = calendar.date(bySettingHour: clock.hour ?? 0, minute: clock.minute ?? 0, second: 0, of: day) ?? day
-        return min(end.addingTimeInterval(-Double(minutes) * 60), latest)
+        ManualWorkoutDraft.start(day: day, clock: startMoved ? start : nil, minutes: minutes, now: openedAt)
     }
     private var endAt: Date { window.end }
     private var clock: Date.FormatStyle { Date.FormatStyle(date: .omitted, time: .shortened).locale(Fmt.locale) }
@@ -1781,7 +1771,8 @@ struct ManualWorkoutSheet: View {
                 }
                 sportTiles
                 SettingsGroup {
-                    DatePicker("Datum", selection: $day, in: ...Date(), displayedComponents: .date)
+                    // The day it is saved on: just after midnight that is yesterday.
+                    DatePicker("Datum", selection: Binding(get: { startAt }, set: { day = $0 }), in: ...Date(), displayedComponents: .date)
                         .environment(\.locale, Fmt.locale)
                         .padding(.horizontal, 16).frame(minHeight: 50)
                     SettingsDivider()
@@ -1880,7 +1871,8 @@ struct ManualWorkoutSheet: View {
         }
         .buttonStyle(.plain)
         if pickingStart {
-            DatePicker("Začátek", selection: Binding(get: { start }, set: { start = $0; startMoved = true }), displayedComponents: .hourAndMinute)
+            // On the day shown: a length changed later never moves it to another one.
+            DatePicker("Začátek", selection: Binding(get: { start }, set: { day = startAt; start = $0; startMoved = true }), displayedComponents: .hourAndMinute)
                 .datePickerStyle(.wheel).labelsHidden()
                 .environment(\.locale, Fmt.locale)
                 .frame(maxWidth: .infinity)
