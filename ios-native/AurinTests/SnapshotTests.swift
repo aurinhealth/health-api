@@ -194,6 +194,16 @@ final class SnapshotTests: XCTestCase {
         XCTAssertEqual(DayTimelineRows.stats(today.plan[0].session).map(\.label), ["Vzdálenost", "Čas", "Energie"])
     }
 
+    /// The steps by the time of their last sync: above what came after it (audit T11).
+    func testDayTimelineStepsByTheirSync() {
+        var today = DemoData.today
+        today.naps = [TodaySnapshot.Nap(start: "14:05", end: "15:43", minutes: 92)]
+        XCTAssertEqual(DayTimelineRows.make(today, now: 17 * 60, stepsTime: 13 * 60).map(\.id).prefix(6),
+                       ["sleep", "readiness", today.plan[0].id, "strain", "steps", "nap-14:05"])
+        XCTAssertEqual(DayTimelineRows.make(today, now: 17 * 60, stepsTime: 16 * 60 + 30).map(\.id).prefix(6),
+                       ["sleep", "readiness", today.plan[0].id, "strain", "nap-14:05", "steps"])
+    }
+
     /// A workout still to come reads as its card on Training: "1 h 18", Strain,
     /// never "78 min, 47 TSS" (611 retest, point 3).
     func testDayTimelinePlannedLine() {
@@ -1623,6 +1633,17 @@ final class SnapshotTests: XCTestCase {
     /// the year paid monthly at payment 3 of 12, extra messages, the week running
     /// low with none, and the packs page with purchases.
     @MainActor
+    /// The heart rate sheet with a paired band: AirPods or watch picked, then the band.
+    func testHeartRateSensor() throws {
+        let sensor = HeartRateSensor.shared
+        sensor.forget()
+        defer { sensor.forget() }
+        sensor.pair(HeartRateSensor.Found(id: UUID(), name: "Google Fitbit Air"))
+        try render("heart-rate-sensor-band", height: 800, window: true) { HeartRateSensorView() }
+        sensor.setEnabled(false)
+        try render("heart-rate-sensor-airpods", height: 800, window: true) { HeartRateSensorView() }
+    }
+
     func testProSettings() throws {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "Europe/Prague"))
