@@ -1000,12 +1000,12 @@ function legProtection(context) {
   if (near.length >= 2 && nearRuns.length) return { protect: true, reason: nearRides.length ? L("Během dvou dnů jsou v plánu dva náročné tréninky.", "Two hard sessions are planned within two days.") : L("Během dvou dnů jsou v plánu dva náročné běhy.", "Two hard runs are planned within two days.") };
   if (near.length >= 2) return { protect: true, reason: L("Během dvou dnů jsou v plánu dvě náročné jízdy.", "Two hard rides are planned within two days.") };
   const recentBigRun = (context?.running?.recentActivities || []).find(x => within(x, date, -1, 0) && ((num(x.durationHours) || 0) >= 1.5 || (num(x.tss) || 0) >= 100));
-  if (recentBigRun) return { protect: true, reason: L("Za poslední dva dny máš za sebou dlouhý nebo náročný běh", "You've had a long or hard run over the last two days") + fmt(recentBigRun) + L(", nohy dnes šetřím.", ", so I'm sparing your legs today.") };
+  if (recentBigRun) return { protect: true, past: true, reason: L("Za poslední dva dny máš za sebou dlouhý nebo náročný běh", "You've had a long or hard run over the last two days") + fmt(recentBigRun) + L(", nohy dnes šetřím.", ", so I'm sparing your legs today.") };
   const ctl = num(context?.cycling?.lastRide?.ctl) || num(context?.cycling?.recentActivities?.[0]?.ctl) || null;
   const last48 = (context?.cycling?.recentActivities || []).filter(x => within(x, date, -1, 0)).slice(0, 3).reduce((sum, x) => sum + (num(x.tss) || 0), 0);
-  if (last48 >= Math.max(250, (ctl || 0) * 4)) return { protect: true, reason: L("Za poslední dva dny máš za sebou velkou jízdní zátěž (", "You've had a big riding load over the last two days (") + Math.round(last48) + " TSS)." };
+  if (last48 >= Math.max(250, (ctl || 0) * 4)) return { protect: true, past: true, reason: L("Za poslední dva dny máš za sebou velkou jízdní zátěž (", "You've had a big riding load over the last two days (") + Math.round(last48) + " TSS)." };
   const form = rideForm(context);
-  if (form != null ? form <= -25 : (num(context?.cycling?.recentRideTss) || 0) >= 1000) return { protect: true, reason: L("Jízdní únava je vysoká (forma TSB ", "Riding fatigue is high (TSB form ") + (form != null ? Math.round(form) : "—") + L("), nohy dnes šetřím.", "), so I'm sparing your legs today.") };
+  if (form != null ? form <= -25 : (num(context?.cycling?.recentRideTss) || 0) >= 1000) return { protect: true, past: true, reason: L("Jízdní únava je vysoká (forma TSB ", "Riding fatigue is high (TSB form ") + (form != null ? Math.round(form) : "—") + L("), nohy dnes šetřím.", "), so I'm sparing your legs today.") };
   return { protect: false, reason: "" };
 }
 // What the AI adjustment on the gym screen sees of the day: readiness, the
@@ -1542,6 +1542,7 @@ function choosePlan(context, options = {}) {
         ? L("Na tvoje přání šetřím nohy a trénink soustředím na horní část těla; cviky vybírám podle čerstvosti a nedávné svalové zátěže.", "As you asked, I'm sparing your legs and focusing on the upper body; exercises are chosen by freshness and recent muscle load.")
         : L("Velmi slabá regenerace dnes dočasně omezuje zatížení nohou. Dej přednost odpočinku, případný gym zkrať; nohy znovu zařadíme, až se stav zlepší.", "Very poor recovery temporarily limits leg loading today. Prioritize rest and keep any gym session short; legs come back once you've recovered.")) + sexNote,
       lighterDay: shortAcute,
+      lighterForRecovery: shortAcute,
       protectedLegs: true
     };
   }
@@ -1968,6 +1969,13 @@ function gymBreak(history, date) {
 // stretching and the cardio that are on take their minutes out of it and the
 // plan is built for the rest, the way a session of that length always was.
 export function generateStrengthPlan(context, options = {}) {
+  // The same session on a fresh day, built once and only when a short lighter one has to name its reason (freshPlan below).
+  let fresh;
+  const freshPlan = () => fresh ??= sizedStrengthPlan({ ...context, recovery: {}, sleepSessions: null, adaptive: { ...context?.adaptive, recovery: null, strengthVolumeModifier: 1 } }, { ...options, asFresh: true });
+  return sizedStrengthPlan(context, { ...options, freshPlan });
+}
+
+function sizedStrengthPlan(context, options) {
   const whole = buildStrengthPlan(context, options);
   const asked = Number(options.durationMinutes), routines = whole.timing.sessionMinutes - whole.timing.estimatedMinutes;
   if (!(asked > 0) || options.sessionMinutes || routines <= 0) return whole;
@@ -1983,7 +1991,19 @@ export function generateStrengthPlan(context, options = {}) {
     try { plan = buildStrengthPlan(context, { ...options, durationMinutes: lift, sessionMinutes: asked }); }
     catch { break; }
   }
+  // The second of two chosen shoulder parts was given up for time the session still has: a little more of it for the lifting.
+  for (let more = lift + 1; missesShoulder(plan) && more <= lift + asked - plan.timing.sessionMinutes; more++) {
+    try {
+      const longer = buildStrengthPlan(context, { ...options, durationMinutes: more, sessionMinutes: asked });
+      if (longer.timing.sessionMinutes <= asked && !missesShoulder(longer)) return longer;
+    } catch { break; }
+  }
   return plan;
+}
+
+function missesShoulder(plan) {
+  const parts = plan.focusMuscles.filter(id => SHOULDER_PARTS.includes(id));
+  return parts.length === 2 && parts.some(id => !plan.rows.some(r => r[0] === 'WORK' && [r[1], EXERCISES[r[1]]?.variantOf].some(name => FOCUS_GROUPS[id].exercises.includes(name))));
 }
 
 function buildStrengthPlan(context, options = {}) {
@@ -2008,7 +2028,7 @@ function buildStrengthPlan(context, options = {}) {
   // in a row are the fallback for athletes without Intervals.icu loads.
   const deload = options.noDeload ? null : gymDeload(context);
   // A deload week holds the loads (no increase, no set to failure).
-  const chosen = choosePlan(context, options), factor = deload && !deload.gapReturn ? Math.min(recoveryFactor(context), 0.89) : recoveryFactor(context), history = context?.strength?.recentCompletedSets || [], historyMap = recentExerciseMap([...history, ...(context?.strength?.olderSets || [])]);
+  const chosen = { ...choosePlan(context, options), ...(options.asFresh ? { lighterDay: false, lighterForRecovery: false } : {}) }, factor = deload && !deload.gapReturn ? Math.min(recoveryFactor(context), 0.89) : recoveryFactor(context), history = context?.strength?.recentCompletedSets || [], historyMap = recentExerciseMap([...history, ...(context?.strength?.olderSets || [])]);
   const firstSession = !history.length, afterBreak = gymBreak(history, context.date);
   let focusMuscles = options.focusMuscles == null ? null : validateFocusMuscles(options.focusMuscles);
   const planPhase = !focusMuscles && options.planPhase?.exercises?.length ? options.planPhase : null;
@@ -2059,7 +2079,8 @@ function buildStrengthPlan(context, options = {}) {
   };
   const maxExercises = Number(options.maxExercises) || exerciseCountFor(options.durationMinutes);
   const wished = (Array.isArray(context?.athleteState?.focusGroups) ? context.athleteState.focusGroups : []).filter(g => FOCUS_GROUPS[g]), added = [];
-  let exercises;
+  // The second shoulder part's exercise.
+  let exercises, partsLeft = null;
   if (focusMuscles) {
     // Chosen groups fill the session's length: the best exercise of each group
     // first, then the next ones in turn (95 minutes of glutes, biceps and rear
@@ -2088,13 +2109,17 @@ function buildStrengthPlan(context, options = {}) {
     for (let g = 0; g < ranked.length; g++) ranked[g] = ranked[g].slice(0, parts.length > 1 && g === parts[0] ? FOCUS_BIG.exercises : focusCap(listGroups[g]).exercises);
     const next = ranked.map(() => 0);
     exercises = [];
-    const total = Math.max(ranked.length, maxExercises);
+    // Two parts of the shoulder picked by themselves each get an exercise once every group has one: with six
+    // groups' worth of time side and rear shoulders came as side only. All three are one group, Ramena.
+    partsLeft = parts.length === 2 ? ranked[parts[0]][1] ?? null : null;
+    const total = Math.max(ranked.length + (partsLeft ? 1 : 0), maxExercises);
     for (let added = true; added && exercises.length < total;) {
       added = false;
       for (let g = 0; g < ranked.length && exercises.length < total; g++) {
         while (next[g] < ranked[g].length && exercises.includes(ranked[g][next[g]])) next[g]++;
         if (next[g] < ranked[g].length) { exercises.push(ranked[g][next[g]++]); added = true; }
       }
+      if (partsLeft && !exercises.includes(partsLeft) && exercises.length < total) exercises.push(partsLeft);
     }
   } else if (planPhase) {
     // A training plan's phase (training-plans.js): its exercises, each the first
@@ -2283,7 +2308,10 @@ function buildStrengthPlan(context, options = {}) {
     const names = [...new Set(rows.filter(r => r[0] === 'WORK').map(r => r[1]))];
     const count = name => rows.filter(r => r[0] === 'WORK' && r[1] === name).length;
     const removable = names.slice().reverse().filter(name => count(name) > (focusMuscles ? 1 : 2)).sort((a, b) => count(b) - count(a))[0];
+    const second = partsLeft && (turned.get(partsLeft) ?? partsLeft);
     if (removable) rows.splice(rows.findLastIndex(r => r[0] === 'WORK' && r[1] === removable), 1);
+    // Every group is down to one set: the second shoulder part goes before the session fails.
+    else if (names.includes(second)) { for (let i = rows.length - 1; i >= 0; i--) if (rows[i][1] === second) rows.splice(i, 1); }
     else if (!focusMuscles && names.length > 1) { const last = names.at(-1); for (let i = rows.length - 1; i >= 0; i--) if (rows[i][1] === last) rows.splice(i, 1); }
     else throw new Error(L('Zvolené partie se s rozcvičením a pauzami nevejdou do ' + requestedMinutes + ' minut. Vyber méně partií nebo delší čas.', 'The chosen muscle groups with warm-up and rests don\'t fit into ' + requestedMinutes + ' minutes. Choose fewer groups or more time.'));
     configure(); routinesNow(); timing = measure();
@@ -2292,7 +2320,13 @@ function buildStrengthPlan(context, options = {}) {
   // leaves out its last exercise, so it is lighter in fact and not only by name.
   if (chosen.lighterDay && !coachSession) {
     const names = [...new Set(rows.filter(r => r[0] === 'WORK').map(r => r[1]))], setsOf = name => new Set(rows.filter(r => r[0] === 'WORK' && r[1] === name).map(r => r[2])).size;
-    if (names.length > 2 && names.every(name => setsOf(name) <= 2)) { for (let i = rows.length - 1; i >= 0; i--) if (rows[i][1] === names.at(-1)) rows.splice(i, 1); configure(); routinesNow(); timing = measure(); }
+    // A chosen group keeps its only exercise: the last one of a group with two goes instead, or none
+    // (Upper back, Lats, Rear shoulders, Biceps came without a shoulder exercise, Petr 2026-12-22).
+    // An exercise shared by two chosen groups (a sumo squat for quads and hips) counts for both.
+    const allShoulders = focusMuscles && SHOULDER_PARTS.every(id => focusMuscles.includes(id));
+    const groupsOf = name => { const base = EXERCISES[name]?.variantOf ?? name; return focusMuscles.filter(g => FOCUS_GROUPS[g].exercises.includes(name) || FOCUS_GROUPS[g].exercises.includes(base)).map(g => allShoulders && SHOULDER_PARTS.includes(g) ? 'shoulders' : g); };
+    const dropped = focusMuscles ? names.findLast(name => groupsOf(name).every(g => names.some(other => other !== name && groupsOf(other).includes(g)))) : names.at(-1);
+    if (dropped && names.length > 2 && names.every(name => setsOf(name) <= 2)) { for (let i = rows.length - 1; i >= 0; i--) if (rows[i][1] === dropped) rows.splice(i, 1); configure(); routinesNow(); timing = measure(); }
   }
   for (let i = loadEstimates.length - 1; i >= 0; i--) {
     loadEstimates[i].sets = rows.filter(r => r[0] === 'WORK' && r[1] === loadEstimates[i].exercise).length;
@@ -2304,9 +2338,38 @@ function buildStrengthPlan(context, options = {}) {
     .map(id => wholeShoulder && id === SHOULDER_PARTS[0] ? L('Ramena', 'Shoulders') : FOCUS_GROUPS[id].label).join(', ');
   const legCaution = explicitLegs && nearRide.protect;
   const cautionText = legCaution ? nearRide.reason + L(' Nohy proto mají nejvýše 3 série a je potřeba u nich držet rezervu 2–3 opakování.', ' So the legs get at most 3 sets and you should keep 2–3 reps in reserve on them.') : '';
-  // Chosen groups that fill well under the time say so, instead of stacking more of the same.
-  const shortText = focusMuscles && timing.estimatedMinutes < requestedMinutes * .75 ? L('Zvolené partie vyplní asi ' + timing.estimatedMinutes + ' min; na delší trénink přidej další partii. ', 'The chosen muscle groups fill about ' + timing.estimatedMinutes + ' min; add another muscle group for a longer workout. ') : '';
-  const baseRationale = focusMuscles ? L('Zvolené partie: ', 'Chosen muscle groups: ') + focusLabels + L('. Cviky zohledňují nedávné posilování, regeneraci a cyklistickou zátěž. ', '. The exercises take recent strength work, recovery and cycling load into account. ') + shortText + cautionText : chosen.rationale + (cautionText ? ' ' + cautionText : '');
+  // A session well under the chosen time says its real length and why, before the goal: the app folds the
+  // text to two lines, and 65 minutes with 10 sets looked like a mistake (Petr 2026-12-22).
+  const realMinutes = timing.estimatedMinutes + routineMinutes();
+  // Legs are spared for a hard session ahead; after a big one they are simply tired.
+  const spares = chosen.protectedLegs && nearRide.protect && loadEstimates.some(e => LEG_MUSCLES.has(EXERCISES[e.exercise]?.muscle));
+  const tiredMuscles = loadEstimates.some(e => e.reducedDose || (muscleLoad.get(EXERCISES[e.exercise]?.muscle) || 0) >= 2.5), tired = factor < .9 || tiredMuscles;
+  const canAdd = focusMuscles && focusMuscles.length - (wholeShoulder ? 2 : 0) < 5;
+  const lighterToday = chosen.lighterForRecovery || chosen.lighterDay || Number(context?.adaptive?.strengthVolumeModifier) < .9;
+  // The lighter day is the reason only when it takes most of the missing time; otherwise the chosen groups need no more.
+  const workSets = list => list.filter(r => r[0] === 'WORK').length;
+  let tooFew = false;
+  if (focusMuscles && lighterToday && !options.asFresh && Number(options.durationMinutes) > 0 && realMinutes < sessionMinutes - 10) {
+    try {
+      const fresh = options.freshPlan();
+      tooFew = workSets(fresh.rows) <= workSets(rows) || sessionMinutes - fresh.timing.sessionMinutes > (sessionMinutes - realMinutes) / 2;
+    } catch { /* the plan that was built keeps its reason */ }
+  }
+  // Fewer groups shorten the session only when the exercises fill it, not the athlete's own long warm-up or stretching.
+  const canDrop = focusMuscles?.length > 1 && routineMinutes() <= sessionMinutes / 2;
+  const lengthText = !(Number(options.durationMinutes) > 0) ? ''
+    : focusMuscles && realMinutes > sessionMinutes + 5 ? canDrop ? L('Trénink zabere asi ' + realMinutes + ' min místo ' + sessionMinutes + '; na kratší trénink vyber méně partií. ', 'This workout takes about ' + realMinutes + ' min instead of ' + sessionMinutes + '; pick fewer muscle groups for a shorter one. ')
+      : L('Trénink zabere asi ' + realMinutes + ' min místo ' + sessionMinutes + '. ', 'This workout takes about ' + realMinutes + ' min instead of ' + sessionMinutes + '. ')
+    : realMinutes >= sessionMinutes - 10 ? ''
+    : deload ? L('Trénink zabere asi ' + realMinutes + ' min místo ' + sessionMinutes + '. ', 'This workout takes about ' + realMinutes + ' min instead of ' + sessionMinutes + '. ')
+    : tooFew && !tiredMuscles && !legCaution && !spares ? L('Trénink zabere asi ' + realMinutes + ' min místo ' + sessionMinutes + ': na zvolené partie to dnes stačí. ', 'This workout takes about ' + realMinutes + ' min instead of ' + sessionMinutes + ': that is enough for the chosen muscle groups today. ')
+    : !tooFew && (chosen.lighterForRecovery || !chosen.lighterDay && Number(context?.adaptive?.strengthVolumeModifier) < .9) ? L('Trénink zabere asi ' + realMinutes + ' min místo ' + sessionMinutes + ': regenerace je dnes slabší, proto má méně sérií. ', 'This workout takes about ' + realMinutes + ' min instead of ' + sessionMinutes + ': your recovery is lower today, so it has fewer sets. ')
+    : !tooFew && chosen.lighterDay ? L('Trénink zabere asi ' + realMinutes + ' min místo ' + sessionMinutes + ': cvičíš několik dní v řadě, proto má méně sérií. ', 'This workout takes about ' + realMinutes + ' min instead of ' + sessionMinutes + ': you have several gym days in a row, so it has fewer sets. ')
+    : (legCaution || spares) && !nearRide.past ? L('Trénink zabere asi ' + realMinutes + ' min místo ' + sessionMinutes + ': nohy šetřím kvůli náročnému tréninku. ', 'This workout takes about ' + realMinutes + ' min instead of ' + sessionMinutes + ': I\'m sparing your legs for a hard session. ')
+    : tired || legCaution || spares ? L('Trénink zabere asi ' + realMinutes + ' min místo ' + sessionMinutes + ': svaly unavené z posledních tréninků mají méně sérií. ', 'This workout takes about ' + realMinutes + ' min instead of ' + sessionMinutes + ': muscles tired from recent training get fewer sets. ')
+    : canAdd ? L('Trénink zabere asi ' + realMinutes + ' min místo ' + sessionMinutes + '; na delší trénink přidej další partii. ', 'This workout takes about ' + realMinutes + ' min instead of ' + sessionMinutes + '; add another muscle group for a longer one. ')
+    : L('Trénink zabere asi ' + realMinutes + ' min místo ' + sessionMinutes + '. ', 'This workout takes about ' + realMinutes + ' min instead of ' + sessionMinutes + '. ');
+  const baseRationale = focusMuscles ? L('Zvolené partie: ', 'Chosen muscle groups: ') + focusLabels + L('. Cviky zohledňují nedávné posilování, regeneraci a cyklistickou zátěž. ', '. The exercises take recent strength work, recovery and cycling load into account. ') + cautionText : chosen.rationale + (cautionText ? ' ' + cautionText : '');
   const fmtDay = d => new Date(d + 'T12:00:00Z').toLocaleDateString(L('cs-CZ', 'en-GB'), { weekday: 'short', day: 'numeric', month: L('numeric', 'short'), timeZone: 'UTC' });
   // "po 7. 12., út 8. 12. a ne 13. 12." (the Czech date keeps its dot, the sentence adds no second one).
   // In date order (TF 671: "Sun 6 Dec, Sat 12 Dec, Sun 13 Dec and Thu 10 Dec").
@@ -2332,7 +2395,7 @@ function buildStrengthPlan(context, options = {}) {
   const rawPlanName = focusMuscles ? L("Cílený trénink: ", "Targeted workout: ") + focusLabels : planPhase ? planPhase.name : coachSession?.name ? coachSession.name : chosen.name;
   const deloadSuffix = deload ? (deload.illness ? L(', po nemoci', ', after being ill') : deload.gapReturn ? L(', po pauze', ', after a break') : L(', odlehčený týden', ', deload week')) : '';
   const planName = deloadSuffix && !HELD_NAME.test(rawPlanName) ? rawPlanName + deloadSuffix : rawPlanName;
-  return { date: context.date, planName, deload, rationale: (deload ? deload.reason + ' ' : '') + (planPhase ? planPhase.rationale + ' ' : '') + (coachSession?.why ? coachSession.why + ' ' : '') + rationale + L(' Časový plán: přibližně ' + (timing.estimatedMinutes + routineMinutes()) + ' z ' + sessionMinutes + ' minut včetně rozcvičky, protažení, kardia, pauz a nastavování strojů.', ' Time plan: about ' + (timing.estimatedMinutes + routineMinutes()) + ' of ' + sessionMinutes + ' minutes including the warm-up, stretching, cardio, rests and machine setup.') + extraText, timing: { ...timing, requestedMinutes: sessionMinutes, liftMinutes: options.sessionMinutes ? Math.max(sessionMinutes - routineMinutes(), Math.ceil(sessionMinutes / 2)) : requestedMinutes, routineSeconds: (warmup?.seconds || 0) + (stretching?.seconds || 0), sessionMinutes: timing.estimatedMinutes + routineMinutes() }, warmup, stretching, spare: planRoutines(rows, muscleOf, context.trainingSetup || {}, requestedMinutes, routineOptions).spare, cardio: cardioNow(), goal, focusMuscles: focusMuscles || [], loadFactor: factor, protectedLegs: chosen.protectedLegs, recentCompletedSets: history.length, recentCompletedWorkoutCount: chosen.recentWorkoutCount, balance:{sportMuscleLoad:Object.fromEntries(sportLoad),strengthCoverage:strengthCoverage(context,EXERCISES)}, adaptive: { volumeModifier, recoveryScore: context?.adaptive?.recovery?.score ?? null, legReadiness: context?.adaptive?.legReadiness ?? null }, loadEstimates, rows,
+  return { date: context.date, planName, deload, rationale: (deload ? deload.reason + ' ' : '') + lengthText + (planPhase ? planPhase.rationale + ' ' : '') + (coachSession?.why ? coachSession.why + ' ' : '') + rationale + L(' Časový plán: přibližně ' + (timing.estimatedMinutes + routineMinutes()) + ' z ' + sessionMinutes + ' minut včetně rozcvičky, protažení, kardia, pauz a nastavování strojů.', ' Time plan: about ' + (timing.estimatedMinutes + routineMinutes()) + ' of ' + sessionMinutes + ' minutes including the warm-up, stretching, cardio, rests and machine setup.') + extraText, timing: { ...timing, requestedMinutes: sessionMinutes, liftMinutes: options.sessionMinutes ? Math.max(sessionMinutes - routineMinutes(), Math.ceil(sessionMinutes / 2)) : requestedMinutes, routineSeconds: (warmup?.seconds || 0) + (stretching?.seconds || 0), sessionMinutes: timing.estimatedMinutes + routineMinutes() }, warmup, stretching, spare: planRoutines(rows, muscleOf, context.trainingSetup || {}, requestedMinutes, routineOptions).spare, cardio: cardioNow(), goal, focusMuscles: focusMuscles || [], loadFactor: factor, protectedLegs: chosen.protectedLegs, recentCompletedSets: history.length, recentCompletedWorkoutCount: chosen.recentWorkoutCount, balance:{sportMuscleLoad:Object.fromEntries(sportLoad),strengthCoverage:strengthCoverage(context,EXERCISES)}, adaptive: { volumeModifier, recoveryScore: context?.adaptive?.recovery?.score ?? null, legReadiness: context?.adaptive?.legReadiness ?? null }, loadEstimates, rows,
     // Other exercises the athlete's filters allow for each muscle of the
     // session (equipment, pain, dislikes, broken machines): the coach's swaps (gym-compose.js).
     swaps: Object.fromEntries([...new Set(exercises.filter(ex => !PLYOMETRICS.includes(ex)).map(ex => EXERCISES[ex]?.muscle).filter(Boolean))].map(muscle => {
