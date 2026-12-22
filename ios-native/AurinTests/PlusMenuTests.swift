@@ -28,6 +28,29 @@ final class PlusMenuTests: XCTestCase {
         XCTAssertNil(draft.result(for: original))
     }
 
+    /// 45 min logged at 0:24 is yesterday's from 23:39, and the date shown is the start's own.
+    func testManualWorkoutStartsOnTheDayItIsSavedOn() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "Europe/Prague"))
+        func at(_ day: Int, _ hour: Int, _ minute: Int) -> Date {
+            calendar.date(from: DateComponents(year: 2026, month: 12, day: day, hour: hour, minute: minute)) ?? .distantPast
+        }
+        func start(day: Date? = nil, clock: Date? = nil, now: Date) -> Date {
+            ManualWorkoutDraft.start(day: day, clock: clock, minutes: 45, now: now, calendar: calendar)
+        }
+        let midnight = at(22, 0, 24), noon = at(22, 12, 0)
+        XCTAssertEqual(start(now: midnight), at(21, 23, 39))
+        XCTAssertEqual(start(clock: at(21, 20, 0), now: midnight), at(21, 20, 0))
+        XCTAssertEqual(start(day: at(20, 9, 0), now: midnight), at(20, 23, 39))
+        XCTAssertEqual(start(now: noon), at(22, 11, 15))
+        XCTAssertEqual(start(day: at(20, 9, 0), now: noon), at(20, 11, 15))
+        XCTAssertEqual(start(day: at(20, 9, 0), clock: at(22, 7, 30), now: noon), at(20, 7, 30))
+        // 21:00 picked for yesterday stays there when a shorter length would fit today.
+        XCTAssertEqual(start(day: at(21, 23, 50), clock: at(21, 21, 0), now: at(22, 0, 50)), at(21, 21, 0))
+        // Never in the future.
+        XCTAssertEqual(start(clock: at(22, 18, 0), now: noon), at(22, 11, 15))
+    }
+
     func testNothingSavedGivesPetrsDefaultCard() {
         let card = PlusItem.card(stored: "")
         XCTAssertEqual(PlusItem.withCoach(card), ["photo", "search", "barcode", "start", "coach", "log", "water", "journal", "weight"])
