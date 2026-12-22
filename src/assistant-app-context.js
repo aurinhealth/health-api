@@ -38,7 +38,7 @@ export function assistantAppContext(input, today) {
   const subject=screenSubject(raw.subject);
   const live=liveWorkout(raw.live);
   return {view,date,weekStart:weekStartOf(validDay(raw.weekStart)?raw.weekStart:date),
-    sport:['ride','run','gym'].includes(raw.sport)?raw.sport:null,
+    sport:['ride','run','swim','gym'].includes(raw.sport)?raw.sport:null,
     exercise:typeof raw.exercise==='string'?raw.exercise.trim().slice(0,120):null,
     ...(subject?{subject}:{}),...(live?{live}:{})};
 }
