@@ -5891,3 +5891,7 @@
 "Karty kouče dál potvrdíš, plán na týden přijde jako obvykle a otázky na tvoje data dole jsou zdarma." = "Tu peux toujours valider les cartes du coach, ton plan de la semaine arrive comme d’habitude et les questions sur tes données ci-dessous sont gratuites.";
 "Odpověď z dat se teď nepodařilo načíst." = "Impossible de charger la réponse à partir de tes données.";
 "hodinky nebo prsten" = "montre ou bague";
+"%@: zatím bez tréninku" = "%@ : pas encore de séance";
+"Trénink přidán" = "Séance ajoutée";
+"Týden se mezitím změnil. Vygeneruj ho znovu v Nastavení plánu." = "Ta semaine a changé entre-temps. Génère-la à nouveau dans les réglages du plan.";
+"Trénink se nepodařilo vrátit. Smaž ho v plánu." = "Impossible d’annuler l’ajout de la séance. Supprime-la dans le plan.";

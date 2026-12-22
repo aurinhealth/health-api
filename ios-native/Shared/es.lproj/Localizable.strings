@@ -5891,3 +5891,7 @@
 "Karty kouče dál potvrdíš, plán na týden přijde jako obvykle a otázky na tvoje data dole jsou zdarma." = "Puedes seguir confirmando las tarjetas del entrenador, recibirás tu plan semanal como siempre y las preguntas sobre tus datos de abajo son gratis.";
 "Odpověď z dat se teď nepodařilo načíst." = "No se ha podido cargar la respuesta de tus datos.";
 "hodinky nebo prsten" = "reloj o anillo";
+"%@: zatím bez tréninku" = "%@: aún sin entrenamiento";
+"Trénink přidán" = "Entrenamiento añadido";
+"Týden se mezitím změnil. Vygeneruj ho znovu v Nastavení plánu." = "Tu semana ha cambiado mientras tanto. Vuelve a generarla en los ajustes del plan.";
+"Trénink se nepodařilo vrátit. Smaž ho v plánu." = "No se ha podido deshacer el entrenamiento añadido. Elimínalo en el plan.";
