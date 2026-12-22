@@ -2,13 +2,12 @@
 // an old name (sets, plans, notes, thumbs, pins, videos) is found under the new one.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { createD1 } from './helpers/d1.mjs';
 import { RENAMED_EXERCISES, EXERCISE_ALIASES, currentName, normalizeExerciseName, parseRenamed, renamedPlan, storedNames } from '../src/strength-normalization.js';
 import { EXERCISES, fitsEquipment, painfulExercises, unwantedExercises } from '../src/strength-generator.js';
 import { gymExerciseCatalog } from '../src/gym-catalog.js';
 import { stationExercises } from '../src/gym-equipment.js';
-import { exercisePhotos } from '../src/exercise-photos.js';
 import { exerciseNotes, saveExerciseNote } from '../src/exercise-notes.js';
 import { exerciseLiked, exercisePreferences, saveExerciseFeedback } from '../src/exercise-feedback.js';
 import { pinnedExercises, savePinnedExercises } from '../src/pinned-exercises.js';
@@ -44,11 +43,6 @@ test('the exercise picker finds an exercise by its old and other usual names', (
   assert.ok(find('pivot leg press').includes('Leg Press'));
   assert.ok(find('low row').includes('Seated Cable Row'));
   assert.ok(find('suspension row').includes('TRX Row'));
-});
-
-test('video frames moved with their exercises', () => {
-  for (const name of Object.keys(EXERCISES)) for (const photo of exercisePhotos(name).filter(p => p.startsWith('/exercise-frames/')))
-    assert.ok(existsSync(new URL('../public' + photo, import.meta.url)), photo);
 });
 
 test('the crunch machine is one exercise, in a gym with either station', () => {

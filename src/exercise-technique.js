@@ -12,7 +12,7 @@ import { callOpenAI, lightModel } from './coach-assistant.js';
 import { EXERCISES, FOCUS_GROUPS } from './strength-generator.js';
 import { stationLabel } from './gym-equipment.js';
 import { normalizeExerciseName, placeholders, storedNames } from './strength-normalization.js';
-import { exercisePhotos, exercisePhotoAspect, exercisePhotoCredit } from './exercise-photos.js';
+import { exercisePhotos, exercisePhotoAspect } from './exercise-photos.js';
 import { techniqueInstructions } from './private/exercise-technique.js';
 import { exerciseMuscles } from './fitness-insights.js';
 
@@ -51,7 +51,7 @@ export function techniqueFor(name, own = null, stored = null) {
     note: def?.note || '',
     setup: t?.setup || [], steps: t?.steps || [], mistakes: t?.mistakes || [], breathing: t?.breathing || '',
     feel: L(FEEL[exercise], FEEL_EN[exercise] || FEEL[exercise]) || t?.feel || [], source: TECHNIQUE[exercise] ? 'library' : t ? 'ai' : null,
-    photos: exercisePhotos(exercise), photoAspect: exercisePhotoAspect(exercise), photoCredit: exercisePhotoCredit(exercise),
+    photos: exercisePhotos(exercise), photoAspect: exercisePhotoAspect(exercise),
     video, ownUrl: own?.url || null,
     searchUrl: 'https://www.youtube.com/results?search_query=' + encodeURIComponent(query)
   };

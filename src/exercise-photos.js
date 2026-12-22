@@ -2,7 +2,7 @@
 // domain Free Exercise DB (github.com/yuhonas/free-exercise-db, Unlicense).
 // Each entry names the closest exercise there; exercises without a close
 // match are left out and fall back to drawings from RepDB's free tier, or else
-// to a still from their video.
+// to none: frames from other people's videos carried their logos (22 Dec 2026).
 const BASE = 'https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/exercises/';
 // RepDB free tier (github.com/RepDB/exercise-dataset): flat 512 px drawings,
 // free in a commercial app with the visible credit the app shows in Settings.
@@ -67,76 +67,20 @@ const REPDB = {
   'Wide-Grip Pull-Up': 'wide-grip-pull-ups', 'Barbell Thruster': 'thruster', 'Band Glute Bridge': 'banded-glute-bridge'
 };
 
-// Start and end frames picked by hand from the exercise's own technique video
-// (29 Oct 2026), where neither photo source has the exercise and YouTube's
-// automatic frames miss the movement; served from public/exercise-frames/.
-// The value is the video's channel, credited under the frames.
-const FRAMES = {
-  'Standing Machine Lateral Raise': 'Ascendancy Fitness',
-  'Cable Hip Abduction': 'Hammer Fitness',
-  'Smith Machine Sumo Romanian Deadlift': 'Hammer Fitness',
-  'Standing Single-Arm Cable Chest Press': 'Andrew Heming',
-  'Standing Straight-Bar Cable Row': "Germain Craddock's EVA",
-  'Supinating Cable Row': 'OPEX Fitness',
-  'Single-Arm Cable Rear Delt Row': 'arkansasonline',
-  'Cross-Body Cable Triceps Extension': 'Thrive',
-  'Cable Side Bend': 'Fitway - Workout Trainer',
-  'Single-Leg Lying Cable Leg Curl': 'Hammer Fitness',
-  'Reverse Hack Squat': 'OriGym',
-  'Machine Lat Pullover': 'Scott Abel Coaching',
-  'Belt Squat': 'Nexus Performance Australia',
-  'Torso Rotation Machine': 'Live Lean TV Daily Exercises',
-  'Side Plank Lateral Raise': 'Jenny LaBaw',
-  'Bayesian Cable Curl': 'Rune | FitByRune',
-  'Dumbbell Cossack Squat': 'Jeremy Smith',
-  'Cross-Body Dumbbell Romanian Deadlift': 'Advanced Movement',
-  'Goblet Split Squat': 'Horton Barbell',
-  'Dumbbell Overhead Squat': 'Bobby Maximus',
-  'Single-Leg Dumbbell Hip Thrust': 'Live Lean TV Daily Exercises',
-  'Dumbbell Thruster': 'IronmasterPro',
-  'Dumbbell Tibialis Raise': 'Live Lean TV Daily Exercises',
-  'Heels-Elevated Dumbbell Front Squat': 'Julia Pettee',
-  'Single-Arm Dumbbell Clean and Press': 'The Gym Starter',
-  'Kettlebell Romanian Deadlift': 'FCF Coach Jaye',
-  'Kneeling Band Pulldown': 'Live Lean TV Daily Exercises',
-  'Band Pullover': 'PersonalBestOz',
-  'Band Row': 'Get Healthy U - with Chris Freytag',
-  'Seated Band Pulldown': 'Clench Fitness',
-  'Band High Face Pull': 'Horton Barbell',
-  'Band Curl': 'YuryFit',
-  'Band Triceps Kickback': 'Whitney Wiser Savage',
-  'Plate Forward Lunge': 'TrainToSmileTV',
-  'Alternating Lateral Lunge': 'Ambitious Athletics',
-  'Bulgarian Split Squat': 'Live Lean TV Daily Exercises',
-  'Single-Leg Step-Down': 'Horton Barbell'
-};
-
 // Start and end position photo URLs for an exercise, or an empty list.
-// Video frames are paths on this site; the route makes them absolute.
 export function exercisePhotos(exercise) {
   const id = PHOTOS[exercise];
   if (id) return [0, 1].map(i => BASE + id + '/' + i + '.jpg');
   const rep = REPDB[exercise];
-  if (!rep) return FRAMES[exercise] ? ['start', 'end'].map(end => '/exercise-frames/' + frameSlug(exercise) + '-' + end + '.webp') : [];
+  if (!rep) return [];
   const slug = rep.replace(/~$/, ''), ends = rep.endsWith('~') ? ['peak', 'start'] : ['start', 'peak'];
   return ends.map(end => REPDB_BASE + slug + '-' + end + '.webp');
 }
 
-// Width to height of the photos: Free Exercise DB is 3:2, RepDB square, video frames 16:9.
+// Width to height of the photos: Free Exercise DB is 3:2, RepDB square.
 export function exercisePhotoAspect(exercise) {
-  if (PHOTOS[exercise]) return 1.5;
-  return REPDB[exercise] ? 1 : FRAMES[exercise] ? 16 / 9 : 1.5;
-}
-
-// The channel whose video the frames come from, or null.
-export function exercisePhotoCredit(exercise) {
-  return !PHOTOS[exercise] && !REPDB[exercise] && FRAMES[exercise] || null;
-}
-
-function frameSlug(exercise) {
-  return exercise.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  return !PHOTOS[exercise] && REPDB[exercise] ? 1 : 1.5;
 }
 
 export const PHOTO_IDS = PHOTOS;
 export const REPDB_IDS = REPDB;
-export const FRAME_CREDITS = FRAMES;
