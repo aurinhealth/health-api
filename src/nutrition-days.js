@@ -26,11 +26,13 @@ export async function ensureNutritionDays(db) {
 // The row of a day from the Food screen's day (app-food.js buildFood).
 export function nutritionDayOf(food) {
   if (!food || !DAY.test(String(food.date || ""))) return null;
-  const m = food.macros || {};
+  // A day gone by stands at its own target, without what the week added (food-week-change.js).
+  const m = food.macros || {}, own = food.weekChange;
   return {
     date: food.date,
     kcal: round(num(food.kcal)), protein: round(num(m.protein?.eaten), 1), carbs: round(num(m.carbs?.eaten), 1), fat: round(num(m.fat?.eaten), 1),
-    target: round(num(food.target)), proteinTarget: round(num(m.protein?.target)), carbsTarget: round(num(m.carbs?.target)), fatTarget: round(num(m.fat?.target)),
+    target: round(num(own ? own.target : food.target)), proteinTarget: round(num(own ? own.protein : m.protein?.target)),
+    carbsTarget: round(num(own ? own.carbs : m.carbs?.target)), fatTarget: round(num(own ? own.fat : m.fat?.target)),
     logged: (food.meals || []).some(x => (x.entries || []).length > 0)
   };
 }
@@ -40,7 +42,7 @@ export function nutritionDayOf(food) {
 // opened still keeps its target.
 export function nutritionDayOfToday(date, n) {
   if (!n || !DAY.test(String(date || ""))) return null;
-  return nutritionDayOf({ date, kcal: n.kcal, target: n.target, macros: { protein: n.protein, carbs: n.carbs, fat: n.fat }, meals: [{ entries: num(n.kcal) > 0 ? [1] : [] }] });
+  return nutritionDayOf({ date, kcal: n.kcal, target: n.target, weekChange: n.weekChange, macros: { protein: n.protein, carbs: n.carbs, fat: n.fat }, meals: [{ entries: num(n.kcal) > 0 ? [1] : [] }] });
 }
 
 // One upsert. Eaten always follows; the targets only while the day is today,
@@ -75,6 +77,18 @@ export async function loadFoodHistory(db, from, to) {
       .bind(db.userId, from, to).all().then(r => r.results || [], error => { if (/no such table/i.test(String(error?.message || error))) return []; throw error; })
   ]);
   return { stored, eaten };
+}
+
+// Today's stored row (the day's own target) with what the week adds to it now (food-week-change.js).
+export function withTodaysChange(stored, today, nutrition) {
+  const own = nutrition?.weekChange, macros = nutrition?.macros || {};
+  if (!own) return stored;
+  const add = (value, now, before) => (value == null ? value : Number(value) + (Number(now) || 0) - (Number(before) || 0));
+  return stored.map(r => r.date !== today ? r : { ...r,
+    target_kcal: add(r.target_kcal, own.kcal, 0),
+    target_protein_g: add(r.target_protein_g, macros.protein_g, own.protein),
+    target_carbs_g: add(r.target_carbs_g, macros.carbs_g, own.carbs),
+    target_fat_g: add(r.target_fat_g, macros.fat_g, own.fat) });
 }
 
 const shift = (date, days) => new Date(Date.parse(date + "T12:00:00Z") + days * 864e5).toISOString().slice(0, 10);

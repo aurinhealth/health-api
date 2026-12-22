@@ -23,6 +23,7 @@ import { heatAdvice, indoorText } from "./heat-advice.js";
 import { dayDecision, recoveringText } from "./day-decision.js";
 import { todayWhy } from "./today-why.js";
 import { returnDay } from "./illness-return.js";
+import { withWeekChange } from "./food-week-change.js";
 
 const STEP_GOAL = 10000;
 
@@ -260,6 +261,8 @@ export function latestNightSource(nights, date) {
 // activities), only for today: Recovery and the day's decision
 // (day-decision.js) come from it. now: ms, for tests.
 export function buildToday({ date, hour = null, morning = null, training: trained = null, now = Date.now(), daily = {}, health = {}, fitness = {}, sleep = {}, fluids = {}, weight = {}, coaches = {}, profile = {}, connectionProblems = [], dataSources = [], location = null, forecast = null, gym = null, recovery = null, checkin = null, feeling = null, trainingPlan = null, unavailable = [] }) {
+  // The same calorie target as on Food → Week and Food.
+  daily = withWeekChange(daily, date);
   const google = Array.isArray(health.wellness) ? health.wellness : [];
   const sessions = Array.isArray(sleep.sessions) ? sleep.sessions : [];
   const nights = primaryNights(sessions);
@@ -544,6 +547,7 @@ export function buildToday({ date, hour = null, morning = null, training: traine
       target: num(nutrition.calorieTarget),
       autoTarget: num("autoCalorieTarget" in nutrition ? nutrition.autoCalorieTarget : nutrition.calorieTarget),
       trainingBonus: bonus,
+      ...(nutrition.weekChange ? { weekChange: nutrition.weekChange } : {}),
       protein: { eaten: round(num(totals.protein_g)), target: num(macros.protein_g) },
       carbs: { eaten: round(num(totals.carbs_g)), target: num(macros.carbs_g), ...(macros.carbs_max ? { limit: true } : {}), ...(macros.net_carbs ? { net: true } : {}) },
       fat: { eaten: round(num(totals.fat_g)), target: num(macros.fat_g) },

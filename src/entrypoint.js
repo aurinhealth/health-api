@@ -31,6 +31,7 @@ import { activityDetail, rideIntervals } from './activity-detail.js';
 import { watchDetail, withWatch } from './watch-detail.js';
 import {googleDashboard} from './google-dashboard.js';
 import {applyEnergyBudget} from './energy-budget.js';
+import { hasWeekChange, withWeekChange, withWeekChanges } from './food-week-change.js';
 import {buildToday,todayUnavailable,todayWorkouts} from './app-today.js';
 import {withIdempotency,requestIdOf,keepAnswer} from './idempotency.js';
 import {buildTraining, weekStart, eventPlan} from './app-training.js';
@@ -99,7 +100,7 @@ import { getWeekPlan, saveWeekPlan, addWeekSport, addWeekEvent, resetWeekPlan, p
 import { availabilityOn, trainingBudget, parseTimeWindow, validDay as validTrainingDay } from './training-availability.js';
 import { saveCalendarFree, clearCalendarFree, pruneCalendarFree } from './calendar-free.js';
 import { getCheckin, readinessCheckin, saveCheckin, feelingOf, journalSickReturn } from './morning-checkin.js';
-import { HISTORY_DAYS, nutritionDayOf, nutritionDayOfToday, saveNutritionDay, loadFoodHistory, buildFoodHistory } from './nutrition-days.js';
+import { HISTORY_DAYS, nutritionDayOf, nutritionDayOfToday, saveNutritionDay, withTodaysChange, loadFoodHistory, buildFoodHistory } from './nutrition-days.js';
 import { getChecks, upcomingTest } from './threshold-check.js';
 import { saveSportChoice, sportExclusion, suggestedSports } from './sport-choice.js';
 import { getAthleteState, updateAthleteState, explicitPreference, assertTrainingAllowed, proactiveAdvice, memoryList, pastMemoryList, memoryCheck, memoryChanges, memorySaves, usedMemories, healthMemorySince, statusCheck, pausedSports } from './athlete-state.js';
@@ -704,7 +705,8 @@ const worker = {
     const headerZone = validTimeZone(request.headers.get('X-Time-Zone'));
     if (user && headerZone) await rememberTimeZone(rawEnv.DB, user.id, headerZone);
     const zone = headerZone || (user ? await storedTimeZone(rawEnv.DB, user.id) : DEFAULT_TIME_ZONE);
-    return withLang(language, () => withUnits(unitsChoice, () => withTimeZone(zone, () => routeRequest(request, env, ctx, { url, rawEnv, principal, user, isPublic }))));
+    // What Food → Week adds to the days' calorie targets (food-week-change.js).
+    return withWeekChanges(request.headers.get('X-Food-Week'), () => withLang(language, () => withUnits(unitsChoice, () => withTimeZone(zone, () => routeRequest(request, env, ctx, { url, rawEnv, principal, user, isPublic })))));
   }
 };
 
@@ -1772,7 +1774,8 @@ async function pickBase(env,ctx,internalAuth,date,athleteRead,hour=null,call=nul
 // A short fingerprint of a text for a cache key (FNV-1a).
 function textHash(text){let h=0x811c9dc5;for(let i=0;i<text.length;i++){h^=text.charCodeAt(i);h=Math.imul(h,0x01000193);}return (h>>>0).toString(36);}
 function loadCoachInputs(env,ctx,internalAuth,date,{performance=false}={}){
-  const inputs=cached(env,ctx,'coach-inputs:'+date,()=>loadCoachInputsFresh(env,ctx,internalAuth,date));
+  // The week's change comes with the request (food-week-change.js), so it is never in the cache.
+  const inputs=cached(env,ctx,'coach-inputs:'+date,()=>loadCoachInputsFresh(env,ctx,internalAuth,date)).then(loaded=>loaded?.daily?{...loaded,daily:withWeekChange(loaded.daily,date)}:loaded);
   if(!performance)return inputs;
   return Promise.all([inputs,cached(env,ctx,'coach-performance:'+date,()=>coachPerformance(env,ctx,date)).catch(()=>null)]).then(([loaded,perf])=>({...loaded,performance:perf}));
 }
@@ -4493,7 +4496,7 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       }
       // Up to three nutrients a Pro account pinned under the macros (micronutrients.js).
       const [pro,favorites]=await Promise.all([isPro(env),nutrientFavorites(env.DB,env.USER_ID??env.DB.userId)]);
-      if(pro&&favorites.length){const items=buildNutrients({days:[{date,food}],profile,kcalTarget:numOrNull(daily?.nutrition?.calorieTarget),pro}).items;built.nutrients=favorites.map(k=>items.find(i=>i.key===k)).filter(Boolean);}
+      if(pro&&favorites.length){const items=buildNutrients({days:[{date,food}],profile,kcalTarget:built.target,pro}).items;built.nutrients=favorites.map(k=>items.find(i=>i.key===k)).filter(Boolean);}
       // The day's row of the food history (nutrition-days.js), after the answer.
       if(date===localToday())ctx.waitUntil(saveNutritionDay(env.DB,nutritionDayOf(built),localToday()).catch(error=>console.error('Nutrition day save failed',error.message)));
       return Response.json(built,{headers:{'Cache-Control':'no-store'}});
@@ -4561,8 +4564,10 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
   if(url.pathname==='/app/api/food/history'&&request.method==='GET'){
     try{
       const today=localToday(),days=HISTORY_DAYS.includes(Number(url.searchParams.get('days')))?Number(url.searchParams.get('days')):30;
-      const {stored,eaten}=await loadFoodHistory(env.DB,shiftDate(today,1-days),today);
-      return Response.json(buildFoodHistory({today,days,stored,eaten}),{headers:{'Cache-Control':'no-store'}});
+      // Today is measured against the target the screens show; its stored row keeps the day's own.
+      const [{stored,eaten},daily]=await Promise.all([loadFoodHistory(env.DB,shiftDate(today,1-days),today),
+        hasWeekChange(today)?app.fetch(new Request('https://internal/analysis/daily?date='+today,{headers:internalAuth}),env,ctx).then(r=>r.ok?r.json():null).catch(()=>null):null]);
+      return Response.json(buildFoodHistory({today,days,stored:withTodaysChange(stored,today,withWeekChange(daily,today)?.nutrition),eaten}),{headers:{'Cache-Control':'no-store'}});
     }catch(error){return Response.json({message:error.message},{status:500})}
   }
 
@@ -4586,7 +4591,7 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
         const [analysis,food,drinks]=await Promise.all([read('/analysis/daily?date='+date),read('/food/log?date='+date),date>today?{}:api('/app/api/fluids?date='+date)]);
         const daily=analysis||{};
         applyEnergyBudget(daily,profile,date===today?healthToday:{today:health?.wellness?.find(w=>w.id===date)||{}});
-        const built=buildFood({date,daily,food:food||{},fluids:drinks||{}});
+        const built=buildFood({date,daily,food:food||{},fluids:drinks||{},ownTarget:true});
         // A day with nothing logged is "nezapsáno", not 0 kcal (app-food-week.js).
         // A day with a part that could not be read is not kept in the cache.
         return {...weekDay(built),...(analysis&&food&&drinks&&shared?{}:{degraded:true})};
@@ -4613,7 +4618,7 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       const read=path=>app.fetch(new Request('https://internal'+path,{headers:internalAuth}),env,ctx).then(r=>r.ok?r.json():{}).catch(()=>({}));
       const [daily,profile,pro,favorites]=await Promise.all([read('/analysis/daily?date='+date),dashboardProfile(env).catch(()=>null),isPro(env),nutrientFavorites(env.DB,env.USER_ID??env.DB.userId)]);
       const days=await Promise.all(Array.from({length:span},(_,i)=>shiftDate(date,i-span+1)).map(async d=>({date:d,food:await read('/food/log?date='+d)})));
-      const kcalTarget=numOrNull(daily?.nutrition?.calorieTarget),language=lang();
+      const kcalTarget=numOrNull(withWeekChange(daily,date)?.nutrition?.calorieTarget),language=lang();
       if(key){
         if(!pro&&!FREE_KEYS.includes(key))return Response.json({message:L('Vitamíny a minerály jsou v Aurin Pro.', 'Vitamins and minerals are in Aurin Pro.')},{status:403});
         const detail=buildNutrientDetail({key,today:days.at(-1).food,week:days,profile,kcalTarget,pro,rich:(await microTop(env).catch(()=>({})))?.[key],language});
@@ -4928,7 +4933,7 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       const strengthHistory=(gym?.values||[]).slice(7).some(r=>/^(true|1)$/i.test(String(r?.[8]??'')))?await getStrengthHistory(env.DB,500).catch(()=>[]):[];
       const latest=Array.isArray(rows)&&rows.length?rows.filter(r=>String(r.id||'')<=date).at(-1)||{}:{};
       const fitness={...latest,tsb:latest.ctl!=null&&latest.atl!=null?Number(latest.ctl)-Number(latest.atl):null};
-      const council=buildCoachCouncil({strengthHistory,date,daily,yesterday,fitness,sleepSessions:sleepData.sessions||[],athleteState,focus:athleteFocus(profile,date),gym,thresholds,ahead,rideDetails,workload,wellness:Array.isArray(rows)?rows:[]});
+      const council=buildCoachCouncil({strengthHistory,date,daily:withWeekChange(daily,date),yesterday,fitness,sleepSessions:sleepData.sessions||[],athleteState,focus:athleteFocus(profile,date),gym,thresholds,ahead,rideDetails,workload,wellness:Array.isArray(rows)?rows:[]});
       return Response.json({status:'ok',date,...council,athleteState:{status:athleteState.status,note:athleteState.note,statusUntil:athleteState.statusUntil}},{headers:{'Cache-Control':'no-store'}});
     }catch(error){return Response.json({status:'error',message:error.message},{status:500});}
   }
@@ -5189,7 +5194,7 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
   const internal = new URL(target, request.url);
   for (const [key, value] of url.searchParams) internal.searchParams.set(key, value);
   const response = await app.fetch(new Request(internal, { method: "GET", headers: internalAuth }), env, ctx);
-  if(url.pathname==='/app/api/daily'&&response.ok){const daily=await response.json();try{const date=url.searchParams.get('date')||localToday(),profile=await dashboardProfile(env);if(profile)applyEnergyBudget(daily,profile,await googleHealthFor(env,ctx,date));}catch(e){console.error('Energy budget unavailable',e.message);}return Response.json(daily,{headers:{'Cache-Control':'no-store'}});}
+  if(url.pathname==='/app/api/daily'&&response.ok){const daily=await response.json(),date=url.searchParams.get('date')||localToday();try{const profile=await dashboardProfile(env);if(profile)applyEnergyBudget(daily,profile,await googleHealthFor(env,ctx,date));}catch(e){console.error('Energy budget unavailable',e.message);}return Response.json(withWeekChange(daily,date),{headers:{'Cache-Control':'no-store'}});}
   const headers = new Headers(response.headers);
   headers.set("Cache-Control", "no-store");
   return new Response(response.body, { status: response.status, headers });
