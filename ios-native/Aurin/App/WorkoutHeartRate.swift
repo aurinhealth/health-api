@@ -37,6 +37,16 @@ struct ManualWorkoutDraft {
         guard let reading, reading.window == window else { return nil }
         return (reading.heart, reading.watch)
     }
+
+    /// When the workout started: the picked day and clock time, never ending
+    /// after now. Nothing picked, it ends now; a day alone keeps that clock time.
+    static func start(day: Date?, clock: Date?, minutes: Int, now: Date, calendar: Calendar = .current) -> Date {
+        let latest = now.addingTimeInterval(-Double(minutes) * 60)
+        guard day != nil || clock != nil else { return latest }
+        let time = calendar.dateComponents([.hour, .minute], from: clock ?? latest)
+        let on = day ?? latest
+        return min(calendar.date(bySettingHour: time.hour ?? 0, minute: time.minute ?? 0, second: 0, of: on) ?? on, latest)
+    }
 }
 
 enum WorkoutHeartRate {

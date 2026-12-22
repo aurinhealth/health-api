@@ -435,6 +435,9 @@ struct TrainingModeView: View {
             // Later: the clock and heart rate stop now and start again on return.
             Button("Pokračovat později") { live.reset(); dismiss() }
             Button("Zahodit trénink", role: .destructive) { Task { await discard() } }
+        } message: {
+            // Resumed after Dokončit too: the sets finished before go with it.
+            if day?.exercises.contains(where: { $0.sets.contains(where: \.done) }) == true { Text("Zahodit trénink smaže i hotové série.") }
         }
         .confirmationDialog("Dokončit trénink?", isPresented: $confirmFinish, titleVisibility: .visible) {
             Button("Dokončit trénink") { Task { await finish() } }
