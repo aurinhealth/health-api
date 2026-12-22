@@ -247,6 +247,7 @@ h1,h2,h3,.lead,.coach p{text-wrap:balance}
   .site-head{padding:0 6px}
   .pill-nav{gap:2px;padding-left:9px}
   .logo{margin-right:0;gap:5px}
+  .links+.nav-cta{margin-left:8px}
   .nav-cta{padding:0 12px}
   .sports{gap:5px}
   .sports li{padding:5px 8px;gap:4px}
@@ -260,6 +261,7 @@ h1,h2,h3,.lead,.coach p{text-wrap:balance}
 /* Phone: 16 px from the edges, the steps and cards stacked, one Health screen. */
 @media (max-width:700px){
   .wrap{padding:0 16px}
+  .doc{padding:40px 16px 72px}
   .hgrid>div:first-child,.cgrid>div:not(.vis){text-align:left}
   .sports{justify-content:flex-start}
   .get{justify-content:flex-start}.hero .coach{margin-left:0}
