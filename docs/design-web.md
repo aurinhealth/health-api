@@ -162,9 +162,12 @@ wide (60-70 characters). Headlines are one short sentence that ends with a full 
 - **Logos of other services:** their official marks at their own colours, on a panel tile; never recoloured.
 - **Icons:** one set (`src/icons.js`), 24px grid, 2px stroke, round caps, `currentColor`. No emoji.
 - **Share image:** `public/site/og-en.jpg`, 1200×630, re-rendered whenever the hero changes.
-- **Motion** (approved 22 December 2026, not built yet): each phone arrives once when the reader scrolls to it (fade and a short rise, under 1 s), and a page has at
-  most one bigger animation, on the home page the muscle figure. With `prefers-reduced-motion` nothing moves, and
-  without JavaScript every phone is simply visible.
+- **Motion** (not built yet; the exact form is being decided in the website review): a section may arrive once when the
+  reader scrolls to it (fade and a short rise, under 1 s). The phone stands still, because the
+  [App Store Marketing Guidelines](https://developer.apple.com/app-store/marketing/guidelines/) forbid animating, tilting or
+  cropping Apple product images; only the text, the light and the landscape around it move. A page has at most one bigger
+  animation, on the home page the muscle figure. With `prefers-reduced-motion` nothing moves, and
+  without JavaScript everything is simply visible.
 
 ## Dark mode
 

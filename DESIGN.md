@@ -211,6 +211,7 @@ screens, and you can name what it does as well as the best reference.
 Same face, own medium. The app is the picture, one idea per section, short headlines, a lot of space. Layout,
 keyboard, hover and navigation follow web conventions, not iOS. See `docs/design-web.md`.
 
-Motion: a phone with an app screen arrives once, gently, when the reader scrolls to it, and each page has at most one
-bigger animation (on the home page the muscle figure). Nothing loops or replays on the way back up. With
+Motion: a section arrives once, gently, when the reader scrolls to it, and each page has at most one bigger animation (on
+the home page the muscle figure). The phone itself stands still: Apple's marketing guidelines forbid animating, tilting or
+cropping its product images, so only the text, the light and the landscape around it may move. Nothing loops or replays on the way back up. With
 `prefers-reduced-motion` everything stands in place from the start, and the content never waits for a script.
