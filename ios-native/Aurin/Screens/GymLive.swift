@@ -89,6 +89,8 @@ struct LiveGymView: View {
         .confirmationDialog("Ukončit trénink?", isPresented: $confirmClose, titleVisibility: .visible) {
             Button("Pokračovat později") { dismiss() }
             Button("Zahodit trénink", role: .destructive) { Task { await discard() } }
+        } message: {
+            if day?.exercises.contains(where: { $0.sets.contains(where: \.done) }) == true { Text("Zahodit trénink smaže i hotové série.") }
         }
         .sheet(isPresented: $picking) {
             GymExerciseSearch(date: date, history: history, catalog: catalog, used: Set(day?.exercises.map(\.name) ?? [])) { name in Task { await add(name) } }
