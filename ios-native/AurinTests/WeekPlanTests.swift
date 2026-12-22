@@ -120,6 +120,14 @@ final class WeekPlanTests: XCTestCase {
         XCTAssertEqual(WeekOpenDays.moved([["ride"], [], ["run"]], sport: "ride", from: 0, to: 2), [[], [], ["run", "ride"]])
     }
 
+    /// Add workout: a day holds one gym plan, any number of the other sports.
+    func testSecondGymOfTheDayIsRefusedPlainly() throws {
+        let days = try calendar(), thursday = try XCTUnwrap(days["2026-10-08"]).activities, wednesday = try XCTUnwrap(days["2026-10-07"]).activities
+        XCTAssertNotNil(WeekPlanGenerator.refusal("gym", there: thursday))
+        XCTAssertNil(WeekPlanGenerator.refusal("ride", there: thursday))
+        XCTAssertNil(WeekPlanGenerator.refusal("gym", there: wednesday))
+    }
+
     /// What Generate saves and what makes way for it, as one request.
     func testWeekSaveRequest() throws {
         let removals = WeekPlanGenerator.removals(["2026-10-07", "2026-10-08"], calendar: try calendar())
