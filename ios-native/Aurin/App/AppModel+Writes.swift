@@ -269,6 +269,17 @@ extension AppModel {
     func discardGym(date: String) async throws {
         guard !demo else { return }
         try await writes.discardGym(date: date)
+        NotificationCenter.default.post(name: .gymDiscarded, object: date)
+    }
+
+    /// Training mode of a discarded workout closes together with the day's plan
+    /// under it. False when it is not on a tab's path (the screen closes itself).
+    func leaveDiscardedGym(date: String) -> Bool {
+        guard let tab = paths.first(where: { $0.value.last == .trainingMode(date) })?.key, var path = paths[tab] else { return false }
+        path.removeLast()
+        while let last = path.last, last.showsGymPlan(date) { path.removeLast() }
+        paths[tab] = path
+        return true
     }
 
     /// A day's gym sheet: the one waiting to be sent, the server's, or the
