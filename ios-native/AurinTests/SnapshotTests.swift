@@ -1553,6 +1553,47 @@ final class SnapshotTests: XCTestCase {
         }
     }
 
+    /// The celebration of the water goal at three moments of each figure, with its words and Undo.
+    func testDrinkGoalScenes() throws {
+        let blooms = GoalBlooms.load()
+        let moments: [GoalScene: [Double]] = [
+            .bottle: [0.4, 1.1, 1.9], .whale: [0.6, 1.2, 2.2], .aquarium: [0.4, 1.4, 1.9], .flower: [1.0, 2.0, 2.9],
+            .drop: [0.6, 2.25, 2.7], .glass: [0.4, 1.2, 1.9], .octopus: [0.9, 1.6, 2.4], .line: [0.3, 0.7, 1.2]
+        ]
+        for scene in GoalScene.allCases {
+            let home = scene == .line ? CGRect(x: 40, y: 690, width: 230, height: 5) : CGRect(x: 32, y: 640, width: 96, height: 96)
+            let party = DrinkGoalShow.Party(scene: scene, quiet: false, ml: 2550, from: 0.92, drink: -1, home: home,
+                                            cards: [CGRect(x: 20, y: 180, width: 353, height: 120), CGRect(x: 20, y: 620, width: 353, height: 140)],
+                                            start: Date(), blooms: blooms)
+            try render("drink-goal-" + scene.rawValue, height: 852, width: 1179) {
+                HStack(spacing: 0) {
+                    ForEach(moments[scene] ?? [], id: \.self) { t in
+                        DrinkGoalView(party: party, show: .shared, main: nil, still: t).frame(width: 393, height: 852).clipped()
+                    }
+                }
+            }
+        }
+    }
+
+    /// Food pictures in the rows of the search and of a meal, also in large text.
+    func testFoodPictureRows() throws {
+        let names = ["Chicken breast, cooked", "Rýže s kuřecím masem", "Skyr", "Banán", "Olive oil", "Čokoládová tyčinka", "Neznámé jídlo z trhu"]
+        for (suffix, size) in [("", DynamicTypeSize.large), ("-xxl", .accessibility1)] {
+            try render("food-pictures" + suffix, glow: Palette.Glow.food, typeSize: size) {
+                VStack(spacing: 0) {
+                    ForEach(names, id: \.self) { name in
+                        ProductRow(product: FoodProduct(name: name, brand: nil, calories_100g: 165, protein_100g: 31, carbs_100g: 0, fat_100g: 3.6))
+                    }
+                    FoodEntryCard(entry: FoodSnapshot.Entry(id: 1, name: "Řecký jogurt bílý", time: "08:00", meal: "breakfast", kcal: 133, protein: 14,
+                                                            carbs: 6, fat: 5, amount: "140 g", brand: "Hollandia"), plain: true)
+                        .padding(.top, 16)
+                }
+                .padding(20)
+                .environment(AppModel(demo: true))
+            }
+        }
+    }
+
     func testRoundFourScreens() throws {
         let model = AppModel(demo: true)
         try render("training-tools", glow: Palette.Glow.training, height: 330) {

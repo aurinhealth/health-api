@@ -494,7 +494,9 @@ struct DrinksCard: View {
     }
 
     /// "1.5 of 2.6 L" over "1.1 L to go" (redesign J).
-    private var amountText: some View {
+    private var amountText: some View { amountLines.modifier(DrinkGoalCardWords()) }
+
+    private var amountLines: some View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text(verbatim: Self.bigNumber(water.ml ?? 0)).font(Typo.number(44)).foregroundStyle(Palette.ink)
@@ -539,12 +541,14 @@ struct DrinksCard: View {
                         VStack(alignment: .leading, spacing: 10) {
                             amountText
                             ProgressLine(fraction: fraction, color: Palette.blue, height: 5)
+                                .modifier(DrinkGoalHome(panel: panel, live: live))
                         }
                     }
                     .buttonStyle(.plain)
                     .accessibilityHint("Otevře dnešní pití")
                 } else {
                     DrinkFigure(kind: figure, fraction: fraction, size: 96, animate: animate, idle: idle, shown: shown)
+                        .modifier(DrinkGoalHome(panel: panel, live: live))
                         .scaleEffect(pop ? 1.12 : 1)
                         .contentShape(Rectangle())
                         .onTapGesture { Task { await quickAdd() } }
@@ -589,6 +593,10 @@ struct DrinksCard: View {
             withMotion(.spring(response: 0.4, dampingFraction: 0.6).delay(0.35)) { pop = false }
         }
         .sensoryFeedback(.success, trigger: reached) { _, now in now }
+        // Taken back in the celebration.
+        .onChange(of: DrinkGoalShow.shared.takenBack) { _, id in
+            if let id, added?.id == id { withMotion(.easeOut(duration: 0.2)) { added = nil } }
+        }
         .sheet(isPresented: $choosing) {
             SheetFrame(title: "Postavička pití") { DrinkFigurePicker() }
                 .glassSheetBackground()

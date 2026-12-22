@@ -193,20 +193,23 @@ struct PhotoItemsView: View {
         let layout = typeSize >= .xxLarge ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
         return layout {
             Button { replacing = item.wrappedValue } label: {
-                VStack(alignment: .leading, spacing: 3) {
-                    HStack(alignment: .firstTextBaseline, spacing: 5) {
-                        Text(product.name).font(.subheadline.weight(.medium)).foregroundStyle(Palette.ink).lineLimit(2)
-                            .multilineTextAlignment(.leading)
-                        Image(systemName: "chevron.right").font(.caption2.weight(.semibold)).foregroundStyle(Palette.muted)
-                            .accessibilityHidden(true)
-                    }
-                    if item.wrappedValue.mine || item.wrappedValue.was != nil || product.source == "ai-estimate" {
-                        HStack(spacing: 6) {
-                            if item.wrappedValue.mine {
-                                MyFoodTag(meal: ["recipe", "composed"].contains(product.source ?? ""))
-                            } else if product.source == "ai-estimate" { AIEstimateTag() }
-                            if let was = item.wrappedValue.was {
-                                Text(verbatim: L10n.f("bylo %@", was)).font(.caption2).foregroundStyle(Palette.muted).lineLimit(1)
+                HStack(spacing: 10) {
+                    FoodThumb(product: product)
+                    VStack(alignment: .leading, spacing: 3) {
+                        HStack(alignment: .firstTextBaseline, spacing: 5) {
+                            Text(product.name).font(.subheadline.weight(.medium)).foregroundStyle(Palette.ink).lineLimit(2)
+                                .multilineTextAlignment(.leading)
+                            Image(systemName: "chevron.right").font(.caption2.weight(.semibold)).foregroundStyle(Palette.muted)
+                                .accessibilityHidden(true)
+                        }
+                        if item.wrappedValue.mine || item.wrappedValue.was != nil || product.source == "ai-estimate" {
+                            HStack(spacing: 6) {
+                                if item.wrappedValue.mine {
+                                    MyFoodTag(meal: ["recipe", "composed"].contains(product.source ?? ""))
+                                } else if product.source == "ai-estimate" { AIEstimateTag() }
+                                if let was = item.wrappedValue.was {
+                                    Text(verbatim: L10n.f("bylo %@", was)).font(.caption2).foregroundStyle(Palette.muted).lineLimit(1)
+                                }
                             }
                         }
                     }

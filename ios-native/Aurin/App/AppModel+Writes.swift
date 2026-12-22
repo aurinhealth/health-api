@@ -8,7 +8,7 @@ extension AppModel {
     @discardableResult
     func addDrink(ml: Int, kind: String) async -> Bool {
         guard !demo else { return true }
-        write(Self.drinkItem(ml: ml, kind: kind, date: writeDay))
+        logDrink(Self.drinkItem(ml: ml, kind: kind, date: writeDay))
         return true
     }
 
@@ -17,8 +17,29 @@ extension AppModel {
     func addDrinkForUndo(ml: Int, kind: String) -> Int? {
         guard !demo else { return nil }
         let item = Self.drinkItem(ml: ml, kind: kind, date: writeDay)
-        write(item)
+        logDrink(item)
         return item.overlay?.id
+    }
+
+    /// Writes a drink; the first one of the day to reach the water goal is celebrated (DrinkGoalShow).
+    private func logDrink(_ item: OutboxItem) {
+        guard let day = item.overlay?.date else { return write(item) }
+        let before = water(on: day)
+        write(item)
+        guard let before, let after = water(on: day),
+              DrinkGoalRule.reaches(before: before.ml, after: after.ml, target: after.target),
+              DrinkGoalRule.first(day) else { return }
+        DrinkGoalShow.shared.play(ml: after.ml, target: after.target, before: before.ml, drink: item.overlay?.id,
+                                  tab: paths[tab]?.isEmpty ?? true ? tab : nil) { [weak self] id in
+            Task { _ = await self?.deleteDrink(id: id) }
+        }
+    }
+
+    /// The day's drinks and goal as a screen shows them; nil when no loaded screen has the day.
+    private func water(on day: String) -> (ml: Double, target: Double)? {
+        if let food, food.date == day { return (food.water.ml ?? 0, food.water.target ?? 2500) }
+        if let today, today.date == day { return (today.nutrition.water.ml ?? 0, today.nutrition.water.target ?? 2500) }
+        return nil
     }
 
     /// A drink from Siri or Shortcuts: always today, whatever day the app shows.
@@ -331,6 +352,7 @@ extension AppModel {
     @discardableResult
     func deleteDrink(id: Int) async -> Bool {
         guard !demo else { return true }
+        DrinkGoalShow.shared.undone(id)
         var id = id
         if id < 0 {
             guard let sent = await writes.serverId(of: id) else { writes.dropWaiting(localId: id); return true }

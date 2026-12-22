@@ -289,21 +289,24 @@ struct FoodEntryCard: View {
 
     private var card: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .firstTextBaseline) {
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack(spacing: 6) {
-                        Text(entry.name).font(.body.weight(.medium)).foregroundStyle(Palette.ink).lineLimit(2)
-                        if let app = entry.app { AppTag(name: app) }
-                        if entry.estimate == true { AIEstimateTag() }
+            HStack(spacing: 12) {
+                FoodThumb(name: entry.name)
+                HStack(alignment: .firstTextBaseline) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(spacing: 6) {
+                            Text(entry.name).font(.body.weight(.medium)).foregroundStyle(Palette.ink).lineLimit(2)
+                            if let app = entry.app { AppTag(name: app) }
+                            if entry.estimate == true { AIEstimateTag() }
+                        }
+                        if let detail = Self.detail(entry) {
+                            Text(detail).font(Typo.caption).foregroundStyle(Palette.faint)
+                        }
                     }
-                    if let detail = Self.detail(entry) {
-                        Text(detail).font(Typo.caption).foregroundStyle(Palette.faint)
+                    Spacer(minLength: 8)
+                    HStack(alignment: .firstTextBaseline, spacing: 2) {
+                        Text(Fmt.int(entry.kcal)).font(Typo.number(22)).foregroundStyle(Palette.ink)
+                        Text("kcal").font(Typo.caption).foregroundStyle(Palette.faint)
                     }
-                }
-                Spacer(minLength: 8)
-                HStack(alignment: .firstTextBaseline, spacing: 2) {
-                    Text(Fmt.int(entry.kcal)).font(Typo.number(22)).foregroundStyle(Palette.ink)
-                    Text("kcal").font(Typo.caption).foregroundStyle(Palette.faint)
                 }
             }
             HStack(spacing: 6) {
