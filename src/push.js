@@ -40,6 +40,7 @@ export function privateAlert(kind) {
   if (kind === "morning") return { title: L("Připravenost", "Readiness"), body: L("Dnešní připravenost je spočítaná.", "Today's readiness is in.") };
   if (kind === "swap") return { title: L("Kouč", "Coach"), body: L("Kouč navrhuje změnu v plánu.", "Your coach suggests a change to your plan.") };
   if (kind === "reply") return { title: L("Kouč", "Coach"), body: L("Kouč odpověděl.", "Your coach replied.") };
+  if (kind === "stretch") return { title: L("Protažení", "Stretching"), body: L("Čas na krátké protažení.", "Time for a short stretch.") };
   if (kind === "water") return { title: L("Pití", "Water"), body: L("Čas na sklenici vody.", "Time for a glass of water.") };
   return { title: L("Kouč", "Coach"), body: L("Kouč ti napsal.", "Your coach sent you a message.") };
 }

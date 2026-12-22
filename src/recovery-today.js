@@ -88,7 +88,7 @@ function tomorrowText(sessions) {
   return L(" a zítra tě čeká další trénink.", " and another workout is planned for tomorrow.");
 }
 
-const stretchTitle = sport => sport === "gym" ? L("Protažení po posilovně", "Stretch after the gym")
+export const stretchTitle = sport => sport === "gym" ? L("Protažení po posilovně", "Stretch after the gym")
   : sport === "ride" ? L("Protažení po jízdě", "Stretch after the ride")
   : sport === "run" ? L("Protažení po běhu", "Stretch after the run")
   : sport === "swim" ? L("Protažení po plavání", "Stretch after the swim")
