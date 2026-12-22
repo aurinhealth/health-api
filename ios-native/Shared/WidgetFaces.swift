@@ -35,10 +35,13 @@ enum WidgetStyle {
         return m % 60 == 0 ? "\(m / 60)\u{00A0}h" : "\(m / 60)\u{00A0}h\u{00A0}" + String(format: "%02d", m % 60)
     }
 
-    /// Water as the app writes it: "0,8 l" or "27 fl oz".
+    /// Water as the app writes it (Fmt.litres): "0.8 L", "1.45 L" or "27 fl oz";
+    /// a small l read as a 1 ("1.2 l" as 1.21) in English.
     static func water(_ ml: Double?) -> String {
         if Units.imperial { return int(Units.volume(ml ?? 0)) + "\u{00A0}" + Units.volumeUnit }
-        return decimal((ml ?? 0) / 1000) + "\u{00A0}l"
+        let litres = (ml ?? 0) / 1000
+        let digits = (litres * 10).rounded() == litres * 10 ? (litres.rounded() == litres ? 0 : 1) : 2
+        return litres.formatted(.number.precision(.fractionLength(digits)).locale(L10n.locale)) + "\u{00A0}" + (L10n.isEnglish ? "L" : "l")
     }
 
     /// The sport's figure, as Training's discs draw it (SportDisc): gym is the lifting figure.
@@ -165,6 +168,79 @@ struct SmallDialFace: View {
                         .lineLimit(2).minimumScaleFactor(0.8)
                 }
             }
+    }
+}
+
+/// Water (small): the day's water in the dial and under a hairline a strip that
+/// adds the user's glass without opening the app. The arc and the number moving
+/// on are the confirmation: a widget has no timer to take an "Added" back.
+struct WaterSmallFace: View {
+    var ml: Double
+    var target: Double
+    /// What a tap on the strip adds, ml.
+    var glass: Int
+    /// The widget's own margins, which the face runs over so the strip reaches the edges.
+    var margins: EdgeInsets
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    /// Larger text: only the amount stays in the dial, bigger (VoiceOver still reads the goal).
+    private var large: Bool { typeSize >= .xxLarge }
+    var reached: Bool { target > 0 && ml >= target }
+    /// The line under the number.
+    var note: String {
+        if reached { return L10n.tr("Cíl splněn") }
+        return target > 0 ? L10n.f("z %@", WidgetStyle.water(target)) : L10n.tr("bez cíle")
+    }
+    var spoken: String { [L10n.tr("Voda"), WidgetStyle.water(ml), note].joined(separator: ", ") }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            VStack(spacing: 4) {
+                WidgetLabel(text: L10n.tr("Voda"))
+                GeometryReader { geo in
+                    let side = max(56, min(86, geo.size.width, geo.size.height))
+                    dial(side).frame(width: geo.size.width, height: geo.size.height)
+                }
+            }
+            .padding(.top, 11)
+            .padding(.bottom, 2)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text(verbatim: spoken))
+            Rectangle().fill(Palette.muted.opacity(0.45)).frame(height: 1)
+            Button(intent: WaterControlIntent(ml: glass)) {
+                HStack(spacing: 5) {
+                    Image(systemName: "plus")
+                    Text(verbatim: Units.volumeText(Double(glass))).lineLimit(1).minimumScaleFactor(0.7)
+                }
+                .font(.system(size: large ? 20 : 15, weight: .semibold))
+                .foregroundStyle(Palette.green)
+                .widgetAccentable()
+                .frame(maxWidth: .infinity, minHeight: 44, maxHeight: 44)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(Text(verbatim: L10n.f("Přidat %@", Units.volumeText(Double(glass)))))
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .padding(EdgeInsets(top: -margins.top, leading: -margins.leading, bottom: -margins.bottom, trailing: -margins.trailing))
+    }
+
+    private func dial(_ side: CGFloat) -> some View {
+        // Without a goal a full arc would read as "goal reached".
+        WidgetDial(value: target > 0 ? ml : nil, scale: 0...max(1, target), fill: Palette.green, size: side) {
+            VStack(spacing: 0) {
+                Text(verbatim: WidgetStyle.water(ml)).font(WidgetStyle.serif(side * (large ? 0.42 : 0.34))).foregroundStyle(Palette.ink)
+                    .lineLimit(1).minimumScaleFactor(0.6)
+                    .contentTransition(.numericText())
+                    .widgetAccentable()
+                if !large {
+                    HStack(spacing: 2) {
+                        if reached { Image(systemName: "checkmark").font(.system(size: 9, weight: .semibold)).foregroundStyle(Palette.green) }
+                        Text(verbatim: note).font(WidgetStyle.serif(reached ? 11 : 12)).foregroundStyle(Palette.muted).lineLimit(1).minimumScaleFactor(0.8)
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -514,14 +590,9 @@ enum WidgetFaces {
                              captionColor: inside ? Palette.green : Palette.muted, numberColor: inside ? Palette.green : Palette.ink)
     }
 
-    /// Water drunk today against the target: "0,8 l", "of 2,5 l".
-    static func water(_ s: WidgetSnapshot) -> SmallDialFace {
-        let target = s.waterTarget ?? 0
-        let shown = WidgetStyle.water(s.waterMl)
-        // Without a goal a full arc would read as "goal reached".
-        return SmallDialFace(title: L10n.tr("Voda"), value: target > 0 ? (s.waterMl ?? 0) : nil, scale: 0...max(1, target),
-                             fill: Palette.green, number: shown,
-                             caption: target > 0 ? L10n.f("z %@", WidgetStyle.water(target)) : L10n.tr("bez cíle"))
+    /// Water drunk today against the target, with the button that adds a glass.
+    static func water(_ s: WidgetSnapshot, margins: EdgeInsets = EdgeInsets(top: 16, leading: 16, bottom: 16, trailing: 16)) -> WaterSmallFace {
+        WaterSmallFace(ml: s.waterMl ?? 0, target: s.waterTarget ?? 0, glass: s.glassMl ?? PendingDrinks.glassMl(saved: nil, imperial: Units.imperial), margins: margins)
     }
 
     /// Steps against the goal, the usual day under it: "your average 9,212 a day".
