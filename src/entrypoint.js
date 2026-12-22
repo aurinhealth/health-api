@@ -48,7 +48,7 @@ import {translateMemories} from './memory-translate.js';
 import {vo2maxView,aurinAgeView,estimateSeries,profileAge,withNorm,fitnessNormOf} from './health-estimates.js';
 import {buildDays,DAYS_MAX} from './app-days.js';
 import {buildFood} from './app-food.js';
-import {buildFoodWeek} from './app-food-week.js';
+import {buildFoodWeek,weekDay} from './app-food-week.js';
 import {normalizeProfile,effectiveProfile,keptOtherSports} from './energy-profile.js';
 import { planNote, mondayOf as skipMonday } from './deficit-guard.js';
 import {withoutProDiet} from './diet.js';
@@ -3854,6 +3854,7 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       const requested=url.searchParams.get('date'),today=localToday(),start=mondayOfDate(validTrainingDay(requested)?requested:today);
       const dates=Array.from({length:7},(_,i)=>shiftDate(start,i));
       const read=path=>app.fetch(new Request('https://internal'+path,{headers:internalAuth}),env,ctx).then(r=>r.ok?r.json():{}).catch(()=>({}));
+      const api=path=>handleDashboardApi(new Request(url.origin+path,{headers:request.headers}),env,ctx,new URL(url.origin+path),session).then(r=>r.ok?r.json():{}).catch(()=>({}));
       // One Google Health read covers the week up to today, as on /app/api/week;
       // in this week it is the Food screen's own read of today, so today's
       // target matches it. A week ahead has nothing measured and reads none.
@@ -3861,14 +3862,16 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
         dates[0]<=today?googleHealthFor(env,ctx,dates[6]<today?dates[6]:today).catch(()=>null):null]);
       const healthToday=dates.includes(today)?health:null;
       const day=async date=>{
+        // The day's drinks with the same goal as on Food; a day ahead has none yet.
+        const drinks=date>today?{}:api('/app/api/fluids?date='+date);
         const [daily,food]=await Promise.all([read('/analysis/daily?date='+date),read('/food/log?date='+date)]);
         applyEnergyBudget(daily,profile,date===today?healthToday:{today:health?.wellness?.find(w=>w.id===date)||{}});
-        const {kcal,target,trainingBonus,everyday,meals}=buildFood({date,daily,food});
+        const fluids=await drinks;
         // A day with nothing logged is "nezapsáno", not 0 kcal (app-food-week.js).
-        return {date,kcal,target,trainingBonus,everyday,logged:meals.some(m=>m.entries.length>0)};
+        return weekDay(buildFood({date,daily,food,fluids}));
       };
       // Days gone by are cached until the user changes something (the cache version).
-      const days=await mapLimit(dates,3,date=>date<today?cached(env,ctx,'food-week-day:'+date,()=>day(date),{ttl:600}):day(date));
+      const days=await mapLimit(dates,3,date=>date<today?cached(env,ctx,'food-week-day2:'+date,()=>day(date),{ttl:600}):day(date));
       return Response.json(buildFoodWeek({today,days}),{headers:{'Cache-Control':'no-store'}});
     }catch(error){return Response.json({message:error.message},{status:500})}
   }

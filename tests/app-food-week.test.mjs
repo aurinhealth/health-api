@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildFoodWeek } from "../src/app-food-week.js";
-import { dayCalories } from "../src/app-food.js";
+import { buildFoodWeek, weekDay } from "../src/app-food-week.js";
+import { dayCalories, buildFood } from "../src/app-food.js";
 
 const dates = ["2026-10-12", "2026-10-13", "2026-10-14", "2026-10-15", "2026-10-16", "2026-10-17", "2026-10-18"];
 const day = (i, kcal, target, bonus, everyday) => ({ date: dates[i], kcal, target, trainingBonus: bonus, everyday });
@@ -122,4 +122,22 @@ test("A day gone by with nothing logged is left out of what is left", () => {
   const logged = buildFoodWeek({ today: "2026-10-16", days: days.map((d, i) => i === 1 ? { ...d, kcal: 0, logged: true } : d) });
   assert.equal(logged.unlogged, 0);
   assert.equal(logged.left, 10000);
+});
+
+test("A day carries what Food → Week draws: macros, water and the workouts the target counts", () => {
+  const daily = { nutrition: { calorieTarget: 4060, macros: { protein_g: 166, carbs_g: 660, fat_g: 84 }, calorieBreakdown: {
+    restIntakeTarget: 2100, minTarget: 1890, activityAdjustment: 2800, trainingCoverage: 0.7,
+    workouts: [{ kind: "done", type: "Ride", name: "Long ride", minutes: 252, kcal: 2800 }] } } };
+  const food = { entries: [{ id: 1, recipe_title: "Oats", kcal: 680, protein_g: 20, carbs_g: 100, fat_g: 10, consumed_at: "2026-10-17T07:30" }], totals: { kcal: 680, protein_g: 20, carbs_g: 100, fat_g: 10 } };
+  const saturday = weekDay(buildFood({ date: "2026-10-17", daily, food, fluids: { hydrationMl: 2600, totalMl: 2600, target: { ml: 4400 } } }));
+  assert.equal(saturday.logged, true);
+  assert.equal(saturday.minimum, 1890);
+  assert.deepEqual(saturday.macros.carbs, { eaten: 100, target: 660 });
+  assert.deepEqual(saturday.water, { ml: 2600, target: 4400 });
+  assert.deepEqual(saturday.workouts, [{ kind: "done", type: "Ride", name: "Long ride", minutes: 252, kcal: 1960 }]);
+  assert.equal(saturday.everyday + saturday.workouts[0].kcal, saturday.target, "the parts add up");
+  const week = buildFoodWeek({ today: "2026-10-17", days: dates.map((d, i) => i === 5 ? saturday : day(i, 2100, 2100, 0, 2100)) });
+  assert.deepEqual(week.days[5].workouts, saturday.workouts);
+  assert.deepEqual(week.days[5].water, saturday.water);
+  assert.equal("macros" in week.days[0], false, "an older kept day has none");
 });

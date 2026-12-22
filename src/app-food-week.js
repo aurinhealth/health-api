@@ -5,6 +5,25 @@
 
 const num = v => (v === null || v === undefined || v === "" || !Number.isFinite(Number(v)) ? null : Number(v));
 
+/** One day of the week from the Food screen's own day (buildFood). What Food → Week draws besides the calories: the macros, the water and the workouts the target counts. */
+export function weekDay(food) {
+  const macro = key => ({ eaten: num(food.macros?.[key]?.eaten), target: num(food.macros?.[key]?.target) });
+  const water = food.water || {};
+  return {
+    date: food.date,
+    kcal: food.kcal,
+    target: food.target,
+    trainingBonus: food.trainingBonus,
+    everyday: food.everyday,
+    logged: food.meals.some(m => m.entries.length > 0),
+    minimum: num(food.minimumKcal),
+    macros: { carbs: macro("carbs"), protein: macro("protein"), fat: macro("fat") },
+    ...(num(water.target) != null ? { water: { ml: num(water.ml) ?? 0, target: num(water.target) } } : {}),
+    // Only the part of its burn the target counts, so the day's parts add up.
+    workouts: (food.targetParts?.items || []).map(w => ({ kind: w.kind, type: w.type, name: w.name, minutes: w.minutes, kcal: w.counted }))
+  };
+}
+
 // days: [{ date, kcal, target, trainingBonus, everyday, logged }] for Monday
 // to Sunday, as buildFood returns them (logged: false when nothing was
 // logged); today: the user's local date.
@@ -25,6 +44,10 @@ export function buildFoodWeek({ today, days }) {
       // Nothing is eaten on a day still ahead (meals planned there are not eaten yet).
       eaten: ahead || unlogged ? null : Math.round(num(d?.kcal) ?? 0),
       ahead,
+      ...(d.minimum != null ? { minimum: d.minimum } : {}),
+      ...(d.macros ? { macros: d.macros } : {}),
+      ...(d.water ? { water: d.water } : {}),
+      ...(d.workouts?.length ? { workouts: d.workouts } : {}),
       ...(unlogged ? { unlogged: true } : {})
     };
   });
