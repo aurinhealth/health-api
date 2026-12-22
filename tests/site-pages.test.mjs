@@ -142,35 +142,29 @@ test('Czech homepage keeps local links, sample values and launch state on both h
     for(const text of ['<html lang="cs"','href="/cs/#today"','href="/cs/privacy"','href="/cs/terms"','hreflang="en" href="/"','href="https://aurin.health/cs/"','"inLanguage":"cs"','8,2&nbsp;km','7&nbsp;h 12&nbsp;min','350&nbsp;kcal','Proč dnes méně dřepů?','Co je zdarma?','AI kouč','Které svaly','Přes Apple Health'])assert.ok(html.includes(text),text);
     const hero=html.split('<section class="hero">')[1].split('</section>')[0];
     assert.doesNotMatch(hero,/Free|Aurin Pro|Coming soon|Download on the App Store/);
-    if(host==='aurin.health'){
-      assert.match(hero,/Brzy v App Storu/);
-      assert.doesNotMatch(html,/apps\.apple\.com|qr-app-store|downloadUrl/);
-    }else{
-      assert.ok(hero.includes(APP_STORE_URL));
-      assert.match(hero,/qr-app-store/);
-      assert.match(hero,/Stáhnout v App Storu/);
-      assert.doesNotMatch(html,/Brzy v App Storu/);
-    }
+    assert.ok(hero.includes(APP_STORE_URL));
+    assert.match(hero,/qr-app-store/);
+    assert.match(hero,/Stáhnout v App Storu/);
+    assert.doesNotMatch(html,/Brzy v App Storu/);
+    assert.ok(html.includes('"downloadUrl":"'+APP_STORE_URL+'"'));
   }
 });
 
-test('before launch only staging advertises a download, including shared navigation and 404',async()=>{
+test('production and staging link directly to the App Store from all shared navigation',async()=>{
   for(const page of [overviewPage,privacyPage,termsPage,supportPage,healthDataPage,notFoundPage]){
-    for(const host of ['aurin.health','staging.aurin.health.example.org']){
-      const html=await page(new Request('https://'+host+'/?store=true')).text();
-      assert.doesNotMatch(html,/apps\.apple\.com|downloadUrl|qr-app-store|Download on the App Store|Get the app/);
-      assert.ok(html.includes('href="/#how"'));
+    for(const host of ['aurin.health','staging.aurin.health']){
+      const html=await page(new Request('https://'+host+'/')).text();
+      assert.ok(html.includes('href="'+APP_STORE_URL+'"'));
+      assert.doesNotMatch(html,/Coming soon to the App Store/);
     }
-    const preview=await page(new Request('https://staging.aurin.health/')).text();
-    assert.ok(preview.includes('href="'+APP_STORE_URL+'"'));
   }
   const home=await overviewPage().text();
-  assert.match(home,/Coming soon to the App Store/);
+  assert.match(home,/qr-app-store/);
   assert.match(home,/id="how"/);
 });
 
 test('the overview speaks English and leads to the App Store, with no waitlist left',async()=>{
-  const en=await overviewPage(new Request('https://staging.aurin.health/')).text();
+  const en=await overviewPage(new Request('https://aurin.health/')).text();
   assert.match(en,/src="\/site\/qr-app-store\.svg"/);
   assert.ok(en.includes('"downloadUrl":"'+APP_STORE_URL+'"'));
   assert.doesNotMatch(en,/Coming soon/);

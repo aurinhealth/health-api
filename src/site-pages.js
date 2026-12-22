@@ -303,8 +303,7 @@ const mark = width => `<svg class="mark" viewBox="6 10 88 80" width="${width}" h
 
 // The App Store: the official badge (Apple's artwork, unchanged, once on the page: black on the light site, white
 // in dark mode) in the hero, plain "Get the app" buttons in the nav and at the end.
-// Enable only once the listing is public. Staging previews the complete launch page.
-const APP_STORE_LIVE = false;
+const APP_STORE_LIVE = true;
 const soon = cs => `<span class="soon">${cs ? "Brzy v App Storu" : "Coming soon to the App Store"}</span>`;
 export const APP_STORE_URL = 'https://apps.apple.com/app/id6827125354';
 const BADGE_IMG = '<img src="/site/badges/app-store-black.svg" alt="Download on the App Store" width="156" height="52">';
