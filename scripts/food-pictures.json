@@ -266,7 +266,7 @@
     "sushi": ["sushi", "maki", "nigiri"],
     "wrap": ["wrap", "wraps", "burrito", "taco", "tacos", "kebab", "gyros", "doner", "fajita", "fajitas", "quesadilla"],
     "yogurt": ["yogurt", "yoghurt", "yogurts", "jogurt", "jogurty", "joghurt", "yaourt", "yogur"],
-    "ready-meal": ["lasagne", "lasagna", "risotto", "rizoto", "paella", "stir fry", "casserole", "moussaka", "svickova", "segedin", "knedliky", "knedlik", "dumplings", "gnocchi", "noky", "halusky", "zapecene testoviny", "chilli con carne", "chili con carne", "poke", "buddha bowl", "ravioli", "tortellini"]
+    "ready-meal": ["mac and cheese", "macaroni and cheese", "egg fried rice", "fried rice", "butter chicken", "smazena ryze", "lasagne", "lasagna", "risotto", "rizoto", "paella", "stir fry", "casserole", "moussaka", "svickova", "segedin", "knedliky", "knedlik", "dumplings", "gnocchi", "noky", "halusky", "zapecene testoviny", "chilli con carne", "chili con carne", "poke", "buddha bowl", "ravioli", "tortellini"]
   },
   "foods": {
     "almond-butter": ["almond butter", "mandlove maslo", "mandelmus"],
@@ -356,7 +356,7 @@
     "green-beans": ["green beans", "zelene fazolky", "fazolky", "grune bohnen", "haricots verts", "judias verdes"],
     "green-pepper": ["green pepper", "zelena paprika"],
     "green-tea": ["green tea", "zeleny caj", "gruner tee", "the vert", "te verde", "matcha"],
-    "ham": ["ham", "sunka", "prosciutto", "schinken", "jambon", "jamon"],
+    "ham": ["ham", "sunka", "kureci sunka", "chicken ham", "kruti sunka", "turkey ham", "prosciutto", "schinken", "jambon", "jamon"],
     "hazelnuts": ["hazelnuts", "hazelnut", "liskove orechy", "haselnusse", "noisettes", "avellanas"],
     "herbal-tea": ["herbal tea", "bylinny caj", "ovocny caj", "matovy caj", "fruit tea", "rooibos"],
     "honey": ["honey", "med", "honig", "miel"],
@@ -364,7 +364,7 @@
     "iceberg": ["iceberg", "lettuce", "ledovy salat", "hlavkovy salat"],
     "jam": ["jam", "marmalade", "dzem", "marmelada", "zavarenina", "konfiture", "confiture", "mermelada"],
     "kale": ["kale", "kaderavek", "kapusta"],
-    "kefir": ["kefir", "podmasli", "acidofilni mleko"],
+    "kefir": ["kefir", "buttermilk", "podmasli", "acidofilni mleko"],
     "ketchup": ["ketchup", "kecup"],
     "kidney-beans": ["kidney beans", "beans", "cervene fazole", "fazole", "bohnen", "haricots rouges", "alubias"],
     "kiwi": ["kiwi"],
@@ -482,7 +482,7 @@
   "kinds": {
     "meat": ["meat", "maso", "fleisch", "viande", "carne", "duck", "kachna", "husa", "veal", "teleci", "kralik", "zverina", "schnitzel", "rizek", "sekana", "karbanatek", "jerky"],
     "fish": ["fish", "ryba", "ryby", "fisch", "poisson", "pescado", "seafood", "sushi grade", "kapr", "candat", "rybi*"],
-    "dairy": ["dairy", "camembert", "hermelin", "brie", "niva", "tvaruzky", "syrovy", "syrova", "balkansky", "halloumi", "mascarpone", "mlecny*"],
+    "dairy": ["dairy", "camembert", "hermelin", "brie", "niva", "tvaruzky", "syrovy", "syrova", "balkansky", "halloumi", "mascarpone", "mlecny*", "tvarohov*"],
     "bakery": ["bakery", "pastry", "pecivo", "bagetka", "focaccia", "ciabatta", "pretzel", "preclik", "loupak", "kolacek", "gebackt"],
     "pasta-grains": ["grains", "obiloviny", "polenta", "spelt", "spalda", "semolina", "krupice", "amaranth", "orzo"],
     "fruit": ["fruit", "fruits", "ovoce", "ovocny*", "obst", "fruta", "berries", "papaya", "figs", "fiky", "rybiz", "angrest", "lychee", "persimmon", "kaki", "passion fruit"],

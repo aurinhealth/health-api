@@ -204,21 +204,42 @@ struct DrinkGoalHome: ViewModifier {
         content
             .opacity(away ? 0 : 1)
             .animation(.linear(duration: 0.1), value: away)
-            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame in
-                if live { DrinkGoalPlaces.shared.figure(frame, on: panel) }
-            }
-            .onDisappear { if live { DrinkGoalPlaces.shared.figure(nil, on: panel) } }
+            .modifier(DrinkGoalPlace(card: nil, panel: panel, live: live))
     }
 }
 
-/// A card the rain falls on and the vines climb.
-struct DrinkGoalCard: ViewModifier {
-    let id: String
+/// Tells the celebration where the figure (`card` nil) or a card stands: rain falls on the cards and vines climb them.
+struct DrinkGoalPlace: ViewModifier {
+    let card: String?
     let panel: WidgetPanel
+    var live = true
+    /// The day before or after, drawn beside the open one for the swipe, has the same cards.
+    @Environment(\.dayPage) private var dayPage
+    @State private var spot = Spot()
+
+    /// Kept outside the view's state: it changes with every point of scrolling.
+    @MainActor private final class Spot {
+        let owner = UUID()
+        var frame: CGRect?
+    }
+
+    private var counts: Bool { live && dayPage == nil }
 
     func body(content: Content) -> some View {
         content
-            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { DrinkGoalPlaces.shared.card(id, $0, on: panel) }
-            .onDisappear { DrinkGoalPlaces.shared.card(id, nil, on: panel) }
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame in
+                spot.frame = frame
+                put()
+            }
+            // Back from a page over it: it stands where it stood, so no change comes.
+            .onAppear { put() }
+            .onChange(of: counts) { _, now in now ? put() : remove() }
+            .onDisappear { remove() }
     }
+
+    private func put() {
+        if counts, let frame = spot.frame { DrinkGoalPlaces.shared.put(frame, card: card, on: panel, owner: spot.owner) }
+    }
+
+    private func remove() { DrinkGoalPlaces.shared.remove(card: card, on: panel, owner: spot.owner) }
 }

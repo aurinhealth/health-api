@@ -12,6 +12,7 @@ final class FoodPictureTests: XCTestCase {
             ("Chicken soup", "soup"), ("Kuřecí polévka", "soup"), ("Rýže s kuřecím masem", "rice"),
             ("Ovesná kaše s jogurtem", "porridge"), ("Řecký jogurt bílý", "greek-yogurt"), ("Banana bread", "cake"),
             ("Rice cakes with peanut butter", "rice-cake"), ("Sugar free cola", "cola"),
+            ("Butter chicken", "ready-meal"), ("Kuřecí šunka", "ham"),
             // Other languages the app speaks.
             ("Hähnchenbrust mit Reis", "chicken-breast"), ("Œufs brouillés", "scrambled-eggs"),
             // Only its kind, or nothing.

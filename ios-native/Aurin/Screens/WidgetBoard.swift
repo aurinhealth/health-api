@@ -170,11 +170,11 @@ struct WidgetBoard: View {
                 }
                 .onDrop(of: [UTType.text], delegate: WidgetDropDelegate(target: item.kind, items: itemsBinding, dragging: $dragging))
         } else if item.kind.fixed, let page {
-            page(item.kind).modifier(DrinkGoalCard(id: item.kind.rawValue, panel: panel))
+            page(item.kind).modifier(DrinkGoalPlace(card: item.kind.rawValue, panel: panel))
         } else {
             // Held like a home screen widget: its menu.
             PanelWidget(item: item, data: data)
-                .modifier(DrinkGoalCard(id: item.kind.rawValue, panel: panel))
+                .modifier(DrinkGoalPlace(card: item.kind.rawValue, panel: panel))
                 .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 22, style: .continuous))
                 .contextMenu {
                     Button(action: startEditing) {

@@ -27,10 +27,9 @@ extension AppModel {
         let before = water(on: day)
         write(item)
         guard let before, let after = water(on: day),
-              DrinkGoalRule.reaches(before: before.ml, after: after.ml, target: after.target),
-              DrinkGoalRule.first(day) else { return }
-        DrinkGoalShow.shared.play(ml: after.ml, target: after.target, before: before.ml, drink: item.overlay?.id,
-                                  tab: paths[tab]?.isEmpty ?? true ? tab : nil) { [weak self] id in
+              DrinkGoalRule.reaches(before: before.ml, after: after.ml, target: after.target) else { return }
+        DrinkGoalShow.shared.play(day: day, ml: after.ml, target: after.target, before: before.ml, drink: item.overlay?.id,
+                                  tab: paths[tab]?.isEmpty ?? true ? tab : nil, covered: writesToday) { [weak self] id in
             Task { _ = await self?.deleteDrink(id: id) }
         }
     }

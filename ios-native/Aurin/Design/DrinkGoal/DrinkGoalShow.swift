@@ -39,30 +39,37 @@ final class DrinkGoalShow {
 
     @ObservationIgnored private var window: DrinkGoalWindow?
     @ObservationIgnored private var run: Task<Void, Never>?
+    /// The drink being celebrated, also in the moment before the scene starts.
+    @ObservationIgnored private var waiting: Int?
     @ObservationIgnored private var undo: (Int) -> Void = { _ in }
 
-    /// The drink `drink` reached the goal. `tab`: the page under it, nil when another page is over it.
-    func play(ml: Double, target: Double, before: Double, drink: Int?, tab: AppTab?, undo: @escaping (Int) -> Void) {
-        let defaults = UserDefaults.standard
-        guard UIApplication.shared.applicationState == .active, let main = Self.mainWindow, let windowScene = main.windowScene else { return }
+    /// The drink `drink` brought `day` to its goal; plays once for each day.
+    /// `tab`: the page under it, nil when another page is over it. `covered`: the "+" card lies over the page.
+    func play(day: String, ml: Double, target: Double, before: Double, drink: Int?, tab: AppTab?, covered: Bool, undo: @escaping (Int) -> Void) {
+        guard !DrinkGoalRule.celebrated(day) else { return }
         stop()
         self.undo = undo
         takenBack = nil
+        waiting = drink
+        let defaults = UserDefaults.standard
         let figure = DrinkFigureKind.from(defaults.string(forKey: DrinkFigureKind.storageKey) ?? "")
         let scene = GoalScene(rawValue: figure.rawValue) ?? .whale
-        // The sheet the drink came from closes first.
-        let wait = main.rootViewController?.presentedViewController == nil ? 0.05 : 0.45
         run = Task { [weak self] in
             var heads: GoalBlooms?
             if scene == .flower { heads = await Task.detached(priority: .userInitiated) { GoalBlooms.load() }.value }
-            try? await Task.sleep(for: .seconds(wait))
-            guard let self, !Task.isCancelled else { return }
-            let places = tab.map { DrinkGoalPlaces.shared.visible(tab: $0, screen: main.bounds) }
+            // A pick from the icon's menu logs the drink while the app is still opening.
+            for _ in 0..<30 where Self.mainWindow == nil && !Task.isCancelled { try? await Task.sleep(for: .seconds(0.1)) }
+            // The sheet the drink came from closes first.
+            let sheet = Self.mainWindow?.rootViewController?.presentedViewController != nil
+            try? await Task.sleep(for: .seconds(sheet ? 0.45 : 0.05))
+            guard let self, !Task.isCancelled, let main = Self.mainWindow, let windowScene = main.windowScene,
+                  DrinkGoalRule.first(day) else { return }
+            // Under the "+" card nobody would see words written on the page.
+            let still = Self.still || scene == .line
+            let places = still && covered ? nil : tab.map { DrinkGoalPlaces.shared.visible(tab: $0, screen: main.bounds) }
             let home = places?.figure
-            let quiet = UIAccessibility.isReduceMotionEnabled || LowPower.shared.on
-                || defaults.object(forKey: DrinkFigureKind.animateKey) as? Bool == false
-                // The line celebrates on its card; off the screen only the words are left of it.
-                || (scene == .line && home == nil)
+            // The line celebrates on its card; off the screen only the words are left of it.
+            let quiet = Self.still || (scene == .line && home == nil)
             let party = Party(scene: scene, quiet: quiet, ml: ml, from: min(1, before / target), drink: drink,
                               home: home, cards: places?.cards ?? [], start: Date(), blooms: heads)
             self.party = party
@@ -89,7 +96,7 @@ final class DrinkGoalShow {
 
     /// A drink was taken back, here or on its card.
     func undone(_ drink: Int) {
-        guard party?.drink == drink else { return }
+        guard waiting == drink else { return }
         takenBack = drink
         stop()
     }
@@ -100,7 +107,13 @@ final class DrinkGoalShow {
         close()
     }
 
+    /// The words without the scene.
+    private static var still: Bool {
+        UIAccessibility.isReduceMotionEnabled || LowPower.shared.on || UserDefaults.standard.object(forKey: DrinkFigureKind.animateKey) as? Bool == false
+    }
+
     private func close() {
+        waiting = nil
         window?.isHidden = true
         window = nil
         if party != nil { party = nil }
@@ -118,17 +131,30 @@ final class DrinkGoalShow {
 @MainActor
 final class DrinkGoalPlaces {
     static let shared = DrinkGoalPlaces()
-    private var figures: [WidgetPanel: CGRect] = [:]
-    private var cards: [WidgetPanel: [String: CGRect]] = [:]
+    private struct Place { let owner: UUID, frame: CGRect }
+    private var figures: [WidgetPanel: Place] = [:]
+    private var cards: [WidgetPanel: [String: Place]] = [:]
 
-    func figure(_ frame: CGRect?, on panel: WidgetPanel) { figures[panel] = frame }
-    func card(_ id: String, _ frame: CGRect?, on panel: WidgetPanel) { cards[panel, default: [:]][id] = frame }
+    /// `card`: nil for the figure itself.
+    func put(_ frame: CGRect, card: String?, on panel: WidgetPanel, owner: UUID) {
+        let place = Place(owner: owner, frame: frame)
+        if let card { cards[panel, default: [:]][card] = place } else { figures[panel] = place }
+    }
+
+    /// Only the view that put it there takes it away: its replacement may have come first.
+    func remove(card: String?, on panel: WidgetPanel, owner: UUID) {
+        if let card {
+            if cards[panel]?[card]?.owner == owner { cards[panel]?[card] = nil }
+        } else if figures[panel]?.owner == owner {
+            figures[panel] = nil
+        }
+    }
 
     /// What of it can be seen on the open page.
     func visible(tab: AppTab, screen: CGRect) -> (figure: CGRect?, cards: [CGRect]) {
         guard let panel = [WidgetPanel.today, .health, .training, .food].first(where: { $0.tab == tab }) else { return (nil, []) }
-        let figure = figures[panel].flatMap { screen.insetBy(dx: 0, dy: 50).contains(CGPoint(x: $0.midX, y: $0.midY)) ? $0 : nil }
-        let shown = (cards[panel] ?? [:]).values
+        let figure = figures[panel].map(\.frame).flatMap { screen.insetBy(dx: 0, dy: 50).contains(CGPoint(x: $0.midX, y: $0.midY)) ? $0 : nil }
+        let shown = (cards[panel] ?? [:]).values.map(\.frame)
             .filter { $0.width > screen.width * 0.7 && $0.height > 30 && $0.height < 390 && $0.maxY > 70 && $0.minY < screen.height * 0.9 }
             .sorted { ($0.minY, $0.minX) < ($1.minY, $1.minX) }
         return (figure, shown)

@@ -117,6 +117,29 @@ final class DrinkGoalTests: XCTestCase {
         }
     }
 
+    /// A card that goes away does not take the place of the one that came instead of it.
+    func testPlacesOnThePage() {
+        let places = DrinkGoalPlaces(), old = UUID(), new = UUID(), screen = CGRect(x: 0, y: 0, width: 393, height: 852)
+        let frame = CGRect(x: 30, y: 600, width: 96, height: 96)
+        places.put(CGRect(x: 30, y: 400, width: 96, height: 96), card: nil, on: .food, owner: old)
+        places.put(frame, card: nil, on: .food, owner: new)
+        places.remove(card: nil, on: .food, owner: old)
+        XCTAssertEqual(places.visible(tab: .food, screen: screen).figure, frame)
+        XCTAssertNil(places.visible(tab: .today, screen: screen).figure, "each page has its own")
+        places.put(frame.offsetBy(dx: 0, dy: 400), card: nil, on: .food, owner: new)
+        XCTAssertNil(places.visible(tab: .food, screen: screen).figure, "scrolled off the screen")
+    }
+
+    /// Taken back on its card in the moment before the scene starts.
+    func testUndoBeforeTheStart() async throws {
+        let model = try almostThere()
+        let id = try XCTUnwrap(model.addDrinkForUndo(ml: 250, kind: "water"))
+        _ = await model.deleteDrink(id: id)
+        try await Task.sleep(for: .milliseconds(400))
+        XCTAssertNil(show.party)
+        XCTAssertFalse(DrinkGoalRule.celebrated(AppModel.localDate(Date())), "the goal is still ahead")
+    }
+
     func testFlowerHeadsAreInTheApp() {
         XCTAssertEqual(GoalBlooms.load()?.images.count, 72)
     }
