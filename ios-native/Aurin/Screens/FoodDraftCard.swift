@@ -165,7 +165,8 @@ struct FoodDraftCard: View {
 
     private func amountText(_ amount: Double, _ product: FoodProduct) -> String {
         let n = amount.rounded() == amount ? String(Int(amount)) : String(format: "%.1f", amount)
-        return n + " " + (product.perPortion ? L10n.tr("porce") : product.nutrition_basis == "ml" ? "ml" : "g")
+        if !product.perPortion, product.nutrition_basis == "ml" { return Units.volumeText(amount) }
+        return n + " " + (product.perPortion ? L10n.tr("porce") : "g")
     }
 
     private func macro(_ letter: String, _ grams: Double, _ color: Color) -> some View {

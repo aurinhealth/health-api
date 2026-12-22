@@ -446,9 +446,9 @@ struct CoachAction: Decodable, Equatable, Identifiable {
             return [foodName, meal.isEmpty ? nil : meal, fromKcal.map { Fmt.int($0) + " kcal" }].compactMap { $0 }.joined(separator: ", ")
         case "food_move": return [foodName, fromKcal.map { Fmt.int($0) + " kcal" }].compactMap { $0 }.joined(separator: ", ")
         case "food_portion": return foodName
-        case "fluid_add": return [foodName, ml.map { Fmt.int($0) + " ml" }].compactMap { $0 }.joined(separator: " ")
+        case "fluid_add": return [foodName, ml.map { Units.volumeText($0) }].compactMap { $0 }.joined(separator: " ")
         // "Voda 500 ml, 13:05"
-        case "fluid_delete": return [[foodName, ml.map { Fmt.int($0) + " ml" }].compactMap { $0 }.joined(separator: " "), time.map { ClockText.format($0) }].compactMap { $0 }.joined(separator: ", ")
+        case "fluid_delete": return [[foodName, ml.map { Units.volumeText($0) }].compactMap { $0 }.joined(separator: " "), time.map { ClockText.format($0) }].compactMap { $0 }.joined(separator: ", ")
         // "12. prášek, so 28. 11.".
         case "pill_log", "pill_clear": return [number.map { L10n.f("%@. prášek", String($0)) }, day].compactMap { $0 }.joined(separator: ", ")
         case "activity_merge": return [activityName, otherName].compactMap { $0 }.joined(separator: " + ")
@@ -459,7 +459,7 @@ struct CoachAction: Decodable, Equatable, Identifiable {
         // "Sweet spot 3×15, pá 27. 11., 17:30, 8 z 10"
         case "effort": return [activityName, day, time.map { ClockText.format($0) }, rpe.map { L10n.f("%d z 10", Int($0)) }].compactMap { $0 }.joined(separator: ", ")
         // "74,2 kg, minule 74,8 kg"
-        case "weight": return [kg.map { Fmt.decimal($0) + " kg" }, lastKg.map { L10n.f("minule %@", Fmt.decimal($0) + " kg") }].compactMap { $0 }.joined(separator: ", ")
+        case "weight": return [kg.map { Units.weightText($0) }, lastKg.map { L10n.f("minule %@", Units.weightText($0)) }].compactMap { $0 }.joined(separator: ", ")
         // "Alkohol 2, do 21:40", "Sauna Ano", "Nálada 4 z 5"
         case "journal":
             let value: String? = switch itemType {
