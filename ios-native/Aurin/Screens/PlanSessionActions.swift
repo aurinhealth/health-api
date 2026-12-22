@@ -231,8 +231,8 @@ enum PlanSessionActions {
         do {
             return try await move(model, session: session, to: other.date, time: time)
         } catch {
-            // The second half failed: the other one goes back, so the two never share a day.
-            try? await moveBack(model, session: other, from: session.date)
+            // The second half failed: the other one goes back, so the two don't share a day.
+            try await finishBack(model, session: other, from: session.date)
             throw error
         }
     }
@@ -245,7 +245,30 @@ enum PlanSessionActions {
             return
         }
         try await moveBack(model, session: session, from: other.date)
-        try await moveBack(model, session: other, from: session.date)
+        try await finishBack(model, session: other, from: session.date)
+    }
+
+    /// The second half of a way back. When it fails too, the two may share a
+    /// day; a lost answer can also hide a move that worked, so the message
+    /// names no day and sends the user to look.
+    @MainActor
+    private static func finishBack(_ model: AppModel, session: WeekSession, from date: String) async throws {
+        do { try await persist { try await moveBack(model, session: session, from: date) } } catch {
+            await model.refreshTraining()
+            throw APIError.message(L10n.tr("Prohození se nedokončilo. Podívej se, na kterém dni oba tréninky jsou, a případně jeden přesuň."))
+        }
+    }
+
+    /// The half of a swap that must not be left undone: up to three tries, a
+    /// pause between them, for a moment without signal.
+    @MainActor
+    static func persist(tries: Int = 3, pause: Duration = .seconds(1), _ work: @MainActor () async throws -> Void) async throws {
+        for attempt in 1...max(tries, 1) {
+            do { return try await work() } catch {
+                if attempt >= tries { throw error }
+                try? await Task.sleep(for: pause)
+            }
+        }
     }
 
     /// A gym session, planned in the app or as a strength event in Intervals.icu.

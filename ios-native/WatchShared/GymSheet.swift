@@ -319,7 +319,8 @@ struct GymDay: Decodable, Equatable {
         // The plan's letter of the set it copies, not what was chosen in it.
         if GymIntensity.letter(cell(row, 14)) == "F" || GymIntensity.letter(cell(row, 14)) == "PR" { row[14] = .string("H") }
         // By the sets still to do, as the picker (GymExercise.sidesAhead).
-        let open = list[offset].filter { !Self.isDone(cell($0, 8)) && !Self.isWarmupRow($0) }
+        let sets = list[offset]
+        let open = sets.indices.filter { !Self.isDone(cell(sets[$0], 8)) && !Self.isWarmupRow(sets[$0]) && !otherSideDone(sets, $0) }.map { sets[$0] }
         if sided(open.isEmpty ? list[offset] : open) {
             row[13] = .string("L"); list[offset].append(row)
             row[13] = .string("P"); list[offset].append(row)
@@ -448,26 +449,31 @@ struct GymDay: Decodable, Equatable {
 
     /// "Každá strana zvlášť": the sets not done yet (warm-ups too) become an
     /// L and a P row each; back to "Obě strany najednou" keeps one row per
-    /// set. Done sets stay as they were logged.
+    /// set. Done sets stay as they were logged, and a set with one side done
+    /// keeps the other side to do: as one row it came back as a second set 1.
     /// Returns the rows it put in (each P row after its L row), as they now
-    /// stand, so what the screen keeps by row can follow.
+    /// stand, or took out, as they stood before, so what the screen keeps by
+    /// row can follow.
     @discardableResult
     mutating func setSides(at offset: Int, _ on: Bool) -> [Int] {
         var (list, rest) = blocks
         guard list.indices.contains(offset) else { return [] }
         let start = Self.firstSetRow + list[..<offset].reduce(0) { $0 + $1.count }
-        var out: [[JSONValue]] = [], added: [Int] = []
-        for var row in list[offset] {
+        var out: [[JSONValue]] = [], moved: [Int] = []
+        for (i, set) in list[offset].enumerated() {
+            var row = set
             while row.count < Self.columns.count { row.append(.string("")) }
             let side = cell(row, 13) ?? ""
             guard !Self.isDone(cell(row, 8)) else { out.append(row); continue }
             if on, side.isEmpty {
                 row[13] = .string("L"); out.append(row)
-                row[13] = .string("P"); added.append(start + out.count); out.append(row)
-            } else if !on, !side.isEmpty {
+                row[13] = .string("P"); moved.append(start + out.count); out.append(row)
+            } else if !on, !side.isEmpty, !otherSideDone(list[offset], i) {
                 // The L row stands for the set; the P row goes.
-                if side == "L" || !out.contains(where: { Self.rowType($0) == Self.rowType(row) && cell($0, 2) == cell(row, 2) && !Self.isDone(cell($0, 8)) }) {
+                if side == "L" || otherSide(list[offset], i) == nil {
                     row[13] = .string(""); out.append(row)
+                } else {
+                    moved.append(start + i)
                 }
             } else {
                 out.append(row)
@@ -475,7 +481,21 @@ struct GymDay: Decodable, Equatable {
         }
         list[offset] = out
         write(list, rest)
-        return added
+        return moved
+    }
+
+    /// The place of the other side's row of the same set: the first L with the
+    /// first P of its kind and number, the second with the second (drop sets
+    /// share their number).
+    private func otherSide(_ rows: [[JSONValue]], _ i: Int) -> Int? {
+        guard let side = cell(rows[i], 13), ["L", "P"].contains(side) else { return nil }
+        let same = rows.indices.filter { Self.rowType(rows[$0]) == Self.rowType(rows[i]) && cell(rows[$0], 2) == cell(rows[i], 2) }
+        let mine = same.filter { cell(rows[$0], 13) == side }, other = same.filter { cell(rows[$0], 13) == (side == "L" ? "P" : "L") }
+        return mine.firstIndex(of: i).flatMap { $0 < other.count ? other[$0] : nil }
+    }
+
+    private func otherSideDone(_ rows: [[JSONValue]], _ i: Int) -> Bool {
+        otherSide(rows, i).map { Self.isDone(cell(rows[$0], 8)) } ?? false
     }
 
     /// Adds an exercise at the end: its work sets with the planned reps.
@@ -539,8 +559,20 @@ struct GymExercise: Equatable, Identifiable {
     /// sides before a switch back to both sides keeps its L and P rows, so
     /// bySides alone would keep "Každá strana zvlášť" picked.
     var sidesAhead: Bool {
-        let open = sets.filter { !$0.done && !$0.warmup }
+        let open = switchable
         return open.isEmpty ? bySides : open.contains { $0.side != nil }
+    }
+    /// The sets still to do that can go the other way: not a side whose other
+    /// side is done, it stays by sides (GymDay.setSides).
+    var switchable: [GymSet] {
+        sets.filter { set in
+            guard !set.done, !set.warmup else { return false }
+            guard let side = set.side else { return true }
+            let same = sets.filter { !$0.warmup && $0.drop == set.drop && $0.number == set.number }
+            let mine = same.filter { $0.side == side }, other = same.filter { $0.side != nil && $0.side != side }
+            guard let i = mine.firstIndex(where: { $0.row == set.row }), i < other.count else { return true }
+            return !other[i].done
+        }
     }
 }
 

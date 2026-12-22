@@ -1121,7 +1121,9 @@ struct CoachView: View {
     /// not counted), the others go to the coach as typed.
     /// `again`: Try again under one that failed; a draft typed meanwhile stays.
     private func ask(_ prompt: CoachTopicPrompt, again: Bool = false) async {
-        guard let intent = prompt.intent, !model.demo, !sending else {
+        // A second tap before the topics hide: the first question is on its way, the draft in the field stays.
+        guard !sending else { return }
+        guard let intent = prompt.intent, !model.demo else {
             input = prompt.text
             await send()
             return
@@ -1949,8 +1951,8 @@ struct WorkoutPreviewBlock: View {
                             HStack(spacing: 12) {
                                 Text(verbatim: "\(max(1, e.sets))×\(e.reps)")
                                 if let old = was[e.name], !old.isEmpty, old != e.kg, !e.kg.isEmpty {
-                                    Text(verbatim: "\(old) → \(e.kg) kg").foregroundStyle(Palette.green).fontWeight(.semibold)
-                                } else if !e.kg.isEmpty { Text(verbatim: "\(e.kg) kg") }
+                                    Text(verbatim: "\(LiftWeight.shown(old) ?? old) → \(LiftWeight.shown(e.kg) ?? e.kg) \(LiftWeight.unit())").foregroundStyle(Palette.green).fontWeight(.semibold)
+                                } else if !e.kg.isEmpty { Text(verbatim: "\(LiftWeight.shown(e.kg) ?? e.kg) \(LiftWeight.unit())") }
                             }
                             .foregroundStyle(Palette.secondary).monospacedDigit()
                         }

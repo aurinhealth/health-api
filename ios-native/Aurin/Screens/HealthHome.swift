@@ -264,7 +264,11 @@ struct AurinAgeHero: View {
             return L10n.tr(noWearable ? "Další krok k odhadu Aurin age: připoj hodinky nebo prsten a dej si 20 minut v kuse na kole s wattmetrem nebo běhu venku."
                                       : "Další krok k odhadu Aurin age: jeden odhad VO2max. Stačí 20 minut v kuse na kole s wattmetrem a tepem, nebo běh venku s hodinkami.")
         }
-        return L10n.tr("Další krok k odhadu Aurin age: týden spánku s hodinkami nebo pravidelná posilovna.")
+        // The comparison group is missing: outside 20 to 79, or no age or sex in the profile.
+        if health.vo2max?.compared == nil {
+            return L10n.tr("Aurin age se ukazuje od 20 let a potřebuje tvůj věk a pohlaví v Nastavení.")
+        }
+        return L10n.tr("Další krok k odhadu Aurin age: aspoň 10 nocí s hodinkami za 30 dní, nebo pravidelná posilovna.")
     }
 
     private func unlock() {
@@ -517,6 +521,9 @@ struct CoachSentenceCard: View {
 struct HealthMonitorCard: View {
     let health: HealthSnapshot
     @Environment(\.dynamicTypeSize) private var typeSize
+    /// The dial grows with the number in it once the grid gives it room.
+    @ScaledMetric(relativeTo: .body) private var scaledDial: CGFloat = 54
+    private var dialSize: CGFloat { typeSize >= .xxxLarge ? min(max(scaledDial, 54), 110) : 54 }
 
     struct Dial: Identifiable {
         let id: HealthValue
@@ -531,15 +538,25 @@ struct HealthMonitorCard: View {
         var measured: String? = nil
     }
 
-    static func dials(_ h: HealthSnapshot) -> [Dial] {
+    /// The day's value, or without one the last measured night of the past two
+    /// weeks, as breathing, oxygen and temperature come from the server (the
+    /// legend then says "latest night"). older: false keeps to the day's own
+    /// value (the widget, which says "last night").
+    private static func lastMeasured(_ value: Double?, _ series: [Point], date: String, older: Bool) -> Double? {
+        if let value { return value }
+        guard older, let last = series.last, last.date > ISODay.shift(date, -14) else { return nil }
+        return last.value
+    }
+
+    static func dials(_ h: HealthSnapshot, older: Bool = true) -> [Dial] {
         var out: [Dial] = []
         let st = { (k: String) in h.states?[k]?.metricState }
-        if let r = h.restingHR, let v = r.value {
+        if let r = h.restingHR, let v = lastMeasured(r.value, r.series, date: h.date, older: older) {
             out.append(Dial(id: .restingHR, label: "Tep v klidu", value: v, text: Fmt.int(v), unit: L10n.tr("bpm"), low: r.usual?.lowerBound, high: r.usual?.upperBound,
                             state: HealthValueContent.shownState(st("restingHR"), value: v, low: r.usual?.lowerBound, high: r.usual?.upperBound, digits: 0),
                             measured: r.series.last?.date))
         }
-        if let x = h.hrv, let v = x.value {
+        if let x = h.hrv, let v = lastMeasured(x.value, x.series, date: h.date, older: older) {
             out.append(Dial(id: .hrv, label: "HRV", value: v, text: Fmt.int(v), unit: L10n.tr("ms"), low: x.low, high: x.high,
                             state: HealthValueContent.shownState(st("hrv"), value: v, low: x.low, high: x.high, digits: 0), measured: x.series.last?.date))
         }
@@ -553,7 +570,7 @@ struct HealthMonitorCard: View {
                             state: Self.oxygenState(st("oxygen"), value: o.value, band: band), measured: o.series.last?.date))
         }
         if let r = h.respiration {
-            let low = r.baseline.map { $0 - 0.5 }, high = r.baseline.map { $0 + 0.5 }
+            let low = r.usual?.lowerBound, high = r.usual?.upperBound
             out.append(Dial(id: .respiration, label: "Dech", value: r.value, text: Fmt.decimal(r.value, digits: 1), unit: L10n.tr("za min"), low: low, high: high,
                             state: st("respiration").map { HealthValueContent.shownState($0, value: r.value, low: low, high: high, digits: 1) } ?? (r.elevated ? .off(above: true) : nil),
                             measured: r.series.last?.date))
@@ -625,15 +642,15 @@ struct HealthMonitorCard: View {
                 // All five in one row (concept 1, point 49); a grid only at the
                 // accessibility text sizes, where five no longer fit.
                 if typeSize >= .xxxLarge {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 76), spacing: 8)], spacing: 12) { ForEach(dials) { dialLink($0) } }
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: max(76, dialSize + 8)), spacing: 8)], spacing: 12) { ForEach(dials) { dialLink($0) } }
                 } else {
                     HStack(alignment: .top, spacing: 2) { ForEach(dials) { dialLink($0) } }
                 }
                 // "Last night" only when every dot is last night's (retest 611:
                 // Saturday's skin temperature under "Dot is last night" on Monday).
                 Text(verbatim: L10n.tr(dials.allSatisfy { $0.measured == nil || $0.measured == health.date }
-                                       ? "Tečka je minulá noc. Zelený oblouk je tvoje obvyklé rozmezí za 30 dní."
-                                       : "Tečka je poslední noc s měřením. Zelený oblouk je tvoje obvyklé rozmezí za 30 dní."))
+                                       ? "Tečka je minulá noc. Zelený oblouk je tvoje obvyklé rozmezí."
+                                       : "Tečka je poslední noc s měřením. Zelený oblouk je tvoje obvyklé rozmezí."))
                     .font(Typo.caption).foregroundStyle(Palette.muted)
                     .fixedSize(horizontal: false, vertical: true)
                 if let shown = readinessText {
@@ -673,7 +690,7 @@ struct HealthMonitorCard: View {
                         Text(verbatim: d.unit).font(.caption2).foregroundStyle(Palette.faint).lineLimit(1).minimumScaleFactor(0.6)
                     }
                 }
-                .frame(width: 54, height: 54)
+                .frame(width: dialSize, height: dialSize)
                 Text(verbatim: L10n.tr(d.label)).font(.caption2).foregroundStyle(Palette.muted).lineLimit(2).multilineTextAlignment(.center)
                     .minimumScaleFactor(0.8)
             }
@@ -732,6 +749,8 @@ struct MiniDial<Center: View>: View {
 /// Last night on a 20:00 to 10:00 half circle (Health's sleep card, concept 1).
 struct NightArc: View {
     let sleep: HealthSnapshot.Sleep
+    /// The night's day, for its own need.
+    var date: String? = nil
 
     private static func minutes(_ clock: String?) -> Double? {
         guard let clock, clock.count >= 4 else { return nil }
@@ -798,9 +817,9 @@ struct NightArc: View {
     /// "6 min short of 7 h 30 min", or "reached your need".
     private var shortText: String? {
         guard let m = sleep.night?.minutes else { return nil }
-        let need = Double(sleep.need)
-        if m >= need { return L10n.tr("potřeba splněna") }
-        return L10n.f("%@ méně než %@", Fmt.duration(Int(need - m)), Fmt.duration(sleep.need))
+        let need = date.flatMap { sleep.need(on: $0) } ?? sleep.need
+        if m >= Double(need) { return L10n.tr("potřeba splněna") }
+        return L10n.f("%@ méně než %@", Fmt.duration(Int(Double(need) - m)), Fmt.duration(need))
     }
 }
 
@@ -818,7 +837,7 @@ struct SleepNightCard: View {
             Card {
                 RouteLink(route: .sleep) {
                     VStack(spacing: 6) {
-                        NightArc(sleep: sleep).frame(height: 156)
+                        NightArc(sleep: sleep, date: date).frame(height: 156)
                         week
                     }
                     .contentShape(Rectangle())
@@ -848,24 +867,28 @@ struct SleepNightCard: View {
     }
 
     private var week: some View {
-        let need = Double(sleep.need)
         let last = date ?? sleep.week.last?.date ?? AppModel.localDate(Date())
         // This week Monday to Sunday (concept 1, point 54): the last night is
         // circled, nights still to come stay empty.
         let monday = ISODay.shift(last, -ISODay.weekdayIndex(last))
         let days = (0..<7).map { ISODay.shift(monday, $0) }
         let byDay = Dictionary(sleep.week.map { ($0.date, $0.value) }, uniquingKeysWith: { _, b in b })
-        let slept = days.compactMap { byDay[$0] }
-        let reached = slept.filter { $0 >= need }.count
-        return WeekDots(days: days, nights: byDay, last: last, need: need, reached: reached, count: slept.count)
+        let reached = Self.reached(sleep)
+        return WeekDots(days: days, nights: byDay, last: last, reached: reached,
+                        full: days.filter(reached.contains).count, count: days.filter { byDay[$0] != nil }.count)
+    }
+
+    /// The nights that reached their own need (the widget counts them the same way).
+    static func reached(_ sleep: HealthSnapshot.Sleep) -> Set<String> {
+        Set(sleep.week.filter { $0.value >= Double($0.need ?? sleep.need) }.map(\.date))
     }
 
     private struct WeekDots: View {
         let days: [String]
         let nights: [String: Double]
         let last: String
-        let need: Double
-        let reached: Int
+        let reached: Set<String>
+        let full: Int
         let count: Int
 
         var body: some View {
@@ -880,7 +903,7 @@ struct SleepNightCard: View {
                     }
                 }
                 if count > 0 {
-                    Text(verbatim: L10n.f("%@ ze %@ nocí s plnou potřebou", String(reached), String(count))).font(Typo.caption).foregroundStyle(Palette.muted)
+                    Text(verbatim: L10n.f("%@ ze %@ nocí s plnou potřebou", String(full), String(count))).font(Typo.caption).foregroundStyle(Palette.muted)
                 }
             }
             .accessibilityElement(children: .combine)
@@ -888,7 +911,7 @@ struct SleepNightCard: View {
 
         private func dot(_ day: String) -> some View {
             // Full need green, a shorter night grey, no night an empty ring.
-            let colour = nights[day].map { $0 >= need ? Palette.Status.good : Palette.muted } ?? .clear
+            let colour = nights[day] == nil ? Color.clear : reached.contains(day) ? Palette.Status.good : Palette.muted
             return Circle().fill(colour).frame(width: 8, height: 8)
                 .overlay { if nights[day] == nil { Circle().stroke(Palette.faint, lineWidth: 1) } }
                 .overlay { if day == last { Circle().stroke(Palette.ink, lineWidth: 1.2).frame(width: 14, height: 14) } }
@@ -1101,8 +1124,10 @@ struct AurinAgeDetailContent: View {
                 // The orb as on Health (concept 2), the number without a unit.
                 AurinAgeOrbFace(age: age).padding(.top, 8)
                 // The estimate's day on the chart is the number on top (DES-4 rule).
-                let points = HealthValueContent.withCurrent(loaded?.shown ?? age.series.map { ChartPoint(date: $0.date, value: $0.value) },
-                                                            today: age.date, current: age.value)
+                // From 3 months on the server's points are whole weeks: a single day stays out of them.
+                let series = loaded?.shown ?? age.series.map { ChartPoint(date: $0.date, value: $0.value) }
+                let points = period.weekly && !AurinAgeText.isShort(age) ? series
+                    : HealthValueContent.withCurrent(series, today: age.date, current: age.value)
                 Card {
                     if AurinAgeText.isShort(age) {
                         // A few days of estimates: each day as a point over 30 days and
@@ -1114,7 +1139,7 @@ struct AurinAgeDetailContent: View {
                     } else {
                         // No bubble or average: the number on top says both (Petr 2026-12-11).
                         DetailChart(points: points, today: health.date, period: $period, digits: 1,
-                                    note: "Každý bod je odhad Aurinu z toho dne.", height: 150, minSpan: 1.0, showsAverage: false)
+                                    note: period.weekly ? "Každý bod je týdenní průměr odhadu Aurinu." : "Každý bod je odhad Aurinu z toho dne.", height: 150, minSpan: 1.0, showsAverage: false)
                     }
                 }
                 .padding(.top, 12)

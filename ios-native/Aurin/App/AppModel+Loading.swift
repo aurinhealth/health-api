@@ -629,6 +629,10 @@ extension AppModel {
             health = value
             fetched[.health] = (Date(), date)
         }
+        // Food or Health alone did not load: said too, not only Today's failure,
+        // or the tab keeps another day without a word.
+        if failure == nil, case .failure(let error)? = f { failure = error }
+        if failure == nil, case .failure(let error)? = h { failure = error }
         dataRevision += 1
         applyOutbox()
         guard let failure else {
