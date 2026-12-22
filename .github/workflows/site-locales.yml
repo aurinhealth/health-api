@@ -36,7 +36,13 @@ jobs:
           export TEST_RUNNER_SITE_LOCALES="$(cat ../scripts/site-locales/locales.txt)"
           xcodebuild -quiet -project Aurin.xcodeproj -scheme AurinSmoke -configuration Debug \
             -destination "id=$UDID" -derivedDataPath build -parallel-testing-enabled NO \
+            -resultBundlePath screens.xcresult -retry-tests-on-failure -test-iterations 2 \
             -only-testing:AurinUITests/WebsiteScreens CODE_SIGNING_ALLOWED=NO test
+      # xcodebuild -quiet names only the failed test, not why.
+      - name: Say what failed
+        if: failure()
+        working-directory: ios-native
+        run: xcrun xcresulttool get test-results summary --path screens.xcresult || true
       - name: Prepare web images
         run: python3 scripts/site-locales/export.py
       - name: Save raw iPhone screens and web versions for review
