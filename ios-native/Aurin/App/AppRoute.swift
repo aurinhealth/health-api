@@ -98,6 +98,16 @@ enum AppRoute: Hashable {
         }
     }
 
+    /// The day's gym plan a workout is started from (its builder shows it once saved).
+    func showsGymPlan(_ date: String) -> Bool {
+        switch self {
+        case .gym(let day): return day == date
+        case .gymSession(let session), .planned(let session): return session.date == date
+        case .gymBuilder, .gymQuick, .gymRested, .gymShort: return true
+        default: return false
+        }
+    }
+
     /// The app's own link scheme.
     static let schemes: Set<String> = ["aurin"]
 
