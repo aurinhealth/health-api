@@ -808,21 +808,55 @@ enum WeekPlanGenerator {
                     let built = await drafts[i].building(model.api, others: drafts.filter { $0.id != id } + keptGym)
                     drafts[i] = built
                 }
-                if replanned {
-                    // A workout that did not build: the week stays as it was.
-                    guard drafts.allSatisfy({ $0.status == .ready }) else { result.ok = false; continue }
-                    try await deletePlanned(model, dates: dates, calendar: calendar)
+                // A workout that did not build: the week stays as it was.
+                if replanned { guard drafts.allSatisfy({ $0.status == .ready }) else { result.ok = false; continue } }
+                if replanned, r.save == true {
+                    try await model.api.saveWeek(add: additions(drafts), remove: removals(dates, calendar: calendar))
+                } else {
+                    if replanned { try await deletePlanned(model, dates: dates, calendar: calendar) }
+                    if try await save(model, drafts) == false { result.ok = false }
                 }
                 // From the real today: Recalculate starts tomorrow and today's open day stays.
                 if model.stillSignedIn(account) {
                     WeekOpenDays.replace((r.proposal?.open ?? []).filter { dates.contains($0.date) }, on: dates, today: day)
                 }
-                if try await save(model, drafts) == false { result.ok = false }
             } catch {
                 result.ok = false
             }
         }
         return result
+    }
+
+    /// The built workouts as saveWeek takes them: a brick run after the day's ride, a race leg after the one before.
+    static func additions(_ drafts: [WeekSessionDraft]) -> [JSONObject] {
+        var rides: [String: Int] = [:], legs: [String: Int] = [:]
+        return drafts.enumerated().map { i, s in
+            var item: JSONObject = ["sport": .string(s.sport), "date": .string(s.date)]
+            if let gym = s.gym {
+                item["draftId"] = gym.draftId.map { .number(Double($0)) } ?? .null
+                item["rows"] = .array(gym.rows.map { .array($0) })
+                return item
+            }
+            let after = s.brick ? rides[s.date] : s.role == "race" ? legs[s.date] : nil
+            item["workoutId"] = s.workout.map { .string($0.id) } ?? .null
+            item["environment"] = .string(s.environment == "indoor" ? "indoor" : "outdoor")
+            if let after { item["after"] = .number(Double(after)) } else if let time = s.time { item["startTime"] = .string(time) }
+            if s.sport == "ride" { rides[s.date] = i }
+            if s.role == "race" { legs[s.date] = i }
+            return item
+        }
+    }
+
+    /// The days' planned workouts, which make way for the new ones.
+    static func removals(_ dates: [String], calendar: [String: CalendarDay]) -> [JSONObject] {
+        dates.flatMap { date in
+            (calendar[date]?.activities ?? []).filter { $0.status == "planned" && ($0.eventId != nil || $0.sport == "strength") }.map { a in
+                var item: JSONObject = ["date": .string(date)]
+                if let eventId = a.eventId { item["eventId"] = .string(eventId) }
+                if a.sport == "strength" { item["gym"] = .bool(true) }
+                return item
+            }
+        }
     }
 
     /// The days' planned workouts go; the finished ones stay.

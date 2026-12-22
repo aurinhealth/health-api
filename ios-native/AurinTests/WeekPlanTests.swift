@@ -120,6 +120,22 @@ final class WeekPlanTests: XCTestCase {
         XCTAssertEqual(WeekOpenDays.moved([["ride"], [], ["run"]], sport: "ride", from: 0, to: 2), [[], [], ["run", "ride"]])
     }
 
+    /// What Generate saves and what makes way for it, as one request.
+    func testWeekSaveRequest() throws {
+        let removals = WeekPlanGenerator.removals(["2026-10-07", "2026-10-08"], calendar: try calendar())
+        XCTAssertEqual(removals.count, 3, "the planned ones only")
+        XCTAssertEqual(removals[0], ["date": .string("2026-10-07"), "eventId": .string("planned:2")])
+        XCTAssertEqual(removals[1], ["date": .string("2026-10-08"), "gym": .bool(true)])
+
+        var run = WeekSessionDraft(date: "2026-10-08", sport: "run", minutes: 20, environment: "outdoor")
+        run.brick = true
+        let ride = WeekSessionDraft(date: "2026-10-08", sport: "ride", minutes: 60, environment: "indoor")
+        let add = WeekPlanGenerator.additions([ride, run])
+        XCTAssertEqual(add[0]["environment"], .string("indoor"))
+        XCTAssertNil(add[0]["after"])
+        XCTAssertEqual(add[1]["after"], .number(0))
+    }
+
     func testDayChoices() {
         var choice = WeekPlanChoice(days: Array(repeating: [], count: 7), rest: [6])
         choice.toggle("ride", day: 0)
