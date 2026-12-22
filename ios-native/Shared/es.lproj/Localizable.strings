@@ -5924,3 +5924,6 @@
 "změřené noci za posledních 7 dní: %@" = "noches medidas en los últimos 7 días: %@";
 "Tečka je poslední noc s měřením. Zelený oblouk je tvoje obvyklé rozmezí." = "El punto es la última noche con medición. El arco verde es tu rango habitual.";
 "Posilovna už na tenhle den je. Vyber jiný den." = "Este día ya tiene un entrenamiento de fuerza. Elige otro día.";
+"Zahodit trénink smaže i hotové série." = "«Descartar entrenamiento» borra también las series que ya has hecho.";
+"Nahradit v tomto tréninku" = "Sustituir en este entrenamiento";
+"Jen v tomto tréninku, tvůj plán si nechá %@." = "Solo en este entrenamiento, tu plan mantiene %@.";
