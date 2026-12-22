@@ -194,11 +194,14 @@ struct CoachThingsCard: View {
     private func row(_ item: Item) -> some View {
         Button { withMotion(.snappy) { open = item.id } } label: {
             HStack(alignment: .center, spacing: 12) {
+                // Always as tall as its text: squeezed to one line, "Threshold pace" lost its end.
                 caps(item.label).foregroundStyle(Palette.muted)
                     .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
                     .frame(width: labelWidth, alignment: .leading)
                 Text(verbatim: item.summary).font(Typo.body).foregroundStyle(Palette.ink)
                     .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Palette.faint)
             }
