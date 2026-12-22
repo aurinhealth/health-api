@@ -16,7 +16,7 @@ talk to the owner directly.
 ## Where things are
 - Website: `src/site-pages.js`, `public/site/`, `docs/website-follows-app.md` and
   `.claude/rules/website.md` (the site follows the app; English only; changed only when the owner
-  asks). App look: `DESIGN.md` and the screens.
+  asks). Look of the site: `docs/design-web.md`. App look: `DESIGN.md` and the screens.
 - App Store texts and assets: `docs/app-store.md`; screenshot work in the project files folder.
 - Figma: the owner has a Figma Pro seat. You may create new files and pages for mockups. Never change
   a design the owner already picked; make a new page instead.
