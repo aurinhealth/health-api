@@ -8,7 +8,7 @@ final class GymResumeBarTests: XCTestCase {
     private func day() -> GymDay {
         var day = GymDay(date: "2026-12-09", values: [], cancelled: nil)
         day.ensureHeader(date: "2026-12-09")
-        day.appendExercise("Push-up", suggestion: GymSuggestion(warmups: [], work: [GymSuggestion.Planned(kg: nil, reps: 10)], line: ""))
+        day.appendExercise("Push-Up", suggestion: GymSuggestion(warmups: [], work: [GymSuggestion.Planned(kg: nil, reps: 10)], line: ""))
         day.appendExercise("Squat", suggestion: GymSuggestion(warmups: [], work: [GymSuggestion.Planned(kg: 100, reps: 5)], line: ""))
         return day
     }

@@ -6170,3 +6170,13 @@
 "Uložit jako recept" = "Save as recipe";
 "Recept uložen" = "Recipe saved";
 "%@ ještě není v deníku" = "%@ isn't added yet";
+"Dnešní změny" = "Today's changes";
+"Použít úpravy" = "Apply changes";
+"přidáno" = "added";
+"Jiné pořadí cviků" = "New exercise order";
+"Upravené detaily sérií" = "Set details adjusted";
+"z %@ na %@" = "from %@ to %@";
+"Trénink jsi mezitím upravil, takže se změny od kouče nepoužily." = "You edited this workout, so the coach's changes were not applied.";
+"odebráno" = "removed";
+"Zprávy navíc: %lld." = "Extra messages: %lld.";
+"Otevřít" = "Open";

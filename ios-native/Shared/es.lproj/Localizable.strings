@@ -4264,8 +4264,8 @@
 "Aktualizováno %@." = "Actualizado %@.";
 "Tvůj věk %@." = "Tu edad %@.";
 "Aurin age, odhad %@" = "Aurin Age, estimación %@";
-"Odhad Aurin age" = "Estimación de Aurin Age";
-"Odhad Aurin age %@" = "Estimación de Aurin Age %@";
+"Odhad Aurin age" = "Aurin Age estimado";
+"Odhad Aurin age %@" = "Aurin Age estimado %@";
 "stejně jako tvůj věk" = "igual que tu edad";
 "Aurin age je odhad podle tvé kondice, síly a spánku ve srovnání s lidmi různého věku. Nejde o lékařské hodnocení." = "Aurin Age es una estimación a partir de tu forma física, tu fuerza y tu sueño, comparados con personas de distintas edades. No es una valoración médica.";
 "Aurin age potřebuje jeden odhad VO2max a pár týdnů tréninku a spánku." = "Aurin Age necesita una estimación de VO2max y unas semanas de entrenamiento y sueño.";
@@ -4282,7 +4282,7 @@
 "Pohyb přes den je tvoje největší šance." = "Moverte durante el día es tu mayor oportunidad.";
 "Kondice je tvoje největší šance." = "La forma física es tu mayor oportunidad.";
 "Mohl by ti ubrat asi %@ roku z Aurin age." = "Podría restar unos %@ años a tu Aurin Age.";
-"Nejvíc pro tebe dělá %@." = "%@ es lo que más te aporta.";
+"Nejvíc pro tebe dělá %@." = "Lo que más te aporta: %@.";
 "Drž to tak dál." = "Sigue así.";
 "posilovna každý týden" = "entrenamiento de fuerza cada semana";
 "zatím bez pravidelné posilovny" = "aún sin entrenamiento de fuerza regular";
@@ -5881,3 +5881,12 @@
 "Uložit jako recept" = "Guardar como receta";
 "Recept uložen" = "Receta guardada";
 "%@ ještě není v deníku" = "%@ aún no está en el diario";
+"Dnešní změny" = "Cambios de hoy";
+"Použít úpravy" = "Aplicar cambios";
+"přidáno" = "añadido";
+"Jiné pořadí cviků" = "Nuevo orden de ejercicios";
+"Upravené detaily sérií" = "Detalles de las series ajustados";
+"z %@ na %@" = "de %1$@ a %2$@";
+"Trénink jsi mezitím upravil, takže se změny od kouče nepoužily." = "Has editado el entrenamiento mientras tanto, así que los cambios del entrenador no se han aplicado.";
+"odebráno" = "quitado";
+"Zprávy navíc: %lld." = "Mensajes extra: %lld.";

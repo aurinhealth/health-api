@@ -1393,6 +1393,26 @@
 			<string>%lld položek na fotce</string>
 		</dict>
 	</dict>
+	<key>Dnešní posilovna upravena, %lld změn</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@n@</string>
+		<key>n</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>Dnešní posilovna upravena, %lld změny</string>
+			<key>many</key>
+			<string>Dnešní posilovna upravena, %lld změn</string>
+			<key>one</key>
+			<string>Dnešní posilovna upravena, %lld změna</string>
+			<key>other</key>
+			<string>Dnešní posilovna upravena, %lld změn</string>
+		</dict>
+	</dict>
 	<key>zbývá %lld tréninků</key>
 	<dict>
 		<key>NSStringLocalizedFormatKey</key>

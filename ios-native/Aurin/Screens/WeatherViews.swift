@@ -34,9 +34,11 @@ struct AppleWeatherMark: View {
 
 /// Texts and symbols for the forecast (WMO weather codes; the server turns Apple's conditions into them).
 enum WeatherText {
-    /// Now is between 8 PM and 6 AM on this phone.
-    static var isNight: Bool {
-        let h = Calendar.current.component(.hour, from: Date())
+    /// Night now: as Apple Weather says for the place; without it, between 8 PM
+    /// and 6 AM on this phone.
+    static func isNight(_ weather: TodaySnapshot.Weather, now: Date = Date()) -> Bool {
+        if let daylight = weather.now?.daylight { return !daylight }
+        let h = Calendar.current.component(.hour, from: now)
         return h < 6 || h >= 20
     }
 
@@ -52,7 +54,8 @@ enum WeatherText {
     }
 
     static func symbol(_ code: Double?) -> String {
-        guard let code else { return "cloud.sun.fill" }
+        // No forecast came: a thermometer, not a made-up sun beside "–" (audit T6).
+        guard let code else { return "thermometer.medium" }
         switch Int(code) {
         case 0: return "sun.max.fill"
         case 1, 2: return "cloud.sun.fill"
@@ -294,7 +297,7 @@ struct WeatherDetails: View {
                     }
                 }
                 Spacer(minLength: 0)
-                Image(systemName: WeatherText.symbol(weather.now?.code ?? weather.code, night: WeatherText.isNight))
+                Image(systemName: WeatherText.symbol(weather.now?.code ?? weather.code, night: WeatherText.isNight(weather)))
                     .symbolRenderingMode(.multicolor)
                     .scaledFont(54)
                     .accessibilityHidden(true)

@@ -47,6 +47,22 @@ final class TodayRedesignTests: XCTestCase {
         XCTAssertEqual(ReadinessText.pill("red")?.0, "below your usual range")
     }
 
+    /// Night by Apple's daylight at the place, by the phone's clock without it;
+    /// no forecast shows no sun (audit T6).
+    func testWeatherNightAndMissingForecast() throws {
+        func weather(_ json: String) throws -> TodaySnapshot.Weather {
+            try JSONDecoder().decode(TodaySnapshot.Weather.self, from: Data(json.utf8))
+        }
+        let noon = Calendar.current.date(bySettingHour: 12, minute: 0, second: 0, of: Date())!
+        XCTAssertTrue(WeatherText.isNight(try weather(#"{"now": {"temp": 2, "code": 0, "daylight": false}}"#), now: noon))
+        XCTAssertFalse(WeatherText.isNight(try weather(#"{"now": {"temp": 2, "code": 0}}"#), now: noon))
+        let evening = Calendar.current.date(bySettingHour: 21, minute: 0, second: 0, of: Date())!
+        XCTAssertFalse(WeatherText.isNight(try weather(#"{"now": {"temp": 20, "code": 0, "daylight": true}}"#), now: evening))
+        XCTAssertTrue(WeatherText.isNight(try weather("{}"), now: evening))
+        XCTAssertEqual(WeatherText.symbol(nil, night: false), "thermometer.medium")
+        XCTAssertEqual(WeatherText.symbol(0, night: true), "moon.stars.fill")
+    }
+
     /// The old advice key alone (an older server) shows no line: the verdict
     /// is advice, and the redesign never says it under the number.
     func testVerdictAloneShowsNoLine() throws {

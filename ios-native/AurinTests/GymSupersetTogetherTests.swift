@@ -16,9 +16,9 @@ final class GymSupersetTogetherTests: XCTestCase {
     func testAnExerciseBetweenASupersetGoesAfterIt() {
         var d = day([row("Cable overhead triceps", "1", superset: "A", done: true), row("Cable overhead triceps", "2", superset: "A"),
                      row("One arm dumbbell bench", "1"),
-                     row("Cable lateral raise", "1", superset: "A"), row("Cable lateral raise", "2", superset: "A")])
+                     row("Cable Lateral Raise", "1", superset: "A"), row("Cable Lateral Raise", "2", superset: "A")])
         d.keepSupersetsTogether()
-        XCTAssertEqual(d.exercises.map(\.name), ["Cable overhead triceps", "Cable lateral raise", "One arm dumbbell bench"])
+        XCTAssertEqual(d.exercises.map(\.name), ["Cable overhead triceps", "Cable Lateral Raise", "One arm dumbbell bench"])
         // The sets stay as they were.
         XCTAssertEqual(d.exercises[0].sets.filter(\.done).count, 1)
     }

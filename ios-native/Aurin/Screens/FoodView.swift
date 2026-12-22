@@ -816,7 +816,7 @@ struct MealRow: View {
                 quickLink(quick)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            NavigationLink { MealDetailView(type: meal.type) } label: { numbers.contentShape(Rectangle()) }
+            NavigationLink { MealDetailView(type: meal.type) } label: { numbers(large ? .leading : .trailing).contentShape(Rectangle()) }
                 .buttonStyle(.plain)
                 .accessibilityHidden(true)
         }
@@ -877,17 +877,17 @@ struct MealRow: View {
                 foodNames
             }
             Spacer(minLength: 6)
-            numbers
+            numbers()
         }
         .contentShape(Rectangle())
     }
 
-    @ViewBuilder private var numbers: some View {
+    @ViewBuilder private func numbers(_ side: HorizontalAlignment = .trailing) -> some View {
         if empty {
             // "0 / 670 kcal": the meal's goal, read as nothing of it eaten yet (617 p8).
             if showTargets, let goal { Text(verbatim: "0 / " + Fmt.int(goal.kcal) + " kcal").font(Typo.caption).foregroundStyle(Palette.muted).lineLimit(1).fixedSize() }
         } else {
-            VStack(alignment: .trailing, spacing: 0) {
+            VStack(alignment: side, spacing: 0) {
                 Text(verbatim: Fmt.int(meal.kcal ?? 0)).font(Typo.number(26)).foregroundStyle(Palette.ink)
                 if showTargets, let goal { Text(verbatim: L10n.f("z %@ kcal", Fmt.int(goal.kcal))).font(Typo.caption).foregroundStyle(Palette.muted) }
                 else { Text(verbatim: "kcal").font(Typo.caption).foregroundStyle(Palette.muted) }

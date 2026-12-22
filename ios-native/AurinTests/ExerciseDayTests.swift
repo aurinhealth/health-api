@@ -35,11 +35,11 @@ final class ExerciseDayTests: XCTestCase {
     /// Done twice that day: two tables; a block with nothing done is left out.
     func testTwoBlocksOfTheExerciseGiveTwoTables() {
         let exercises = [
-            GymExercise(name: "Cable overhead triceps extension", superset: nil, sets: [set(1, "1", kg: "30", reps: "10")]),
-            GymExercise(name: "DB lateral raise", superset: nil, sets: [set(2, "1", kg: "10", reps: "8")]),
-            GymExercise(name: "cable overhead triceps extension", superset: nil, sets: [set(3, "1", kg: "25", reps: "12")]),
-            GymExercise(name: "Cable overhead triceps extension", superset: nil, sets: [set(4, "1", kg: "25", reps: "12", done: false)]),
+            GymExercise(name: "Overhead Cable Triceps Extension", superset: nil, sets: [set(1, "1", kg: "30", reps: "10")]),
+            GymExercise(name: "Dumbbell Lateral Raise", superset: nil, sets: [set(2, "1", kg: "10", reps: "8")]),
+            GymExercise(name: "overhead cable triceps extension", superset: nil, sets: [set(3, "1", kg: "25", reps: "12")]),
+            GymExercise(name: "Overhead Cable Triceps Extension", superset: nil, sets: [set(4, "1", kg: "25", reps: "12", done: false)]),
         ]
-        XCTAssertEqual(ExerciseDayView.tables(exercises, for: "Cable overhead triceps extension").map { $0.sets[0].row }, [1, 3])
+        XCTAssertEqual(ExerciseDayView.tables(exercises, for: "Overhead Cable Triceps Extension").map { $0.sets[0].row }, [1, 3])
     }
 }
