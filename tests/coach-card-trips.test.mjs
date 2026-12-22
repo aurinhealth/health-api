@@ -35,3 +35,13 @@ test("the recent feedback names its workouts in the order of the feedback", asyn
   const out = await recentWorkoutFeedback(db, "2026-11-01");
   assert.deepEqual(out.map(f => [f.workoutId, f.name, f.rpe]), [["unknown-id", "unknown-id", 3], [b.id, b.name, 7], [a.id, a.name, 5]]);
 });
+
+test("the week's targets and the day's energy start their reads before they wait for one", () => {
+  // Every await of a read here that nothing depends on would be a database trip of its own.
+  const week = route("async function computeWeekTargets", "// Fitness now (CTL)");
+  const started = week.slice(0, week.indexOf("await cached(env,ctx,'fitness:42'"));
+  for (const read of ["FROM health_datapoints", "FROM strength_sets", "planningHistory(", "planForWeek(", "googleHealthFor(", "weekForecast("]) assert.ok(started.includes(read), read);
+  const index = readFileSync(new URL("../src/index.js", import.meta.url), "utf8");
+  const energy = index.slice(index.indexOf("async function energyForDate"), index.indexOf("const plannedRaw = planned.results"));
+  for (const read of ["d1WeightTrend(env, date)", "stopInputs(env, date)", "appGymPlanWorkout(env.DB", "nearbyRideContext(env, date)"]) assert.ok(energy.includes(read), read);
+});

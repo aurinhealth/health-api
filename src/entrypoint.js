@@ -1505,12 +1505,22 @@ async function computeWeekTargets(env,ctx,start,prefs,{original=false,calendar=f
   // Without prefs (the plan's week, the plan proposal) the saved week plan decides.
   prefs=prefs||await getWeekPlan(env.DB,start);
   const end=shiftDate(start,7),today=localToday();
+  // None of these needs another's answer: started together they share database
+  // trips (d1-batch.js), one after another each was a trip of its own.
+  const rowsLoading=env.DB.prepare("SELECT data_type,source_family,start_time,payload_json FROM health_datapoints WHERE user_id=? AND source_family IN ('intervals','local','wahoo','google-wearables','apple-health') AND data_type IN ('planned-workout','activity','exercise') AND ((source_family IN ('intervals','local','wahoo') AND data_type IN ('planned-workout','activity')) OR (source_family IN ('google-wearables','apple-health') AND data_type='exercise')) AND start_time>=? AND start_time<? AND (record_role IS NULL OR record_role!='duplicate')").bind(env.USER_ID,shiftDate(start,-1),shiftDate(end,1)).all().catch(()=>({results:[]})),
+    gymDaysLoading=env.DB.prepare("SELECT DISTINCT workout_date FROM strength_sets WHERE user_id=? AND workout_date>=? AND workout_date<?").bind(env.USER_ID,start,end).all().catch(()=>({results:[]})),
+    historyLoading=planningHistory(env,start,84).catch(()=>[]),planLoading=planForWeek(env,ctx,start),
+    healthLoading=googleHealthFor(env,ctx,today).catch(()=>({})),
+    // The version first: a slow database must not use up the forecast's 2.5 s (WEATHER_WAIT_MS).
+    weatherLoading=cacheVersion(env.DB).then(()=>weekForecast(env,ctx,prefs.location,start)).catch(()=>({}));
+  // Awaited below; a failure before that is not left unhandled.
+  planLoading.catch(()=>{});
   const fitness=await cached(env,ctx,'fitness:42',()=>handleDashboardApi(new Request('https://internal/app/api/fitness?days=42'),env,ctx,new URL('https://internal/app/api/fitness?days=42')).then(r=>r.json())).catch(()=>({}));
   const wellness=(fitness.wellness||[]).filter(r=>r.id<=today),ctl=[...wellness].reverse().find(r=>Number(r.ctl)>0)?.ctl;
   const loadOn=date=>{const r=wellness.find(x=>x.id===date);return Number(r?.ctlLoad??r?.atlLoad??r?.load)||0;};
   let lastWeekLoad=0;for(let i=-7;i<0;i++)lastWeekLoad+=loadOn(shiftDate(start,i));
-  const rows=(await env.DB.prepare("SELECT data_type,source_family,start_time,payload_json FROM health_datapoints WHERE user_id=? AND source_family IN ('intervals','local','wahoo','google-wearables','apple-health') AND data_type IN ('planned-workout','activity','exercise') AND ((source_family IN ('intervals','local','wahoo') AND data_type IN ('planned-workout','activity')) OR (source_family IN ('google-wearables','apple-health') AND data_type='exercise')) AND start_time>=? AND start_time<? AND (record_role IS NULL OR record_role!='duplicate')").bind(env.USER_ID,shiftDate(start,-1),shiftDate(end,1)).all().catch(()=>({results:[]}))).results||[];
-  const gymDays=new Set(((await env.DB.prepare("SELECT DISTINCT workout_date FROM strength_sets WHERE user_id=? AND workout_date>=? AND workout_date<?").bind(env.USER_ID,start,end).all().catch(()=>({results:[]}))).results||[]).map(r=>r.workout_date));
+  const rows=(await rowsLoading).results||[];
+  const gymDays=new Set(((await gymDaysLoading).results||[]).map(r=>r.workout_date));
   const days=Array.from({length:7},(_,i)=>({date:shiftDate(start,i),done:loadOn(shiftDate(start,i)),planned:0,sports:[]}));
   // Running this week so far: done runs, and planned ones still ahead or today (committedRunMinutes).
   const runOn={};
@@ -1525,10 +1535,10 @@ async function computeWeekTargets(env,ctx,start,prefs,{original=false,calendar=f
   for(const d of days)if(gymDays.has(d.date))d.sports.push('gym');
   const runCommitted=days.reduce((n,d)=>n+committedRunMinutes(d.date,today,runOn[d.date]?.planned,runOn[d.date]?.done),0);
   // The forecast decides outdoor or indoor (and so the length) unless the athlete chose.
-  const weather=await weekForecast(env,ctx,prefs.location,start).catch(()=>({}));
-  const history=await planningHistory(env,start,84).catch(()=>[]),runCap=weeklyRunCap(history,start);
-  const plan=await planForWeek(env,ctx,start);
-  const hrvDown=hrvWeekTrendDown(hrvSourceRows(wellness,(await googleHealthFor(env,ctx,today).catch(()=>({})))?.wellness,start),start),event=plan.plan?null:athleteFocus(await dashboardProfile(env).catch(()=>null),today).event,eventDate=event?.date||null,taperDays=event?.taperDays??7;
+  const weather=await weatherLoading;
+  const history=await historyLoading,runCap=weeklyRunCap(history,start);
+  const plan=await planLoading;
+  const hrvDown=hrvWeekTrendDown(hrvSourceRows(wellness,(await healthLoading)?.wellness,start),start),event=plan.plan?null:athleteFocus(await dashboardProfile(env).catch(()=>null),today).event,eventDate=event?.date||null,taperDays=event?.taperDays??7;
   const build=p=>{
     const roles=planWeekRoles(prefs.days,{...p.roles,...roleTime(prefs,start)});
     const make=asOf=>{
@@ -1545,7 +1555,7 @@ async function computeWeekTargets(env,ctx,start,prefs,{original=false,calendar=f
   };
   // Monday: the plan follows the trend of the week before (planTrendCheck); changed, the week is built again.
   if(plan.plan&&start===mondayOfDate(today)&&!(plan.plan.trendChecked>=start)){
-    const rows=hrvSourceRows(wellness,(await googleHealthFor(env,ctx,today).catch(()=>({})))?.wellness,start);
+    const rows=hrvSourceRows(wellness,(await healthLoading)?.wellness,start);
     const changed=await planTrendCheck(env,plan.plan,start,{hrvDown,hrv:hrvDown?hrvTrend(rows,start,wellness):null,thresholdPace:plan.thresholdPace}).catch(()=>null);
     if(changed)return computeWeekTargets(env,ctx,start,prefs,{original,calendar});
   }

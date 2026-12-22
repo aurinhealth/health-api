@@ -2125,6 +2125,16 @@ async function energyForDate(env, date) {
     isOwner: env.USER_IS_OWNER === true,
     activityTracked
   });
+  // What the target needs besides the day's own rows starts now, next to the
+  // pairs and choices below: asked one after another, each was a database trip
+  // of its own for every day of the coach's three weeks. Awaited further down;
+  // only the ride ahead can fail, and not before it is awaited.
+  const ahead = date >= localToday(), recipes = recipesOn(env);
+  const weightTrendLoading = baseline.ready && ahead ? d1WeightTrend(env, date) : null;
+  const stopLoading = baseline.ready && baseline.deficit > 0 && !(baseline.young && weeklyGoalKg(profile?.goal) < 0) ? stopInputs(env, date) : null;
+  const gymLoading = ahead ? appGymPlanWorkout(env.DB, env.USER_ID, date).catch(error => { console.error("Gym plan read failed", error.message); return null; }) : null;
+  const nearbyLoading = recipes ? null : nearbyRideContext(env, date);
+  nearbyLoading?.catch(() => {});
 
   const plannedRaw = planned.results.map(r => ({
     id: r.external_id,
@@ -2246,8 +2256,8 @@ async function energyForDate(env, date) {
   // strength session of the day is done or its plan paired. Only for energy: the day's planned
   // list (training.planned) stays as it is, the app shows the gym plan itself.
   let energyPlanned = unmatchedPlanned;
-  if (date >= localToday() && !completed.some(activityIsStrength) && !matchedPlannedWorkouts.some(m => activityIsStrength(m.planned)) && !unmatchedPlanned.some(w => activityIsStrength(w) && w.durationHours)) {
-    const gym = await appGymPlanWorkout(env.DB, env.USER_ID, date).catch(error => { console.error("Gym plan read failed", error.message); return null; });
+  if (ahead && !completed.some(activityIsStrength) && !matchedPlannedWorkouts.some(m => activityIsStrength(m.planned)) && !unmatchedPlanned.some(w => activityIsStrength(w) && w.durationHours)) {
+    const gym = await gymLoading;
     if (gym) energyPlanned = [...unmatchedPlanned.filter(w => !activityIsStrength(w)), gym];
   }
 
@@ -2290,14 +2300,14 @@ async function energyForDate(env, date) {
   // The food version (Close testers, RECIPES_ENABLED): the day's carbohydrate
   // by its training and tomorrow's (fuel-day.js); hard and long days, and the
   // day before a long one, keep no deficit, so training counts in full.
-  const around = recipesOn(env) ? await fuelInputs(env, date, profile) : null;
+  const around = recipes ? await fuelInputs(env, date, profile) : null;
   const todaySessions = [...completed, ...energyPlanned];
   if (around && profile?.eventDate === date && !todaySessions.some(w => /\brace\b|\bzavod|race_[abc]/i.test(`${w.name || ""} ${w.type || ""} ${w.category || ""}`))) {
     const race = profileRaceSession(profile, date);
     if (race) todaySessions.push(race);
   }
   const fuel = around ? fuelDay(todaySessions, around.tomorrow, around) : null;
-  const weightTrend = baseline.ready && !isCompleteDay ? await d1WeightTrend(env, date) : null;
+  const weightTrend = await weightTrendLoading;
   const proteinKg = proteinReferenceKg(weight ? Number(weight.value_numeric) : null, profile?.height);
   // The floor follows lean mass (deficit-guard.js), and a losing goal stops
   // for a reason it names (young, pregnant, skipped week, race, fast loss,
@@ -2309,7 +2319,7 @@ async function energyForDate(env, date) {
   const leanFloor = fuel || (Number(baseline.weeklyHours) >= 1 && !(weight && profile?.height && Number(weight.value_numeric) / (profile.height / 100) ** 2 >= 30));
   const restFloor = baseline.ready && leanFloor ? planFloor(baseline.floor, weight ? Number(weight.value_numeric) : null, profile?.sex, profile?.height, ageFrom(profile?.birthDate) ?? profile?.age) : baseline.floor;
   const deficitStopped = baseline.ready && baseline.young && weeklyGoalKg(profile?.goal) < 0 ? 'young' : baseline.ready && baseline.deficit > 0 ? deficitStop({
-    date, age: profile?.age, ...await stopInputs(env, date), skipWeek: profile?.deficitSkipWeek, eventDate: profile?.eventDate,
+    date, age: profile?.age, ...await stopLoading, skipWeek: profile?.deficitSkipWeek, eventDate: profile?.eventDate,
     weeklyRateKg: weightTrend?.weeklyRateKg, samples: weightTrend?.samples, weightKg: weight?.value_numeric, floor: restFloor
   }) : null;
   const deficit = baseline.ready && !fuel?.noDeficit && !deficitStopped ? baseline.deficit : 0;
@@ -2337,7 +2347,7 @@ async function energyForDate(env, date) {
   let target = baseline.ready ? Math.max(floorTarget, computedTarget) : null;
   const context = {
     ...nutritionContext({ completedActivities: completed, unmatchedPlannedWorkouts: energyPlanned }),
-    ...(around ? around.nearbyRide : await nearbyRideContext(env, date))
+    ...(around ? around.nearbyRide : await nearbyLoading)
   };
   // Raised before the coverage below, so the breakdown describes the raised target.
   let fuelRaiseKcal = 0;
