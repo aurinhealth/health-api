@@ -66,6 +66,9 @@ struct WidgetSnapshot: Codable, Equatable {
     var numbersOff: [String]? = nil
     /// The calories today's training adds to the target ("Includes 350 kcal for today's training").
     var trainingKcal: Double? = nil
+    /// The user's glass of water in ml (PendingDrinks.glassMl): the Water widget's
+    /// button shows it, and the extension can't read the app's own defaults.
+    var glassMl: Int? = nil
 
     static func load() -> WidgetSnapshot? {
         guard let data = UserDefaults(suiteName: group)?.data(forKey: key) else { return nil }

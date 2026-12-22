@@ -19,7 +19,7 @@ struct CoachSubject: Equatable {
     var metric: String? = nil
     /// The day it belongs to (the selected day for the server).
     var date: String? = nil
-    /// ride, run or gym (assistantAppContext sport).
+    /// ride, run, swim or gym (assistantAppContext sport).
     var sport: String? = nil
     var exercise: String? = nil
     /// The screen the coach is opened from (assistantAppContext view).
@@ -45,7 +45,7 @@ struct CoachSubject: Equatable {
     /// The server's sport for the app's (strength is the gym).
     private static func serverSport(_ sport: String) -> String? {
         switch sport {
-        case "ride", "run": return sport
+        case "ride", "run", "swim": return sport
         case "strength": return "gym"
         default: return nil
         }
@@ -55,6 +55,7 @@ struct CoachSubject: Equatable {
         switch sport {
         case "ride": return "bicycle"
         case "run": return "figure.run"
+        case "swim": return "figure.pool.swim"
         case "strength": return "dumbbell"
         case "walk": return "figure.walk"
         default: return "figure.mixed.cardio"
@@ -73,6 +74,7 @@ struct CoachSubject: Equatable {
         switch s.sport {
         case "ride": questions = ["Jak se mi tahle jízda povedla?", "Proč jsem měl tak vysoký tep?", "Co mám dát zítra po ní?"]
         case "run": questions = ["Jak se mi tenhle běh povedl?", "Bylo tempo na mě rozumné?", "Co mám dát zítra po něm?"]
+        case "swim": questions = ["Jak se mi tohle plavání povedlo?", "Bylo tempo na mě rozumné?", "Co mám dát zítra po něm?"]
         case "strength": questions = ["Jak se mi tahle posilovna povedla?", "Kolik mám dát příště?", "Co mám dát zítra?"]
         default: questions = ["Jak se mi tahle aktivita povedla?", "Jak moc mě unavila?", "Co mám dát zítra?"]
         }
@@ -89,6 +91,7 @@ struct CoachSubject: Equatable {
         switch s.sport {
         case "ride": questions.append("Prší, můžu ho dát na trenažéru?")
         case "run": questions.append("Můžu ho dát na pásu?")
+        case "swim": questions.append("Můžu ho dát v kratším bazénu?")
         case "strength": questions.append("Čím nahradit cvik, na který nemám stroj?")
         default: questions.append("Co sníst před ním?")
         }
@@ -224,10 +227,11 @@ enum CoachSuggestions {
         let tr = { (text: String) in L10n.tr(text, in: language) }
         var out: [String] = []
         let tomorrow = AppModel.shift(date, by: 1) ?? ""
-        if let done = sessions.last(where: { $0.date == date && $0.status == "done" && ["ride", "run", "strength"].contains($0.sport) }) {
+        if let done = sessions.last(where: { $0.date == date && $0.status == "done" && ["ride", "run", "swim", "strength"].contains($0.sport) }) {
             switch done.sport {
             case "ride": out.append(tr("Jak se mi povedla dnešní jízda?"))
             case "run": out.append(tr("Jak se mi povedl dnešní běh?"))
+            case "swim": out.append(tr("Jak se mi povedlo dnešní plavání?"))
             default: out.append(tr("Jak se mi povedla dnešní posilovna?"))
             }
             out.append(tr("Co mám dát zítra?"))
