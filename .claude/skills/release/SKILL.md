@@ -9,7 +9,8 @@ The team releases on its own once the release is tested (owner decision 2026-12-
 
 ## Before a release
 1. List the pull requests in the release in Czech for the owner (title, what changes for a user), and check
-   that what already worked still works (staging, Grok simulator, TestFlight on the phone).
+   that what already worked still works (staging and the Grok simulator; the owner's phone only for Apple
+   Health, the home widget and Watch).
 2. A server change a TestFlight build needs: TestFlight builds talk to production, so the server part
    must be on main and deployed (Vydat) before testers can see it. A server change merged only into a
    feature branch (for example `redesign`) does nothing for testers until it is on main.
@@ -27,9 +28,10 @@ The team releases on its own once the release is tested (owner decision 2026-12-
 - A pull request's TestFlight run waiting for approval blocks main uploads (same concurrency group).
 - Vydat runs the server tests again with today's date: tests with fixed dates break; write them
   relative to now.
-- The production deploy waits for the `production` environment approval. The releasing
-  thread approves it in the owner's signed-in Chrome (run page → Review deployments → production →
-  Approve and deploy); if Chrome is offline, the owner clicks.
+- The production deploy waits for the `production` environment approval. The releasing thread approves it in the
+  owner's signed-in Chrome (run page → Review deployments → production → Approve and deploy); if Chrome is offline, the owner clicks.
+- When the release holds a change to payments, accounts, users' data or migrations, the thread never approves it. The
+  owner does it with one tap (owner decision 2026-12-22): send him the link to the run and one sentence on what changes.
 - Do not leave a Vydat waiting for approval over Saturday night: it blocks the database backup.
 - `close_testers` stays off while the owner tests a feature branch, so a main build does not land on
   top of his builds.

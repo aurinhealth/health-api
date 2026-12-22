@@ -1,7 +1,6 @@
 name: Gemini review
 
-# Gemini as the independent second reviewer (docs/ai-team.md, "Gemini in
-# development and testing"). Reviews each pull request with the rules in
+# Gemini as the independent second reviewer (docs/gemini.md). Reviews each pull request with the rules in
 # .gemini/styleguide.md and posts one comment. Again after fixes: a comment
 # "/gemini review" by the owner or a collaborator. Needs the repository secret
 # GEMINI_API_KEY (Google AI Studio key, free quota). Pull requests from forks

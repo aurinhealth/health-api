@@ -31,14 +31,12 @@ message since 2026-11-11).
    Everything else you decide yourself and write down as an assumption. When you have questions,
    return only them and a draft brief built on your recommended answers; the PM asks the owner and
    calls you again with his answers, and then you write the final brief.
-3. **Write the brief** in the order of "How the PM briefs a role" in `docs/ai-team.md`: Goal and why,
-   Scope (what to read and change, what must not be touched), Context (decisions already made,
-   research, links), Done when (a test, a CI check, a staging call, a screen), Report (what comes
-   back and in what form).
-4. **Propose the roles and the model.** Say which roles the task likely needs (usually 2 to 3) and
-   the model for each from the table in `docs/ai-team.md`. Effort is medium unless the table or its
-   Models section says otherwise, and never above high. The PM confirms the roles after the
-   research brief.
+3. **Write the brief** in this order: Goal and why, Scope (what to read and change, what must not be
+   touched), Context (decisions already made, research, links), Done when (a test, a CI check, a staging
+   call, a screen), Report (what comes back and in what form).
+4. **Propose the roles.** Say which roles the task likely needs, at most 3 (table in
+   `docs/ai-team.md`). Model and effort come from the role's own file. The PM confirms the roles after
+   the research brief.
 
 ## How a good brief reads
 These points come from Anthropic's guide
