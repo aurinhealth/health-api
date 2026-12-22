@@ -12,17 +12,17 @@ final class DeleteSetStepTests: XCTestCase {
     }
 
     func testAllDoneLeavesNoExerciseToGoBackTo() {
-        let list = [exercise("Pendulum squat", done: [true, true]), exercise("Leg extension", done: [true, true])]
+        let list = [exercise("Pendulum Squat", done: [true, true]), exercise("Leg extension", done: [true, true])]
         XCTAssertNil(TrainingModeView.indexAfterDelete(list, index: 1))
     }
 
     func testStaysWhileTheExerciseHasASetLeft() {
-        let list = [exercise("Pendulum squat", done: [true]), exercise("Leg extension", done: [true, false])]
+        let list = [exercise("Pendulum Squat", done: [true]), exercise("Leg extension", done: [true, false])]
         XCTAssertEqual(TrainingModeView.indexAfterDelete(list, index: 1), 1)
     }
 
     func testOnToTheNextExerciseWithSetsLeft() {
-        let list = [exercise("Pendulum squat", done: [true]), exercise("Leg extension", done: [true]), exercise("Leg curl", done: [false])]
+        let list = [exercise("Pendulum Squat", done: [true]), exercise("Leg extension", done: [true]), exercise("Leg curl", done: [false])]
         XCTAssertEqual(TrainingModeView.indexAfterDelete(list, index: 1), 2)
     }
 
@@ -30,16 +30,16 @@ final class DeleteSetStepTests: XCTestCase {
     /// comes on and its fields are filled again, not left at the raise's 10 kg
     /// (Petr 2026-11-29).
     func testAnotherExerciseAtHandRefillsTheFields() {
-        let list = [exercise("DB lateral raise", done: [true, true]), exercise("Cable overhead triceps extension", done: [false, false])]
+        let list = [exercise("Dumbbell Lateral Raise", done: [true, true]), exercise("Overhead Cable Triceps Extension", done: [false, false])]
         let at = TrainingModeView.indexAfterDelete(list, index: 0)
         XCTAssertEqual(at, 1)
         let name = TrainingModeView.atHandExercise(list, at ?? 0)
-        XCTAssertEqual(name, "Cable overhead triceps extension")
-        XCTAssertTrue(TrainingModeView.fieldsStale("DB lateral raise", atHand: name))
+        XCTAssertEqual(name, "Overhead Cable Triceps Extension")
+        XCTAssertTrue(TrainingModeView.fieldsStale("Dumbbell Lateral Raise", atHand: name))
         // The same exercise: what was typed stays.
-        XCTAssertFalse(TrainingModeView.fieldsStale("Cable overhead triceps extension", atHand: name))
+        XCTAssertFalse(TrainingModeView.fieldsStale("Overhead Cable Triceps Extension", atHand: name))
         // Nothing left to do: nothing to fill.
         XCTAssertNil(TrainingModeView.atHandExercise(list, 0))
-        XCTAssertFalse(TrainingModeView.fieldsStale("DB lateral raise", atHand: nil))
+        XCTAssertFalse(TrainingModeView.fieldsStale("Dumbbell Lateral Raise", atHand: nil))
     }
 }

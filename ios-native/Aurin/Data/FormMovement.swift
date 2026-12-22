@@ -48,10 +48,10 @@ enum FormMove: String, Equatable, Sendable {
         if has("lateral raise"), !has("plank") { return .lateralRaise }
         if has("pulldown", "pull-down"), !has("straight", "kneeling") { return .pulldown }
         if has("face pull", "cable row", "seated row") { return .row }
-        if has("dumbbell row", "db row", "arm row") { return .countOnly }
+        if has("dumbbell row", "db row", "arm row", "arm kettlebell row") { return .countOnly }
         if has("cable crunch", "kneeling crunch") { return .crunch }
         if has("curl"), !has("leg", "hamstring", "wrist", "nordic", "drag") { return .curl }
-        if has("dumbbell") && has("bench press") { return .dumbbellPress }
+        if has("dumbbell") && has("bench press", "high-incline") { return .dumbbellPress }
         if has("chest press", "hip thrust") { return .countOnly }
         return nil
     }
