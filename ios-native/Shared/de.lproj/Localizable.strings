@@ -1222,7 +1222,6 @@
 "fotka, jméno, věk a výška" = "Foto, Name, Alter und Größe";
 "Zatím není nic propojené." = "Noch nichts verbunden.";
 "Synchronizovat vše" = "Alles synchronisieren";
-"Sloučit stejné záznamy" = "Doppelte Einträge zusammenführen";
 "Když stejnou noc nebo trénink pošle víc zdrojů, započítá se jednou." = "Wenn mehrere Quellen dieselbe Nacht oder dasselbe Training senden, zählt es nur einmal.";
 "Opravit" = "Korrigieren";
 "Spravovat" = "Verwalten";
@@ -3425,7 +3424,6 @@
 "Pauza %@" = "Pause %@";
 "Záloha na iPhonu" = "Ersatzwecker auf dem iPhone";
 "Hodinky zvoní první. Když je nevypneš, za 5 minut zazvoní iPhone. Čas budíku je stejný jako v Nastavení → Spánek." = "Die Uhr klingelt zuerst. Wenn du sie nicht ausschaltest, klingelt dein iPhone 5 Minuten später. Die Weckzeit ist die aus Einstellungen → Schlaf.";
-"Snímky z videa: %@" = "Bilder aus dem Video: %@";
 "Ranní běh: 8,2 km za 42 minut, tempo 5:07/km. Den po 14 km to nebylo úplně lehké a nohy se ještě zotavují, tak dnes dřep jen krátce, 4×3. K odpolední svačině si dej sacharidy." = "Lauf heute Morgen: 8,2 km in 42 Minuten mit 5:07/km. Einen Tag nach 14 km war das nicht ganz locker, und deine Beine erholen sich noch, deshalb bleiben die Kniebeugen heute Abend kurz mit 4×3. Iss zum Nachmittagssnack Kohlenhydrate.";
 "Zítra jen lehká jízda v Z2, ať máš v sobotu čerstvé nohy na dlouhý běh." = "Morgen nur eine lockere Z2-Ausfahrt, damit deine Beine für den langen Lauf am Samstag frisch sind.";
 "Proč mám 78 po pouhých 7 hodinách spánku?" = "Warum 78 nach nur 7 Stunden Schlaf?";
@@ -4272,7 +4270,6 @@
 "Pas" = "Taille";
 "Další krok k odhadu Aurin age: jeden odhad VO2max. Stačí 20 minut v kuse na kole s wattmetrem a tepem, nebo běh venku s hodinkami." = "Nächster Schritt zu deinem Aurin Age: eine VO2max-Schätzung. Eine gleichmäßige 20-minütige Ausfahrt mit Leistung und Herzfrequenz oder ein Lauf draußen mit deiner Uhr.";
 "Další krok k odhadu Aurin age: připoj hodinky nebo prsten a dej si 20 minut v kuse na kole s wattmetrem nebo běhu venku." = "Nächster Schritt zu deinem Aurin Age: Verbinde eine Uhr oder einen Ring, dann eine gleichmäßige 20-minütige Ausfahrt mit Leistung oder ein Lauf draußen.";
-"Další krok k odhadu Aurin age: týden spánku s hodinkami nebo pravidelná posilovna." = "Nächster Schritt zu deinem Aurin Age: eine Woche Schlaf mit deiner Uhr oder regelmäßiges Krafttraining.";
 "Sbírám tvoje data." = "Deine Daten werden gesammelt.";
 "Posledních 12 týdnů" = "Letzte 12 Wochen";
 "Spánek je tvoje největší šance." = "Schlaf ist deine größte Chance.";
@@ -4910,8 +4907,6 @@
 "Kůže tepleji" = "Haut wärmer";
 "Kůže chladněji" = "Haut kühler";
 "průměr %@ za týden" = "Ø %@ diese Woche";
-"Tečka je minulá noc. Zelený oblouk je tvoje obvyklé rozmezí za 30 dní." = "Der Punkt ist letzte Nacht. Der grüne Bogen ist dein üblicher 30-Tage-Bereich.";
-"Tečka je poslední noc s měřením. Zelený oblouk je tvoje obvyklé rozmezí za 30 dní." = "Der Punkt ist die letzte Nacht mit Messung. Der grüne Bogen ist dein üblicher 30-Tage-Bereich.";
 "roku mladší" = "Jahre jünger";
 "roku starší" = "Jahre älter";
 "Čára se začne kreslit po dvou týdnech odhadů." = "Die Linie beginnt nach zwei Wochen mit Schätzungen.";
@@ -5918,3 +5913,13 @@
 "Posilovna: jak dlouho trvá Auto" = "Krafttraining: Dauer von Automatisch";
 "Posilovna: moje rozcvičky" = "Krafttraining: mein Aufwärmen";
 "Posilovna: moje protažení" = "Krafttraining: mein Dehnen";
+"Nápoje v jídle" = "Getränke in Mahlzeiten";
+"Prohození se nedokončilo. Podívej se, na kterém dni oba tréninky jsou, a případně jeden přesuň." = "Der Tausch wurde nicht abgeschlossen. Prüfe, an welchem Tag beide Trainings sind, und verschiebe eines, falls nötig.";
+"Stejné záznamy" = "Doppelte Einträge";
+"Další krok k odhadu Aurin age: aspoň 10 nocí s hodinkami za 30 dní, nebo pravidelná posilovna." = "Nächster Schritt zu deinem Aurin Age: mindestens 10 Nächte mit deiner Uhr in 30 Tagen oder regelmäßiges Krafttraining.";
+"Aurin age se ukazuje od 20 let a potřebuje tvůj věk a pohlaví v Nastavení." = "Das Aurin Age wird ab 20 Jahren angezeigt und braucht dein Alter und Geschlecht in den Einstellungen.";
+"Srovnání s ostatními je pro věk 20 až 79 let a potřebuje tvůj věk a pohlaví v Nastavení." = "Der Vergleich mit anderen gilt für 20 bis 79 Jahre und braucht dein Alter und Geschlecht in den Einstellungen.";
+"Každý bod je týdenní průměr odhadu Aurinu." = "Jeder Punkt ist ein Wochendurchschnitt der Aurin-Schätzung.";
+"změřené noci za posledních 7 dní: %@" = "gemessene Nächte in den letzten 7 Tagen: %@";
+"Tečka je poslední noc s měřením. Zelený oblouk je tvoje obvyklé rozmezí." = "Der Punkt ist die letzte Nacht mit Messung. Der grüne Bogen ist dein üblicher Bereich.";
+"Posilovna už na tenhle den je. Vyber jiný den." = "An diesem Tag gibt es schon ein Krafttraining. Wähle einen anderen Tag.";

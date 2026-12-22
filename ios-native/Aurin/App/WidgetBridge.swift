@@ -141,7 +141,7 @@ enum WidgetBridge {
     static func update(health: HealthSnapshot) {
         // Pro as Health's Aurin Age decides it: the pilot and AI accounts too.
         let pro = ProStore.shared.entitled || AppModel.live.map { !$0.coachLocked } == true
-        let dials = HealthMonitorCard.dials(health)
+        let dials = HealthMonitorCard.dials(health, older: false)
         let monday = AppModel.monday(of: health.date)
         let nights = health.sleep.week.filter { $0.date >= monday && $0.date <= health.date }
             .map { WidgetHealth.Night(date: $0.date, reached: $0.value >= Double($0.need ?? health.sleep.need)) }

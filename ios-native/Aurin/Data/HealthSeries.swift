@@ -6,6 +6,9 @@ import Foundation
 /// latest estimate, its sources and the FRIEND group come with it.
 struct HealthSeries: Decodable, Equatable {
     var points: [ChartPoint] = []
+    /// The week before the period: only for the trend table's oldest row
+    /// ("30 days ago" is the average of that week), never drawn.
+    var before: [ChartPoint] = []
     /// The newest finished day with its state (steps: yesterday).
     var latest: ChartPoint? = nil
     /// The last 7 days against the 7 days 90 days before.
@@ -35,7 +38,7 @@ struct HealthSeries: Decodable, Equatable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case points, latest, change90, sources, trend, pace, degraded, value, change3m, estimateDate, compared
+        case points, before, latest, change90, sources, trend, pace, degraded, value, change3m, estimateDate, compared
     }
 
     init(points: [ChartPoint] = [], latest: ChartPoint? = nil, change90: Double? = nil) {
@@ -47,6 +50,7 @@ struct HealthSeries: Decodable, Equatable {
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         points = (try? c.decode([ChartPoint].self, forKey: .points)) ?? []
+        before = (try? c.decode([ChartPoint].self, forKey: .before)) ?? []
         latest = try? c.decode(ChartPoint.self, forKey: .latest)
         change90 = try? c.decode(Double.self, forKey: .change90)
         trend = try? c.decode(Double.self, forKey: .trend)

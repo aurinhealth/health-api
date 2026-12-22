@@ -93,6 +93,7 @@ struct SettingsChoiceList: View {
 }
 
 struct UnitsSettingsView: View {
+    @Environment(AppModel.self) private var model
     @AppStorage(Units.key) private var units = Units.defaultSystem
 
     static func label(_ value: String) -> String {
@@ -105,7 +106,10 @@ struct UnitsSettingsView: View {
                 SettingsChoiceList(options: [("metric", "Metrické"), ("imperial", "Imperiální")], selected: units) { value in
                     Units.setSystem(value)
                     units = value
+                    // The night's values keep their unit as text: written again before the redraw.
+                    if !model.demo, model.selectedDate == nil, let health = model.health { WidgetBridge.update(health: health) }
                     WidgetBridge.reload()
+                    WatchBridge.shared.sendContext()
                 }
             }
             SettingsGroup {

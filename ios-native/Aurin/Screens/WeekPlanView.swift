@@ -636,11 +636,14 @@ struct WeekPlanView: View {
                 opened = nil
                 await reload()
                 show(PlanToast(title: L10n.f("Prohozeno s %@", other.title), note: note, cancelled: false, undo: {
-                    try? await PlanSessionActions.swapBack(model, session: a.session, other: other.session)
+                    do { try await PlanSessionActions.swapBack(model, session: a.session, other: other.session) } catch {
+                        self.error = error.localizedDescription
+                    }
                     await reload()
                 }))
             } catch {
                 self.error = error.localizedDescription
+                await reload()
             }
             return
         }
@@ -700,6 +703,7 @@ struct WeekPlanView: View {
         defer { working = nil }
         let available = weekPlans[date >= nextMonday ? nextMonday : monday].map { WeekPlanPrefs.available($0.prefs)[ISODay.weekdayIndex(date)] } ?? -1
         do {
+            if sport == "gym", let refusal = WeekPlanGenerator.refusal(sport, there: try await sessions(sport, on: date)) { throw APIError.message(refusal) }
             try await WeekPlanGenerator.add(model, sport: sport, date: date, available: available)
             error = nil
             withMotion(.snappy) { adding = nil; addSport = nil }
