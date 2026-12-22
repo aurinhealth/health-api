@@ -294,6 +294,29 @@ export async function handleGymToolsApi(request,env,ctx,url,session,internalAuth
   }
 }
 
+// A gym proposal of coach_inbox as it gets saved, with the exercises as changed in its preview; saves nothing.
+export async function confirmableGym(env,body,state){
+  const row=await env.DB.prepare('SELECT * FROM coach_inbox WHERE user_id=? AND id=?').bind(env.USER_ID,Number(body.draftId)).first();
+  if(!row)throw new Error(L('Návrh už neexistuje.', 'The proposal no longer exists.'));
+  if(row.status==='confirmed')return {row,confirmed:true};
+  const draft=parseRenamed(row.draft_json),plan=draft.plan;
+  if(draft.kind!=='gym_preview'||!plan||plan.date<localToday())throw new Error(L('Neplatný nebo starý návrh.', 'Invalid or outdated proposal.'));
+  // The proposal as changed in its preview (exercises from the catalog or the proposal itself).
+  if(Array.isArray(body.rows))plan.rows=cleanGymRows(body.rows,new Set([...catalogNames(),...(plan.rows||[]).map(r=>r?.[1]).filter(Boolean)]));
+  // Stretching follows the exercises as changed in the preview.
+  const muscleOf=name=>EXERCISES[name]?.muscle;
+  // With the size and the cardio choice the proposal had, not the defaults.
+  if(Array.isArray(body.rows)){
+    const size=routineSize(Number(draft.minutes)||60),setup=await trainingSetup(env.DB).catch(()=>null);
+    const all=routinesFor(plan.rows,muscleOf,setup||{},Number(draft.minutes)||60,{date:plan.date,sport:await mainSportOf(env,setup),pain:painAreas(usedMemories(state)).map(a=>a.id)});
+    if(plan.warmup)plan.warmup=all.warmup;
+    if(plan.stretching)plan.stretching=all.stretching||plan.stretching;
+    if(plan.spare)plan.spare={warmup:plan.spare.warmup?all.warmup:null,stretching:plan.spare.stretching?all.stretching:null};
+    if(setup)plan.cardio=cardioFor(setup,size.cardio);
+  }
+  return {row,draft,plan,confirmed:false};
+}
+
 // The day's gym plan, its confirmation and an exercise's technique.
 export async function handleGymPlanApi(request,env,ctx,url,session,internalAuth){
   if (url.pathname === "/app/api/gym") {
@@ -482,24 +505,8 @@ export async function handleGymPlanApi(request,env,ctx,url,session,internalAuth)
       const state=await getAthleteState(env.DB);
       assertTrainingAllowed(state);
       const body=await request.json();await ensureCoachInboxTable(env.DB);
-      const row=await env.DB.prepare('SELECT * FROM coach_inbox WHERE user_id=? AND id=?').bind(env.USER_ID,Number(body.draftId)).first();
-      if(!row)throw new Error(L('Návrh už neexistuje.', 'The proposal no longer exists.'));
-      if(row.status==='confirmed')return Response.json({status:'ok',message:L('Návrh už je uložený.', 'The proposal is already saved.')});
-      const draft=parseRenamed(row.draft_json),plan=draft.plan;
-      if(draft.kind!=='gym_preview'||!plan||plan.date<localToday())throw new Error(L('Neplatný nebo starý návrh.', 'Invalid or outdated proposal.'));
-      // The proposal as changed in its preview (exercises from the catalog or the proposal itself).
-      if(Array.isArray(body.rows))plan.rows=cleanGymRows(body.rows,new Set([...catalogNames(),...(plan.rows||[]).map(r=>r?.[1]).filter(Boolean)]));
-      // Stretching follows the exercises as changed in the preview.
-      const muscleOf=name=>EXERCISES[name]?.muscle;
-      // With the size and the cardio choice the proposal had, not the defaults.
-      if(Array.isArray(body.rows)){
-        const size=routineSize(Number(draft.minutes)||60),setup=await trainingSetup(env.DB).catch(()=>null);
-        const all=routinesFor(plan.rows,muscleOf,setup||{},Number(draft.minutes)||60,{date:plan.date,sport:await mainSportOf(env,setup),pain:painAreas(usedMemories(state)).map(a=>a.id)});
-        if(plan.warmup)plan.warmup=all.warmup;
-        if(plan.stretching)plan.stretching=all.stretching||plan.stretching;
-        if(plan.spare)plan.spare={warmup:plan.spare.warmup?all.warmup:null,stretching:plan.spare.stretching?all.stretching:null};
-        if(setup)plan.cardio=cardioFor(setup,size.cardio);
-      }
+      const {row,draft,plan,confirmed}=await confirmableGym(env,body,state);
+      if(confirmed)return Response.json({status:'ok',message:L('Návrh už je uložený.', 'The proposal is already saved.')});
       // A plan of another focus from the coach (Chat v1) replaces the day's plan:
       // only the very plan the card was made against, not cancelled, none of it
       // done, in one conditional write; its calendar event keeps its time.

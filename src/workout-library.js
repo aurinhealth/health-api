@@ -737,9 +737,17 @@ export async function scheduleWorkoutInIntervals(env, db, { workoutId, date, con
     }
     return { sync: await syncLocalWorkout({...env,DB:db},existing.intervals_event_id), status: "already_scheduled", workout: { id: workout.id, name: workout.name }, date, externalId: event.external_id, intervalsEventId: existing.intervals_event_id || null, ...(existing.intervals_event_id ? { eventId: 'planned:' + existing.intervals_event_id } : {}) };
   }
-  // Watts in the description only for a new event.
-  const thresholds = await athleteThresholds(env).catch(() => null);
-  event = buildIntervalsEvent(workout, date, environmentOf(environment), { thresholds, startTime, experience });
+  let rendered;
+  ({ event, rendered } = plannedWorkoutEvent(workout, { date, environment, startTime, experience, thresholds: await athleteThresholds(env).catch(() => null) }));
+  const local=await storeLocalEvent(db,event);
+  await scheduleLink(db,{workout,date,environment:rendered.environment,key:event.external_id,eventId:local.id}).run();
+  const sync=await syncLocalWorkout({...env,DB:db},local.id);
+  return {status:'ok',workout:{id:workout.id,name:workout.name},date,environment:rendered.environment,externalId:event.external_id,intervalsEventId:sync.eventId||null,eventId:'planned:'+local.id,sync};
+}
+
+// A new calendar event of a library workout, with the athlete's watts in the description.
+export function plannedWorkoutEvent(workout, { date, environment, startTime = null, thresholds = null, experience = null }) {
+  const event = buildIntervalsEvent(workout, date, environmentOf(environment), { thresholds, startTime, experience });
   const rendered=renderForEnvironment(workout,environmentOf(environment),{poolLength:thresholds?.poolLength});
   // A swim lasts as long at the athlete's CSS as its detail shows (the catalogue's minutes are at 2:00/100 m).
   let minutes=rendered.duration_minutes;
@@ -747,10 +755,10 @@ export async function scheduleWorkoutInIntervals(env, db, { workoutId, date, con
   event.moving_time=Math.round(minutes*60);event.icu_training_load=event.load_target;
   // A plan's race leg: the watch shows the race day as one card (stays in the app, local-workouts.js).
   if(workout.family==='race')event.race=true;
-  const local=await storeLocalEvent(db,event);
-  await db.prepare(`INSERT INTO workout_schedule_links(user_id,sport,workout_id,family,scheduled_date,environment,intervals_external_id,intervals_event_id,status) VALUES(?,?,?,?,?,?,?,?,?)
-    ON CONFLICT(user_id,intervals_external_id) DO NOTHING`)
-    .bind(db.userId,sportOf(workout.sport),workout.id,workout.family||null,date,rendered.environment,event.external_id,local.id,'scheduled').run();
-  const sync=await syncLocalWorkout({...env,DB:db},local.id);
-  return {status:'ok',workout:{id:workout.id,name:workout.name},date,environment:rendered.environment,externalId:event.external_id,intervalsEventId:sync.eventId||null,eventId:'planned:'+local.id,sync};
+  return { event, rendered };
 }
+
+// Which library workout a calendar event is.
+export const scheduleLink = (db, { workout, date, environment, key, eventId }) => db.prepare(`INSERT INTO workout_schedule_links(user_id,sport,workout_id,family,scheduled_date,environment,intervals_external_id,intervals_event_id,status) VALUES(?,?,?,?,?,?,?,?,?)
+    ON CONFLICT(user_id,intervals_external_id) DO NOTHING`)
+  .bind(db.userId,sportOf(workout.sport),workout.id,workout.family||null,date,environment,key,eventId,'scheduled');
