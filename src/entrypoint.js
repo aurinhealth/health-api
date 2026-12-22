@@ -208,7 +208,7 @@ import { planningHistory, triathlonHistory, planForWeek, planTrendCheck, syncedP
 import { rideReviewsForCoach, rideDetailsFor, isRideType } from "./coach-ride-reviews.js";
 import { gapCheckin, postGapCheckin, welcomeBack, welcomeAnswer, easierWeek, injuryTrial, trialQuestion } from "./coach-gap-checkin.js";
 import { weekSummary, summaryWeek, summaryDue, postWeekSummary, SUMMARY_FROM_HOUR } from "./coach-week-summary.js";
-import { saveWeekDraft, readLatestWeekDraft, readWeekDraft, appendSundayTurn, formatWeekDraftResponse, adjustWeekByChip, adjustWeekByTextRules, swapDates, claimWeekDraft } from "./coach-sunday-week.js";
+import { saveWeekDraft, readLatestWeekDraft, readWeekDraft, appendSundayTurn, formatWeekDraftResponse, adjustWeekByChip, adjustWeekByTextRules, swapDates, claimWeekDraft, openWeekDays, clearDraftWeek, undoDraftWeek } from "./coach-sunday-week.js";
 import { raceWeek, postRaceWeek, RACE_WEEK_DAYS, RACE_WEEK_SPORTS } from "./coach-race-week.js";
 import { stepList, bodySteps, historyStep, reviewStep, todayStep, notesStep, writingStep, checkStep, refineStep, sourceLines, cardSteps, REPEATED_STEPS } from "./coach-steps.js";
 import { planComplianceRoute } from "./plan-compliance-route.js";
@@ -2460,31 +2460,20 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       if(draft.status!=='draft')return Response.json({status:'ok',draftId:draft.id,appliedCount:0,week:formatWeekDraftResponse(draft)},{headers:{'Cache-Control':'no-store'}});
       const athlete=await getAthleteState(env.DB);
       assertTrainingAllowed(athlete);
+      // Days gone by and a gym with sets in it stay as they are (openWeekDays).
+      const open=await openWeekDays(env.DB,draft,localToday());
       if(!await claimWeekDraft(env.DB,draft.id))return Response.json({status:'ok',draftId:draft.id,appliedCount:0,week:formatWeekDraftResponse(await readWeekDraft(env.DB,draft.id))},{headers:{'Cache-Control':'no-store'}});
       claimed=draft;
-      const weekDates=Array.from({length:7},(_,i)=>shiftDate(draft.weekStart,i));
       const prefs=await getWeekPlan(env.DB,draft.weekStart).catch(()=>null);
       const needsGym=draft.items.some(x=>x.sport==='gym');
       const [strengthContext,taste]=needsGym?await Promise.all([buildStrengthContext(env,draft.weekStart),exercisePreferences(env.DB).catch(()=>({liked:[],disliked:[]}))]):[null,{liked:[],disliked:[]}];
       const builtGyms=[];let appliedCount=0,skipped=0;
       // Back up & clear any Aurin-managed local planned sessions in that week so rest days and moves match 1:1.
-      for(const date of weekDates){
-        const prevGym=await readGymPlan(env.DB,date,{includeCancelled:true}).catch(()=>null);
-        const oldGymValues=prevGym?.stored&&!prevGym.cancelled?prevGym.values:null;
-        if(oldGymValues){await cancelGymPlan(env.DB,date).catch(()=>{});backups.push({date,oldGymValues});}
-        const existingLocal=(await env.DB.prepare("SELECT external_id FROM health_datapoints WHERE user_id=? AND source_family='local' AND data_type='planned-workout' AND start_time>=? AND start_time<?").bind(env.DB.userId??env.USER_ID,date,shiftDate(date,1)).all().catch(()=>({}))).results||[];
-        for(const row of existingLocal){
-          const eid=String(row.external_id||'');
-          if(!eid.startsWith('planned:local-'))continue;
-          const localId=eid.replace(/^planned:/,'');
-          const link=await env.DB.prepare('SELECT sport,workout_id,family,scheduled_date,environment,intervals_external_id FROM workout_schedule_links WHERE user_id=? AND intervals_event_id=? ORDER BY id DESC LIMIT 1').bind(env.DB.userId??env.USER_ID,localId).first().catch(()=>null);
-          await deletePlannedEvent(env,{eventId:eid}).catch(()=>{});
-          backups.push({date,oldLocalEventId:localId,link:link||null});
-        }
-      }
+      await clearDraftWeek(env,open,backups);
+      const items=draft.items.filter(x=>open.dates.includes(x.date)&&!(x.sport==='gym'&&open.started.has(x.date)));
       // The old sessions are gone from here on: their backups are stored first, so Undo works even if a write below fails.
       await saveWeekDraft(env.DB,{id:draft.id,chatId:draft.chatId,weekStart:draft.weekStart,status:'confirming',planMeta:draft.planMeta,items:draft.items,previousItems:draft.previousItems,backups});
-      for(const item of draft.items){
+      for(const item of items){
         try{
         if(item.sport==='gym'){
           if(!strengthContext||strengthContext.status!=='ok'){skipped++;continue;}
@@ -2510,7 +2499,7 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       const updated=await saveWeekDraft(env.DB,{id:draft.id,chatId:draft.chatId,weekStart:draft.weekStart,status:'confirmed',planMeta:draft.planMeta,items:draft.items,previousItems:draft.previousItems,backups});
       await bumpCacheVersion(env.DB);
       const reply=skipped
-        ?L(`Uloženo, ale ${skipped} z ${draft.items.length} tréninků se nepodařilo zapsat. Klepni na Vrátit, nebo je doplň v Tréninku.`,`Saved, but ${skipped} of ${draft.items.length} sessions could not be written. Tap Undo, or add them in Training.`)
+        ?L(`Uloženo, ale ${skipped} z ${items.length} tréninků se nepodařilo zapsat. Klepni na Vrátit, nebo je doplň v Tréninku.`,`Saved, but ${skipped} of ${items.length} sessions could not be written. Tap Undo, or add them in Training.`)
         :L('Hotovo. Týden máš zapsaný v Tréninku.','Set. Your week is in Training.');
       const userText=typeof body.userText==='string'?body.userText.trim():'';
       const messageId=await appendSundayTurn(env.DB,draft.chatId,userText||null,reply);
@@ -2531,23 +2520,12 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       const draft=await readWeekDraft(env.DB,body.draftId);
       if(!draft||(body.chatId!=null&&draft.chatId!==Number(body.chatId)))return Response.json({message:L('Návrh týdne neexistuje.','Week proposal not found.')},{status:404});
       if((draft.status==='confirmed'||draft.status==='confirming')&&Array.isArray(draft.backups)){
-        for(const b of draft.backups){
-          try{
-            if(b.newEventId)await deletePlannedEvent(env,{eventId:b.newEventId}).catch(()=>{});
-            if(b.gymDate)await cancelGymPlan(env.DB,b.gymDate).catch(()=>{});
-          }catch(error){console.error('Sunday week undo clear failed',error?.message||error);}
-        }
-        for(const b of draft.backups){
-          try{
-            if(b.oldLocalEventId)await restoreLocalWorkout(env,b.oldLocalEventId,b.link||null).catch(()=>{});
-            if(b.oldGymValues){
-              await saveGymPlan(env.DB,b.date,b.oldGymValues);
-              await restoreGymPlan(env.DB,b.date);
-              await writeStrengthPlanToIntervals(env,{date:b.date,rows:b.oldGymValues.slice(7),planName:b.oldGymValues[2]?.[3]||L('Posilovna','Gym'),rationale:b.oldGymValues[3]?.[1]||''},{durationMinutes:gymPlanMinutes(b.oldGymValues)||60}).catch(()=>{});
-            }
-          }catch(error){console.error('Sunday week undo restore failed',error?.message||error);}
-        }
+        const left=await undoDraftWeek(env,draft.backups,localToday());
         await bumpCacheVersion(env.DB);
+        if(left.length){
+          await saveWeekDraft(env.DB,{id:draft.id,chatId:draft.chatId,weekStart:draft.weekStart,status:'confirmed',planMeta:draft.planMeta,items:draft.items,previousItems:draft.previousItems,backups:left});
+          throw new Error(L('Část týdne se nepodařilo vrátit, zkus to za chvíli znovu.','Part of the week could not be put back, try again in a moment.'));
+        }
       }
       const updated=await saveWeekDraft(env.DB,{id:draft.id,chatId:draft.chatId,weekStart:draft.weekStart,status:'undone',planMeta:draft.planMeta,items:draft.items,previousItems:draft.previousItems,backups:null});
       return Response.json({status:'ok',draftId:updated.id,undone:true,week:formatWeekDraftResponse(updated)},{headers:{'Cache-Control':'no-store'}});
