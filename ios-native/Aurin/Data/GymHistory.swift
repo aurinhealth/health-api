@@ -179,11 +179,11 @@ extension AppModel {
 /// A few sessions for the sample data, so the suggestions show something.
 enum DemoGymHistory {
     static let history = GymHistory(exercises: [
-        GymHistory.Exercise(name: "Barbell bench press", sessions: [
+        GymHistory.Exercise(name: "Barbell Bench Press", sessions: [
             GymHistory.Session(date: "2026-09-24", sets: [lift(60, 6, 6), lift(60, 6, 6), lift(60, 6, 6), lift(60, 5, 6)]),
             GymHistory.Session(date: "2026-09-17", sets: [lift(57.5, 6, 6), lift(57.5, 6, 6), lift(57.5, 6, 6)])
         ]),
-        GymHistory.Exercise(name: "One-arm DB row", sessions: [
+        GymHistory.Exercise(name: "Single-Arm Dumbbell Row", sessions: [
             GymHistory.Session(date: "2026-09-24", sets: [lift(24, 10, 10), lift(24, 10, 10), lift(24, 9, 10)])
         ])
     ] + lastWeek)
@@ -196,8 +196,8 @@ enum DemoGymHistory {
             (["Dřep", "Squat"], [lift(77.5, 3, 3), lift(77.5, 3, 3), lift(77.5, 3, 3), lift(77.5, 3, 3)]),
             (["Tlak na lavici", "Bench press"], [lift(60, 6, 6), lift(60, 6, 6), lift(60, 6, 6), lift(60, 6, 6)]),
             (["Přítahy", "Rows"], [lift(47.5, 8, 8), lift(47.5, 8, 8), lift(47.5, 8, 8), lift(47.5, 8, 8)]),
-            (["Tlaky s jednoručkami nad hlavu", "DB shoulder press"], [lift(15, 10, 10), lift(15, 10, 10), lift(15, 10, 10)]),
-            (["Pallof press"], [lift(10, 10, 10), lift(10, 10, 10), lift(10, 10, 10)])
+            (["Tlaky s jednoručkami nad hlavu", "Seated Dumbbell Shoulder Press"], [lift(15, 10, 10), lift(15, 10, 10), lift(15, 10, 10)]),
+            (["Pallof Press"], [lift(10, 10, 10), lift(10, 10, 10), lift(10, 10, 10)])
         ]
         return rows.flatMap { row -> [GymHistory.Exercise] in
             row.0.map { GymHistory.Exercise(name: $0, sessions: [GymHistory.Session(date: "2026-10-01", sets: row.1)]) }

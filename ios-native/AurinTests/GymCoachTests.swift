@@ -8,7 +8,7 @@ final class GymCoachTests: XCTestCase {
         GymHistory.Lift(kg: kg, reps: reps, target: target, rpe: nil)
     }
 
-    private func history(_ sets: [GymHistory.Lift], name: String = "Barbell bench press") -> GymHistory {
+    private func history(_ sets: [GymHistory.Lift], name: String = "Barbell Bench Press") -> GymHistory {
         GymHistory(exercises: [GymHistory.Exercise(name: name, sessions: [GymHistory.Session(date: "2026-10-05", sets: sets)])])
     }
 
@@ -17,7 +17,7 @@ final class GymCoachTests: XCTestCase {
     }
 
     func testAllRepsLastTimeAddsTwoAndAHalfKilos() {
-        let s = GymCoach.suggest("Barbell bench press", history: history([lift(82.5, 6, 6), lift(82.5, 6, 6), lift(82.5, 6, 6)]), before: "2026-10-11", catalog: nil)
+        let s = GymCoach.suggest("Barbell Bench Press", history: history([lift(82.5, 6, 6), lift(82.5, 6, 6), lift(82.5, 6, 6)]), before: "2026-10-11", catalog: nil)
         XCTAssertEqual(s.work.count, 3)
         XCTAssertEqual(s.work.first?.kg, 85)
         XCTAssertEqual(s.work.first?.reps, 6)
@@ -26,43 +26,43 @@ final class GymCoachTests: XCTestCase {
 
     // After a break as the server (C2, load ramp-back review 2026-11-25): no step up from 14 days, 10 % down after 21.
     func testTwoWeeksOffHoldsTheWeight() {
-        let s = GymCoach.suggest("Barbell bench press", history: history([lift(82.5, 6, 6), lift(82.5, 6, 6), lift(82.5, 6, 6)]), before: "2026-10-20", catalog: nil)
+        let s = GymCoach.suggest("Barbell Bench Press", history: history([lift(82.5, 6, 6), lift(82.5, 6, 6), lift(82.5, 6, 6)]), before: "2026-10-20", catalog: nil)
         XCTAssertEqual(s.work.first?.kg, 82.5)
     }
 
     func testThreeWeeksOffStartsLighter() {
-        let s = GymCoach.suggest("Barbell bench press", history: history([lift(82.5, 6, 6), lift(82.5, 6, 6), lift(82.5, 6, 6)]), before: "2026-10-30", catalog: nil)
+        let s = GymCoach.suggest("Barbell Bench Press", history: history([lift(82.5, 6, 6), lift(82.5, 6, 6), lift(82.5, 6, 6)]), before: "2026-10-30", catalog: nil)
         XCTAssertEqual(s.work.first?.kg, 72.5)
         XCTAssertEqual(s.work.first?.reps, 6)
     }
 
     func testShortOfTheRepsRepeatsTheWeight() {
-        let s = GymCoach.suggest("Barbell bench press", history: history([lift(80, 8, 8), lift(80, 7, 8), lift(80, 6, 8)]), before: "2026-10-11", catalog: nil)
+        let s = GymCoach.suggest("Barbell Bench Press", history: history([lift(80, 8, 8), lift(80, 7, 8), lift(80, 6, 8)]), before: "2026-10-11", catalog: nil)
         XCTAssertEqual(s.work.first?.kg, 80)
         XCTAssertEqual(s.work.first?.reps, 8)
     }
 
     func testTodayIsNotLastTime() {
-        let s = GymCoach.suggest("Barbell bench press", history: history([lift(80, 8, 8)]), before: "2026-10-05", catalog: nil)
+        let s = GymCoach.suggest("Barbell Bench Press", history: history([lift(80, 8, 8)]), before: "2026-10-05", catalog: nil)
         XCTAssertNil(s.work.first?.kg)
     }
 
     func testAfterPushComesPull() {
-        let catalog = [exercise("Barbell bench press", muscles: ["chest": 1, "triceps": 0.5]),
-                       exercise("Lat pulldown", muscles: ["lats": 1, "biceps": 0.5]),
-                       exercise("DB shoulder press", muscles: ["front_delts": 1]),
-                       exercise("Goblet squat", muscles: ["quads": 1])]
-        let next = GymCoach.nextPicks(done: ["Barbell bench press"], catalog: catalog, history: .empty, date: "2026-10-11")
-        XCTAssertEqual(next.picks.first?.name, "Lat pulldown")
+        let catalog = [exercise("Barbell Bench Press", muscles: ["chest": 1, "triceps": 0.5]),
+                       exercise("Lat Pulldown", muscles: ["lats": 1, "biceps": 0.5]),
+                       exercise("Seated Dumbbell Shoulder Press", muscles: ["front_delts": 1]),
+                       exercise("Goblet Squat", muscles: ["quads": 1])]
+        let next = GymCoach.nextPicks(done: ["Barbell Bench Press"], catalog: catalog, history: .empty, date: "2026-10-11")
+        XCTAssertEqual(next.picks.first?.name, "Lat Pulldown")
         XCTAssertNotNil(next.line)
-        XCTAssertFalse(next.picks.contains { $0.name == "Barbell bench press" })
+        XCTAssertFalse(next.picks.contains { $0.name == "Barbell Bench Press" })
     }
 
     func testLoggedSheetKeepsOnlyTicked() {
         var day = GymDay(date: "2026-10-11", values: [], cancelled: nil)
         day.ensureHeader(date: "2026-10-11")
         day.markStarted(Date(timeIntervalSince1970: 1_800_000_000))
-        day.appendExercise("Barbell bench press", suggestion: GymSuggestion(warmups: [GymSuggestion.Planned(kg: 40, reps: 10)],
+        day.appendExercise("Barbell Bench Press", suggestion: GymSuggestion(warmups: [GymSuggestion.Planned(kg: 40, reps: 10)],
                                                                            work: [GymSuggestion.Planned(kg: 85, reps: 6), GymSuggestion.Planned(kg: 85, reps: 6)], line: ""))
         XCTAssertEqual(day.exercises.first?.sets.count, 3)
         XCTAssertEqual(day.exercises.first?.sets.first?.warmup, true)
@@ -96,7 +96,7 @@ final class GymCoachTests: XCTestCase {
 
     // MARK: Exercise history (Petr's rear delt pec deck, 2026-11-07)
 
-    private let pecDeck = GymHistory.Exercise(name: "Rear delt pec deck", sessions: [
+    private let pecDeck = GymHistory.Exercise(name: "Reverse Pec Deck", sessions: [
         GymHistory.Session(date: "2026-11-07", sets: [GymHistory.Lift(kg: 38, reps: 9, target: nil, rpe: nil), GymHistory.Lift(kg: 38, reps: 9, target: nil, rpe: nil), GymHistory.Lift(kg: 38, reps: 7, target: nil, rpe: nil)]),
         GymHistory.Session(date: "2026-10-23", sets: Array(repeating: GymHistory.Lift(kg: 31.7, reps: 12, target: nil, rpe: nil), count: 3)),
         GymHistory.Session(date: "2026-10-17", sets: [GymHistory.Lift(kg: 25, reps: 12, target: nil, rpe: nil), GymHistory.Lift(kg: 25, reps: 8, target: nil, rpe: nil)])
@@ -131,22 +131,22 @@ final class GymCoachTests: XCTestCase {
         XCTAssertNil(GymCoach.change(b, from: b))
     }
 
-    /// 611.1: Pec deck in pounds. 100 lb after 45 kg (99.2 lb, the same plate)
+    /// 611.1: Pec Deck in pounds. 100 lb after 45 kg (99.2 lb, the same plate)
     /// is no record, and Next time is 105 lb for the plan's 3 sets.
     func testAPoundMachineInItsOwnUnitAndStep() {
-        let raw = GymHistory.Exercise(name: "Pec deck", sessions: [
+        let raw = GymHistory.Exercise(name: "Pec Deck", sessions: [
             GymHistory.Session(date: "2026-11-22", sets: [lift(45.36, 15), lift(45.36, 15), lift(45.36, 15)]),
             GymHistory.Session(date: "2026-11-15", sets: [lift(45, 12), lift(45, 12), lift(45, 12)])
         ])
         let shown = GymCoach.shown(raw, machineLb: true)
-        let same = GymHistory.Exercise(name: "Pec deck", sessions: [
+        let same = GymHistory.Exercise(name: "Pec Deck", sessions: [
             GymHistory.Session(date: "2026-11-22", sets: [lift(45.36, 12)]),
             GymHistory.Session(date: "2026-11-15", sets: [lift(45, 12)])
         ])
         XCTAssertEqual(GymCoach.recordSets(same), ["2026-11-22": 0], "unconverted, the conversion was a record")
         XCTAssertEqual(GymCoach.recordSets(GymCoach.shown(same, machineLb: true)), [:])
         XCTAssertNil(GymCoach.change(GymCoach.shown(same, machineLb: true).sessions[0], from: GymCoach.shown(same, machineLb: true).sessions[1], machineLb: true))
-        let heavier = GymHistory.Exercise(name: "Pec deck", sessions: [
+        let heavier = GymHistory.Exercise(name: "Pec Deck", sessions: [
             GymHistory.Session(date: "2026-11-29", sets: [lift(Units.kgFromPounds(105), 12)])
         ] + same.sessions)
         XCTAssertEqual(GymCoach.recordSets(GymCoach.shown(heavier, machineLb: true)), ["2026-11-29": 0])
@@ -161,9 +161,9 @@ final class GymCoachTests: XCTestCase {
         XCTAssertEqual(LiftWeight.machinePounds(short.kg ?? 0), 100)
     }
 
-    /// 611.1: Low row, plan 4 × 5–8, last time 2 sets in fives: 4 sets, 5 kg step.
+    /// 611.1: Seated Cable Row, plan 4 × 5–8, last time 2 sets in fives: 4 sets, 5 kg step.
     func testNextTimeTakesThePlanAndTheMachineStep() {
-        let row = GymHistory.Exercise(name: "Low row", sessions: [
+        let row = GymHistory.Exercise(name: "Seated Cable Row", sessions: [
             GymHistory.Session(date: "2026-11-22", sets: [lift(55, 8), lift(55, 8)]),
             GymHistory.Session(date: "2026-11-15", sets: [lift(50, 8), lift(50, 8), lift(50, 8)])
         ])
@@ -180,21 +180,21 @@ final class GymCoachTests: XCTestCase {
     // Petr 2026-11-28: the bottom of the range and sets rated hard no longer add 2.5 kg.
     func testBottomOfTheRangeOrHardSetsHoldTheWeight() {
         let set = { (reps: Double, rpe: Double?) in GymHistory.Lift(kg: 60, reps: reps, target: 5, rpe: rpe, top: 8) }
-        let bottom = GymCoach.suggest("Barbell bench press", history: history([set(6, 7.5), set(6, 7.5), set(5, 9)]), before: "2026-10-08", catalog: nil)
+        let bottom = GymCoach.suggest("Barbell Bench Press", history: history([set(6, 7.5), set(6, 7.5), set(5, 9)]), before: "2026-10-08", catalog: nil)
         XCTAssertEqual(bottom.work.first?.kg, 60)
-        let hard = GymCoach.suggest("Barbell bench press", history: history([set(8, 9), set(8, 9), set(8, 9)]), before: "2026-10-08", catalog: nil)
+        let hard = GymCoach.suggest("Barbell Bench Press", history: history([set(8, 9), set(8, 9), set(8, 9)]), before: "2026-10-08", catalog: nil)
         XCTAssertEqual(hard.work.first?.kg, 60)
-        let planned = GymCoach.suggest("Barbell bench press", history: history([set(8, 7.5), set(8, 7.5), set(8, 9)]), before: "2026-10-08", catalog: nil)
+        let planned = GymCoach.suggest("Barbell Bench Press", history: history([set(8, 7.5), set(8, 7.5), set(8, 9)]), before: "2026-10-08", catalog: nil)
         XCTAssertEqual(planned.work.first?.kg, 62.5)
     }
 
     // The server's next weight wins when it was made from the last session.
     func testTheServersNextWeightWins() {
-        var h = history([lift(40, 15, 10), lift(40, 15, 10)], name: "Leg extension Prime")
+        var h = history([lift(40, 15, 10), lift(40, 15, 10)], name: "Leg Extension")
         h.exercises[0].next = GymHistory.Next(kg: 40, decision: "hold")
-        XCTAssertEqual(GymCoach.suggest("Leg extension Prime", history: h, before: "2026-10-08", catalog: nil).work.first?.kg, 40)
+        XCTAssertEqual(GymCoach.suggest("Leg Extension", history: h, before: "2026-10-08", catalog: nil).work.first?.kg, 40)
         h.exercises[0].next = GymHistory.Next(kg: 37.5, decision: "decrease")
-        let down = GymCoach.suggest("Leg extension Prime", history: h, before: "2026-10-08", catalog: nil)
+        let down = GymCoach.suggest("Leg Extension", history: h, before: "2026-10-08", catalog: nil)
         XCTAssertEqual(down.work.first?.kg, 37.5)
         XCTAssertTrue(down.line.contains("37"))
     }
@@ -203,7 +203,7 @@ final class GymCoachTests: XCTestCase {
     func testAnExerciseAddedInEditGetsAWeight() {
         var day = GymDay(date: "2026-10-08", values: [], cancelled: nil)
         day.ensureHeader(date: "2026-10-08")
-        day.insertExercise("Leg extension Prime", sets: 3, reps: "10–15", kg: "40", catalog: [])
+        day.insertExercise("Leg Extension", sets: 3, reps: "10–15", kg: "40", catalog: [])
         XCTAssertEqual(day.exercises.first?.sets.first?.plannedKg, "40")
     }
 
