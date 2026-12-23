@@ -53,7 +53,13 @@ const allowed = [/FROM workout_shares WHERE id=\?"$/, /^"DELETE FROM push_tokens
   // The owner's overview reads every account's App Store history and AI spending this month, owner only (owner-overview.js).
   /FROM store_events WHERE environment = 'Production' AND user_id > 0 ORDER BY signed_at/, /^"SELECT user_id, SUM\(cost_usd\) AS cost FROM ai_usage WHERE day >= \? AND model != 'pending' GROUP BY user_id"$/, /FROM ai_usage WHERE day >= \? AND model NOT IN \('pending', 'carried-over'\) GROUP BY user_id HAVING/,
   // The night's job finds the users with a coach day note due (coach-notes.js).
-  /FROM users u WHERE u\.disabled = 0 AND u\.id IN \(SELECT q\.user_id FROM coach_note_queue q WHERE q\.due_at <= \?\)/];
+  /FROM users u WHERE u\.disabled = 0 AND u\.id IN \(SELECT q\.user_id FROM coach_note_queue q WHERE q\.due_at <= \?\)/,
+  // Linked household collaboration (household.js): all queries are gated behind the signed-in user's household_id lookup.
+  /^'SELECT household_id, user_id, display_name, share_avoid, diet_eating, diet_avoid_json, diet_style, joined_at FROM household_members WHERE household_id = \? ORDER BY joined_at ASC, user_id ASC'$/,
+  /^'SELECT user_id, date, meal, recipe_id, base_factor, carb_factor FROM household_portions WHERE household_id = \? AND user_id <> \? AND date >= \? AND date <= \?'$/,
+  /^'SELECT COUNT\(\*\) AS n FROM household_members WHERE household_id = \?'$/,
+  /^'DELETE FROM household_portions WHERE household_id = \?'$/,
+  /^'DELETE FROM household_members WHERE household_id = \?'$/];
 
 test("personal tables are known", () => {
   for (const name of ["health_datapoints", "food_logs", "dashboard_profile", "connection_credentials"]) assert.ok(personal.includes(name), name);

@@ -139,28 +139,33 @@ export function pickRecipe(index, { slot, want, diet, exclude, keto = false, low
 // says when it is cooked and for how many days ("batch"); a meal with no
 // dish that keeps gets a dish of the day. Returns the picks to store:
 // { mealType: recipeId } for meals the period had no dish for yet.
-export function planMeals(index, food, { diet, exclude, keto, lowerCarb, giFriendly = false, region = null, marks = {}, seed, meals = null, date = food.date, often = 'twice', stored = {}, hard = false, training = null }) {
+export function planMeals(index, food, { diet, exclude, keto, lowerCarb, giFriendly = false, region = null, marks = {}, seed, meals = null, date = food.date, often = 'twice', stored = {}, dayStored = null, freshDay = null, hard = false, training = null }) {
   const saved = new Set(marks.saved || []), hidden = new Set(marks.hidden || []), taken = new Set(), fresh = {};
   const wanted = new Set(Array.isArray(meals) ? meals : DEFAULT_RECIPE_MEALS);
   const period = cookPeriod(date, COOK_OFTEN.includes(often) ? often : 'twice');
   for (const meal of food.meals || []) {
     const slot = RECIPE_MEALS[meal.type];
     if (!slot || !wanted.has(meal.type) || !meal.suggestion?.kcal) continue;
-    const ask = { slot, want: meal.suggestion, diet, exclude, keto, lowerCarb, giFriendly, region, saved, hidden, taken, fixed: stored[meal.type] ?? null };
     const useBatch = BATCH_MEALS.has(meal.type) && period.days > 1;
+    const currentFixed = useBatch ? (stored[meal.type] ?? dayStored?.[meal.type] ?? null) : ((dayStored?.[meal.type] ?? stored[meal.type]) ?? null);
+    const ask = { slot, want: meal.suggestion, diet, exclude, keto, lowerCarb, giFriendly, region, saved, hidden, taken, fixed: currentFixed };
     let picked = useBatch ? pickRecipe(index, { ...ask, days: period.days, seed: `${seed}:${period.start}:${meal.type}` }) : null;
     const batch = Boolean(useBatch && picked);
     if (!picked) picked = pickRecipe(index, { ...ask, days: 1, seed: `${seed}:${date}:${meal.type}` });
     if (!picked) continue;
     taken.add(picked.recipe.id);
-    if (picked.recipe.id !== stored[meal.type] && (batch || stored[meal.type])) fresh[meal.type] = picked.recipe.id;
+    if (picked.recipe.id !== currentFixed) {
+      if (batch || stored[meal.type]) fresh[meal.type] = picked.recipe.id;
+      else if (freshDay) freshDay[meal.type] = picked.recipe.id;
+    }
     const today = portion(index.byId.get(picked.recipe.id), meal.suggestion, { hard });
     const why = portionReason(today, training);
     if (why) today.reason = why;
     // A period's first pick after it started is cooked today (nothing was cooked before).
     const cook = batch && !stored[meal.type] && period.start < date ? date : period.cook;
-    // plan: the period the dish belongs to (Swap stores it there).
-    meal.recipe = { ...picked.recipe, plan: period.start, ...(batch ? { batch: { cook, from: period.start, days: period.days } } : {}), ...(today ? { portion: today } : {}) };
+    // plan: the start date where Swap stores this dish (period.start for batch/solo, date for shared non-batch).
+    const planStart = !batch && freshDay ? date : period.start;
+    meal.recipe = { ...picked.recipe, plan: planStart, ...(batch ? { batch: { cook, from: period.start, days: period.days } } : {}), ...(today ? { portion: today } : {}) };
     meal.swaps = picked.swaps.map(s => {
       const sp = portion(index.byId.get(s.id), meal.suggestion, { hard });
       return sp ? { ...s, portion: sp } : s;

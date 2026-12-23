@@ -16,6 +16,7 @@
 // often don't eat ("I don't eat": pork, mushrooms, ...), comma separated.
 import { L, lang } from './lang.js';
 import { parseItems, shoppingList, PANTRY } from './shopping.js';
+import { recipesOn, getUserHouseholdContext, saveHouseholdMealPlan } from './household.js';
 
 export const RECIPES_FORMAT = 1;
 export const DIETS = ['everything', 'pescatarian', 'vegetarian', 'vegan'];
@@ -27,12 +28,7 @@ export const PAGE = 30;
 export const MAX_PAGE = 50;
 const TTL_MS = 10 * 60 * 1000;
 
-export const recipesOn = env => {
-  const value = String(env?.RECIPES_ENABLED || '').trim();
-  if (value === 'true') return true;
-  return value.split(/[,\s]+/).some(item => (item === 'owner' && env?.USER_IS_OWNER === true)
-    || (/^\d+$/.test(item) && Number(item) === Number(env?.USER_ID)));
-};
+export { recipesOn };
 const fold = s => String(s || '').normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
 // The index stays in the isolate's memory for 10 minutes (about 1.2 MB).
@@ -206,7 +202,12 @@ export async function handleRecipesApi(request, env, url, session = {}) {
     const body = await request.json().catch(() => ({}));
     if (!/^\d{4}-\d{2}-\d{2}$/.test(String(body.start)) || !PLAN_MEALS.includes(body.meal) || (body.id != null && !index.byId.has(String(body.id))))
       return json({ message: L('Neplatný požadavek.', 'Invalid request.') }, 400);
-    await saveMealPlan(env.DB, env.USER_ID, body.start, { [body.meal]: body.id ?? null });
+    const hh = await getUserHouseholdContext(env.RAW_DB || env.DB, env.USER_ID).catch(() => null);
+    if (hh) {
+      await saveHouseholdMealPlan(env.RAW_DB || env.DB, hh.id, body.start, { [body.meal]: body.id ?? null }, env.USER_ID, { overwrite: true });
+    } else {
+      await saveMealPlan(env.DB, env.USER_ID, body.start, { [body.meal]: body.id ?? null });
+    }
     return json({ status: 'ok' });
   }
   if (marks) {

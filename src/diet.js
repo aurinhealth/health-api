@@ -58,9 +58,9 @@ export const AVOID_MAX = 40;
 export const AVOID_WORDS = ['gluten', 'crustaceans', 'eggs', 'fish', 'peanuts', 'soy', 'milk', 'tree_nuts', 'celery', 'mustard', 'sesame', 'sulphites', 'lupin', 'molluscs',
   'pork', 'beef', 'mushrooms', 'offal', 'coriander', 'olives', 'spicy'];
 const AVOID_KEY = /^(?:usda_sr_legacy|extra|u):[a-z0-9_]{1,60}$/;
-export function cleanAvoid(v) {
+export function cleanAvoid(v, max = AVOID_MAX) {
   if (!Array.isArray(v)) return [];
-  return [...new Set(v.map(x => String(x || '').trim()).map(x => x.includes(':') ? x : x.toLowerCase()).filter(x => AVOID_KEY.test(x) || AVOID_WORDS.includes(x)))].slice(0, AVOID_MAX);
+  return [...new Set(v.map(x => String(x || '').trim()).map(x => x.includes(':') ? x : x.toLowerCase()).filter(x => AVOID_KEY.test(x) || AVOID_WORDS.includes(x)))].slice(0, max);
 }
 
 // Own vitamin and mineral targets, {key: amount}; the keys are checked by

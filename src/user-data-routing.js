@@ -17,14 +17,17 @@ export const CENTRAL_PERSONAL_TABLES = new Set([
   // The days waiting for the coach's night note, found without opening every user's database (coach-notes.js).
   'coach_note_queue',
   // The last counted day for usage statistics, counted from every request (usage-stats.js).
-  'usage_users'
+  'usage_users',
+  // Linked household memberships and daily meal portion factors (household.js).
+  'household_members', 'household_portions'
 ]);
 const CENTRAL_TABLES = new Set([
   ...CENTRAL_PERSONAL_TABLES, 'users', 'user_invites', 'schema_meta',
   'account_deletions', 'health_pauses', 'user_data_routes', 'user_data_shards', 'ai_limit_memory', 'coach_pack_seen',
   'shared_foods', 'shared_recipes', 'workout_library', 'exercise_techniques',
   'usage_counts', 'usage_retention',
-  'auth_challenges', 'email_login_codes', 'review_code_failures', 'request_limits', 'd1_migrations'
+  'auth_challenges', 'email_login_codes', 'review_code_failures', 'request_limits', 'd1_migrations',
+  'households', 'household_invites', 'household_meal_plans', 'household_shopping_state'
 ]);
 const TARGET = Symbol('database target');
 // "user", "core" or "foods": which database a statement goes to, for the

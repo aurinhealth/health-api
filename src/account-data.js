@@ -12,6 +12,7 @@ import { revokeIntervals } from "./intervals-oauth.js";
 import { rememberAiLimits } from "./ai-limit-memory.js";
 import { keepEndedPurchases, withColumns } from "./app-store.js";
 import { isStaging } from "./staging.js";
+import { cleanupUserHousehold } from "./household.js";
 
 // Sign-in keys of the connected services are never exported.
 const SECRET_TABLES = new Set(["connection_credentials"]);
@@ -165,6 +166,7 @@ export async function deleteAccount(env, user, { fetchImpl = fetch, budgetMs = R
   ]));
   // The address leaves the website's waitlist and the list for a free place too.
   await forgetWaitlistEmail(env.RAW_DB || env.DB, user.email);
+  await cleanupUserHousehold(env.RAW_DB || env.DB, env.USER_ID).catch(error => console.error("Household cleanup failed", error.message));
   let purge;
   try {
     purge = await purgeUserData(env.DB, env.USER_ID, { deadline: Date.now() + budgetMs, chunkRows });
@@ -240,6 +242,7 @@ async function finishOne(db, userId, { deadline, chunkRows, maxChunks, databaseF
     await db.prepare("DELETE FROM account_deletions WHERE user_id = ?").bind(userId).run();
     return { userId, done: false, skipped: "account exists" };
   }
+  await cleanupUserHousehold(db, userId).catch(error => console.error("Household cron cleanup failed", error.message));
   const data = databaseForUser ? await databaseForUser(userId) : db;
   const { done, deleted, chunks } = await purgeUserData(data, userId, { deadline, chunkRows, maxChunks });
   if (done) {

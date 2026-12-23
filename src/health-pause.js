@@ -10,6 +10,7 @@ import { L } from './lang.js';
 import { PERSONAL_TABLES } from './tenancy.js';
 import { purgeUserData } from './account-data.js';
 import { CONSENT_VERSION } from './consent.js';
+import { pauseUserHousehold } from './household.js';
 
 // What is not health data and stays: the account and sign-in, Pro and the AI
 // allowance (pausing does not start the limits over), bought coach messages
@@ -27,9 +28,9 @@ export const KEPT_TABLES = new Set([
   // 2026-11-25); the "I don't eat" list itself goes below.
   'recipe_marks', 'meal_plans',
   'saved_workouts', 'workout_shares',
-  // Cleaned below instead: the profile keeps its settings, sync_status the
-  // switches of what is read (source-reading.js) and the Apple Health connection.
-  'dashboard_profile', 'sync_status'
+  // Cleaned below / in pauseUserHousehold: the profile keeps settings,
+  // household_members drops diet_avoid_json while keeping the link.
+  'dashboard_profile', 'sync_status', 'household_members'
 ]);
 export const PAUSE_DELETE_ORDER = Object.keys(PERSONAL_TABLES).filter(table => !KEPT_TABLES.has(table));
 
@@ -115,6 +116,7 @@ export async function pauseHealthData(env, user, { budgetMs = REQUEST_BUDGET_MS,
   } catch (error) {
     console.error('Health data deletion continues in the cron', error.message);
   }
+  await pauseUserHousehold(db, env.USER_ID).catch(error => console.error('Household pause cleanup failed', error.message));
   await release(db, env.USER_ID, purge.done ? later(now, LAST_PASS_MINUTES * 60) : sqlTime(now));
   return { status: 'ok', deleted: purge.deleted, pending: !purge.done };
 }
@@ -190,7 +192,7 @@ const CONNECTING = /^\/(oauth\/(google|intervals|ultrahuman|whoop|wahoo)|auth\/a
 export function pausedRefusal(method, pathname) {
   if (!pathname.startsWith('/app/api/') && !CONNECTING.test(pathname)) return null;
   if (OPEN_WHILE_PAUSED.some(open => open.test(pathname))) return null;
-  if (pathname === '/app/api/connections' && method === 'DELETE') return null;
+  if ((pathname === '/app/api/connections' || pathname === '/app/api/household') && method === 'DELETE') return null;
   return Response.json({ status: 'health_paused', message: L('Souhlas se zdravotními daty je odvolaný. Znovu ho dáš v aplikaci.', 'Your health data consent is withdrawn. Give it again in the app.') }, { status: 403, headers: { 'Cache-Control': 'no-store' } });
 }
 
@@ -203,6 +205,6 @@ export function consentRefusal(method, pathname) {
   if (method === 'GET' || method === 'HEAD') { if (!CONNECTING.test(pathname)) return null; }
   else if (!pathname.startsWith('/app/api/') && !CONNECTING.test(pathname)) return null;
   if (OPEN_WHILE_PAUSED.some(open => open.test(pathname))) return null;
-  if (pathname === '/app/api/connections' && method === 'DELETE') return null;
+  if ((pathname === '/app/api/connections' || pathname === '/app/api/household') && method === 'DELETE') return null;
   return Response.json({ status: 'health_consent_required', message: L('Nejdřív potvrď souhlas se zpracováním údajů o zdraví.', 'First confirm your consent to processing health data.') }, { status: 403, headers: { 'Cache-Control': 'no-store' } });
 }
