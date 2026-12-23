@@ -4,7 +4,7 @@ import UserNotifications
 // MARK: - Goals
 
 /// Cíle: every goal in one place (concept 10, D-NAST-1). The main goal is the
-/// onboarding's choice (Get fitter, Race, Lose weight, Strength and muscle); a race takes its name,
+/// onboarding's choice (Race, Strength, Lose weight, Fitness; approved goals); a race takes its name,
 /// sport, day and distance, losing weight its pace and target weight. Training
 /// has one time to train (the week plan's free time, Plan settings) and what
 /// the athlete trains now (Auto from the records, or own hours), which sets
@@ -29,111 +29,120 @@ struct GoalsSettingsView: View {
     /// The usual week's own minutes per weekday (-1 not set), from the week plan.
     @State private var freeTime: [Int]?
     @State private var planSettings = false
+    /// The day's steps to reach (10,000 unless set).
+    @State private var steps = ""
+    /// The gym plan's weekdays (0 = Monday), changed with "Save goals".
+    @State private var gymDays: [Int] = []
+    @State private var savedGymDays: [Int] = []
+    @State private var savingDays = false
+    @State private var error: String?
+    @State private var editingRace = false
+    @State private var pickingDate = false
+    @State private var ownWords = false
     /// A changed goal with sessions planned ahead: the offer to plan them again.
     @State private var rebuild: GoalRebuild?
 
     var body: some View {
-        SettingsPage(title: "Cíle", hero: SettingsHero(text: "Tvoje cíle pro spánek, jídlo, váhu a trénink.", art: AnyView(GoalsHeroArt()))) {
-            if let error = store.errorMessage { Text(error).font(Typo.small).foregroundStyle(Palette.rust) }
-            SettingsGroup(title: "Hlavní cíl", footer: goalType == "muscle" ? FocusChoice.muscleNote : nil) {
-                ForEach(FocusChoice.goals.indices, id: \.self) { i in
-                    let item = FocusChoice.goals[i]
-                    if i > 0 { SettingsDivider() }
-                    Button { pick(item.0) } label: {
-                        HStack(spacing: 12) {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(L10n.tr(item.1)).font(.body).foregroundStyle(Palette.ink)
-                                if let sub = SetupGoalPage.subtitles[item.0] {
-                                    Text(L10n.tr(sub)).font(Typo.caption).foregroundStyle(Palette.muted)
-                                }
-                            }
-                            Spacer(minLength: 8)
-                            if goalType == item.0 {
-                                Image(systemName: "checkmark").font(.body.weight(.semibold)).foregroundStyle(Palette.green)
-                            }
-                        }
-                        .padding(.horizontal, 16).padding(.vertical, 11)
-                        .frame(minHeight: 52)
-                        .contentShape(Rectangle())
+        SettingsPage(title: "Cíle") {
+            VStack(alignment: .leading, spacing: 14) {
+                Text(verbatim: L10n.tr("Cíle")).font(Typo.heading(36, relativeTo: .largeTitle)).foregroundStyle(Palette.ink).accessibilityAddTraits(.isHeader)
+                if let message = store.errorMessage ?? error { Text(verbatim: message).font(Typo.small).foregroundStyle(Palette.rust) }
+                label("Tvůj cíl")
+                FlowLayout(spacing: 6) {
+                    ForEach(PlanGoal.allCases, id: \.self) { item in
+                        GoalCapsule(title: item.title, on: goalType == item.profile) { pick(item.profile) }
+                    }
+                }
+                .sensoryFeedback(.selection, trigger: goalType)
+                mainGoal
+                BigValueRow(title: L10n.tr("Kroky")) {
+                    HStack(alignment: .firstTextBaseline, spacing: 3) {
+                        TextField("10000", text: $steps).keyboardType(.numberPad).multilineTextAlignment(.trailing)
+                            .font(Typo.number(34)).frame(maxWidth: 140).accessibilityLabel(L10n.tr("Kroky"))
+                    }
+                }
+                Button { editing = .kcal } label: {
+                    BigValueRow(title: L10n.tr("Denní kalorie")) {
+                        Text(verbatim: store.profile["kcalGoal"]?.number.map { Fmt.int($0) } ?? L10n.tr("Auto")).font(Typo.number(34))
+                            .foregroundStyle(store.profile["kcalGoal"]?.number == nil ? Palette.muted : Palette.ink)
+                    }
+                }
+                .buttonStyle(.plain)
+                Button { editing = .water } label: {
+                    BigValueRow(title: L10n.tr("Pití")) {
+                        Text(verbatim: SettingsGoalsCard.waterGoal(store, model.todayGoals?.waterMl).map(waterText) ?? L10n.tr("Auto")).font(Typo.number(34))
+                    }
+                }
+                .buttonStyle(.plain)
+                SettingsGroup {
+                    NavigationLink { SleepSettingsView(given: store) } label: { SettingsRow(title: "Nastavení spánku", value: sleepValue) }.buttonStyle(.plain)
+                    SettingsDivider()
+                    NavigationLink { SportsSettingsView(store: store) } label: { SettingsRow(title: "Sporty", value: sportsValue) }.buttonStyle(.plain)
+                    SettingsDivider()
+                    Button { planSettings = true } label: { SettingsRow(title: "Čas na trénink", value: freeTimeValue) }
+                        .buttonStyle(.plain).disabled(model.demo)
+                    SettingsDivider()
+                    Button { ownWords = true } label: {
+                        SettingsRow(title: "Vlastní cíl tréninku", subtitle: sportGoal.isEmpty ? nil : sportGoal)
                     }
                     .buttonStyle(.plain)
-                    .accessibilityAddTraits(goalType == item.0 ? .isSelected : [])
                 }
-            }
-            .sensoryFeedback(.selection, trigger: goalType)
-
-            if goalType == "race" {
-                SettingsGroup(title: "Hlavní závod", footer: weeksToRace) {
-                    SettingsField(title: "Název", text: $eventName, keyboard: .default, placeholder: L10n.tr("Pražský půlmaraton"))
+                // What the calories are worked out from.
+                SettingsGroup(title: "Výpočet kalorií", footer: "Kolik trénuješ teď, počítá kalorie a první týden plánu.") {
+                    if goalType != "lose" {
+                        SettingsPicker(title: "Váha", selection: $goal, options: goalOptions.filter { !$0.0.hasPrefix("lose_") || $0.0 == goal })
+                        SettingsDivider()
+                    }
+                    SettingsPicker(title: "Běžný den", selection: $activity, options: activityOptions)
                     SettingsDivider()
-                    SettingsPicker(title: "Sport", selection: $eventSport, options: Self.raceSports)
-                    SettingsDivider()
-                    DatePicker("Datum", selection: $eventDate, in: Date()..., displayedComponents: .date)
-                        .environment(\.locale, Fmt.locale)
-                        .padding(.horizontal, 16)
-                        .frame(minHeight: 50)
-                    SettingsDivider()
-                    SettingsField(title: "Vzdálenost", text: $eventKm, unit: "km")
+                    SettingsPicker(title: "Teď trénuješ", selection: $trainingNow, options: trainingNowOptions)
+                    if trainingNow == "own" {
+                        SettingsDivider()
+                        SettingsField(title: "Hodin týdně", text: $weeklyHours, unit: "h")
+                    }
                 }
-            }
-
-            SettingsGroup(title: "Tělo") {
-                NavigationLink { SleepSettingsView(given: store) } label: {
-                    SettingsRow(title: "Spánek", value: sleepValue)
-                }
-                .buttonStyle(.plain)
-                SettingsDivider()
-                if goalType == "lose" {
-                    SettingsPicker(title: "Tempo hubnutí", selection: $goal, options: goalOptions.filter { $0.0.hasPrefix("lose_") || $0.0 == goal })
-                    SettingsDivider()
-                    SettingsField(title: "Cílová váha", text: $targetWeight, unit: Units.weightUnit)
-                } else {
-                    SettingsPicker(title: "Váha", selection: $goal, options: goalOptions.filter { !$0.0.hasPrefix("lose_") || $0.0 == goal })
-                }
-            }
-            SettingsGroup(title: "Jídlo a pití") {
-                SettingsPicker(title: "Běžný den", selection: $activity, options: activityOptions)
-                SettingsDivider()
-                Button { editing = .kcal } label: { SettingsRow(title: "Kalorie", value: kcalValue) }
-                    .buttonStyle(.plain)
-                SettingsDivider()
-                Button { editing = .water } label: { SettingsRow(title: "Pití", value: waterValue) }
-                    .buttonStyle(.plain)
-            }
-            SettingsGroup(title: "Trénink", footer: "Čas na trénink je strop pro plán. Kolik trénuješ teď, počítá kalorie a první týden plánu.") {
-                NavigationLink { SportsSettingsView(store: store) } label: {
-                    SettingsRow(title: "Sporty", value: sportsValue)
-                }
-                .buttonStyle(.plain)
-                SettingsDivider()
-                Button { planSettings = true } label: {
-                    SettingsRow(title: "Čas na tréninky", value: freeTimeValue)
-                }
-                .buttonStyle(.plain)
-                .disabled(model.demo)
-                SettingsDivider()
-                SettingsPicker(title: "Teď trénuješ", selection: $trainingNow, options: trainingNowOptions)
-                if trainingNow == "own" {
-                    SettingsDivider()
-                    SettingsField(title: "Hodin týdně", text: $weeklyHours, unit: "h")
-                }
-                SettingsDivider()
-                TextField("Cíl vlastními slovy, třeba „zaběhnout půlmaraton pod 1:40“", text: $sportGoal, axis: .vertical)
-                    .lineLimit(2...4)
-                    .font(.body)
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 12)
-            }
-            if store.profile["mainSport"]?.string == "triathlon", !split.isEmpty {
-                SettingsGroup(title: "Jak je týden rozdělený", footer: splitReason) {
-                    ForEach(Array(split.enumerated()), id: \.element.sport.id) { index, row in
-                        if index > 0 { SettingsDivider() }
-                        SettingsRow(icon: SettingsIcon(systemImage: row.sport.symbol, color: row.sport.color), title: L10n.tr(row.sport.label), value: row.value, chevron: false)
+                .padding(.top, 8)
+                if store.profile["mainSport"]?.string == "triathlon", !split.isEmpty {
+                    SettingsGroup(title: "Jak je týden rozdělený", footer: splitReason) {
+                        ForEach(Array(split.enumerated()), id: \.element.sport.id) { index, row in
+                            if index > 0 { SettingsDivider() }
+                            SettingsRow(icon: SettingsIcon(systemImage: row.sport.symbol, color: row.sport.color), title: L10n.tr(row.sport.label), value: row.value, chevron: false)
+                        }
                     }
                 }
             }
         }
-        .settingsSaveBar(enabled: changes != original, saving: store.saving) { Task { await save() } }
+        .pinnedButton {
+            PrimaryButton(title: L10n.tr("Uložit cíle"), busy: store.saving || savingDays) { Task { await save() } }
+                .disabled(!dirty || store.saving || savingDays)
+        }
+        .settingsSaveBar(enabled: dirty, saving: store.saving, bar: false) { Task { await save() } }
+        .sheet(isPresented: $ownWords) {
+            SheetFrame(title: "Vlastní cíl tréninku") {
+                VStack(spacing: 16) {
+                    TextField("Cíl vlastními slovy, třeba „zaběhnout půlmaraton pod 1:40“", text: $sportGoal, axis: .vertical)
+                        .lineLimit(2...4).font(.body).padding(16).cardSurface(cornerRadius: 20)
+                    PrimaryButton(title: L10n.tr("Hotovo")) { ownWords = false }
+                }
+            }
+            .glassSheetBackground()
+        }
+        .sheet(isPresented: $editingRace) {
+            SheetFrame(title: "Závod") {
+                VStack(spacing: 16) {
+                    SettingsGroup {
+                        SettingsField(title: "Název", text: $eventName, keyboard: .default, placeholder: L10n.tr("Pražský půlmaraton"))
+                        SettingsDivider()
+                        SettingsPicker(title: "Sport", selection: $eventSport, options: Self.raceSports)
+                        SettingsDivider()
+                        SettingsField(title: "Vzdálenost", text: $eventKm, unit: "km")
+                    }
+                    PrimaryButton(title: L10n.tr("Hotovo")) { editingRace = false }
+                }
+            }
+            .glassSheetBackground()
+        }
+        .sheet(isPresented: $pickingDate) { RaceDateSheet(date: Self.isoDay.string(from: eventDate)) { eventDate = Self.isoDay.date(from: $0) ?? eventDate } }
         .sheet(item: $editing) { goal in
             switch goal {
             case .kcal: CalorieGoalSheet(store: store, auto: model.settingsToday?.nutrition.autoTarget ?? model.todayGoals?.ownKcal)
@@ -156,7 +165,7 @@ struct GoalsSettingsView: View {
         .sheet(item: $rebuild) { GoalRebuildSheet(offer: $0) }
         // A changed goal shows on Today and in the rows above.
         .onChange(of: store.profile) { old, new in
-            if ["kcalGoal", "waterMode", "waterGoal", "waterStart", "waterStep"].contains(where: { old[$0] != new[$0] }) {
+            if ["stepsGoal", "kcalGoal", "waterMode", "waterGoal", "waterStart", "waterStep"].contains(where: { old[$0] != new[$0] }) {
                 Task { await model.goalsChanged() }
             }
         }
@@ -164,6 +173,68 @@ struct GoalsSettingsView: View {
         .onAppear { if !filled { fill(); filled = true } }
         .task { await loadFreeTime() }
     }
+
+    private func label(_ text: String) -> some View {
+        Text(verbatim: L10n.tr(text)).font(Typo.body).foregroundStyle(Palette.muted)
+    }
+
+    /// What the chosen goal needs: the race and its day, the gym days and the
+    /// equipment, or the weight to reach and the pace.
+    @ViewBuilder private var mainGoal: some View {
+        switch goalType {
+        case "race":
+            PlanRow(title: eventName.isEmpty ? L10n.tr("Závod") : eventName,
+                    subtitle: eventKm.isEmpty ? L10n.tr("Název, sport a vzdálenost") : nil,
+                    value: eventKm.isEmpty ? nil : eventKm + " km") { editingRace = true }
+            label("Datum závodu")
+            Button { pickingDate = true } label: {
+                HStack {
+                    Text(verbatim: Fmt.dayMonthYear(Self.isoDay.string(from: eventDate))).font(.body).foregroundStyle(Palette.ink)
+                    Spacer(minLength: 8)
+                    Image(systemName: "calendar").scaledFont(15, weight: .medium).foregroundStyle(Palette.ink)
+                }
+                .padding(.horizontal, 16).frame(minHeight: 50).cardSurface(cornerRadius: 20).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            if let weeksToRace { Text(verbatim: weeksToRace).font(Typo.body).foregroundStyle(Palette.muted) }
+        case "muscle":
+            gymDaysAndKit
+            Text(verbatim: L10n.tr(FocusChoice.muscleNote)).font(Typo.body).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
+        case "lose":
+            LoseWeightFields(weight: model.settingsToday?.weight?.latest, target: $targetWeight, pace: Binding(get: { pace }, set: { goal = LosePace.id($0) }))
+            if model.trainingPlans?.activeGym != nil { gymDaysAndKit }
+        default:
+            EmptyView()
+        }
+    }
+
+    private var pace: Double { Double(goal.dropFirst(5)) ?? 0.5 }
+
+    @ViewBuilder private var gymDaysAndKit: some View {
+        if model.trainingPlans?.activeGym != nil, !gymDays.isEmpty {
+            HStack(alignment: .firstTextBaseline) {
+                label("Tréninkové dny")
+                Spacer()
+                Text(verbatim: String(gymDays.count)).font(Typo.number(30)).foregroundStyle(Palette.ink)
+                    + Text(verbatim: " " + L10n.tr("ze 7")).font(Typo.number(21)).foregroundStyle(Palette.muted)
+            }
+            PlanDayRow(days: gymDays) { day in
+                if gymDays.contains(day) { if gymDays.count > 2 { gymDays.removeAll { $0 == day } } } else { gymDays = (gymDays + [day]).sorted() }
+            }
+            Text(verbatim: L10n.tr("Vyber 2 až 7 dní, obvykle 3.")).font(Typo.body).foregroundStyle(Palette.muted)
+        }
+        NavigationLink { RouteScreen(route: .equipment) } label: {
+            HStack {
+                Text(verbatim: L10n.tr("Vybavení")).font(.body.weight(.medium)).foregroundStyle(Palette.ink)
+                Spacer(minLength: 8)
+                Image(systemName: "chevron.right").scaledFont(13, weight: .semibold).foregroundStyle(Palette.ink)
+            }
+            .padding(.horizontal, 16).frame(minHeight: 56).cardSurface(cornerRadius: 22).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var dirty: Bool { changes != original || gymDays != savedGymDays }
 
     /// The main goal: losing weight starts at a pace (half a kilo, or a quarter
     /// under 50 kg); away from it a losing pace becomes maintain. Strength and
@@ -211,26 +282,17 @@ struct GoalsSettingsView: View {
 
     private func loadFreeTime() async {
         guard !model.demo else { freeTime = [60, 0, 60, 45, 0, 120, 90]; return }
-        if let plan = try? await model.api.weekPlan(start: nil) { freeTime = WeekPlanPrefs.minutes(plan.prefs) }
+        if model.trainingPlans == nil { model.trainingPlans = try? await model.api.trainingPlans() }
+        if let plan = try? await model.api.weekPlan(start: nil) {
+            freeTime = WeekPlanPrefs.minutes(plan.prefs)
+            let days = WeekPlanPrefs.days(plan.prefs), gym = days.indices.filter { days[$0].contains("gym") }
+            if gymDays == savedGymDays { gymDays = gym }
+            savedGymDays = gym
+        }
     }
 
     enum OwnGoal: String, Identifiable { case kcal, water; var id: String { rawValue } }
     @State private var editing: OwnGoal?
-
-    /// "Auto, 2 450 kcal" or "Vlastní, 2 200 kcal".
-    private var kcalValue: String {
-        let own = store.profile["kcalGoal"]?.number
-        let value = own ?? model.todayGoals?.ownKcal
-        return L10n.tr(own != nil ? "Vlastní" : "Auto") + (value.map { ", " + Fmt.int($0) + " kcal" } ?? "")
-    }
-
-    /// "Auto, 3,2 l", "Vlastní, 2,0 l" or "Postupně, 2,25 l".
-    private var waterValue: String {
-        let mode = store.profile["waterMode"]?.string ?? ""
-        let word = mode == "custom" ? "Vlastní" : mode == "build" ? "Postupně" : "Auto"
-        let ml = SettingsGoalsCard.waterGoal(store, model.todayGoals?.waterMl)
-        return L10n.tr(word) + (ml.map { ", " + waterText($0) } ?? "")
-    }
 
     /// "7 h 30", or "Auto (dnes 8 h 30 min)" while the goal follows age and the day.
     private var sleepValue: String {
@@ -352,6 +414,7 @@ struct GoalsSettingsView: View {
         if goalType.isEmpty, let date, date >= Calendar.current.startOfDay(for: Date()) { goalType = "race" }
         // Never no choice: a losing pace means Lose weight, anything else Get fitter.
         if goalType.isEmpty { goalType = goal.hasPrefix("lose_") ? "lose" : "fitness" }
+        steps = p["stepsGoal"]?.number.map { String(Int($0)) } ?? model.settingsToday.map { String(Int($0.steps.goal)) } ?? "10000"
         eventDate = date ?? Calendar.current.date(byAdding: .month, value: 3, to: Date()) ?? Date()
         original = changes
     }
@@ -374,11 +437,27 @@ struct GoalsSettingsView: View {
             // Auto: no hours, so the server counts the recorded training.
             "weeklyHours": trainingNow == "auto" ? .null : .field(weeklyHours)
         ]
+        if let count = Int(steps.filter(\.isNumber)), (1000...100_000).contains(count) { body["stepsGoal"] = .number(Double(count)) }
         if !goalType.isEmpty { body["goalType"] = .string(goalType) }
         return body
     }
 
     private func save() async {
+        error = nil
+        if goalType == "lose", let problem = LosePace.problem(weight: model.settingsToday?.weight?.latest, target: LoseWeightFields.kg(targetWeight), height: store.profile["height"]?.number), !targetWeight.isEmpty {
+            error = problem
+            return
+        }
+        if gymDays != savedGymDays {
+            savingDays = true
+            defer { savingDays = false }
+            do {
+                model.trainingPlans = try await model.api.trainingPlanAction(["action": .string("days"), "sport": .string("gym"), "days": .array(gymDays.map { .number(Double($0)) }), "from": .string("next")])
+                savedGymDays = gymDays
+                await model.refreshTraining()
+            } catch { self.error = error.localizedDescription; return }
+        }
+        guard changes != original else { return }
         let before = original, saved = changes
         guard await store.saveProfile(saved) else { return }
         fill()
@@ -386,5 +465,22 @@ struct GoalsSettingsView: View {
         let monday = WeekPlanView.monday(), today = APIClient.localToday()
         await model.loadCalendar(from: today, to: ISODay.shift(monday, 13), force: true)
         rebuild = GoalRebuild.offer(from: before, to: saved, calendar: model.calendar, today: today, monday: monday)
+    }
+}
+
+/// One goal of the row on Goals, as wide as its words.
+private struct GoalCapsule: View {
+    let title: String
+    let on: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button { withMotion(.snappy, action) } label: {
+            Text(verbatim: title).font(.subheadline.weight(.medium)).foregroundStyle(on ? Palette.onButton : Palette.ink)
+                .padding(.horizontal, 17).frame(minHeight: 44)
+                .background(on ? Palette.button : Palette.card, in: Capsule()).contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(on ? .isSelected : [])
     }
 }

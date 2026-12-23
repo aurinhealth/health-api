@@ -169,6 +169,8 @@ final class AppModel {
     /// links (aurin://open/sleep) can open any detail.
     var tab: AppTab = .today
     var paths: [AppTab: [AppRoute]] = [:]
+    /// The training plans as last loaded: the pages of Choose a plan open from them at once.
+    var trainingPlans: TrainingPlans?
     /// Tabs whose first page has a page pushed over it outside `paths` (a
     /// NavigationLink): the tab bar hides there as on every detail.
     var coveredRoots: Set<AppTab> = []

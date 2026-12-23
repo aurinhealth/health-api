@@ -823,7 +823,7 @@ final class SnapshotTests: XCTestCase {
         try render("settings-profile", height: 900) { NavigationStack { ProfileSettingsView(store: store) }.environment(AppModel(demo: true)) }
         try render("settings-sources", height: 900) { NavigationStack { SourcesSettingsView(store: store) }.environment(AppModel(demo: true)) }
         try render("settings-sports", height: 900) { NavigationStack { SportsSettingsView(store: store) }.environment(AppModel(demo: true)) }
-        try render("settings-goals", height: 1300) { NavigationStack { GoalsSettingsView(store: store) }.environment(AppModel(demo: true)) }
+        try render("settings-goals", height: 1500) { NavigationStack { GoalsSettingsView(store: store) }.environment(AppModel(demo: true)) }
         try render("settings-zones", height: 700) { NavigationStack { ZonesSettingsView(store: store) }.environment(AppModel(demo: true)) }
         try render("settings-gym", height: 700) { NavigationStack { GymSettingsView() }.environment(AppModel(demo: true)) }
         // Redesign Na1: Customization, the coach cards page, goal texts without rings.
@@ -2154,17 +2154,14 @@ final class SnapshotTests: XCTestCase {
         let active = try XCTUnwrap(plans.active)
         let model = AppModel(demo: true)
         try render("plan-card", glow: Palette.Glow.training, height: 260) { ActivePlanSummary(active: active).padding(24) }
-        try render("plan-preview", glow: Palette.Glow.training, height: 1150) {
-            PlanPreviewContent(template: active.template, preview: preview) {}.padding(.horizontal, 24).environment(model)
+        // Before the start (approved goals): the photo, the weeks and what the plan is set up with.
+        try render("plan-preview", glow: Palette.Glow.training, height: 1050) {
+            PlanSetupContent(setup: PlanSetup(pick: PlanPick(templateId: "ride-ftp"), template: active.template, preview: preview)).padding(.horizontal, PageGrid.margin).environment(model)
         }
-        // A plan of Aurin Pro without Pro: the adaptive plan card and "Začít s Aurin Pro" instead of "Začít plán".
-        var locked = active.template
-        locked.locked = true
-        try render("plan-preview-locked", glow: Palette.Glow.training, height: 1250) {
-            PlanPreviewContent(template: locked, preview: preview) {}.padding(.horizontal, 24).environment(model)
-        }
-        try render("plan-preview-failed", glow: Palette.Glow.training, height: 1150) {
-            PlanPreviewContent(template: active.template, preview: nil, failed: true, canStart: false) {}.padding(.horizontal, 24).environment(model)
+        let failedSetup = PlanSetup(pick: PlanPick(templateId: "ride-ftp"), template: active.template)
+        failedSetup.failed = true
+        try render("plan-preview-failed", glow: Palette.Glow.training, height: 700) {
+            PlanSetupContent(setup: failedSetup).padding(.horizontal, PageGrid.margin).environment(model)
         }
         try render("plan-active", glow: Palette.Glow.training, height: 1500) {
             NavigationStack { ActivePlanContent(active: active, preview: preview, week: week).padding(.horizontal, 24) }.environment(model)
@@ -2214,7 +2211,7 @@ final class SnapshotTests: XCTestCase {
                 NavigationStack { ActivePlanContent(active: active, preview: preview, week: weekWithTime).padding(.horizontal, 16) }.environment(model).environment(\.locale, L10n.locale)
             }
         }
-        try render("plan-choose", height: 900) { TrainingPlansSheet(plans: plans).environment(model) }
+        try render("plan-choose", glow: Palette.Glow.training, height: 1000) { ChoosePlanContent(plans: plans) { _ in }.padding(.horizontal, PageGrid.margin).environment(model) }
         try render("plan-move", height: 340) { MoveSessionSheet(session: week.sessions[2], detail: week) { _ in } }
         try render("plan-result", glow: Palette.Glow.today, height: 1150) {
             NavigationStack { PlanResultContent(result: result, plans: plans).padding(.horizontal, 24) }.environment(model)
@@ -2287,7 +2284,7 @@ final class SnapshotTests: XCTestCase {
             NavigationStack { ActivePlanContent(active: duathlon, preview: nil, week: nil).padding(.horizontal, 24) }.environment(model).environment(\.locale, L10n.locale)
         }
         let duPreview = try decoder.decode(PlanPreview.self, from: Data(#"{"startDate":"2026-11-09","firstDay":null,"endDate":"2027-01-17","days":[1,2,4,5,6],"weeks":[\#(previewWeekJSON(duWeekList))],"totals":{"sessions":50,"minutes":3200,"tss":2765}}"#.utf8))
-        try render("plan-start-duathlon", height: 1500) { StartPlanSheet(template: duathlon.template, initial: duPreview).environment(model).environment(\.locale, L10n.locale) }
+        try render("plan-start-duathlon", height: 1500) { PlanSetupContent(setup: PlanSetup(pick: PlanPick(templateId: "du-sprint"), template: duathlon.template, preview: duPreview)).padding(.horizontal, PageGrid.margin).environment(model).environment(\.locale, L10n.locale) }
         let multiWeekList: [PlanWeek] = [
             ("base", "Base", 1, ["Tempo 2×10", "Fartlek pyramid 1-2-3-2-1"], 6, 365, 315),
             ("base", "Base", 1.03, ["Tempo 2×10", "Hills 6×90 s"], 6, 375, 324),
@@ -2303,7 +2300,7 @@ final class SnapshotTests: XCTestCase {
             ("recovery", "Recovery", 0.7, [], 6, 250, 216)]
         let multi = try decoder.decode(TrainingPlans.Template.self, from: Data(#"{"id":"multi-base","sport":"triathlon","name":"Multisport","goal":"Fitness in two or three sports","description":"","level":"intermediate","weeksCount":12,"days":[4,7],"race":null,"perSport":{"ride":2,"run":2,"swim":2},"sports":["ride","run","swim"],"choose":true,"weeks":[\#(planWeekJSON(multiWeekList))]}"#.utf8))
         let multiPreview = try decoder.decode(PlanPreview.self, from: Data(#"{"startDate":"2026-11-09","firstDay":null,"endDate":"2027-01-31","days":[1,2,4,5,6],"sports":["ride","run"],"weeks":[\#(previewWeekJSON(multiWeekList))],"totals":{"sessions":72,"minutes":4125,"tss":3564}}"#.utf8))
-        try render("plan-start-multisport", height: 1700) { StartPlanSheet(template: multi, initial: multiPreview).environment(model).environment(\.locale, L10n.locale) }
+        try render("plan-start-multisport", height: 1700) { PlanSetupContent(setup: PlanSetup(pick: PlanPick(templateId: "multi-base"), template: multi, preview: multiPreview)).padding(.horizontal, PageGrid.margin).environment(model).environment(\.locale, L10n.locale) }
         try render("plan-sports", height: 420) { PlanSportsSheet(initial: ["ride", "swim"]).environment(model) }
         // A gym plan with its strength tests, and its result with the lifts before and after.
         let testKeys = "\"Dřep, bench, mrtvý tah: odhad maxima\"", workKeys = "\"5 × 5\",\"RPE 8\""
@@ -2344,6 +2341,68 @@ final class SnapshotTests: XCTestCase {
 
     /// `window`: draw from a window, as for a NavigationStack; ImageRenderer leaves a
     /// ScrollView empty (the Aurin Pro pages showed only their background).
+    /// The approved screens goals, choose-plan, training-focus and training-time
+    /// (aurin-domov design/schvalene.md), in the app's English as they were approved.
+    func testGoalsScreens() throws {
+        let language = L10n.language
+        defer { L10n.setLanguage(language) }
+        L10n.setLanguage("en")
+        let model = AppModel(demo: true), decoder = JSONDecoder(), today = AppModel.localDate(Date())
+        func weeks(_ phases: [(String, String)], minutes: [Int], sets: [Int]? = nil) -> String {
+            phases.enumerated().map { i, p in
+                #"{"week":\#(i + 1),"phase":"\#(p.0)","phaseLabel":"\#(p.1)","load":1,"keys":[],"longMinutes":null,"race":\#(p.0 == "race"),"sessions":\#(sets == nil ? 4 : 3),"minutes":\#(minutes[i]),"tss":0\#(sets.map { ",\"sets\":\($0[i])" } ?? "")}"#
+            }.joined(separator: ",")
+        }
+        let gymWeeks = weeks([("build", "Volume"), ("build", "Volume"), ("build", "Volume"), ("recovery", "Recovery"), ("build", "Volume"), ("build", "Volume"), ("build", "Volume"), ("recovery", "Recovery")],
+                             minutes: [180, 180, 180, 180, 180, 180, 180, 180], sets: [54, 54, 54, 36, 54, 54, 54, 36])
+        let raceWeeks = weeks([("base", "Base"), ("base", "Base"), ("recovery", "Recovery"), ("build", "Build"), ("build", "Build"), ("recovery", "Recovery"), ("peak", "Peak"), ("peak", "Peak"), ("taper", "Taper"), ("race", "Race")],
+                              minutes: [230, 245, 170, 270, 290, 180, 310, 325, 210, 90])
+        func template(_ id: String, _ sport: String, _ name: String, _ goal: String, _ weeks: String, count: Int, race: String = "null") -> String {
+            #"{"id":"\#(id)","sport":"\#(sport)","name":"\#(name)","goal":"\#(goal)","description":"","level":"intermediate","weeksCount":\#(count),"days":[3,6],"race":\#(race),"weeks":[\#(weeks)]}"#
+        }
+        let marathon = template("run-marathon", "run", "Marathon", "A marathon at your goal time", raceWeeks, count: 10, race: #"{"km":42.195,"options":null}"#)
+        let muscle = template("gym-muscle", "gym", "Muscle", "Build muscle", gymWeeks, count: 8)
+        let list = [marathon, muscle, template("gym-strength", "gym", "Strength", "Lift more", gymWeeks, count: 8), template("ride-ftp", "ride", "Cycling: FTP", "Higher FTP", raceWeeks, count: 10),
+                    template("ride-granfondo", "ride", "Gran fondo", "100 to 200 km", raceWeeks, count: 10, race: #"{"km":160,"options":[100,160,200]}"#)].joined(separator: ",")
+        let plans = try decoder.decode(TrainingPlans.self, from: Data(#"{"templates":[\#(list)],"active":null,"activeGym":null,"started":null}"#.utf8))
+        let run = try XCTUnwrap(plans.templates.first), gym = plans.templates[1]
+        func screen<V: View>(_ name: String, height: CGFloat = 860, window: Bool = false, @ViewBuilder _ content: () -> V) throws {
+            try render(name, glow: Palette.Glow.training, height: height, window: window) { content().padding(.horizontal, PageGrid.margin).environment(model).environment(\.locale, L10n.locale) }
+        }
+        try screen("goals-choose") { ChoosePlanContent(plans: plans) { _ in } }
+        for (goal, sport) in [(PlanGoal.race, "run"), (.race, "ride"), (.strength, "gym"), (.fitness, "ride")] {
+            try screen("goals-list-\(goal.rawValue)-\(sport)", height: 1500) { PlanGoalList(goal: goal, plans: plans, sport: .constant(sport == "gym" ? "ride" : sport)) { _ in } }
+        }
+        try screen("goals-own-race") { RacePlanContent(race: .constant(.own("run")), templates: plans.templates) }
+        // A race the plan leads to, one without a day and one too close.
+        var race = RaceDraft(sport: "run", plan: "run-marathon", name: "Prague Marathon", date: ISODay.shift(today, 90), km: 42.195, picture: .prague)
+        let raceStart = ISODay.shift(WeekPlanView.monday(), 21)
+        let racePreview = try decoder.decode(PlanPreview.self, from: Data(#"{"startDate":"\#(raceStart)","endDate":"\#(ISODay.shift(raceStart, 69))","days":[1,3,5,6],"weeks":[\#(raceWeeks)],"totals":{"sessions":40,"minutes":2320,"tss":0},"firstWeek":1,"first":[{"date":"\#(ISODay.shift(raceStart, 1))","sport":"run","label":"Easy run","minutes":45},{"date":"\#(ISODay.shift(raceStart, 3))","sport":"run","label":"Threshold 3×10 min","minutes":55,"key":true},{"date":"\#(ISODay.shift(raceStart, 5))","sport":"run","label":"Easy run","minutes":40},{"date":"\#(ISODay.shift(raceStart, 6))","sport":"run","label":"Long run","minutes":90}]}"#.utf8))
+        try screen("goals-plan-race", height: 1650) { PlanSetupContent(setup: PlanSetup(pick: PlanPick(templateId: "run-marathon", race: race), template: run, preview: racePreview)) }
+        let close = PlanSetup(pick: PlanPick(templateId: "run-marathon", race: race), template: run)
+        close.blocked = "There isn't enough time before the race for this plan."
+        try screen("goals-plan-too-close") { PlanSetupContent(setup: close) }
+        race.date = nil
+        race.expected = "2027-09"
+        try screen("goals-plan-no-date") { PlanSetupContent(setup: PlanSetup(pick: PlanPick(templateId: "run-marathon", race: race), template: run)) }
+        let gymPreview = try decoder.decode(PlanPreview.self, from: Data(#"{"startDate":"\#(raceStart)","endDate":"\#(ISODay.shift(raceStart, 55))","days":[0,2,5],"weeks":[\#(gymWeeks)],"totals":{"sessions":24,"minutes":1440,"tss":0},"firstWeek":1,"gym":{"perWeek":3,"usual":3,"range":[2,7],"split":"Full body","days":[{"day":0,"part":null,"label":"full body","minutes":60},{"day":2,"part":null,"label":"full body","minutes":60},{"day":5,"part":null,"label":"full body","minutes":60}]},"first":[{"date":"\#(raceStart)","sport":"gym","label":"full body","minutes":60,"sets":18},{"date":"\#(ISODay.shift(raceStart, 2))","sport":"gym","label":"full body","minutes":60,"sets":18},{"date":"\#(ISODay.shift(raceStart, 5))","sport":"gym","label":"full body","minutes":60,"sets":18}]}"#.utf8))
+        try screen("goals-plan-gym", height: 1650) { PlanSetupContent(setup: PlanSetup(pick: PlanPick(templateId: "gym-muscle"), template: gym, preview: gymPreview)) }
+        try screen("goals-lose-weight") { LoseWeightFields(weight: 81.4, target: .constant("78"), pace: .constant(0.5), explains: true) }
+        try screen("goals-lose-weight-100") { LoseWeightFields(weight: 100, target: .constant("95"), pace: .constant(1)) }
+        // Time for training with its sliders (UIKit), and Training focus for a race and for the gym.
+        try screen("training-time", window: true) { TimeForTrainingContent(minutes: .constant([45, 0, 90, 0, 0, 30, 225])) }
+        try screen("training-time-calendar", height: 1000, window: true) { TimeForTrainingContent(minutes: .constant([60, 60, 60, 60, 0, 90, 120]), free: [nil, 45, nil, nil, nil, nil, nil]) }
+        let prefs = try decoder.decode(JSONValue.self, from: Data(#"{"days":[["gym"],["run"],["ride"],["run"],["gym"],["run"],[]],"availability":[{"minutes":60},{"minutes":60},{"minutes":60},{"minutes":45},{"minutes":60},{"minutes":120},{"minutes":0}]}"#.utf8))
+        try screen("training-focus-race", height: 1000) {
+            TrainingFocusContent(goal: .init(title: "New York City Marathon", picture: .newyork, raceSport: "run"), sports: .constant(SportsChoice(kinds: ["ride", "run", "strength"], mains: ["run"])),
+                                 level: .constant("regular"), swims100: .constant(nil), prefs: prefs)
+        }
+        try screen("training-focus-gym", height: 1000) {
+            TrainingFocusContent(goal: .init(title: "Muscle", picture: .plates), sports: .constant(SportsChoice(kinds: ["strength"], mains: ["strength"])), level: .constant("regular"), swims100: .constant(nil), prefs: prefs)
+        }
+        try render("library-icon", glow: Palette.Glow.training, height: 60, width: 120) { LibraryHeaderIcon().environment(model) }
+    }
+
     private func render<V: View>(_ name: String, glow: Color = Palette.Glow.today, height: CGFloat? = nil, width: CGFloat = 390, typeSize: DynamicTypeSize = .large, window: Bool = false, @ViewBuilder _ content: () -> V) throws {
         try FileManager.default.createDirectory(at: outputDirectory, withIntermediateDirectories: true)
         for (suffix, scheme) in [("light", ColorScheme.light), ("dark", ColorScheme.dark)] {

@@ -168,7 +168,7 @@ extension AppModel {
     /// load; when the account cannot be asked, nothing of it goes out until it can.
     private func signedIn() async {
         if demo {
-            today = nil; training = nil; health = nil; food = nil
+            today = nil; training = nil; trainingPlans = nil; health = nil; food = nil
             calendar = [:]
             dayValues = [:]
             demo = false
@@ -336,6 +336,7 @@ extension AppModel {
         WidgetBridge.clear()
         clearScreens()
         paths = [:]
+        trainingPlans = nil
         tab = .today
         selectedDate = nil
         athleteStatus = nil

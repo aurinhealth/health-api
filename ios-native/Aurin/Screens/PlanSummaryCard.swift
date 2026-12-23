@@ -10,7 +10,6 @@ struct PlanSummaryCard: View {
     let training: TrainingSnapshot
     @State private var plans: TrainingPlans?
     @State private var tried = false
-    @State private var choosing = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -40,9 +39,6 @@ struct PlanSummaryCard: View {
         }
         // Back from a plan (started, stopped, finished): its state again.
         .onAppear { if tried, !model.demo { Task { await load() } } }
-        .sheet(isPresented: $choosing, onDismiss: { Task { await load() } }) {
-            if let plans { TrainingPlansSheet(plans: plans) }
-        }
     }
 
     /// The running plan once loaded; before that (and in the sample day) the
@@ -56,8 +52,8 @@ struct PlanSummaryCard: View {
     }
 
     private func open() {
-        if plans != nil { choosing = true; return }
-        Task { await load(); choosing = plans != nil }
+        model.trainingPlans = plans ?? model.trainingPlans
+        model.push(.choosePlan)
     }
 
     private func load() async {
