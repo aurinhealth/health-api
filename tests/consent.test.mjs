@@ -89,6 +89,26 @@ test("with the paywall on, a free AI feature needs only the consent, the rest Pr
   await assert.rejects(assertAIAccess(paid), e => e.status === 402, "no feature named: Pro");
 });
 
+test("a Pro feature offers Pro before it asks for the AI consent; free and trial ones ask for the consent first", async () => {
+  const outcome = async (pro, ai, feature) => {
+    const { env } = setup();
+    // The pilot (paywall off) gives everyone Pro, the same plan 'ai' as a purchase.
+    const user = pro ? env : { ...env, AI_PAYWALL_ENABLED: "true" };
+    await saveConsent(env, { health: true, ai });
+    return assertAIAccess(user, feature).then(() => "runs", e => e.consent ? `consent ${e.status}` : `pro ${e.status}`);
+  };
+  for (const feature of ["assistant", "week-plan", null]) {
+    assert.equal(await outcome(true, true, feature), "runs", String(feature));
+    assert.equal(await outcome(true, false, feature), "consent 403", String(feature));
+    assert.equal(await outcome(false, true, feature), "pro 402", String(feature));
+    assert.equal(await outcome(false, false, feature), "pro 402", `${feature}: no consent asked for what it cannot run`);
+  }
+  for (const feature of ["technique", "food-photo"]) for (const pro of [true, false]) {
+    assert.equal(await outcome(pro, true, feature), "runs", feature);
+    assert.equal(await outcome(pro, false, feature), "consent 403", feature);
+  }
+});
+
 test("the owner is not asked; he runs the app", async () => {
   const { env } = setup({ owner: true });
   const status = await consentStatus(env);
