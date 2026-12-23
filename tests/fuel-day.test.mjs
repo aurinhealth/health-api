@@ -188,3 +188,8 @@ test("Food → Week keeps the food of a hard or long day and of the days next to
   }
   assert.equal(keepsFood([easy], [easy], { yesterday: [easy] }), false);
 });
+
+test('a triathlon saved in the profile as "tri" is not a run of its whole distance', () => {
+  const race = profileRaceSession({ eventDate: '2026-12-10', eventSport: 'tri', eventKm: 51.5 }, '2026-12-10');
+  assert.deepEqual([race.sport, race.minutes], ['ride', 206]);
+});

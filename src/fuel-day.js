@@ -159,7 +159,8 @@ const shiftDate = (date, days) => new Date(Date.parse(date + "T12:00:00Z") + day
 // fuelDay when the calendar doesn't already list one on that date.
 export function profileRaceSession(profile, targetDate) {
   if (!profile?.eventDate || profile.eventDate !== targetDate) return null;
-  const rawSport = String(profile.eventSport || "").toLowerCase();
+  // The profile stores a triathlon as "tri" (athlete-focus.js); without this it counted as a run of the whole distance.
+  const stored = String(profile.eventSport || "").toLowerCase(), rawSport = stored === "tri" ? "triathlon" : stored;
   const km = Number(profile.eventKm);
   let minutes = 95;
   if (Number.isFinite(km) && km > 0) {

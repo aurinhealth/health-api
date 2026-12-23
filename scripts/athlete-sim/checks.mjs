@@ -61,7 +61,7 @@ export function check(sim) {
   for (const d of days) {
     const total = sum(d.sessions, s => s.minutes);
     if (total > d.free + 10 && !d.sessions.some(s => s.planKind === "race")) hit("over_time", d.date, `${total} min, ${d.free} min free: ${d.sessions.map(s => s.sport + " " + s.minutes).join(" + ")}`);
-    if (d.state === "sick" || d.state === "break") { if (d.sessions.length) hit("sick_training", d.date, d.sessions.map(s => s.sport).join()); }
+    if (["sick", "injured", "on_break"].includes(d.state)) { if (d.sessions.length) hit("sick_training", d.date, d.sessions.map(s => s.sport).join()); }
   }
   for (const s of endurance) {
     if (s.minutes && s.planKind !== "race" && Math.abs(s.minutes - s.chip) > 15 && Math.abs(s.minutes - s.chip) > .25 * s.chip) hit("chip_mismatch", s.date, `${s.sport} ${s.role}: week ${s.chip} min, workout ${s.minutes} min (${s.name})`);

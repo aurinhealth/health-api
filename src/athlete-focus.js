@@ -186,6 +186,18 @@ export function athleteFocus(profile, today) {
   };
 }
 
+// The focus with the races of the training plans (training-plans.js planRacesNear) next to the profile's main race: the
+// easy days after a race hold whichever way the app knows it. One still ahead is there for the week after it.
+export const withPlanRaces = (focus, races) => focus && races?.length ? { ...focus, planRaces: races } : focus;
+export const pastRaces = focus => [focus?.pastRace, ...(focus?.planRaces || []).filter(r => r.daysAgo > 0)].filter(Boolean);
+// R6 (Petr 2026-11-26): easy days after the main race, one rule for the week and the day: run 5 and 10 km none, half
+// marathon 5 days, marathon 14, ultra 21; a ride under 2 h none, 2 to 4 h 2 days, longer 3. Coach practice.
+export function easyDaysAfterRace(race, hours = 0) {
+  if (race?.sport === "run") return race.km <= 15 ? 0 : race.km <= 30 ? 5 : race.km <= 45 ? 14 : 21;
+  const long = Number(hours) || (Number(race?.km) || 0) / 30;
+  return race?.sport !== "ride" || long < 2 ? 0 : long <= 4 ? 2 : 3;
+}
+
 // The race's sport, distance and phase lengths, when the athlete gave a distance.
 function raceOf(f) {
   const race = f.eventSport ? raceClass(f.eventSport, f.eventKm) : null;
