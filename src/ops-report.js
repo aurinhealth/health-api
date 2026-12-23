@@ -15,6 +15,7 @@ import { GROUP_NAMES, aiSpendByGroup } from "./ai-total.js";
 import { MANY_QUERIES, MANY_ROWS, SLOW_REQUEST_MS, slowness, timed } from "./request-timing.js";
 import { opsReportHtml, money, monthText } from "./ops-report-html.js";
 import { storeData, storeCounts, storeReport, saveDailyStats } from "./store-report.js";
+import { withD1Retry } from "./d1-retry.js";
 import { refreshFxRates } from "./revenue.js";
 export { money };
 
@@ -71,11 +72,12 @@ async function writeOpsEvent(db, kind, service, message, count) {
   const name = String(service || "-"), cron = name.startsWith("cron ");
   let kept = text(message);
   if (kind === "slow") {
-    const before = await db.prepare("SELECT last_message FROM ops_events WHERE day=? AND kind='slow' AND service=?").bind(day(), name).first();
+    const before = await withD1Retry(() => db.prepare("SELECT last_message FROM ops_events WHERE day=? AND kind='slow' AND service=?").bind(day(), name).first());
     if (before && slowRank(before.last_message, cron) > slowRank(kept, cron)) kept = null;
   }
-  await db.prepare("INSERT INTO ops_events(day,kind,service,count,last_message) VALUES(?,?,?,?,?) ON CONFLICT(day,kind,service) DO UPDATE SET count=count+excluded.count,last_message=COALESCE(excluded.last_message,ops_events.last_message)")
-    .bind(day(), kind, name, count, kept).run();
+  // One write can hold a whole burst of events, so a busy database is asked again.
+  await withD1Retry(() => db.prepare("INSERT INTO ops_events(day,kind,service,count,last_message) VALUES(?,?,?,?,?) ON CONFLICT(day,kind,service) DO UPDATE SET count=count+excluded.count,last_message=COALESCE(excluded.last_message,ops_events.last_message)")
+    .bind(day(), kind, name, count, kept).run(), { read: false });
 }
 
 // Sync code logs its failures with console.error and goes on. Inside

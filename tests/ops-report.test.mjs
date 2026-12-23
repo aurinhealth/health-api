@@ -252,3 +252,12 @@ test("a burst of slow and failed requests is one write a route, with every reque
   ends[2](); await next;
   assert.ok(rows().includes("server|GET /b|2|found"));
 });
+
+test("a busy database is asked again, so a burst's counts are not lost", async () => {
+  const db = createD1(), prepare = db.prepare;
+  let refused = 0;
+  await recordOpsEvent(db, "server", "GET /a", "first");
+  db.prepare = sql => { const statement = prepare(sql); return /INSERT INTO ops_events/.test(sql) && refused++ === 0 ? { bind: () => ({ run: async () => { throw new Error("D1_ERROR: D1 DB is overloaded. Too many resources consumed within a 10 second window."); } }) } : statement; };
+  await countOpsEvent(db, "server", "GET /a", "second", { wait: async () => {} });
+  assert.equal(db.sqlite.prepare("SELECT count FROM ops_events").get().count, 2);
+});

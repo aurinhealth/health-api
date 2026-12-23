@@ -547,7 +547,7 @@ function pageLang(request, czech = false) {
 // secured, and what happens on disconnecting and deleting; the support page is the help on managing and
 // deleting data. Keep both in step with the code: scopes in google-scopes.js, the wellness copy in
 // wellness-sync.js, the download and deletion in account-data.js.
-const UPDATED = {cs: '10. prosince 2026', en: '10 December 2026'};
+const UPDATED = {cs: '23. prosince 2026', en: '23 December 2026'};
 // The controller's address for questions and data requests (privacy policy and support page).
 const CONTACT_EMAIL = 'support@aurin.health';
 // Who runs Aurin: a sole trader, so the privacy policy, the terms and the health data policy give the
@@ -835,7 +835,7 @@ export function privacyPage(request, {apple = false, email = false, open = false
 <li><strong>Apple Weather</strong> (WeatherKit) gets only the place you choose for the weather in your training plan: a place you search for (the search uses Apple Maps), or your location rounded to about 1 km if you allow it. Without that the app shows no weather.</li>
 <li><strong>Open-Meteo</strong> (Switzerland) gets the same place instead of Apple Weather, only when Apple Weather is not available to our server. The request comes from our server, so Open-Meteo does not see your IP address.</li>
 <li><strong>Open Food Facts</strong> (France) gets the number of a barcode you scan when Aurin’s food catalogue does not know it, and the label of a food we approved for everyone (name, brand, barcode, package size and nutrition values, never who suggested it) when Open Food Facts has no values for it yet; it publishes that label under the ODbL. The requests come from our server, so Open Food Facts does not see your IP address or anything else about you.</li>
-<li><strong>GitHub</strong> (GitHub Actions) runs the weekly database backup: it exports Aurin’s databases and passes the copy to Cloudflare’s storage in the EU, where it is deleted after 28 days. The copy exists at GitHub only while the backup runs.</li>
+<li><strong>GitHub</strong> (GitHub Actions) runs the nightly database backup: it exports Aurin’s databases and passes the copy to Cloudflare’s storage in the EU, where it is deleted after 28 days. The copy exists at GitHub only while the backup runs.</li>
 <li><strong>Authorities</strong>, only when the law requires it.</li>
 </ul>
 <p>When you scan a barcode or a food label without AI, or pick a photo with a barcode, the image is processed on your device. Exercise photos are loaded from GitHub (the Free Exercise DB), and where an exercise has none, a still from its video is loaded from YouTube; these services see only your IP address and which image is loaded. Exercise videos are embedded from YouTube in privacy-enhanced mode, and YouTube receives more data only when you play a video.</p>
@@ -970,7 +970,7 @@ ${apple ? '<li>You can stop using Sign in with Apple for Aurin in your Apple ID 
 <li><strong>Apple Weather</strong> (WeatherKit) dostane jen místo, které vybereš pro počasí v plánu tréninků: vyhledané místo (hledání používá Apple Mapy), nebo tvou polohu zaokrouhlenou zhruba na 1 km, pokud ji povolíš. Bez toho aplikace počasí neukazuje.</li>
 <li><strong>Open-Meteo</strong> (Švýcarsko) dostane stejné místo namísto Apple Weather, jen když náš server nemá Apple Weather k dispozici. Požadavek posílá náš server, takže Open-Meteo nevidí tvou IP adresu.</li>
 <li><strong>Open Food Facts</strong> (Francie) dostane číslo čárového kódu, který naskenuješ a který katalog potravin Aurinu nezná, a etiketu potraviny, kterou jsme schválili pro všechny (název, značku, čárový kód, velikost balení a nutriční hodnoty, nikdy kdo ji navrhl), když k ní Open Food Facts ještě nemá hodnoty; tu etiketu zveřejní pod licencí ODbL. Požadavky posílá náš server, takže Open Food Facts nevidí tvou IP adresu ani nic dalšího o tobě.</li>
-<li><strong>GitHub</strong> (GitHub Actions) jednou týdně zálohuje databázi: vyexportuje databáze Aurinu a kopii předá do úložiště Cloudflare v EU, kde se po 28 dnech smaže. Na GitHubu kopie existuje, jen dokud záloha běží.</li>
+<li><strong>GitHub</strong> (GitHub Actions) každou noc zálohuje databázi: vyexportuje databáze Aurinu a kopii předá do úložiště Cloudflare v EU, kde se po 28 dnech smaže. Na GitHubu kopie existuje, jen dokud záloha běží.</li>
 <li><strong>Úřady</strong>, jen když to vyžaduje zákon.</li>
 </ul>
 <p>Když skenuješ čárový kód nebo etiketu bez AI, nebo vybereš fotku s kódem, obrázek se zpracuje přímo ve tvém zařízení. Fotky cviků se načítají z GitHubu (Free Exercise DB), a kde cvik žádnou nemá, načte se náhled jeho videa z YouTube; tyto služby vidí jen tvou IP adresu a který obrázek se načítá. Videa cviků jsou vložená z YouTube v režimu se zvýšenou ochranou soukromí a YouTube dostane víc dat, až když video spustíš.</p>
@@ -1236,7 +1236,7 @@ export function supportPage(request, {apple = false, email = false, open = false
 // The Consumer Health Data Privacy Policy that Washington's My Health My Data Act (RCW 19.373) and
 // Nevada's SB 370 ask for, apart from the privacy policy and linked from the homepage (footer). It
 // says the same as the privacy policy, in the categories those laws use; change both together.
-const HEALTH_DATA_UPDATED = '22 November 2026';
+const HEALTH_DATA_UPDATED = '23 December 2026';
 export function healthDataPage(request) {
   return doc(request, '/health-data', {en: 'Consumer Health Data Privacy Policy'}, {
     en: `<p class="muted">Last updated: ${HEALTH_DATA_UPDATED}</p>
@@ -1271,7 +1271,7 @@ export function healthDataPage(request) {
 <p>You withdraw a consent by turning it off where you gave it; from then on Aurin no longer shares that data. Settings → Privacy &amp; data → Pause health data withdraws them all at once and deletes your health data. Turning off the AI features in <strong>Settings → Privacy &amp; data → AI features</strong> stops everything going to OpenAI, and Aurin keeps working without it.</p>
 <h2>Who receives it</h2>
 <ul>
-<li><strong>Processors acting on our behalf:</strong> Cloudflare, which hosts Aurin and its database, OpenAI, which processes the data an AI feature needs when you use one and does not use it to train its models, Apple, whose push service delivers the notifications you allow (such as the morning readiness) and GitHub, which runs the weekly database backup and passes it to Cloudflare’s storage in the EU.</li>
+<li><strong>Processors acting on our behalf:</strong> Cloudflare, which hosts Aurin and its database, OpenAI, which processes the data an AI feature needs when you use one and does not use it to train its models, Apple, whose push service delivers the notifications you allow (such as the morning readiness) and GitHub, which runs the nightly database backup and passes it to Cloudflare’s storage in the EU.</li>
 <li><strong>Services you ask us to send data to:</strong> Intervals.icu, Wahoo, Google Health and Apple Health, only if you connect them and give the consent above, and only what the <a href="/privacy">Privacy Policy</a> lists for each.</li>
 <li><strong>Authorities</strong>, only when the law requires it.</li>
 </ul>

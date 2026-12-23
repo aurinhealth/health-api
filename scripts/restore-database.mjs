@@ -110,7 +110,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
   if (!target) { console.error('Use: node scripts/restore-database.mjs <backup.sql.gz.age> <age key file> <out.sql>'); process.exit(1); }
   const packed = execFileSync('age', ['--decrypt', '-i', key, backup], { maxBuffer: 1024 * 1024 * 1024, stdio: ['ignore', 'pipe', 'inherit'] });
   const { sql, long, rows } = importableSql(gunzipSync(packed));
-  writeFileSync(target, sql, { mode: 0o600 });
+  // People's health data: a file only its owner reads, never written over an existing one.
+  writeFileSync(target, sql, { mode: 0o600, flag: 'wx' });
   for (const [table, n] of Object.entries(rows).sort((a, b) => b[1] - a[1])) console.log(`${table}: ${n} rows`);
-  console.log(`Ready to import: ${target}${long ? ` (${long} long rows split for D1)` : ''}`);
+  console.log(`Ready to import: ${target}${long ? ` (${long} long rows split for D1)` : ''}. Delete it and the key once the import is checked.`);
 }

@@ -20,13 +20,14 @@ permissions:
   contents: read
   actions: read
 
-concurrency:
-  group: production-deploy
-  cancel-in-progress: false
-
 jobs:
   backup:
     runs-on: ubuntu-latest
+    # Never during a release. Only this job waits: GitHub cancels a waiting job when a newer
+    # one queues, and the check below has to run then too.
+    concurrency:
+      group: production-deploy
+      cancel-in-progress: false
     timeout-minutes: 60
     # Its own environment: main only, but no approval, so the night run never
     # waits for a click while it holds production-deploy.
@@ -63,14 +64,19 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: node scripts/backup-databases.mjs
 
+  last-backup:
+    needs: backup
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
       - name: The last backup is at most three days old
-        if: steps.night.outputs.ok != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           last=""
-          for id in $(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/db-backup.yml/runs?status=success&per_page=20" --jq '.workflow_runs[].id'); do
-            last=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/jobs" --jq '.jobs[].steps[] | select(.name == "Export databases to R2" and .conclusion == "success") | .completed_at')
+          for id in $(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/db-backup.yml/runs?per_page=20" --jq '.workflow_runs[].id'); do
+            last=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/jobs" --jq '.jobs[].steps[]? | select(.name == "Export databases to R2" and .conclusion == "success") | .completed_at')
             if [ -n "$last" ]; then break; fi
           done
           echo "Last backup: ${last:-none in the last 20 runs}"
