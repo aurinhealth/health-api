@@ -182,7 +182,9 @@ struct GuidedPart: View {
                     .chromeGlass(in: Capsule()).contentShape(Capsule())
             }
             .buttonStyle(.plain)
-            quiet(run.sideNext ? L10n.pick("Přeskočit stranu", "Skip side") : L10n.pick("Přeskočit", "Skip")) { answer(run.skip()) }
+            // "Přeskočit stranu" does not fit beside Pause: VoiceOver says it whole.
+            quiet(run.sideNext ? L10n.pick("Další strana", "Skip side") : L10n.pick("Přeskočit", "Skip")) { answer(run.skip()) }
+                .accessibilityLabel(run.sideNext ? L10n.pick("Přeskočit stranu", "Skip side") : L10n.pick("Přeskočit", "Skip"))
         }
         .padding(.bottom, 8)
     }
@@ -355,15 +357,7 @@ struct GuidedLandscape: View {
             let wide = geo.size.width / 401, dark = scheme == .dark
             let rise: Double = 1.47 - 0.45 * min(1, max(0, share))
             ZStack(alignment: .top) {
-                ZStack(alignment: .top) {
-                    hill("M-5 25 C130 184 285 -12 406 79 L406 350 L-5 350 Z", 0.48, line: 0)
-                    hill("M-5 103 C118 68 241 212 406 21 L406 350 L-5 350 Z", 1, line: 0.44)
-                    hill("M-5 156 Q90 60 256 141 Q422 222 430 118 L430 350 L-5 350 Z", 0.65, line: 0.67)
-                }
-                .frame(height: 350 * wide)
-                .mask { LinearGradient(stops: [.init(color: .black, location: 0.68), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom) }
-                .opacity(dark ? 0.55 : 1)
-                .padding(.top, 125)
+                GuidedHills(color: Self.scene).frame(height: 350 * wide).padding(.top, 125)
                 Ellipse()
                     .fill(LinearGradient(colors: [Self.scene.opacity(0.35), Self.scene], startPoint: .top, endPoint: .bottom))
                     .overlay { Ellipse().stroke(.white.opacity(dark ? 0.35 : 1), lineWidth: 3) }
@@ -378,10 +372,26 @@ struct GuidedLandscape: View {
         .clipped()
         .accessibilityHidden(true)
     }
+}
+
+/// The three hills on a 401 × 350 board, in the colour of the scene.
+struct GuidedHills: View {
+    let color: Color
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        ZStack(alignment: .top) {
+            hill("M-5 25 C130 184 285 -12 406 79 L406 350 L-5 350 Z", 0.48, line: 0)
+            hill("M-5 103 C118 68 241 212 406 21 L406 350 L-5 350 Z", 1, line: 0.44)
+            hill("M-5 156 Q90 60 256 141 Q422 222 430 118 L430 350 L-5 350 Z", 0.65, line: 0.67)
+        }
+        .mask { LinearGradient(stops: [.init(color: .black, location: 0.68), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom) }
+        .opacity(scheme == .dark ? 0.55 : 1)
+    }
 
     private func hill(_ d: String, _ opacity: Double, line: Double) -> some View {
         let shape = GuidedHill(d: d)
-        return shape.fill(LinearGradient(colors: [Self.scene, Self.scene.opacity(0)], startPoint: .top, endPoint: UnitPoint(x: 0.28, y: 1)))
+        return shape.fill(LinearGradient(colors: [color, color.opacity(0)], startPoint: .top, endPoint: UnitPoint(x: 0.28, y: 1)))
             .overlay { if line > 0 { shape.stroke(.white.opacity(line), lineWidth: 1) } }
             .opacity(opacity)
     }

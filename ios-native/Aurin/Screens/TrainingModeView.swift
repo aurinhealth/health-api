@@ -186,7 +186,8 @@ struct TrainingModeView: View {
     /// modifier chain is already long for the type checker.
     private var screen: some View {
         VStack(alignment: .leading, spacing: 0) {
-            header
+            // Over the running cardio, whose colour goes up behind it.
+            header.zIndex(1)
             if loading && day == nil {
                 Spacer()
                 ProgressView().frame(maxWidth: .infinity)
@@ -1114,18 +1115,19 @@ struct TrainingModeView: View {
     /// An exercise switched to pounds or back: the weight typed for the set at
     /// hand stays the same weight, and the watch gets it with the plan.
     private func setPounds(_ exercise: GymExercise, _ on: Bool) {
-        let was = lb(exercise.name)
-        guard was != on else { return }
-        if exercise.name == day.flatMap(current)?.name {
-            let k = LiftWeight.kgText(kg, machineLb: was)
-            kg = LiftWeight.shown(k.nilIfBlank, machineLb: on) ?? ""
-        }
+        guard lb(exercise.name) != on else { return }
         // The machine is in pounds, not one exercise: the others on the same
         // machine follow (Petr 2026-12-11: Abduction machine forward lean came back in kg).
         let stations = catalog.first { $0.name == exercise.name }?.stations ?? []
         let machine = stations.count == 1 && !LiftUnits.notMachines.contains(stations[0])
         let names = machine ? catalog.filter { $0.stations == stations }.map(\.name) : []
-        for name in Set(names + [exercise.name]) { LiftUnits.set(name, pounds: on) }
+        let switched = Set(names + [exercise.name])
+        // The fields are the current exercise's, tapped or on the same machine:
+        // switched from a finished one, 40 kg typed here was saved as 40 lb.
+        if let name = day.flatMap(current)?.name, switched.contains(name), lb(name) != on {
+            kg = LiftWeight.shown(LiftWeight.kgText(kg, machineLb: lb(name)).nilIfBlank, machineLb: on) ?? ""
+        }
+        for name in switched { LiftUnits.set(name, pounds: on) }
         pounds = LiftUnits.all
         if let day, !model.demo { WatchBridge.shared.gymSaved(day, date: date) }
     }
@@ -1352,7 +1354,7 @@ struct TrainingModeView: View {
     /// A weight typed under Další: all its sets still to do take it.
     private func setWeight(_ kg: String, of exercise: GymExercise) async {
         guard !kg.isEmpty, var next = day else { return }
-        for set in exercise.sets where !set.done && set.work { next.set(row: set.row, column: 3, kg) }
+        next.replan(exercise.sets.filter { !$0.done && $0.work }.map(\.row), kg: kg, keep: typed.kg)
         guard next != day else { return }
         day = next
         guard !model.demo else { return }
@@ -2558,6 +2560,7 @@ struct TrainingModeView: View {
             return
         }
         loading = true
+        await model.takeLockTicks()
         defer { loading = false }
         Task { [api = model.api] in await ExerciseNotes.shared.load(api: api, demo: false) }
         do {
@@ -2883,6 +2886,30 @@ struct TrainingModeView: View {
         var typed: GymSessionMath.Typed? = nil
         /// The done sets whose offered weight was taken.
         var applied: Set<Int>? = nil
+        /// Sets ticked from the lock screen while the workout was hidden, until it opens again.
+        var ticked: [Ticked]? = nil
+
+        struct Ticked: Codable, Equatable {
+            let row: Int
+            let exercise: String
+            let kg: String
+            let reps: String
+        }
+
+        static func load() -> Spot? {
+            UserDefaults.standard.data(forKey: spotKey).flatMap { try? JSONDecoder().decode(Spot.self, from: $0) }
+        }
+
+        func save() { UserDefaults.standard.set(try? JSONEncoder().encode(self), forKey: spotKey) }
+
+        /// The lock screen's sets go into the day: each once, and only into the row it was ticked for.
+        func tick(into day: inout GymDay) {
+            for tap in ticked ?? [] {
+                guard let exercise = day.exercises.first(where: { $0.sets.contains { $0.row == tap.row } }), exercise.name == tap.exercise,
+                      let set = exercise.sets.first(where: { $0.row == tap.row }), !set.done else { continue }
+                day.complete(row: tap.row, kg: tap.kg, reps: tap.reps, rpe: set.rpe ?? "", intensity: nil, keepDrops: typed?.kg ?? [])
+            }
+        }
     }
 
     private func keepSpot() {
@@ -2891,12 +2918,11 @@ struct TrainingModeView: View {
                         // Only the fields filled for this exercise: never the last one's weight.
                         draft: fieldsFor == name ? atHand.map { MinimizedGym.Draft(row: $0.row, kg: kg, reps: reps, machineLb: atHandPounds) } : nil,
                         typed: typed, applied: applied)
-        UserDefaults.standard.set(try? JSONEncoder().encode(spot), forKey: Self.spotKey)
+        spot.save()
     }
 
     private func restoreSpot() {
-        guard !finishedSession, let data = UserDefaults.standard.data(forKey: Self.spotKey),
-              let spot = try? JSONDecoder().decode(Spot.self, from: data), spot.date == date,
+        guard !finishedSession, let spot = Spot.load(), spot.date == date,
               let at = day?.exercises.firstIndex(where: { $0.name == ExerciseName.current(spot.exercise) && $0.sets.contains { !$0.done } }) else { return }
         index = at
         if let before = spot.typed { typed = before }
@@ -2961,13 +2987,22 @@ struct TrainingModeView: View {
             // The lock screen moves on to the next set at once (the save waits for the screen).
             if let at = gym.day.exercises.firstIndex(where: { $0.sets.contains { $0.row == row && !$0.done } }),
                let set = gym.day.exercises[at].sets.first(where: { $0.row == row }) {
-                // The weight typed before the set, if it was this one (Petr 2026-11-24).
-                let typed = gym.draft.flatMap { $0.row == row ? $0 : nil }
+                var spot = Spot.load().flatMap { $0.date == gym.date ? $0 : nil }
+                    ?? Spot(date: gym.date, exercise: gym.day.exercises[at].name, restStart: nil, restEnd: nil, restTotal: gym.restTotal)
+                // The weight typed before the set, if it was this one (Petr 2026-11-24);
+                // after iOS closed the app it is in the spot.
+                let typed = (gym.draft ?? spot.draft).flatMap { $0.row == row ? $0 : nil }
                     .map { Self.typed(kg: $0.kg, reps: $0.reps, machineLb: $0.machineLb, else: nil) }
-                let kg = typed?.kg ?? set.kg ?? gym.shown(set, gym.day.exercises[at])?.kg ?? set.plannedKg
-                gym.day.complete(row: row, kg: kg ?? "", reps: typed?.reps ?? set.reps ?? set.plannedReps ?? "",
-                                 rpe: set.rpe ?? "", intensity: nil, keepDrops: [])
+                let shown = gym.shown(set, gym.day.exercises[at])
+                let kg = typed?.kg ?? set.kg ?? shown?.kg ?? set.plannedKg
+                let reps = Self.savedReps(typed: typed?.reps ?? set.reps ?? shown?.reps ?? "", planned: set.plannedReps, drop: set.drop)
+                gym.day.complete(row: row, kg: kg ?? "", reps: reps, rpe: set.rpe ?? "", intensity: nil, keepDrops: [])
                 gym.index = at
+                // On the phone at once: closed by iOS before the workout opens again,
+                // the app takes the set from here (takeLockTicks). Opened, the
+                // screen saves it itself (restoreMinimized) and its spot has none.
+                spot.ticked = (spot.ticked ?? []) + [.init(row: row, exercise: gym.day.exercises[at].name, kg: kg ?? "", reps: reps)]
+                if !model.demo { spot.save() }
             }
         case .partDone:
             guard !gym.pending.contains(action) else { return }
@@ -3161,10 +3196,7 @@ struct TrainingModeView: View {
     private func mirrorWeight(_ set: GymSet, kg: String, in next: inout GymDay) {
         guard let exercise = next.exercises.first(where: { $0.sets.contains { $0.row == set.row } }) else { return }
         let rows = GymSessionMath.otherSide(of: set, in: exercise, typed: typed.kg)
-        for row in rows {
-            next.followDrops(after: row, from: exercise.sets.first { $0.row == row }?.plannedKg, to: kg, keep: typed.kg)
-            next.set(row: row, column: 3, kg)
-        }
+        next.replan(rows, kg: kg, keep: typed.kg)
         if let twin = rows.first { typed.kg.insert(twin) }
     }
 
@@ -3201,7 +3233,7 @@ struct TrainingModeView: View {
                 s.row == set.row || (set.work && s.work && !s.done && s.row > set.row && s.side == set.side
                     && s.plannedKg.flatMap(LiftWeight.number) == plan)
             }.map(\.row)
-            for row in rows { next.set(row: row, column: 3, k) }
+            next.replan(rows, kg: k, keep: typed.kg)
             mirrorWeight(set, kg: k, in: &next)
             typed.kg.formUnion(rows)
         }
@@ -3270,7 +3302,13 @@ struct TrainingModeView: View {
     /// the set now at hand.
     private func deleteSet(_ set: GymSet) async {
         guard var next = day else { return }
+        let at = next.exercises.firstIndex { $0.sets.contains { $0.row == set.row } }, before = next.exercises.count
         rowsGone(next.deleteSet(row: set.row))
+        // Its last set gone, the exercise is gone too: the ones after it move up.
+        if let at, next.exercises.count < before {
+            index = Self.moved(index, gone: at)
+            viewing = viewing == at ? nil : viewing.map { Self.moved($0, gone: at) }
+        }
         // As after Set done: the next exercise with sets left, else the stretching
         // or cardio after the exercises, never back to the first one (Petr 2026-11-28).
         var part: GymDayPart?
@@ -3285,6 +3323,9 @@ struct TrainingModeView: View {
         await saveDay(next)
         if let part { go(.part(part), auto: false) }
     }
+
+    /// An exercise's place once the one at `gone` has left the list.
+    static func moved(_ index: Int, gone: Int) -> Int { gone < index ? index - 1 : index }
 
     /// The exercise on screen after a set is deleted: the same one while it has
     /// a set left, else the next one with sets left; nil when all are done.

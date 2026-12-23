@@ -81,10 +81,11 @@ struct GuidedCardio: View {
     /// Screen renders in the tests: a heart rate without a recording, its advice at once.
     var shownRate: Double?
     var shownAdvice: PaceAdvice.Side?
+    var hidesRate = false
     @State private var advice = PaceAdvice()
     @Environment(\.accessibilityReduceMotion) private var calm
 
-    private var bpm: Double? { shownRate ?? live.heartRate }
+    private var bpm: Double? { hidesRate ? nil : shownRate ?? live.heartRate }
     private var paused: Bool { live.pausedAt != nil }
     private var place: (index: Int, left: Int) { countsDown ? intervals.at(left: seconds) : (0, seconds) }
     private var kind: CardioIntervals.Kind { countsDown ? intervals.list[place.index].kind : .steady }
@@ -128,8 +129,15 @@ struct GuidedCardio: View {
         }
         .frame(maxHeight: .infinity)
         .background {
-            CardioLandscape(side: bpm == nil || range == nil ? .within : side).padding(.horizontal, -20).ignoresSafeArea()
-                .animation(calm ? nil : .easeInOut(duration: 1.8), value: side)
+            // Up behind the header too (it lies over this view): one colour from edge to edge.
+            GeometryReader { geo in
+                let top = max(0, geo.frame(in: .global).minY)
+                CardioLandscape(side: bpm == nil || range == nil ? .within : side)
+                    .frame(width: geo.size.width + 40, height: geo.size.height + top)
+                    .offset(x: -20, y: -top)
+                    .animation(calm ? nil : .easeInOut(duration: 1.8), value: side)
+            }
+            .ignoresSafeArea(edges: .bottom)
         }
         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
         .onChange(of: now) { _, now in follow(now) }
@@ -163,7 +171,7 @@ struct GuidedCardio: View {
             HStack(alignment: .firstTextBaseline, spacing: 12) {
                 Text(verbatim: Fmt.int(bpm)).scaledFont(151, weight: .bold).tracking(-8).monospacedDigit()
                     .lineLimit(1).minimumScaleFactor(0.5).contentTransition(.numericText())
-                    .opacity(live.heartQuiet ? 0.4 : 1)
+                    .opacity(live.heartQuiet && shownRate == nil ? 0.4 : 1)
                 Text(verbatim: "bpm").scaledFont(19, weight: .semibold)
             }
             .accessibilityElement(children: .combine)
@@ -334,7 +342,17 @@ private struct CardioLandscape: View {
                            startPoint: .topLeading, endPoint: .bottomTrailing).opacity(side == .over ? 1 : 0)
             LinearGradient(colors: [Color(light: 0xFBFFFF, dark: 0x0A1A28), Color(light: 0xBDE7FF, dark: 0x154B70), Color(light: 0xEDF9FF, dark: 0x0A1A28)],
                            startPoint: .topLeading, endPoint: .bottomTrailing).opacity(side == .under ? 1 : 0)
+            GeometryReader { geo in
+                ZStack(alignment: .top) {
+                    GuidedHills(color: Color(light: 0x49DBB3, dark: 0x008469)).opacity(side == .within ? 1 : 0)
+                    GuidedHills(color: Color(light: 0xF39D37, dark: 0xB06A1C)).opacity(side == .over ? 1 : 0)
+                    GuidedHills(color: Color(light: 0x7BC9FC, dark: 0x2A7FB5)).opacity(side == .under ? 1 : 0)
+                }
+                .frame(height: 350 * geo.size.width / 401)
+                .padding(.top, geo.size.height * 0.28)
+            }
         }
+        .clipped()
         .accessibilityHidden(true)
     }
 }

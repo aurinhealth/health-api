@@ -1236,10 +1236,10 @@ final class SnapshotTests: XCTestCase {
         func show(_ name: String, rate: Double?, _ side: PaceAdvice.Side) throws {
             try render(name, height: 800, window: true) {
                 VStack(alignment: .leading, spacing: 0) {
-                    CardioHead(at: 1, of: 3) {}
+                    CardioHead(at: 1, of: 3) {}.zIndex(1)
                     GuidedCardio(machine: "exercise_bike", intervals: CardioIntervals(total: 600), seconds: 388, countsDown: true,
                                  zoneLows: [95, 120, 140, 160, 175], target: 2, now: Date(), after: "Bench Press", onMachine: { _ in }, onTarget: { _ in },
-                                 onAddMinute: {}, onSkipInterval: { _ in }, onEnd: {}, shownRate: rate, shownAdvice: side)
+                                 onAddMinute: {}, onSkipInterval: { _ in }, onEnd: {}, shownRate: rate, shownAdvice: side, hidesRate: rate == nil)
                 }
                 .padding(.horizontal, 20).padding(.top, 12)
                 .background { TrainingBackground() }
