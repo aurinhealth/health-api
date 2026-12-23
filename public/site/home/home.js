@@ -42,12 +42,24 @@ function paintDial() {
   base.beginPath(); base.arc(0,0,446,0,7); base.lineWidth = 2; base.strokeStyle = '#89ccff66'; base.stroke()
   const film = document.createElement('canvas'); film.width = film.height = 1600
   const g = film.getContext('2d'); g.translate(800,800); g.rotate(start)
-  const s = g.createConicGradient(0,0,0)
+  // Safari before 16.1 has no conic gradient; the dial then runs through its colours from side to side
+  const s = g.createConicGradient ? g.createConicGradient(0,0,0) : g.createLinearGradient(-618,0,618,0)
   ;['#978aff','#c0aaff','#778fff','#4fceff','#4cffe8','#ddff8b'].forEach((c,i) => s.addColorStop(i*.78/5,c))
   spokes(g,8,s,0,end)
   const ctx = $('.lit').getContext('2d'), soft = document.createElement('canvas'); soft.width = soft.height = 400
   const l = soft.getContext('2d')
-  for(const [blur,k] of [[24,.95],[7,.9]]) { l.clearRect(0,0,400,400); l.filter = 'blur('+blur+'px)'; l.drawImage(film,0,0,400,400); ctx.globalAlpha = k; ctx.drawImage(soft,0,0,1600,1600) }
+  // Safari draws no canvas filter: there the glow is the picture made small step by step and large again
+  const blurred = blur => {
+    l.clearRect(0,0,400,400)
+    if('filter' in l) { l.filter = 'blur('+blur+'px)'; l.drawImage(film,0,0,400,400); return }
+    let from = film; const down = blur>10 ? [400,200,100,50,25,14] : [400,200,100,50]
+    for(const size of [...down,...down.slice(1,-1).reverse()]) {
+      const c = document.createElement('canvas'); c.width = c.height = size
+      const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(from,0,0,size,size); from = c
+    }
+    l.imageSmoothingQuality = 'high'; l.drawImage(from,0,0,400,400)
+  }
+  for(const [blur,k] of [[24,.95],[7,.9]]) { blurred(blur); ctx.globalAlpha = k; ctx.drawImage(soft,0,0,1600,1600) }
   ctx.globalAlpha = 1; ctx.drawImage(film,0,0)
   const lamp = g.createRadialGradient(0,0,0,0,0,640)
   for(const [p,a] of [[0,0],[.692,0],[.70,1],[.73,.54],[.84,.12],[.945,.58],[.972,1],[1,0]]) lamp.addColorStop(p,'rgba(255,255,255,'+a+')')
@@ -58,20 +70,21 @@ const dial = $('.dial'), score = $('.score'), phone = $('#today .phone'), aura =
 const lifts = all('.lift'), reading = $('.reading'), hor = $('#today .horizon')
 let W,H,U,top0 = {}
 function measure() {
-  W = document.documentElement.clientWidth; H = innerHeight; U = dial.offsetWidth/42
+  W = document.documentElement.clientWidth; H = $('#today .scene').offsetHeight; U = dial.offsetWidth/42
   for(const id of ['today','muscles']) top0[id] = [$('#'+id).offsetTop,$('#'+id).offsetHeight-H]
   scroll()
 }
 let count = still ? 78 : 0, mouse = [0,0]
 const stacked = matchMedia('(max-aspect-ratio:1/1)'), tall = () => stacked.matches
 function drawHero(y) {
-  const p = clamp(y/top0.today[1]), a = ease(p/.42), size = dial.offsetWidth, m = tall()
+  // with reduced motion the dial stays where it is and the phone follows it
+  const p = clamp(y/top0.today[1]), a = still ? 0 : ease(p/.42), size = dial.offsetWidth, m = tall()
   const cx = mix(m?W/2:W/2+U*22,W/2,a), cy = mix(m?H*.75:H*.5,H*(m?.38:.5),a), k = mix(m?.95:1,m?1.7:1.75,a)
   dial.style.transform = `translate(${cx-size/2+mouse[0]*(1-a)*U*.6}px,${cy-size/2+mouse[1]*(1-a)*U*.6}px) scale(${k})`
   dial.style.opacity = 1-.84*ease((p-.1)/.3)
   reading.style.opacity = 1-ease(p/.12); $('.reading em').style.opacity = $('.reading small').style.opacity = clamp((count-60)/18)
   intro.style.opacity = 1-ease(p/.14); intro.style.visibility = p>.15 ? 'hidden' : ''
-  aura.style.opacity = a
+  aura.style.opacity = ease(p/.42)
   hor.style.transform = `translateY(${a*30}svh) rotate(${11-a*8}deg)`
   // Apple: the iPhone stands still and nothing enters or leaves its screen. It only fades in, the cards light up beside it.
   phone.style.opacity = ease((p-.14)/.18)
@@ -106,7 +119,7 @@ act($('#week'),2.6,t => {
 /* 3. Muscles: the day moves with the scroll, and the body turns. The whole figure is Thursday's; Friday and Saturday
    are only the legs, laid over it, and load after it. */
 const sets = ['f','fri','sat'].map(name => [...Array(72)].map((_,i) => { const m = new Image(); m.dataset.src = '/site/home/muscles/'+name+String(i).padStart(2,'0')+'.webp'; return m }))
-const loadSet = list => Promise.all(list.map(m => { m.src = m.dataset.src; return m.decode().catch(() => {}) })).then(() => queue())
+const loadSet = list => Promise.all(list.map(m => new Promise(done => { m.onload = m.onerror = done; m.src = m.dataset.src }))).then(() => queue())
 new IntersectionObserver((es,o) => { if(es.some(e => e.isIntersecting)) { o.disconnect(); loadSet(sets[0]).then(() => { loadSet(sets[1]); loadSet(sets[2]) }) } },{rootMargin:'160% 0px'}).observe($('#muscles'))
 const figure = all('.m'), when = all('.when button'), rows = all('.row em')
 const state = ['#e2573c','#e6ad2c','#7fb8a6']
@@ -145,30 +158,31 @@ when.forEach((b,i) => b.onclick = () => scrollTo({top:top0.muscles[0]+top0.muscl
   const put = ride => {
     for(const e of [fri,tile]) { e.classList.toggle('open',!ride); e.classList.toggle('ride',ride); e.querySelector('.ico')?.remove(); if(ride) e.querySelector('em,span:only-child').insertAdjacentHTML(e===fri ? 'beforebegin' : 'afterend','<i class="ico ride"></i>') }
     fri.dataset.s = ride ? 'ride' : ''; fri.querySelector('em').textContent = ride ? words.ride : free
+    fri.classList.toggle('on',ride && !!$('.tabs [data-s=ride][aria-pressed=true]'))
     if(ride && !still) tile.animate([{transform:'scale(.6)'},{transform:'scale(1.14)'},{transform:'none'}],520)
   }, free = fri.querySelector('em').textContent
   if(!still) b.forEach(x => x.onfocus = () => { if(!chat.done) chat.finish() })
-  b.forEach((x,i) => x.onclick = () => { put(!i); a.ariaLive = 'polite'; a.textContent = words.coach[i ? 2 : 1]; a.animate([{opacity:0,transform:'translateY(12px)'},{opacity:1,transform:'none'}],400) })
+  b.forEach((x,i) => x.onclick = () => { put(!i); a.ariaLive = 'polite'; a.textContent = words.coach[i ? 2 : 1]; if(!still) a.animate([{opacity:0,transform:'translateY(12px)'},{opacity:1,transform:'none'}],400) })
 }
 
 /* 5. The real training mode: tap Set done, the rest winds quickly to its last five seconds, those run in real time, then set 3.
    The figures are cut from the app's own screens (scripts/site-home-pictures.py), rows 0 to 8 = 1:29 to 0:09, rows 9 to 13 = 0:05 to 0:01. */
 {
   const wind = 1.5, pause = $('.pause'), next = $('#training .live .screen > img:last-child'), btn = $('.done'), cue = $('.cue'), again = $('.again')
-  let from = null
+  let from = null, keys = false
   const layer = n => { pause.style.opacity = n>0 ? 1 : 0; next.style.opacity = n>1 ? 1 : 0 }
   const draw = left => {
     const p = 1-left/90, row = left>5 ? Math.max(0,Math.min(8,Math.floor((90-left)/9.5))) : 14-Math.max(1,Math.ceil(left))
     pause.style.setProperty('--p',p); pause.style.setProperty('--row',row)
   }
   const reset = () => { from = null; layer(0); btn.hidden = false; again.style.visibility = 'hidden'; cue.textContent = words.gym[0] }
-  btn.onclick = () => { cue.ariaLive = 'polite'; from = now(); draw(90); layer(1); btn.hidden = true; again.style.visibility = 'hidden'; cue.textContent = words.gym[1] }
+  btn.onclick = () => { keys = btn.matches(':focus-visible'); cue.ariaLive = 'polite'; from = now(); draw(90); layer(1); btn.hidden = true; again.style.visibility = 'hidden'; cue.textContent = words.gym[1] }
   again.onclick = () => { reset(); btn.focus({preventScroll:true}) }
   always.push(() => {
     if(from===null) return
     const t = (now()-from)/1000
     draw(t<wind ? 90-85*ease(t/wind) : Math.max(0,5-(t-wind)))
-    if(t>=wind+5) { from = null; layer(2); again.style.visibility = ''; cue.textContent = words.gym[2] }
+    if(t>=wind+5) { from = null; layer(2); again.style.visibility = ''; cue.textContent = words.gym[2]; if(keys && document.activeElement===document.body) again.focus({preventScroll:true}) }
   })
   reset()
 }
@@ -186,7 +200,7 @@ function readNight(k) {
 let held = false
 plot.onpointermove = e => { held = true; const r = $('.trk').getBoundingClientRect(); readNight(clamp((e.clientX-r.left)/r.width)) }
 let at = .5
-plot.onkeydown = e => { const d = {ArrowLeft:-.02,ArrowRight:.02}[e.key]; if(d) { e.preventDefault(); held = true; readNight(at = clamp(at+d)) } }
+plot.onkeydown = e => { const d = {ArrowLeft:-.02,ArrowDown:-.02,ArrowRight:.02,ArrowUp:.02,Home:-1,End:1}[e.key]; if(d) { e.preventDefault(); held = true; readNight(at = clamp(at+d)) } }
 plot.onblur = plot.onpointerleave = () => { held = false; cursor.style.opacity = 0 }
 act($('#health'),4,t => {
   const k = ease(t/3)

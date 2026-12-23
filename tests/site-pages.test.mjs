@@ -541,6 +541,8 @@ test('the new homepage tells the sample day of the app',async()=>{
     assert.ok(t.phones.today.includes(slept)&&t.phones.sleep.includes(slept),slept);
     // The parts of sleep without Awake are the whole night's sleep.
     assert.equal(t.sleep.stages.slice(1).reduce((sum,[,time])=>sum+minutes(time),0),today.sleep.minutes);
+    // The chart runs from falling asleep to getting up: all four stages together.
+    assert.equal((clock(t.sleep.to)-clock(t.sleep.from)+1440)%1440,t.sleep.stages.reduce((sum,[,time])=>sum+minutes(time),0));
     assert.ok(t.week.run[1].startsWith(lang==='cs'?km.replace('.',','):km));
     assert.equal(t.week.run[2],run);
     assert.equal(t.food.parts.reduce((sum,[,kcal])=>sum+number(kcal),0),number(t.food.sum));
