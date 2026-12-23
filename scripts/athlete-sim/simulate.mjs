@@ -32,6 +32,7 @@ async function database() {
     CREATE INDEX hd ON health_datapoints(user_id, data_type, start_time);
     CREATE TABLE food_logs (id INTEGER PRIMARY KEY, user_id INTEGER, consumed_date TEXT, consumed_at TEXT, kcal REAL, protein_g REAL, carbs_g REAL, fat_g REAL, status TEXT);
     CREATE TABLE dashboard_profile (user_id INTEGER NOT NULL, id INTEGER NOT NULL, profile_json TEXT NOT NULL, PRIMARY KEY (user_id, id));
+    CREATE TABLE athlete_state (user_id INTEGER PRIMARY KEY, state_json TEXT NOT NULL);
     CREATE TABLE gym_plans (user_id INTEGER NOT NULL, workout_date TEXT, values_json TEXT NOT NULL, updated_at TEXT, PRIMARY KEY (user_id, workout_date));
     CREATE TABLE gym_plan_cancellations (user_id INTEGER NOT NULL, workout_date TEXT NOT NULL, event_json TEXT, PRIMARY KEY (user_id, workout_date));`);
   return shared;
@@ -157,6 +158,7 @@ export async function simulate(a, { weeks = 12, calories = true, start: first = 
         if (date === eventFrom) state = { status: event === "ill" ? "sick" : "break", sickFrom: event === "ill" ? date : null, statusUntil: null };
         if (date === eventTo) { state = { status: "active", ...(event === "ill" ? { sickFrom: eventFrom, recoveredAt: date } : {}) }; const again = await attempt("week", date, () => propose(date)); if (again) { items = [...items.filter(x => x.date < date), ...again.items.filter(x => x.date >= date)]; row.replanned = date; } }
       }
+      if (event === "ill" && (date === eventFrom || date === eventTo)) await db.prepare("INSERT INTO athlete_state VALUES (?,?) ON CONFLICT(user_id) DO UPDATE SET state_json=excluded.state_json").bind(a.id, JSON.stringify({ ...state, changedAt: date + "T06:00:00Z" })).run();
       if (state.status !== "active") { if (plan) plan = planPause(plan, state, date).plan; if (gymPlan) gymPlan = planPause(gymPlan, state, date).plan; }
       const away = state.status !== "active", low = during(date) && ["ill", "tired"].includes(event) ? 1 : 0;
       out.state = away ? state.status : during(date) ? event : null;
