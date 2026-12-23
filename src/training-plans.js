@@ -851,8 +851,18 @@ export function planWeek(plan, date) {
 export const planOriginal = plan => plan && { ...plan, moves: [], edits: {}, lightWeeks: [], returnFrom: null, weekDays: {}, pulled: null, stepUp: null };
 // The quality days the week planner should make for the plan's week.
 export const planQuality = pw => pw ? pw.spec.q.length : null;
-// The free minutes the week's threshold test needs (planWeekRoles `test`), null in a week without one.
-export const planTestRoom = pw => pw?.spec.q?.some(k => k.test) ? TEST_ROOM[pw.template.sport] ?? null : null;
+// The week's threshold test for planWeekRoles `test`: the free minutes it needs and the weekday (Monday 0) the plan
+// starts on in its first week. Null in a week without one.
+export const planTest = (pw, plan) => pw?.spec.q?.some(k => k.test) && TEST_ROOM[pw.template.sport]
+  ? { minutes: TEST_ROOM[pw.template.sport], from: plan?.firstDay && mondayOf(plan.firstDay) === pw.monday ? weekdayOf(plan.firstDay) : 0 } : null;
+// The day a session of the plan is on after the athlete's own moves that week (`edits`, `moves`), null when skipped.
+export function planMovedDate(plan, date) {
+  const e = plan?.edits?.[date], monday = mondayOf(date);
+  if (e?.skip) return null;
+  if (e?.to) return e.to;
+  const swapped = Object.entries(plan?.edits || {}).find(([d, x]) => x.to === date && mondayOf(d) === monday);
+  return swapped?.[0] || (plan?.moves || []).findLast(m => m.from === date && m.to)?.to || date;
+}
 
 // The phase as a heading: a test week of a ride plan is the FTP test.
 const phaseLabel = (phase, sport = null) => ({ base: L("Základ", "Base"), build: L("Budování", "Build"), peak: L("Vrchol", "Peak"), recovery: L("Odpočinek", "Recovery"), taper: L("Ladění", "Taper"), race: L("Závod", "Race"), test: sport === "ride" || sport === "run" || sport === "swim" ? testLabel(sport) : L("Test", "Test") })[phase] || phase;
@@ -889,13 +899,12 @@ export function applyPlan(targets, plan, weekStart, { thresholdPace = null, hasP
   if (plan.firstDay && plan.firstDay > weekStart && plan.firstDay < shift(weekStart, 7)) {
     const before = x => x.sport === sport && x.date < plan.firstDay;
     // Its key sessions go to the days left, not next to each other.
-    let lost = items.filter(x => before(x) && x.role === "quality").length, lostTest = items.some(x => before(x) && x.test?.on);
+    let lost = items.filter(x => before(x) && x.role === "quality").length;
     items = items.filter(x => !before(x));
     for (const x of items) {
       if (!lost || x.sport !== sport || (x.slot || 0) !== 0 || ["quality", "long"].includes(x.role)) continue;
       if (items.some(y => y.sport === sport && y.role === "quality" && Math.abs(daysBetween(y.date, x.date)) === 1)) continue;
       x.role = "quality"; lost--;
-      if (lostTest && x.test.room) { x.test = { ...x.test, on: true }; lostTest = false; }
     }
   }
   // The athlete's own changes this week: a session moved to another day, shortened or skipped.

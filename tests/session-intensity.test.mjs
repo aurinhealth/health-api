@@ -126,5 +126,8 @@ test("every workout of our own library is as hard by its name as by its system, 
 test("our own easy names do not make other people's intervals easy", () => {
   for (const name of ["Rychlostní vytrvalost 6x800", "Tempová vytrvalost 3x15", "Speciální vytrvalost 5x1000", "Vytrvalost 4x8 min Z4", "Dlouhý běh s úseky v MP", "Technique + 10x100 CSS",
     "Dlouhé úseky 4x8", "Drills and 5x1km", "Technika 10x100 ostře", "Speed endurance 6x400"]) assert.equal(qualityDomain(name, "run"), "moderate", name);
+  for (const name of ["Vytrvalost 5x1000 m", "Vytrvalost 8x400 m", "Vytrvalost 6x1000 m v tempu"]) assert.equal(qualityDomain(name, "run"), "moderate", name);
+  for (const name of ["Vytrvalost 10x100 m Z4", "Vytrvalost 10x100 m ostře", "Technique 8x50 drills hard", "Sighting 6x100 m fast"]) assert.ok(isHardSession({ type: "Swim", name }), name);
+  assert.equal(isHardSession({ type: "Swim", name: "Technika 4×50 drily" }), false);
   for (const name of ["Orientační běh", "Technical trail run", "Drills"]) assert.equal(qualityDomain(name, "run"), null, name);
 });

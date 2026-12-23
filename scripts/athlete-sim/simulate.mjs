@@ -5,7 +5,7 @@ import { createD1 } from "../../tests/helpers/d1.mjs";
 import legacy from "../../src/index.js";
 import { weekProposal, holdWeek, recentlyIll, RESTED_TSB } from "../../src/adaptive-week.js";
 import { NOVICE_CTL, hardLegSets, weeklyRideCap, weeklyRunCap, planRoleOptions, recoveryWeek, weekLoadsBefore, hrvWeekTrendDown } from "../../src/week-planner.js";
-import { getTemplate, holdProposal, planStart, planDays, planWeek, planQuality, planTestRoom, planLoad, planSports, applyPlan, planPause, planChoice, planWorkoutsFit, planSessionFor, gymPhaseFor, systemOf, levelShift, planEase, raceProposal } from "../../src/training-plans.js";
+import { getTemplate, holdProposal, planStart, planDays, planWeek, planQuality, planTest, planLoad, planSports, applyPlan, planPause, planChoice, planWorkoutsFit, planSessionFor, gymPhaseFor, systemOf, levelShift, planEase, raceProposal } from "../../src/training-plans.js";
 import { buildCyclingCoachV2 } from "../../src/cycling-coach-v2.js";
 import { generateWorkout, getWorkout, defaultCapabilities, calculateCapabilityUpdate } from "../../src/workout-library.js";
 import { generateStrengthPlan, weeklyGymDays, EXERCISES } from "../../src/strength-generator.js";
@@ -138,7 +138,7 @@ export async function simulate(a, { weeks = 12, calories = true, start: first = 
       }
       const pw = plan && !plan.pauseFrom ? planWeek(plan, start) : null, tri = plan?.sport === "triathlon";
       const shifts = tri ? Object.fromEntries(planSports(plan).map(s => [s, caps(s)])) : plan ? caps(plan.sport) : {};
-      const planFor = pw ? { plan, pw, thresholdPace: a.pace, roles: planRoleOptions(plan, planQuality(pw), planSports(plan), planTestRoom(pw)), load: planLoad(pw), apply: (t, extra) => applyPlan(t, plan, start, { ...extra, thresholdPace: a.pace, hasPower: true, shifts, ftp: thresholds.ftp, weight: a.weight, swimCss: a.css, freeOn: date => a.minutes[(new Date(date + "T12:00:00Z").getUTCDay() + 6) % 7] }) }
+      const planFor = pw ? { plan, pw, thresholdPace: a.pace, roles: planRoleOptions(plan, planQuality(pw), planSports(plan), planTest(pw, plan)), load: planLoad(pw), apply: (t, extra) => applyPlan(t, plan, start, { ...extra, thresholdPace: a.pace, hasPower: true, shifts, ftp: thresholds.ftp, weight: a.weight, swimCss: a.css, freeOn: date => a.minutes[(new Date(date + "T12:00:00Z").getUTCDay() + 6) % 7] }) }
         : { plan: null, pw: null, roles: a.who.includes("+") ? { mainSport: a.who.split("+") } : FOCUS[main] || main === "gym" ? { mainSport: main } : {}, load: null, apply: t => t };
       const p = weekProposal({ prefs, start, today, week: { days: history.filter(d => d.date >= shift(start, -7)) }, fitness: { wellness: a.data ? wellness : [] }, health: {}, state, focus: athleteFocus(profile, today), history: history.slice(-84), plan: { ...planFor, beginner: { run: levels.run === "beginner", swim: levels.swim === "beginner" } } });
       // Monday: the plan offers a week that keeps the fitness, the athlete takes it (planTrendCheck).

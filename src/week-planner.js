@@ -314,17 +314,25 @@ export function planWeekRoles(days = [], { readiness = "green", quality = null, 
       if (far) { qualityDays.push(i); role[i] = "quality"; }
     }
   }
-  // A plan's threshold test (`test`: the minutes it needs, training-plans.js planTestRoom) takes the first quality
-  // day with that much time; else another day that has it, not next to the other key session and the long one's
-  // last. With none this week there is no test, and its day is an easy one.
-  const roomOn = i => !(Number(minutes?.[i] ?? test) < test);
+  // A plan's threshold test (`test`, training-plans.js planTest: the minutes it needs and the weekday the plan starts
+  // on that week) takes the first quality day with that much time; else another day that has it, not next to the
+  // other key session, the long one's last. A day that also holds its other sessions goes first, so the test does
+  // not push the gym out. With no such day there is no test this week, and its day is an easy one.
+  const roomOn = i => !(Number(minutes?.[i] ?? test?.minutes) < test.minutes);
+  const roomForAll = i => !(Number(minutes?.[i] ?? Infinity) < test.minutes + 30 * ((days[i] || []).length - 1));
   let testDay = null;
   if (test && qualityDays.length) {
-    const inOrder = [...qualityDays].sort((a, b) => a - b), rest = inOrder.slice(1);
-    testDay = inOrder.find(roomOn) ?? null;
-    if (testDay == null) {
-      testDay = keyDays.filter(i => (!prefer || main(i) === prefer) && roomOn(i) && !avoided(i) && rest.every(q => apart(q, i) >= 2)).sort((a, b) => Number(a === long) - Number(b === long) || a - b)[0] ?? null;
-      delete role[inOrder[0]];
+    const from = test.from || 0, mine = keyDays.filter(i => i >= from && (!prefer || main(i) === prefer) && !avoided(i) && !(own && i === before(long)));
+    // A plan started mid-week: the key days before its start go to the days left, not next to each other.
+    const lost = qualityDays.filter(i => i < from);
+    for (const i of lost) delete role[i];
+    const kept = qualityDays.filter(i => i >= from);
+    for (const i of mine) if (kept.length < qualityDays.length && !role[i] && kept.every(q => apart(q, i) >= 2)) { kept.push(i); role[i] = "quality"; }
+    kept.sort((a, b) => a - b);
+    const rest = kept.slice(1), other = mine.filter(i => rest.every(q => apart(q, i) >= 2));
+    testDay = kept.find(roomForAll) ?? other.find(i => i !== long && roomForAll(i)) ?? kept.find(roomOn) ?? other.filter(roomOn).sort((a, b) => Number(a === long) - Number(b === long) || a - b)[0] ?? null;
+    if (!kept.includes(testDay)) {
+      if (kept.length) delete role[kept[0]];
       if (testDay != null) role[testDay] = "quality";
     }
   }
@@ -343,7 +351,7 @@ export function planWeekRoles(days = [], { readiness = "green", quality = null, 
     sports.forEach((sport, k) => {
       // A second endurance session on the same day stays easy.
       const r = k === 0 ? role[i] : "recovery";
-      items.push({ sport, slot: slot(sport), role: r, label: ROLE_LABELS[r], share: shareOf(r, supporting(sport)), focus: ROLE_FOCUS[r], ...(test && k === 0 ? { test: { on: i === testDay, room: roomOn(i) } } : {}) });
+      items.push({ sport, slot: slot(sport), role: r, label: ROLE_LABELS[r], share: shareOf(r, supporting(sport)), focus: ROLE_FOCUS[r], ...(test && k === 0 ? { test: { on: i === testDay } } : {}) });
     });
     for (const _ of (days[i] || []).filter(s => s === "gym")) {
       const r = full.has(i) ? "gym_full" : "gym_upper";

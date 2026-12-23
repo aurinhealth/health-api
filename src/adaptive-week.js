@@ -299,7 +299,9 @@ export function capWeekTargets(targets, prefs, days = [], weather = {}) {
     let minutes, short = false, outdoorMinutes = null;
     if (own.minutes) minutes = own.minutes;
     // A race and a plan's test are as long as they are: half a test measures nothing.
-    else if (x.role === 'race' || x.plan?.kind === 'test') minutes = x.minutes;
+    // With another session in the calendar that day and no time left for all of it, it is left out.
+    else if (x.role === 'race' || x.plan?.kind === 'test' && !(sessionsOn(days.find(d => d.date === x.date)).length && remaining.get(x.date) < x.minutes)) minutes = x.minutes;
+    else if (x.plan?.kind === 'test') { out[i] = { skip: { ...x, reason: L('Na tento trénink nezbývá dost času.', 'There isn\'t enough time left for this workout.') } }; continue; }
     else {
       const free = rank(x) === 1 && hasRecoveryOnly.get(x) ? remaining.get(x.date) : remaining.get(x.date) / open;
       minutes = Math.min(x.minutes, x.maxMinutes ?? Infinity, free);

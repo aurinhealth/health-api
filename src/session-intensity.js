@@ -25,13 +25,15 @@ const REPEATS = /\b\d+\s*[x×]\s*\d+/;
 const PRE_RACE = /pre-?race|predzavod\w*|pred zavodem|race-day warm-?up/g;
 
 // Our own easy sessions whose names read like intervals: a Z2 ride with low-cadence efforts, swim drills,
-// first lengths, sighting and steady swims. Only these; "Technika 10×100 ostře" is still hard.
-const OWN_EASY = /endurance se silovymi useky|\b(?:technika|technique) \d+\s*[x×]\s*\d+ (?:drily|drills)|\b(?:prvni delky|first lengths|orientace|sighting|vytrvalost) \d+\s*[x×]\s*\d+ m\b/g;
+// first lengths, sighting and steady swims. Only these whole names, the swims only in the pool: a runner's
+// "Vytrvalost 5×1000 m" and a swimmer's "Vytrvalost 10×100 m Z4" are still hard.
+const OWN_EASY_RIDE = /endurance se silovymi useky/;
+const OWN_EASY_SWIM = /^(?:(?:technika|technique) \d+\s*[x×]\s*\d+ (?:drily|drills)|(?:prvni delky|first lengths|orientace|sighting|vytrvalost) \d+\s*[x×]\s*\d+ m)$/;
 
 // A name: "high" (VO₂max, anaerobic, sprint), "moderate" (threshold, sweet
 // spot, tempo, a race; hills for a run), or null for an easy session.
 export function qualityDomain(name, sport = "ride") {
-  const s = fold(name).replace(PRE_RACE, "").replace(OWN_EASY, "endurance");
+  const s = fold(name).replace(PRE_RACE, "").replace(OWN_EASY_RIDE, "endurance").replace(sport === "swim" ? OWN_EASY_SWIM : /$^/, "endurance");
   if (!s.trim()) return null;
   if (/double threshold/.test(s)) return "moderate";
   if (HIGH.test(s)) return "high";
@@ -54,9 +56,10 @@ const sportOf = a => {
   const s = fold(a.sport), t = fold(`${a.type ?? ""} ${a.activity_type ?? ""}`);
   if (/^(run|running)$/.test(s)) return "run";
   if (/^(ride|cycling)$/.test(s)) return "ride";
-  return /run|beh|jog|treadmill/.test(t) ? "run" : /ride|cycl|bike|kolo/.test(t) ? "ride" : null;
+  if (/^swim/.test(s)) return "swim";
+  return /run|beh|jog|treadmill/.test(t) ? "run" : /ride|cycl|bike|kolo/.test(t) ? "ride" : /swim|plav/.test(t) ? "swim" : null;
 };
-const sportArg = sport => (sport === "ride" || sport === "run" ? sport : null);
+const sportArg = sport => (["ride", "run", "swim"].includes(sport) ? sport : null);
 const textOf = a => [a.name, a.title, a.workout_type, a.workoutType, a.intensity_label, a.intensityLabel, ...[].concat(a.tags ?? [])].filter(x => typeof x === "string").join(" ");
 
 // "high", "moderate" or null: a kind decides, else the name and tags; an

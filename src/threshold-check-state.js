@@ -10,7 +10,7 @@ import { getChecks, thresholdSessions, estimateRideFtp, estimateRunPace, saveChe
 import { intervalsReads } from "./intervals-reads.js";
 import { intervalsAuthorization } from "./intervals-auth.js";
 import { wahooStreams } from "./wahoo-detail.js";
-import { activePlan, planWeek } from "./training-plans.js";
+import { activePlan, planWeek, planMovedDate } from "./training-plans.js";
 import { L } from "./lang.js";
 import { shiftDate, dashboardProfile, mondayOfDate } from "./dashboard-shared.js";
 
@@ -91,9 +91,11 @@ export async function thresholdCheckState(env,ctx,today){
     if(!pw?.spec.q[0]?.test)continue;
     const prefs=plans.get(monday),roles=prefs?planWeekRoles(prefs.days,{...await options,...roleTime(prefs,monday)}):[];
     const i=roles.findIndex(d=>d.items.some(x=>x.sport===active.sport&&x.role==='quality'&&(!x.test||x.test.on)));
-    const testDate=i>=0?shiftDate(monday,i):null,c=checks[active.sport];
+    // On the day the athlete moved it to; a check already scheduled on the old day follows.
+    const planned=i>=0?shiftDate(monday,i):null,testDate=planned&&planMovedDate(live,planned),c=checks[active.sport];
+    const follows=c?.status==='scheduled'&&c.testDate===planned&&testDate!==planned;
     if(!testDate||testDate<=today||testDate>shiftDate(today,10))continue;
-    if(c&&(['scheduled','measured'].includes(c.status)||String(c.updatedAt||'').slice(0,10)>=shiftDate(testDate,-14)))continue;
+    if(c&&!follows&&(['scheduled','measured'].includes(c.status)||String(c.updatedAt||'').slice(0,10)>=shiftDate(testDate,-14)))continue;
     const testId=testFor(active.sport,Number(thresholds.ftp)>0);
     await saveCheck(env.DB,active.sport,{status:'scheduled',testId,testDate,estimate:estimates[active.sport]});
     checks[active.sport]={sport:active.sport,status:'scheduled',testId,testDate,estimate:estimates[active.sport]};
