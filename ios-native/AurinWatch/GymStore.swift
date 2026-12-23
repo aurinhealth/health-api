@@ -849,6 +849,8 @@ final class GymStore: ObservableObject {
 
     private func forget() {
         gym = nil
+        partsFinished = []
+        UserDefaults.standard.removeObject(forKey: Self.partsKey)
         failed = false
         alone = false
         unsent = false
