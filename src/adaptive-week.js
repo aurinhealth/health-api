@@ -298,7 +298,8 @@ export function capWeekTargets(targets, prefs, days = [], weather = {}) {
     const open = openCounts.get(x.date);openCounts.set(x.date,open-1);
     let minutes, short = false, outdoorMinutes = null;
     if (own.minutes) minutes = own.minutes;
-    else if (x.role === 'race') minutes = x.minutes;
+    // A race and a plan's test are as long as they are: half a test measures nothing.
+    else if (x.role === 'race' || x.plan?.kind === 'test') minutes = x.minutes;
     else {
       const free = rank(x) === 1 && hasRecoveryOnly.get(x) ? remaining.get(x.date) : remaining.get(x.date) / open;
       minutes = Math.min(x.minutes, x.maxMinutes ?? Infinity, free);

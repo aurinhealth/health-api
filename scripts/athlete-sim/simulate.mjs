@@ -196,6 +196,8 @@ export async function simulate(a, { weeks = 12, calories = true, start: first = 
           if (s.hard && caps(sport)[wk.primary_system]) caps(sport)[wk.primary_system] = { ...caps(sport)[wk.primary_system], ...calculateCapabilityUpdate(caps(sport)[wk.primary_system], wk, { completedPercent: 100, rpe, survey: "completed" }) };
           await db.prepare("INSERT INTO health_datapoints (user_id,source_family,data_type,external_id,start_time,payload_json) VALUES (?,'intervals','activity',?,?,?)").bind(a.id, `${date}-${sport}-${completed.length}`, date + "T07:00:00", JSON.stringify({ type: TYPE[sport], name: wk.name, moving_time: Math.round(minutes * 60), icu_training_load: s.tss, start_date_local: date + "T07:00:00" })).run();
         }
+        // What the calendar keeps of a planned workout: the choice of the next one looks at the families of the last two weeks.
+        if (wk) await db.prepare("INSERT OR IGNORE INTO workout_schedule_links (user_id,sport,workout_id,family,scheduled_date,environment,intervals_external_id) VALUES (?,?,?,?,?,?,?)").bind(a.id, sport, wk.id, wk.family || null, date, environment, `sim-${a.id}-${date}-${sport}-${out.sessions.length}`).run();
         out.sessions.push(s);
       }
       if (sportDays[i].includes("gym") && !away) {

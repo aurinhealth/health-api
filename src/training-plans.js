@@ -871,6 +871,8 @@ const EASY_FAMILY = { ride: "z2", run: "run-easy", swim: "swim-recovery" };
 const TEMPO_LONG = ["run-long-mp", "run-long-progressive", "z2-durability", "z2-progressive", "z2-force"];
 const LONG_FAMILY = { ride: "z2", run: "run-long", swim: "swim-endurance" };
 const RECOVERY_FAMILY = { ride: "recovery", run: "run-recovery", swim: "swim-recovery" };
+// The free minutes a threshold test needs, warm-up and cool-down included.
+const TEST_ROOM = { ride: 60, run: 60, swim: 45 };
 export function applyPlan(targets, plan, weekStart, { thresholdPace = null, hasPower = true, shifts = {}, ftp = null, weight = null, swimCss = null, freeOn = null, novice = {} } = {}) {
   const pw = planWeek(plan, weekStart);
   if (!pw || !targets?.items || pw.template.sport === "gym") return targets;
@@ -920,11 +922,17 @@ export function applyPlan(targets, plan, weekStart, { thresholdPace = null, hasP
   const easyDays = own.filter(x => x.role !== "quality" && x.role !== "race" && x.date !== race && !(race && daysBetween(x.date, race) <= 1));
   const longDay = own.find(x => x.role === "long" && x.date !== race) || (sport === "ride" && spec.long?.minutes ? easyDays.filter(x => weekdayOf(x.date) >= 5).at(-1) || easyDays.at(-1) : undefined);
   const hasDayAfterLong = longDay && own.some(d => daysBetween(longDay.date, d.date) === 1);
+  // A test needs its whole length. Without the time on its day it goes to one of the sport's other days that has
+  // it, best not beside the other key session and not the long one's; with none this week it is left out.
+  const testDay = quality.find((x, i) => spec.q[i]?.test), hasRoom = x => !freeOn || (freeOn(x.date) ?? 120) >= TEST_ROOM[sport];
+  const beside = x => quality.some(y => y !== testDay && Math.abs(daysBetween(x.date, y.date)) <= 1);
+  const testOn = !testDay || hasRoom(testDay) ? testDay : easyDays.filter(hasRoom).sort((a, b) => beside(a) - beside(b) || (a === longDay) - (b === longDay))[0] || null;
   let stridesLeft = spec.strides ? 1 : 0;
   const sessionFor = x => {
     if (x.date === race) return { kind: "race", km: raceKm, workoutId: day.workoutId, label: raceWorkout(day.workoutId)?.name };
     if (race && daysBetween(x.date, race) === 1) return sport === "swim" ? { kind: "easy", family: "swim-recovery", level: 1 } : { kind: "easy", family: sport === "run" ? "run-easy-strides" : "z2-cadence", minutes: sport === "run" ? 25 : 45 };
-    const k = quality.indexOf(x);
+    if (testDay && testOn !== testDay && x === testDay) return { kind: "easy", family: spec.easy?.family || EASY_FAMILY[sport], level: spec.easy?.level ?? null, minutes: Math.min(x.minutes, freeOn(x.date) ?? x.minutes) };
+    const k = x === testOn ? quality.indexOf(testDay) : quality.indexOf(x);
     if (k >= 0 && spec.q[k]) {
       if (spec.q[k].test) return { kind: "test", workoutId: testFor(sport, hasPower), ...(sport === "swim" ? { minutes: 45 } : {}) };
       return { kind: "quality", ...spec.q[k] };
@@ -960,7 +968,7 @@ export function applyPlan(targets, plan, weekStart, { thresholdPace = null, hasP
     // The long session without its tempo (planEase): the same length, an easy one all through.
     if (steady.has(x.date) && s.kind === "long" && TEMPO_LONG.includes(s.family)) s = { ...s, family: LONG_FAMILY[sport], level: null };
     const shiftBy = s.kind === "quality" ? levelShift(shifts[systemOf(sport, s.family)]) + (spec.stepUp || 0) : 0;
-    let minutes = (s.kind !== "race" && shortened[x.date]) || (s.minutes ?? (s.kind === "race" ? day.minutes : s.kind === "quality" ? Math.max(x.minutes, minutesFor(sport, s, shiftBy, swimCss) || 0) : s.kind === "test" ? Math.max(x.minutes, 60) : x.minutes));
+    let minutes = (s.kind !== "race" && shortened[x.date]) || (s.minutes ?? (s.kind === "race" ? day.minutes : s.kind === "quality" ? Math.max(x.minutes, minutesFor(sport, s, shiftBy, swimCss) || 0) : s.kind === "test" ? TEST_ROOM[sport] : x.minutes));
     if (!shortened[x.date] && sport === "run") {
       if (s.kind === "recovery") minutes = Math.min(minutes, 45);
       else if (s.kind === "easy" && longCapMinutes) minutes = Math.min(minutes, longCapMinutes);

@@ -606,7 +606,7 @@ export function noviceSports(history = [], monday, { ctl = null, beginner = {}, 
 }
 export function capRideLength(targets, rideCap) {
   if (!rideCap || !targets?.items) return targets;
-  return { ...targets, items: targets.items.map(x => x.sport !== "ride" || x.role === "race" || x.minutes <= rideCap.single ? x : { ...x, minutes: rideCap.single, tss: Math.round((Number(x.tss) || 0) * rideCap.single / x.minutes), capped: true, cappedFrom: x.cappedFrom ?? x.minutes }), rideCap };
+  return { ...targets, items: targets.items.map(x => x.sport !== "ride" || x.role === "race" || x.plan?.kind === "test" || x.minutes <= rideCap.single ? x : { ...x, minutes: rideCap.single, tss: Math.round((Number(x.tss) || 0) * rideCap.single / x.minutes), capped: true, cappedFrom: x.cappedFrom ?? x.minutes }), rideCap };
 }
 // R3 (Petr 2026-11-26): the week's running after a break comes back in steps
 // of the average week of the 4 weeks before it: after 14 to 27 days 70, 85,
