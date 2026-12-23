@@ -33,6 +33,10 @@ export function isoWeek(date) {
 // Planned training on the strain scale 0–21, from TSS (as Today and the web).
 export const plannedStrain = tss => (tss > 0 ? round(21 * (1 - Math.exp(-tss / 90)), 1) : null);
 
+// The strain of a workout the coach proposes, on the same scale as the Training
+// card: a gym session by its length, the others by the workout's own load.
+export const proposalStrain = (action, workout) => plannedStrain(action.sport === "gym" ? gymTss(action) : num(workout?.target_load));
+
 // The day's strain as Today shows it (recovery-model.js dayStrainParts).
 function actualStrain(row, done = []) {
   return dayStrainParts({ zoneMinutes: row?.hrZoneMinutes, steps: num(row?.steps), sessions: done }).score;
