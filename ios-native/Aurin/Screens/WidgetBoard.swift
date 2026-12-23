@@ -334,7 +334,7 @@ struct EditableWidget: View {
                 }
             }
             .modifier(Wiggle(amplitude: item.size == .small ? 1.4 : 0.6, seed: item.kind.rawValue.count))
-            .transition(.scale(scale: 0.85).combined(with: .opacity))
+            .motionTransition(.scale(scale: 0.85).combined(with: .opacity))
             .accessibilityElement(children: .contain)
             .accessibilityAction(named: Text("Posunout výš")) { move(-1) }
             .accessibilityAction(named: Text("Posunout níž")) { move(1) }

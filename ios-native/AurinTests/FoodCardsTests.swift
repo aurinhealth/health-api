@@ -36,7 +36,7 @@ final class FoodCardsTests: XCTestCase {
 
     private func week(_ eaten: [Double?], today: String = "2026-10-08") -> FoodWeekSum {
         let dates = ["2026-10-05", "2026-10-06", "2026-10-07", "2026-10-08", "2026-10-09", "2026-10-10", "2026-10-11"]
-        let days = dates.enumerated().map { i, date in FoodWeek.Day(date: date, target: 2500, eaten: i < eaten.count ? eaten[i] : nil) }
+        let days = dates.enumerated().map { i, date in FoodWeek.Day(date: date, target: 2500, eaten: i < eaten.count ? eaten[i] : nil, minimum: 1900) }
         return FoodWeekSum(WeekPage(FoodWeek(start: dates[0], end: dates[6], today: today, target: 17500, base: 17500, exercise: 0, eaten: 0, days: days))!)
     }
 
@@ -56,6 +56,27 @@ final class FoodCardsTests: XCTestCase {
 
         XCTAssertEqual(week([2700, 2700, 2700, 500]).verdict, .over(600))
         XCTAssertEqual(week([2300, 2300, 2300, 500]).verdict, .under(600))
+    }
+
+    func testTodayPastItsTargetCountsAtOnce() {
+        // The Today card says 416 over: the week never says "on track" beside it.
+        let over = week([2490, 2490, 2490, 2916])
+        XCTAssertEqual(over.verdict, .over(386))
+        XCTAssertEqual(over.advice, .perDay(2370))
+        XCTAssertEqual(over.bars[3].fill, .eaten)
+        // Within 3 % it is on target, and one still to eat changes nothing.
+        XCTAssertEqual(week([2490, 2490, 2490, 2560]).verdict, .onTrack)
+        XCTAssertEqual(week([2490, 2490, 2490, 2400]).advice, .perDay(2500))
+        let sunday = week([2500, 2500, 2500, 2500, 2500, 2500, 2916], today: "2026-10-11")
+        XCTAssertEqual(sunday.verdict, .over(416))
+        XCTAssertEqual(sunday.advice, .complete)
+    }
+
+    func testAWeekWithoutAFullDaySaysSo() {
+        XCTAssertEqual(week([420, 430, 410, 400]).verdict, .noFullDay)
+        XCTAssertEqual(week([420, 430], today: "2026-10-14").verdict, .noFullDay)
+        // Monday has nothing behind it yet.
+        XCTAssertEqual(week([420], today: "2026-10-05").verdict, .onTrack)
     }
 
     func testTheEndsOfTheWeek() {

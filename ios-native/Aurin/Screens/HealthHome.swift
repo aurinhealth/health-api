@@ -268,7 +268,7 @@ struct AurinAgeHero: View {
         if health.vo2max?.compared == nil {
             return L10n.tr("Aurin age se ukazuje od 20 let a potřebuje tvůj věk a pohlaví v Nastavení.")
         }
-        return L10n.tr("Další krok k odhadu Aurin age: aspoň 10 nocí s hodinkami za 30 dní, nebo pravidelná posilovna.")
+        return L10n.tr("Další krok k odhadu Aurin age: aspoň 10 nocí s hodinkami za 30 dní.")
     }
 
     private func unlock() {

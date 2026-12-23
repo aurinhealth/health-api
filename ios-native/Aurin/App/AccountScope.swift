@@ -41,6 +41,8 @@ enum AccountCaches {
         AIUse.shared.allowed = nil
         ThresholdCheckMemory.kept = nil
         GymHistoryCache.clear()
+        ExerciseNotes.shared.forget()
+        WatchBridge.forgetExerciseInfo()
         ActivityDetailMemory.values = [:]
     }
 }
