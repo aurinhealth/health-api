@@ -120,13 +120,17 @@ async function dietAvoid(db, userId) {
   const saved = db ? await savedProfile(db, userId) : null, list = saved?.dietAvoid;
   return { avoid: Array.isArray(list) ? list.map(String) : [], notice: saved?.avoidAsk ? { avoidCheck: true } : {} };
 }
-// A profile being saved keeps the "I don't eat" list when the app didn't send
-// it (an app without that screen), and the wish to check the list again until
-// the user has done it (avoidChecked).
+// The "I don't eat" list in a profile being saved. The app sends its whole
+// copy of the profile with every setting, and the copy can be old. So only a
+// save from the list's own screen (avoidChecked) takes foods off it or ends the
+// check after paused health data. Any other save can only add foods, and while
+// the check waits it adds nothing: an old copy would bring the deleted list back.
 export function keepAvoid(profile, sent, before) {
-  if (!Object.hasOwn(sent || {}, 'dietAvoid')) profile.dietAvoid = cleanAvoid(before?.dietAvoid);
   delete profile.avoidAsk;
-  if (before?.avoidAsk && sent?.avoidChecked !== true) profile.avoidAsk = true;
+  if (sent?.avoidChecked === true && Array.isArray(sent.dietAvoid)) return profile;
+  if (before?.avoidAsk) return Object.assign(profile, { avoidAsk: true, dietAvoid: [] });
+  const list = value => Array.isArray(value) ? value : [];
+  profile.dietAvoid = cleanAvoid([...list(before?.dietAvoid), ...list(sent?.dietAvoid)]);
   return profile;
 }
 // The profile for planning recipes, with the diet and "I don't eat" read for

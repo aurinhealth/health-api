@@ -3,6 +3,7 @@ import { mergeRoutineSports, routineSports } from './sport-routines.js';
 import {cardioFavourites as cardioFavouritesOf,cardioLength as cardioLengthOf,cardioMode,FREE_ROUTINE,normalizeMyRoutines,routineLength} from './stretching.js';
 import {normalizeProfile,energyBaseline,effectiveProfile,withBirthYear} from './energy-profile.js';
 import {readSuggestions} from './profile-suggestions.js';
+import {keepAvoid} from './recipes.js';
 import {normalizeAvailability} from './training-availability.js';
 import { localToday } from "./user-time.js";
 import {currentName} from "./strength-normalization.js";
@@ -165,6 +166,7 @@ export async function completeOnboarding(env,input={}){
   const supplied=input.weightKg!=null&&input.weightKg!=='';
   const previousWeight=await latestStoredWeight(db);
   const weight=supplied?Number(input.weightKg):previousWeight?.value_numeric;
+  keepAvoid(profile,input.profile,previous);
   if(supplied&&(!Number.isFinite(weight)||weight<35||weight>250))throw new Error('Zadej platnou hmotnost od 35 do 250 kg.');
   const history=await trainingHistory(db);
   if(profile.sportHours==='auto'&&!history.automaticSportAvailable)profile.sportHours='';
