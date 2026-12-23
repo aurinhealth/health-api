@@ -396,8 +396,8 @@ const WARMUPS = [
     stepsEn: ["Stand with your back against a wall, elbows bent out to the sides.", "Slide your arms up and down without arching your lower back."] },
   { id: 'reverse_lunge', photo: 'Dumbbell_Rear_Lunge', muscles: ['quads', 'glutes'], seconds: 45, sides: true,
     cs: 'Výpady vzad', en: 'Reverse lunges',
-    stepsCs: ['Stůj rovně, bez činek, i když je fotky ukazují.', 'Pojmenovaná noha zůstává vpředu. Druhou jdi dlouhým krokem dozadu a zadní koleno spusť těsně nad zem.', 'Přední patou se odtlač zpátky do stoje, asi 8× na každou stranu.'],
-    stepsEn: ['Stand tall, without the dumbbells the photos show.', 'The named foot stays in front. Take a long step back with the other and lower that knee to just above the floor.', 'Push through the front heel to stand up again, about 8 times on each side.'] },
+    stepsCs: ['Stůj rovně, bez činek, i když je fotky ukazují.', 'Pojmenovaná noha zůstává vpředu. Druhou jdi dlouhým krokem dozadu a zadní koleno spusť těsně nad zem.', 'Přední koleno drž ve směru špičky a patou se odtlač zpátky do stoje, asi 8× na každou stranu.'],
+    stepsEn: ['Stand tall, without the dumbbells the photos show.', 'The named foot stays in front. Take a long step back with the other and lower that knee to just above the floor.', 'Keep the front knee in line with your toes and push through that heel to stand up again, about 8 times on each side.'] },
   // Works no muscle of the session, so it is never picked by itself: for an own warm-up.
   { id: 'easy_walk', photo: 'Walking_Treadmill', muscles: [], seconds: 180, sides: false,
     cs: 'Volná chůze', en: 'Easy walk',
