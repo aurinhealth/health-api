@@ -17,11 +17,35 @@ enum WeightLook {
 }
 
 extension View {
-    func weightSheet() -> some View {
-        padding(.horizontal, 17)
+    func weightSheet(typing: Bool) -> some View { modifier(WeightSheet(typing: typing)) }
+}
+
+/// Three quarters high; the whole height while the number keys are open on an
+/// iPhone where they would not fit under the picture.
+private struct WeightSheet: ViewModifier {
+    let typing: Bool
+    @State private var detent = Self.usual
+    @State private var height: CGFloat = 0
+
+    private static let usual = PresentationDetent.fraction(0.75)
+    /// The head, the number and the keys with a small picture.
+    private static let needed: CGFloat = 580
+
+    func body(content: Content) -> some View {
+        content
+            .padding(.horizontal, 17)
             .foregroundStyle(WeightLook.ink)
+            .background {
+                GeometryReader { space in
+                    Color.clear.onAppear { height = space.size.height }
+                        .onChange(of: space.size.height) { _, new in height = new }
+                }
+            }
+            .onChange(of: typing) { _, now in
+                if !now { detent = Self.usual } else if height < Self.needed { detent = .large }
+            }
             .environment(\.colorScheme, .dark)
-            .presentationDetents([.fraction(0.75), .large])
+            .presentationDetents([Self.usual, .large], selection: $detent)
             .presentationDragIndicator(.visible)
             .presentationBackground { WeightLook.ground }
     }
@@ -113,6 +137,7 @@ struct WeightKeypad: View {
             }
         }
         .buttonStyle(.plain)
+        .sensoryFeedback(.selection, trigger: text)
         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
         .padding(.bottom, 8)
     }
@@ -122,7 +147,6 @@ struct WeightKeypad: View {
             label().frame(maxWidth: .infinity, minHeight: 50)
                 .background(Color.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 15, style: .continuous))
         }
-        .sensoryFeedback(.selection, trigger: text)
     }
 
     private func press(_ sign: String) { (text, fresh) = (Self.typed(sign, after: fresh ? "" : text, mark: Self.mark), false) }
@@ -255,10 +279,10 @@ struct HandWeightSheet: View {
         VStack(spacing: 0) {
             WeightSheetHead(title: title) { finish() }
             WeightReadout(text: typing ?? weight.map(PlateLoad.text) ?? "", unit: Units.weightUnit, line: hand == .dumbbell ? L10n.pick("Na ruku", "Per hand") : hand.name, typing: typing != nil) {
-                typing = weight.map(PlateLoad.text) ?? ""
+                if typing == nil { typing = weight.map(PlateLoad.text) ?? "" }
             }
             if let text = typing {
-                photo.frame(height: 144)
+                photo.frame(minHeight: 60, maxHeight: 144)
                 WeightKeypad(text: Binding(get: { text }, set: { typing = $0 }), cancel: { typing = nil }, use: {
                     if let value = LiftWeight.number(text) { weight = value }
                     typing = nil
@@ -282,7 +306,7 @@ struct HandWeightSheet: View {
                 .sensoryFeedback(.selection, trigger: weight)
             }
         }
-        .weightSheet()
+        .weightSheet(typing: typing != nil)
     }
 
     private var photo: some View {

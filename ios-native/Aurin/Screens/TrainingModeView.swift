@@ -1297,7 +1297,8 @@ struct TrainingModeView: View {
     }
 
     /// The bar loaded: the set at hand takes the weight, and so do the work
-    /// sets still to do (a warm-up keeps it to itself). In the rest the set
+    /// sets still to do (a warm-up and a weight held in the hand keep it to
+    /// themselves: the next set follows by itself, one planned heavier stays). In the rest the set
     /// waits: its weight is typed in ahead, as under Teď.
     private func loaded(_ total: Double, on target: PlateTarget) {
         let text = GymCoach.kgText(total)
@@ -1311,7 +1312,7 @@ struct TrainingModeView: View {
             return
         }
         kg = shown
-        guard set.work else { return }
+        guard set.work, target.hand == nil else { return }
         Task { await setWeight(text, of: exercise) }
     }
 

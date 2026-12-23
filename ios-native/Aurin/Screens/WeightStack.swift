@@ -152,6 +152,7 @@ struct WeightStackSheet: View {
             if !pounds, typing == nil { MachineUsesPicker(stack: $stack) }
             WeightReadout(text: typing ?? PlateLoad.text(total), unit: unit, line: L10n.pick("Pin na", "Pin at") + " " + PlateLoad.text(setup.weight(plate, on: 0)) + " " + unit
                             + (addOn > 0 ? " + " + PlateLoad.text(Double(addOn) * setup.add) : ""), typing: typing != nil) {
+                guard typing == nil else { return }
                 before = (plate, addOn)
                 typing = PlateLoad.text(total)
             }
@@ -177,6 +178,7 @@ struct WeightStackSheet: View {
                 stackView(shown: Self.fitting(space.size.height)).frame(maxHeight: .infinity)
             }
             .frame(maxHeight: typing == nil ? .infinity : 168)
+            .clipped()
             if let text = typing {
                 WeightKeypad(text: Binding(get: { text }, set: { typing = $0; pin($0) }), cancel: {
                     (plate, addOn) = (before.plate, before.on)
@@ -187,7 +189,7 @@ struct WeightStackSheet: View {
                 Text("Klepni na plotnu nebo posuň pin").font(.footnote).foregroundStyle(WeightLook.muted).padding(.vertical, 12)
             }
         }
-        .weightSheet()
+        .weightSheet(typing: typing != nil)
         .interactiveDismissDisabled()
         .onAppear { load(start: startKg.flatMap { LiftWeight.number(LiftWeight.shown(GymCoach.kgText($0), machineLb: pounds) ?? "") }) }
         .onChange(of: pounds) { was, now in
@@ -207,7 +209,11 @@ struct WeightStackSheet: View {
 
     /// A number typed: the pin goes to the nearest weight this stack has.
     private func pin(_ text: String) {
-        guard let weight = LiftWeight.number(text) else { return }
+        // All deleted: the pin from before the keys.
+        guard let weight = LiftWeight.number(text) else {
+            (plate, addOn) = (before.plate, before.on)
+            return
+        }
         let pin = setup.pin(for: weight)
         withMotion(.snappy) { (plate, addOn) = (min(pin.plate, 99), pin.on) }
     }
@@ -341,6 +347,11 @@ struct WeightStackSheet: View {
     }
 
     private func finish() {
+        // A number the stack does not have: first show the weight the pin took.
+        if let weight = typing.flatMap(LiftWeight.number), abs(weight - total) >= 0.01 {
+            typing = nil
+            return
+        }
         // Back in kg: 70 lb on a machine in pounds is 31.75 kg.
         if let kg = LiftWeight.number(LiftWeight.kgText(String(total), machineLb: pounds)) { done(kg) }
         dismiss()

@@ -204,7 +204,8 @@ extension GearScene.Kind {
 
 /// Tapping the weight of a set done with plates (a bar or a plate-loaded
 /// machine): the bar loaded with its weight, a tap on a plate below puts a
-/// pair on, a tap on a plate on the bar takes it off. Weights here are in the
+/// pair on, "Sundat vnější" takes the outer one off (in pounds also a tap on
+/// the drawn plate). Weights here are in the
 /// chosen unit; what comes back is kg.
 struct PlateLoaderSheet: View {
     let title: String
@@ -260,6 +261,7 @@ struct PlateLoaderSheet: View {
             WeightSheetHead(title: title) { finish() }
             if let stack, typing == nil { MachineUsesPicker(stack: stack) }
             WeightReadout(text: typing ?? PlateLoad.text(total), unit: Units.weightUnit, line: summary, typing: typing != nil) {
+                guard typing == nil else { return }
                 before = (plates, typed)
                 typing = PlateLoad.text(total)
             }
@@ -276,7 +278,7 @@ struct PlateLoaderSheet: View {
             }
             Spacer(minLength: 0)
         }
-        .weightSheet()
+        .weightSheet(typing: typing != nil)
         .onAppear {
             let start = startKg.map(LiftWeight.shownValue) ?? bar.weight
             plates = loading(start, on: bar)
@@ -300,7 +302,11 @@ struct PlateLoaderSheet: View {
 
     /// A number typed: the nearest the plates make, and the number itself when they can't make it.
     private func load(_ text: String) {
-        guard let weight = LiftWeight.number(text), weight >= 0 else { return }
+        // All deleted: the weight from before the keys, not what was left of the number.
+        guard let weight = LiftWeight.number(text), weight >= 0 else {
+            (plates, typed) = before
+            return
+        }
         plates = loading(weight, on: bar)
         typed = abs(sum(plates, on: bar) - weight) < 0.01 ? nil : weight
     }
@@ -309,7 +315,7 @@ struct PlateLoaderSheet: View {
     /// pounds the drawn bar with the pound plates stays.
     @ViewBuilder private var gear: some View {
         if Units.imperial {
-            barView
+            barView.scaleEffect(typing == nil ? 1 : 0.7).frame(height: typing == nil ? 200 : 140)
         } else {
             GearSceneView(kind: GearScene.Kind(bar, stations: stations), plates: plates)
                 .mask {
