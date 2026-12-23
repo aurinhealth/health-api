@@ -105,7 +105,7 @@ import { getChecks, upcomingTest } from './threshold-check.js';
 import { saveSportChoice, sportExclusion, suggestedSports } from './sport-choice.js';
 import { getAthleteState, updateAthleteState, explicitPreference, assertTrainingAllowed, proactiveAdvice, memoryList, pastMemoryList, memoryCheck, memoryChanges, memorySaves, usedMemories, healthMemorySince, statusCheck, pausedSports } from './athlete-state.js';
 import { recentNotes, earlierToday, chatSummary, coachNoteDays, queueDayNote, summarizeChatStart, forgetNote, usersWithNotesDue, runCoachNotes } from './coach-notes.js';
-import { planWorkoutsFit, FREE_PLANS, planWholeWeek, triRaceDay, openWaterMinutes, TRI_RACES, planSports, chosenSports, savePlanState, planChoice, planUndo, missedSession, planSessionsLeft, proposalView, phaseLabel, planWeek, planWorkoutId, planChanges, planEase, levelShift, systemOf, planTemplates, templateSummary, planSummary, planStart, planDays, startPlan, stopPlan, getTemplate, planName, planEdit, planWeekDays, planPreview, planCompletion, finishedPlan, closePlanResult } from './training-plans.js';
+import { planWorkoutsFit, FREE_PLANS, planWholeWeek, triRaceDay, openWaterMinutes, TRI_RACES, planSports, chosenSports, savePlanState, planChoice, planUndo, missedSession, planSessionsLeft, proposalView, phaseLabel, planWeek, planWorkoutId, planSessionFor, planChanges, planEase, levelShift, systemOf, planTemplates, templateSummary, planSummary, planStart, planDays, startPlan, stopPlan, getTemplate, planName, planEdit, planWeekDays, planPreview, planCompletion, finishedPlan, closePlanResult } from './training-plans.js';
 import { capWeekTargets, estimatedTargets, weekProposal, withoutPlannedFrom, withoutPlannedOn, replanAffects, environmentFor, openWaterDue, activityHistoryEstimate, indoorMinutes, sessionsOn, sportOf } from './adaptive-week.js';
 import { chatLibraryQuery, askedSession } from './chat-ask.js';
 import { keepBackLimits, proposeWeekAI, adjustByChip, adjustByText, guardSessionChange, coachEases, kindOfSystem, KINDS, FOCUS_OF, WEEK_SPORTS, MIN_MINUTES } from './week-ai.js';
@@ -5520,7 +5520,8 @@ async function handleWorkoutsApi(request,env,ctx,url,session,internalAuth){
       const planned=!workoutId&&!(Number(body.variant)>0)&&!askedFocus?chip?.plan||null:null;
       if(weekTarget?.minutes)availabilityMinutes=weekTarget.minutes;
       availabilityMinutes=trainingBudget(prefs,date,availabilityMinutes,{userInitiated});
-      if(availabilityMinutes!=null&&availabilityMinutes<minSport)throw new Error(L('V tento den nemáš dost času na tento trénink.', 'You don\'t have enough time for this workout on this day.'));
+      // A plan's first swims take less than the shortest swim otherwise offered.
+      if(availabilityMinutes!=null&&availabilityMinutes<(genSport==='swim'&&planned?Math.min(minSport,Number(chip.minutes)||minSport):minSport))throw new Error(L('V tento den nemáš dost času na tento trénink.', 'You don\'t have enough time for this workout on this day.'));
       // The chip's place (the athlete's choice or the forecast) first, then the forecast.
       const weather=weekTarget?.environment||genSport==='swim'?{}:await weekForecast(env,ctx,prefs.location,mondayOfDate(date)),suggestedEnvironment=weekTarget?.environment?{environment:weekTarget.environment,reason:weekTarget.reason}:genSport==='swim'?{environment:'indoor',reason:''}:environmentFor(date,genSport,weather[date]);
       const environment=body.environment==='auto'||!body.environment?suggestedEnvironment.environment:body.environment;
@@ -5543,19 +5544,16 @@ async function handleWorkoutsApi(request,env,ctx,url,session,internalAuth){
       // day, a beginner, a run that grows slowly). A length typed by the athlete wins.
       const coachMinutes=Number(coach.recommendation?.session?.durationMinutes)||null;
       const sessionMinutes=!userInitiated&&availabilityMinutes!=null&&coachMinutes?Math.min(availabilityMinutes,coachMinutes):availabilityMinutes;
-      // The plan's workout when the coach keeps the day's intensity: a key
-      // session needs a hard day by the coach (a red or tired morning makes it
-      // easy, and then the coach's own easy session stands), an easy one
-      // anything but recovery. Tests and the race are the plan's whatever.
+      // The plan's workout when the coach keeps the day's intensity (planSessionFor);
+      // else the coach's own session stands.
       const coachKind=coach.recommendation?.session?.kind,hardDay=isHardKind(coachKind);
       if(workoutId&&isHardKind(libraryFocus)&&!hardDay)workoutId=null;
-      const keeps=planned&&(planned.kind==='race'||planned.kind==='test'?true:planned.kind==='quality'?hardDay:coachKind!=='recovery'||planned.kind==='recovery');
+      const session=planSessionFor(genSport,planned,{coachKind,minutes:resizeTo??sessionMinutes??(Number(chip?.minutes)||null),shiftBy:planned?levelShift(coachInputs.capabilities[systemOf(genSport,planned.family)]):0,swimCss:thresholds?.swimCss,asked:resizeTo!=null});
       let planWorkout=null;
-      if(keeps){
-        const minutes=resizeTo??sessionMinutes??(Number(chip?.minutes)||null);
-        const id=planned.kind==='race'||planned.kind==='test'?planned.workoutId:planWorkoutId(genSport,planned,minutes||chip?.minutes||60,planned.kind==='quality'?levelShift(coachInputs.capabilities[systemOf(genSport,planned.family)]):0,thresholds?.swimCss);
-        const base=id?await getWorkout(env.DB,String(id).replace(/~\d+$/,'')):null;
-        if(base)planWorkout={id:base.id,minutes:planned.kind==='race'||planned.kind==='test'?base.duration_minutes:(minutes||base.duration_minutes)};
+      if(session){
+        const base=await getWorkout(env.DB,session.id.replace(/~\d+$/,''));
+        // Its own length when the plan has it: a race, a test, a swim's metres at the athlete's CSS.
+        if(base)planWorkout={id:base.id,minutes:session.minutes??athleteMinutes(base,JSON.parse(base.structure_json||'[]'),genSport,thresholds)};
       }
       let generated=planWorkout?await generateWorkout(env.DB,{sport:genSport,environment,date,coach,thresholds,workoutId:planWorkout.id,resizeTo:planWorkout.minutes}):await generateWorkout(env.DB,{sport:genSport,environment,date,coach,availabilityMinutes:resizeTo??sessionMinutes,variant:body.variant,thresholds,workoutId,resizeTo});
       if(!planWorkout&&sessionMinutes&&resizeTo==null&&generated.workout?.duration_minutes>sessionMinutes)generated=await generateWorkout(env.DB,{sport:genSport,environment,date,coach,thresholds,workoutId:generated.workout.id,resizeTo:sessionMinutes});

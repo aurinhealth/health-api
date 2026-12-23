@@ -5,6 +5,7 @@ import { RUNNING_WORKOUTS } from "./running-workouts.js";
 import { SWIMMING_WORKOUTS, SWIMMING_WORKOUTS_EN } from "./swimming-workouts.js";
 import { workoutNameEn } from "./workout-i18n.js";
 import { testFor } from "./threshold-check.js";
+import { isHardKind } from "./session-intensity.js";
 import { RACE_PACE, rideRace, RIDE_RACES, durationShare } from "./race-estimate.js";
 // Multi-week training plans: the plan sets the week, the data sets the day.
 // A plan is a list of weeks; each week has a phase, a load factor against the
@@ -619,6 +620,23 @@ export function planWorkoutId(sport, { family, level = null }, minutes, shiftBy 
   best ??= shortest(at(wanted));
   return Math.abs(best.duration_minutes - target) <= 2 ? best.id : best.id + "~" + target;
 }
+// What the day's workout takes from the plan: {id, minutes}, or null when the
+// coach's own session stands instead. A hard key session needs a hard day by the
+// coach (a red or tired morning makes it easy); an easy one, a swim plan's
+// technique and distance keys too, anything but recovery. Tests and the race are
+// the plan's whatever. A swim is its metres: the plan's own swim when it fits
+// the day's minutes, not a longer one that fills them.
+export function planSessionFor(sport, planned, { coachKind, minutes = null, shiftBy = 0, swimCss = null, asked = false } = {}) {
+  if (!planned) return null;
+  const fixed = planned.kind === "race" || planned.kind === "test", system = systemOf(sport, planned.family);
+  const keeps = fixed || (planned.kind === "quality" && (!system || isHardKind(system)) ? isHardKind(coachKind) : coachKind !== "recovery" || planned.kind === "recovery");
+  if (!keeps) return null;
+  if (fixed) return planned.workoutId ? { id: planned.workoutId, minutes: null } : null;
+  const swim = sport === "swim" && !asked && CATALOGUE.swim.find(w => w.id === planned.workoutId);
+  if (swim && lengthOf(sport, swim, swimCss) <= (minutes || Infinity) + 5) return { id: swim.id, minutes: null };
+  const id = planWorkoutId(sport, planned, minutes || 60, planned.kind === "quality" ? shiftBy : 0, swimCss);
+  return id ? { id, minutes } : null;
+}
 // The shortest catalogue session of a family's level: a key session gets at
 // least that much time, so its main set fits.
 export function minutesFor(sport, { family, level = null }, shiftBy = 0, swimCss = null) {
@@ -790,8 +808,11 @@ export function planWeek(plan, date) {
   // Back after an illness or a break in a race plan (the race date stays):
   // week 1 is easy-only (~70 % load/long, no quality or MP/progressive finish),
   // week 2 reintroduces at most one reduced-level quality session (Elliott 2020).
-  const returning = !base.race && plan.returnFrom && monday >= plan.returnFrom && monday < shift(plan.returnFrom, 7 * (plan.returnWeeks || 1));
-  const returnWeekIdx = returning ? Math.floor(daysBetween(plan.returnFrom, monday) / 7) : -1;
+  // Back from Friday on, that week is nearly over: the first full week is still
+  // the first one back, not a full week with a marathon-pace long run.
+  const returnWeek = plan.returnFrom ? Math.max(0, Math.floor((daysBetween(plan.returnFrom, monday) + 3) / 7)) : 0;
+  const returning = !base.race && plan.returnFrom && monday >= mondayOf(plan.returnFrom) && returnWeek < (plan.returnWeeks || 1);
+  const returnWeekIdx = returning ? returnWeek : -1;
   // A lighter week the athlete chose in a review, before repeating a week.
   const light = !base.race && (plan.lightWeeks || []).includes(monday);
   // A level up from a Monday on (trendProposal): harder key sessions and 5 % more time, never in a lighter week.
@@ -847,7 +868,7 @@ export { phaseLabel };
 const EASY_FAMILY = { ride: "z2", run: "run-easy", swim: "swim-recovery" };
 const LONG_FAMILY = { ride: "z2", run: "run-long", swim: "swim-endurance" };
 const RECOVERY_FAMILY = { ride: "recovery", run: "run-recovery", swim: "swim-recovery" };
-export function applyPlan(targets, plan, weekStart, { thresholdPace = null, hasPower = true, shifts = {}, ftp = null, weight = null, swimCss = null } = {}) {
+export function applyPlan(targets, plan, weekStart, { thresholdPace = null, hasPower = true, shifts = {}, ftp = null, weight = null, swimCss = null, freeOn = null } = {}) {
   const pw = planWeek(plan, weekStart);
   if (!pw || !targets?.items || pw.template.sport === "gym") return targets;
   if (pw.template.sport === "triathlon") return applyTriathlon(targets, plan, weekStart, pw, { thresholdPace, shifts, ftp, weight, swimCss });
@@ -938,7 +959,22 @@ export function applyPlan(targets, plan, weekStart, { thresholdPace = null, hasP
       if (s.kind === "recovery") minutes = Math.min(minutes, 45);
       else if (s.kind === "easy" && longCapMinutes) minutes = Math.min(minutes, longCapMinutes);
     }
-    const workoutId = s.workoutId || (s.family ? planWorkoutId(sport, s, minutes, shiftBy, swimCss) : null);
+    let workoutId = s.workoutId || (s.family ? planWorkoutId(sport, s, minutes, shiftBy, swimCss) : null);
+    // A swim is its metres, as in a triathlon plan: the plan's level when the day's free time (freeOn, else the
+    // day's minutes) holds it, whatever length the fitness makes of the day, and the time is the workout's at the swimmer's CSS. Only the easy swim
+    // grows with the fitness, up to the week's long one.
+    if (sport === "swim" && s.family && !shortened[x.date]) {
+      // The day's sessions share its time (capWeekTargets), and a week made lighter (back after a break, chosen
+      // lighter, a recovery week by the data) holds the swim to the day's lighter minutes.
+      const others = items.filter(y => y !== x && y.date === x.date), share = x.role === "long" || x.role === "quality" ? others.filter(y => y.role !== "recovery").length ? others.length + 1 : 1 : others.length + 1;
+      const lighter = spec.returning || spec.light || (targets.recovery && targets.recoveryReason !== "plan");
+      const time = freeOn ? (freeOn(x.date) ?? 120) / share : x.minutes, free = lighter ? Math.min(time, x.minutes) : time;
+      const swim = CATALOGUE.swim.find(w => w.id === planWorkoutId(sport, s, free, shiftBy, swimCss)), length = w => lengthOf(sport, w, swimCss);
+      const long = s.family === "swim-recovery" && s.kind === "easy" && spec.long ? CATALOGUE.swim.find(w => w.id === planWorkoutId(sport, spec.long, free, 0, swimCss)) : null;
+      const room = long ? Math.min(x.minutes, length(long)) : 0;
+      const grown = long ? CATALOGUE.swim.filter(w => w.family === s.family && length(w) <= room && length(w) > length(swim)).sort((a, b) => length(b) - length(a))[0] : null;
+      workoutId = (grown || swim).id; minutes = length(grown || swim);
+    }
     const label = s.kind === "test" ? testLabel(sport) : s.label || (workoutId && planName(baseName(workoutId))) || x.label;
     const role = roleOf(s), intensity = x.intensity || .7;
     return { ...x, role, label, minutes, tss: Math.round(minutes / 60 * intensity * intensity * 100), plan: { templateId: template.id, week: pw.week, weeks: pw.weeks, phase: spec.phase, kind: s.kind, family: s.family || null, level: s.level ?? null, workoutId, ...(shiftBy ? { shiftBy } : {}), ...(s.movedFrom ? { movedFrom: s.movedFrom } : {}) } };
@@ -1390,7 +1426,7 @@ export function planPause(plan, state, today) {
   const days = daysBetween(from, end), out = { ...plan, pauseFrom: null, pauseUntil: null };
   if (days >= 4 && end > plan.startDate) {
     const options = template.race ? ["light", "continue"] : ["light", "shift", "continue"];
-    out.proposal = { type: "return", days, weeks: Math.min(6, Math.ceil(days / 7)), from: mondayOf(today), options };
+    out.proposal = { type: "return", back: end, days, weeks: Math.min(6, Math.ceil(days / 7)), from: mondayOf(today), options };
   }
   return { plan: out, changed: true };
 }
@@ -1519,7 +1555,7 @@ export function planChoice(plan, proposal, choice, { today, date = null } = {}) 
     if (choice === "repeat") Object.assign(out, { startDate: shift(plan.startDate, 7), shiftedWeeks: (plan.shiftedWeeks || 0) + 1 });
     if (choice === "light") Object.assign(out, { startDate: shift(plan.startDate, 14), shiftedWeeks: (plan.shiftedWeeks || 0) + 2, lightWeeks: [...(plan.lightWeeks || []), monday] });
   } else if (proposal.type === "return") {
-    if (choice === "light") Object.assign(out, { returnFrom: monday, returnWeeks: proposal.days >= 14 ? 2 : 1 });
+    if (choice === "light") Object.assign(out, { returnFrom: proposal.back > monday ? proposal.back : monday, returnWeeks: proposal.days >= 14 ? 2 : 1 });
     if (choice === "shift" && !getTemplate(plan.templateId)?.race) Object.assign(out, { startDate: shift(plan.startDate, 7 * proposal.weeks), shiftedWeeks: (plan.shiftedWeeks || 0) + proposal.weeks });
   } else if (proposal.type === "lighter" && choice === "ok") {
     out.pulled = { at: proposal.weekStart, from: proposal.from, to: proposal.to, until: shift(proposal.weekStart, 7 * proposal.weeks), below: proposal.hrv?.below ?? null, sleep: proposal.hrv?.sleep ?? null };

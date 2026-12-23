@@ -25,7 +25,8 @@ import { exercisePreferences } from '../src/exercise-feedback.js';
 import { searchWorkoutLibrary, parseWorkoutSearchFilters, stepRows } from '../src/workout-library.js';
 import { athleteSteps, athleteMinutes } from '../src/workout-explanation.js';
 import { fewMatches } from '../src/ai-workout-compose.js';
-import { systemOf } from '../src/training-plans.js';
+import { SWIMMING_WORKOUTS } from '../src/swimming-workouts.js';
+import { systemOf, levelShift, planSessionFor } from '../src/training-plans.js';
 import { isHardKind } from '../src/session-intensity.js';
 import { MANUAL_SPORTS, manualWorkoutType } from '../src/activity-type.js';
 
@@ -62,7 +63,7 @@ async function api(minutes) {
     buildStrengthContext: async (_env, date) => ({ status: 'ok', date, strength: { recentCompletedSets: [] }, cycling: { recentActivities: [], plannedWorkouts: [] }, recovery: {} }),
     ensureCurrentWorkoutSafeToReplace: async () => ({ status: 'ok' }), nutritionFor: async () => ({}),
     handleWorkoutTemplatesApi: async () => undefined, handleRecipesApi: async () => undefined,
-    searchWorkoutLibrary, parseWorkoutSearchFilters, fewMatches, stepRows, athleteSteps, athleteMinutes, systemOf, reconcileWorkoutLibraryCompletions: async () => {}, rideFtpFor: t => ({ ftp: t.ftp, estimated: false }), explainWorkout: () => ({ title: '' })
+    searchWorkoutLibrary, parseWorkoutSearchFilters, fewMatches, stepRows, athleteSteps, athleteMinutes, systemOf, levelShift, planSessionFor, reconcileWorkoutLibraryCompletions: async () => {}, rideFtpFor: t => ({ ftp: t.ftp, estimated: false }), explainWorkout: () => ({ title: '' })
   });
   vm.runInContext(slice(coachInbox, 'async function ensureCoachInboxTable(', '\n// Earlier proposals of the assistant'), context);
   for (const text of routeModules) vm.runInContext(text.replace(/^import .*$/gm, '').replace(/^export /gm, ''), context);
@@ -250,4 +251,21 @@ test('the quick gym from Svaly takes the usual length, capped by the day\'s free
   const rest = await app.post('/app/api/gym/generate', { date: today, preview: true, userInitiated: true, autoLength: true, usualMinutes: 45, focus: 'upper' });
   assert.equal(rest.status, 200, rest.data.message);
   assert.equal(rest.data.minutes, 45);
+});
+
+test("a swim plan's technique day opens as the week shows it, in its own metres (simulated athletes 2026-12-23)", async () => {
+  const app = await api(60);
+  const plan = { kind: 'quality', family: 'swim-technique', level: 1, workoutId: 'swim-technique-4x4' };
+  assert.ok(SWIMMING_WORKOUTS.some(w => w.id === plan.workoutId));
+  app.context.computeWeekTargets = async () => ({ items: [{ date: today, sport: 'swim', slot: 0, role: 'quality', minutes: 25, plan }] });
+  app.context.planForWeek = async () => ({ plan: { templateId: 'swim-1500' }, pw: { template: { name: 'Swim' }, week: 1, weeks: 10, spec: { phase: 'base' } }, roles: {}, load: null, apply: t => t });
+  const day = await app.post('/app/api/workouts/generate', { date: today, sport: 'swim', availabilityMinutes: 60 });
+  assert.equal(day.status, 200, day.data.message);
+  assert.equal(day.data.workout.id, plan.workoutId);
+  // The plan's first swims take under 15 minutes.
+  const first = { kind: 'easy', family: 'swim-first', level: 1, workoutId: 'swim-first-8x25' };
+  app.context.computeWeekTargets = async () => ({ items: [{ date: today, sport: 'swim', slot: 0, role: 'endurance', minutes: 11, plan: first }] });
+  const short = await app.post('/app/api/workouts/generate', { date: today, sport: 'swim', availabilityMinutes: 11 });
+  assert.equal(short.status, 200, short.data.message);
+  assert.equal(short.data.workout.id, first.workoutId);
 });

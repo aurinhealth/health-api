@@ -371,10 +371,14 @@ export function roleFor(prefs, date, sport, options = {}) {
 // change (hrvDown, see hrvWeekTrendDown), as in HRV-guided training (Plews
 // 2012; Javaloyes 2019). Deloads are otherwise coaches' consensus, usually
 // every 4–6 weeks (Bell 2022, 2023).
+// A beginner's load is always above a CTL still catching up (under 15): the
+// load rules would make every week a recovery week, the gym's too (training
+// review 2026-12-18, point 13). A falling HRV still counts: it is the body, not the load.
+export const NOVICE_CTL = 15;
 export function recoveryWeek({ base, weekLoads = [], hrvDown = false }) {
   const loads = (weekLoads || []).map(Number).filter(Number.isFinite);
   if (hrvDown) return { recovery: true, reason: "hrv_trend" };
-  if (!(Number(base) > 0) || !loads.length) return { recovery: false, reason: null };
+  if (!(Number(base) >= NOVICE_CTL * 7) || !loads.length) return { recovery: false, reason: null };
   if (loads[0] >= base * 1.25) return { recovery: true, reason: "heavy_last_week" };
   if (loads.length >= 3 && loads.slice(0, 3).every(w => w >= base)) return { recovery: true, reason: "three_weeks" };
   return { recovery: false, reason: null };
@@ -478,11 +482,7 @@ export function weekTargets({ roles = [], ctl = null, lastWeekLoad = 0, weekLoad
   const fitness = Number(ctl) > 0 ? Number(ctl) : null;
   if (!fitness) return { status: "no_fitness", items: [] };
   const base = Math.round(fitness * 7);
-  // A beginner's load is always well above a CTL still catching up: the load rule would make every week a
-  // recovery week, so it does not count under CTL 15, as in the daily coach (training review 2026-12-18, point 13).
-  // A falling HRV still counts: it is the body, not the load.
-  const raw = recoveryWeek({ base, weekLoads: weekLoads?.length ? weekLoads : [Number(lastWeekLoad) || 0], hrvDown });
-  const rule = raw.recovery && (fitness >= 15 || raw.reason === "hrv_trend") ? raw : { recovery: false, reason: null }, recovery = rule.recovery || Boolean(plan?.light);
+  const rule = recoveryWeek({ base, weekLoads: weekLoads?.length ? weekLoads : [Number(lastWeekLoad) || 0], hrvDown }), recovery = rule.recovery || Boolean(plan?.light);
   // +5 % raises CTL by about CTL/120 a week, well under the 5–8 a week Friel
   // (TrainingPeaks) calls sustainable; a ramp already above 8 only holds, and
   // so does a strained athlete (week-check.js strainOf).

@@ -545,7 +545,7 @@ export function buildCyclingCoachV2({date,daily,week,fitness,health,gym,preferen
   // legs after the gym, a recovery week). Only the race and its openers keep
   // their kind.
   // An asked kind keeps its kind in a short window (2×10 min sweet spot fits 45 min).
-  if(requestedMinutes<(swim?40:sport==="run"?45:55)&&kind==="long_endurance"){kind=askedKind?"endurance":"tempo";adaptations.push(L("trénink zhuštěn do dostupného času","workout condensed into the available time"));}
+  if(requestedMinutes<(swim?40:sport==="run"?45:55)&&kind==="long_endurance"){kind="endurance";adaptations.push(L("na dlouhý trénink je málo času: kratší a lehký","too little time for a long session: a shorter easy one"));}
   if(!askedKind&&requestedMinutes<(swim?25:sport==="run"?35:50)&&["threshold","sweet_spot"].includes(kind)){kind="tempo";adaptations.push(L("krátké časové okno","short time window"));}
   const quality=()=>isHardKind(kind);
   // The longest session the day allows (red, illness, a break), applied with the length below.

@@ -9,6 +9,7 @@ import { getCapabilities } from "./workout-library.js";
 import { athleteThresholds } from "./intervals-athlete.js";
 import { latestStoredWeight } from "./athlete-weight.js";
 import { getWeekPlan, planWeekRoles, roleTime, planRoleOptions } from "./week-planner.js";
+import { availabilityOn } from "./training-availability.js";
 import { getAthleteState } from "./athlete-state.js";
 import { loadProfiles } from "./profile-suggestions.js";
 import { sportKinds } from "./athlete-focus.js";
@@ -44,8 +45,10 @@ export async function planForWeek(env,ctx,start){
   if(!pw)return {plan:null,pw:null,roles:await weekRoleOptions(env,ctx,null,null),load:null,apply:t=>t};
   // A triathlon plan: the capabilities of each of its sports.
   const tri=plan.sport==='triathlon',capabilitiesOf=()=>tri?Promise.all(planSports(plan).map(s=>getCapabilities(env.DB,s).catch(()=>({})))).then(list=>Object.fromEntries(planSports(plan).map((s,i)=>[s,list[i]]))):getCapabilities(env.DB,plan.sport).catch(()=>({}));
-  const [thresholds,capabilities,weight]=await Promise.all([cached(env,ctx,'thresholds',()=>athleteThresholds(env)).catch(()=>({})),capabilitiesOf(),plan.sport==='ride'||tri?latestStoredWeight(env.DB).catch(()=>null):null]);
-  const options={thresholdPace:thresholds.runThresholdPace,hasPower:Number(thresholds.ftp)>0,shifts:capabilities,ftp:Number(thresholds.ftp)||null,weight:weightKg(weight),swimCss:thresholds.swimCss||null};
+  const [thresholds,capabilities,weight,prefs]=await Promise.all([cached(env,ctx,'thresholds',()=>athleteThresholds(env)).catch(()=>({})),capabilitiesOf(),plan.sport==='ride'||tri?latestStoredWeight(env.DB).catch(()=>null):null,
+    // A swim plan keeps its metres within the day's free time.
+    plan.sport==='swim'?getWeekPlan(env.DB,start).catch(()=>null):null]);
+  const options={thresholdPace:thresholds.runThresholdPace,hasPower:Number(thresholds.ftp)>0,shifts:capabilities,ftp:Number(thresholds.ftp)||null,weight:weightKg(weight),swimCss:thresholds.swimCss||null,...(prefs?{freeOn:date=>availabilityOn(prefs,date).minutes}:{})};
   // The same week of the plan as it was made, for what changed and why (planChanges).
   const base=planOriginal(plan),opw=planWeek(base,start);
   return {plan,pw,thresholdPace:options.thresholdPace||null,roles:await weekRoleOptions(env,ctx,plan,pw),load:planLoad(pw),apply:t=>applyPlan(t,plan,start,options),
