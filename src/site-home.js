@@ -7,7 +7,7 @@ import {homeCopy} from './site-home-copy.js';
 import {overviewCopy} from './site-overview-copy.js';
 
 // Goes up with every change of home.css, home.js or a picture, so a browser never mixes an old one with a new page.
-const VERSION = 6;
+const VERSION = 7;
 export const HOME_SCRIPT = `/site/home/home.js?v=${VERSION}`;
 export const HOME_STYLES = `/site/home/home.css?v=${VERSION}`;
 
@@ -58,7 +58,7 @@ ${head}
 <div><a href="${cs ? '/' : '/cs/'}" lang="${cs ? 'en' : 'cs'}" hreflang="${cs ? 'en' : 'cs'}">${cs ? 'English' : 'Česky'}</a>${store ? `<a class="pill" href="#get">${t.get}</a>` : ''}</div>
 </header>
 <main id="main" tabindex="-1">
-<section id="today" class="pin" style="--len:300"><div class="scene">
+<section id="today" class="pin" style="--len:200"><div class="scene">
 <div class="aura"></div><div class="horizon"></div>
 <div class="intro"><h1>${t.heading}</h1>
 <p>${t.lead}</p>

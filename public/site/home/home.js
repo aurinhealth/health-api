@@ -72,36 +72,54 @@ let W,H,U,top0 = {}
 function measure() {
   W = document.documentElement.clientWidth; H = $('#today .scene').offsetHeight; U = dial.offsetWidth/42
   for(const id of ['today','muscles']) top0[id] = [$('#'+id).offsetTop,$('#'+id).offsetHeight-H]
-  scroll()
+  drawHero(); scroll()
 }
 let count = still ? 78 : 0, mouse = [0,0]
 const stacked = matchMedia('(max-aspect-ratio:1/1)'), tall = () => stacked.matches
-function drawHero(y) {
-  // with reduced motion the dial stays where it is and the phone follows it
-  const p = clamp(y/top0.today[1]), a = still ? 0 : ease(p/.42), size = dial.offsetWidth, m = tall()
-  const cx = mix(m?W/2:W/2+U*22,W/2,a), cy = mix(m?H*.75:H*.5,H*(m?.38:.5),a), k = mix(m?.95:1,m?1.7:1.75,a)
-  dial.style.transform = `translate(${cx-size/2+mouse[0]*(1-a)*U*.6}px,${cy-size/2+mouse[1]*(1-a)*U*.6}px) scale(${k})`
-  dial.style.opacity = 1-.84*ease((p-.1)/.3)
-  reading.style.opacity = 1-ease(p/.12); $('.reading em').style.opacity = $('.reading small').style.opacity = clamp((count-60)/18)
-  intro.style.opacity = 1-ease(p/.14); intro.style.visibility = p>.15 ? 'hidden' : ''
-  aura.style.opacity = ease(p/.42)
-  hor.style.transform = `translateY(${a*30}svh) rotate(${11-a*8}deg)`
-  // Apple: the iPhone stands still and nothing enters or leaves its screen. It only fades in, the cards light up beside it.
-  phone.style.opacity = ease((p-.14)/.18)
+/* The dial carries its number to the middle and opens like a lens: the phone stands behind it and lights up inside the
+   growing circle. Then the circle settles behind the phone and the cards light up. The phone never moves, and nothing
+   enters or leaves its screen (Apple). With reduced motion the dial stays and the phone only fades in.
+   `p` is the place in the film, `turn` swaps the two captions under the phone on a narrow screen. */
+let film = 0, turn = 0
+function drawHero() {
+  const p = film, size = dial.offsetWidth, m = tall()
+  const go = still ? 0 : ease(p/.17), open = still ? 0 : ease((p-.16)/.22), rest = ease((p-.36)/.12)
+  const inner = size*.3512, corner = Math.hypot(phone.offsetWidth,phone.offsetHeight)/2+4
+  const from = m?.95:1, end = m?1.7:1.75, k = mix(mix(from,Math.max(end,corner/inner),open),still?from:end,rest)
+  const cx = mix(m?W/2:W/2+U*22,W/2,go), cy = mix(m?H*.75:H*.5,H*(m?.38:.5),go)
+  dial.style.transform = `translate(${cx-size/2+mouse[0]*(1-go)*U*.6}px,${cy-size/2+mouse[1]*(1-go)*U*.6}px) scale(${k})`
+  dial.style.opacity = 1-.84*(still ? ease((p-.1)/.3) : rest)
+  reading.style.opacity = 1-ease(still ? p/.12 : open/.16); $('.reading em').style.opacity = $('.reading small').style.opacity = clamp((count-60)/18)
+  intro.style.opacity = 1-ease(p/.11); intro.style.visibility = p>.12 ? 'hidden' : ''
+  aura.style.opacity = ease((p-.1)/.3)
+  hor.style.transform = `translateY(${go*30}svh) rotate(${11-go*8}deg)`
+  phone.style.opacity = still ? ease((p-.14)/.18) : ease((open-.15)/.25)
+  phone.style.clipPath = still || open>=1 ? '' : `circle(${inner*k}px at 50% 50%)`
   lifts.forEach((l,i) => {
-    const e = ease((p-(m?[.3,.62]:[.38,.52])[i])/.16)*(m && !i ? 1-ease((p-.52)/.1) : 1), w = l.offsetWidth, h = l.offsetHeight
-    const x = m ? W/2-w/2 : W/2+(i ? 1 : -1)*(phone.offsetWidth/2+U*6+w/2)-w/2
-    l.style.opacity = e; l.style.transform = `translate(${x}px,${(m ? H*.73 : H*.5-h/2)+(1-e)*U*3}px)`
+    const e = m ? (i ? ease(turn*2-1) : out((p-.45)/.15)*(1-ease(turn*2))) : out((p-[.45,.56][i])/.15), w = l.offsetWidth, h = l.offsetHeight
+    const side = i ? 1 : -1, x = m ? W/2-w/2 : W/2+side*(phone.offsetWidth/2+U*6+w/2-(still?0:(1-e)*U*4))-w/2
+    l.style.opacity = e; l.style.transform = `translate(${x}px,${(m ? H*.73+(1-e)*U*3 : H*.5-h/2)}px)`
   })
 }
+// The first turn of the wheel starts the film and it plays by itself, in the same tempo for everyone. Back at the top it runs back.
+let play = false, second = false, filmed = 0
+function hero(y) {
+  play = y>(play ? .01 : .02)*H; second = y>top0.today[1]*.55
+  if(still) { film = clamp(y/top0.today[1]*1.6); turn = second ? 1 : 0; drawHero() }
+}
+if(!still) always.push(t => {
+  const dt = Math.min(.05,t-filmed), a = clamp(film+(play ? dt/4.6 : -dt/2.6),0,.72), b = clamp(turn+(second && film>.6 ? dt : -dt)/.7)
+  filmed = t
+  if(a!==film || b!==turn) { film = a; turn = b; drawHero() }
+})
 if(!still) {
   const t0 = now()
   always.push(() => {
     if(count===78) return
     const k = out((now()-t0-250)/1500); count = Math.round(78*k); score.textContent = count
-    $('.lit').style.setProperty('--a',(-4+290*k)+'deg'); drawHero(scrollY)
+    $('.lit').style.setProperty('--a',(-4+290*k)+'deg'); drawHero()
   })
-  addEventListener('pointermove',e => { mouse = [e.clientX/W-.5,e.clientY/H-.5]; if(scrollY<H) queue() },{passive:true})
+  addEventListener('pointermove',e => { mouse = [e.clientX/W-.5,e.clientY/H-.5]; if(scrollY<H) drawHero() },{passive:true})
 }
 
 /* 2. The week. */
@@ -244,11 +262,12 @@ const queue = () => { if(!queued) { queued = true; requestAnimationFrame(scroll)
 function scroll() {
   queued = false
   const y = Math.max(0,scrollY)
-  if(y<=top0.today[1]+H) drawHero(y)
+  hero(y)
   if(Math.abs(y-top0.muscles[0]-top0.muscles[1]/2)<top0.muscles[1]/2+H) drawBody(y)
   bar.classList.toggle('light',lights.some(e => { const r = e.getBoundingClientRect(); return r.top<50 && r.bottom>50 }))
-  bar.classList.toggle('away',y>last && y>H*.3); last = y
+  if(y!==last) bar.classList.toggle('away',y>last && y>H*.02); last = y
 }
-measure(); addEventListener('scroll',queue,{passive:true}); addEventListener('resize',measure); addEventListener('load',measure); document.fonts.ready.then(measure)
+measure(); if(scrollY>H*.5) film = .72
+drawHero(); addEventListener('scroll',queue,{passive:true}); addEventListener('resize',measure); addEventListener('load',measure); document.fonts.ready.then(measure)
 requestAnimationFrame(tick)
 })()
