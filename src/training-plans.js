@@ -964,7 +964,11 @@ export function applyPlan(targets, plan, weekStart, { thresholdPace = null, hasP
     // day's minutes) holds it, whatever length the fitness makes of the day, and the time is the workout's at the swimmer's CSS. Only the easy swim
     // grows with the fitness, up to the week's long one.
     if (sport === "swim" && s.family && !shortened[x.date]) {
-      const free = freeOn ? freeOn(x.date) ?? 120 : x.minutes;
+      // The day's sessions share its time (capWeekTargets), and a week made lighter (back after a break, chosen
+      // lighter, a recovery week by the data) holds the swim to the day's lighter minutes.
+      const others = items.filter(y => y !== x && y.date === x.date), share = x.role === "long" || x.role === "quality" ? others.filter(y => y.role !== "recovery").length ? others.length + 1 : 1 : others.length + 1;
+      const lighter = spec.returning || spec.light || (targets.recovery && targets.recoveryReason !== "plan");
+      const time = freeOn ? (freeOn(x.date) ?? 120) / share : x.minutes, free = lighter ? Math.min(time, x.minutes) : time;
       const swim = CATALOGUE.swim.find(w => w.id === planWorkoutId(sport, s, free, shiftBy, swimCss)), length = w => lengthOf(sport, w, swimCss);
       const long = s.family === "swim-recovery" && s.kind === "easy" && spec.long ? CATALOGUE.swim.find(w => w.id === planWorkoutId(sport, spec.long, free, 0, swimCss)) : null;
       const room = long ? Math.min(x.minutes, length(long)) : 0;

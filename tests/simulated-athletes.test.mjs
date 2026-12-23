@@ -5,7 +5,6 @@ import { applyPlan, planChoice, planSessionFor, planWeek } from "../src/training
 import { buildCyclingCoachV2 } from "../src/cycling-coach-v2.js";
 import { recoveryWeek } from "../src/week-planner.js";
 import { generateStrengthPlan } from "../src/strength-generator.js";
-import { resizeWorkout } from "../src/workout-library.js";
 import { SWIMMING_WORKOUTS } from "../src/swimming-workouts.js";
 import { cohort } from "../scripts/athlete-sim/cohort.mjs";
 import { simulate } from "../scripts/athlete-sim/simulate.mjs";
@@ -35,10 +34,20 @@ test("a swim plan's level does not shrink with the day's minutes; the easy swim 
   assert.ok(easy(big).minutes > easy(small).minutes && easy(big).minutes <= long(big).minutes);
 });
 
-test("a swim shorter than 15 minutes keeps its set at its own length", () => {
-  const first = SWIMMING_WORKOUTS.find(w => w.id === "swim-first-8x25");
-  assert.equal(resizeWorkout(first, first.duration_minutes).id, first.id);
-  assert.equal(resizeWorkout(first, 20, { maxDifficulty: 10 }).id, "swim-first-6x100", "another length still picks the nearest set");
+test("a lighter week shortens the plan's long swim, whatever time is free", () => {
+  const at = (from, extra = {}, plan = {}, recovery = {}) => applyPlan({ ...recovery, items: [[1, "endurance"], [3, "endurance"], [5, "long"]].map(([d, role]) => ({ date: "2026-12-" + (14 + d), sport: "swim", slot: 0, role, minutes: from, tss: 20, intensity: .7 })) }, { templateId: "swim-open-water", startDate: "2026-11-09", ...plan }, "2026-12-14", { swimCss: 120, freeOn: () => 90, ...extra }).items.find(x => x.plan.kind === "long").minutes;
+  const full = at(20);
+  assert.ok(full >= 35, "a usual week keeps the plan's metres");
+  assert.ok(at(20, {}, {}, { recovery: true, recoveryReason: "hrv_trend" }) <= 25);
+  assert.ok(at(20, {}, { returnFrom: "2026-12-14" }) <= 25);
+  assert.equal(at(20, {}, {}, { recovery: true, recoveryReason: "plan" }), full, "the plan's own easier week has easier swims already");
+});
+
+test("two sessions on one day share its time, so the week shows the swim that opens", () => {
+  const swim = { date: "2026-12-19", sport: "swim", slot: 0, role: "long", minutes: 20, tss: 20, intensity: .7 }, ride = { ...swim, sport: "ride", role: "endurance", minutes: 40 };
+  const long = applyPlan({ items: [{ ...swim, date: "2026-12-15", role: "endurance" }, swim, ride] }, { templateId: "swim-open-water", startDate: "2026-11-09" }, "2026-12-14", { swimCss: 120, freeOn: () => 60 }).items.find(x => x.plan?.kind === "long");
+  assert.ok(long.minutes <= 35);
+  assert.equal(planSessionFor("swim", long.plan, { coachKind: "endurance", minutes: 30, swimCss: 120 }).id, long.plan.workoutId);
 });
 
 test("too little time for a long session gives a short easy one, not intervals", () => {
@@ -65,6 +74,7 @@ test("the gym week after a lighter one is a full week again, unless the HRV is d
   assert.ok(generateStrengthPlan(gym({ recoveryWeek: shared }), { durationMinutes: 60 }).deload);
   assert.ok(!generateStrengthPlan(gym({ recoveryWeek: shared, strength }), { durationMinutes: 60 }).deload);
   assert.ok(generateStrengthPlan(gym({ recoveryWeek: { ...shared, reason: "hrv_trend" }, strength }), { durationMinutes: 60 }).deload);
+  assert.ok(generateStrengthPlan(gym({ recoveryWeek: { ...shared, reason: "heavy_last_week" }, strength }), { durationMinutes: 60 }).deload, "a sudden heavy week still lightens it");
   assert.ok(generateStrengthPlan(gym({ date: "2027-01-04", recoveryWeek: shared, strength }), { durationMinutes: 60 }).deload);
 });
 
@@ -72,6 +82,13 @@ test("lighter sessions in a row do not count the repetitions down", () => {
   const note = "deload week: 3 reps in reserve", strength = { recentCompletedSets: [...squats("2026-12-09", 11, note), ...squats("2026-12-07", 12, note)] };
   const plan = generateStrengthPlan(gym({ recoveryWeek: { ...shared, reason: "hrv_trend" }, strength }), { durationMinutes: 45, planPhase: { name: "Home", phaseName: "Base", sets: 3, reps: "12–15", rpe: "6", exercises: ["Bodyweight Squat"], rationale: "" } });
   assert.equal(plan.rows.find(r => r[0] === "WORK" && r[1] === "Bodyweight Squat")[4], "11");
+});
+
+test("a hard set logged in a lighter week still goes down in the next one", () => {
+  const sets = rpe => [1, 2].map(set_no => ({ workout_date: "2026-12-09", type: "WORK", exercise: "Barbell Back Squat", actual_kg: 100, actual_reps: 8, planned_reps: "8", set_no, rpe, completed: 1, note: "deload week" }));
+  const kg = rpe => parseFloat(generateStrengthPlan(gym({ recoveryWeek: { ...shared, reason: "hrv_trend" }, strength: { recentCompletedSets: sets(rpe) } }), { durationMinutes: 45, planPhase: { name: "Gym", phaseName: "Base", sets: 3, reps: "6–8", rpe: "7", exercises: ["Barbell Back Squat"], rationale: "" } }).rows.find(r => r[0] === "WORK" && r[1] === "Barbell Back Squat")[3]);
+  assert.ok(kg(9) < 100);
+  assert.equal(kg(7), 100);
 });
 
 test("an easy run today does not hide tomorrow's long run from the gym", () => {

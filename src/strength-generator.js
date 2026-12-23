@@ -1877,14 +1877,14 @@ function afterIllness(context) {
 // (prověrka tréninků 2026-12-18, bod 25).
 // A steady load stays at or above CTL × 7 for weeks, so the load rule can
 // call one recovery week after another: in the gym three full weeks come
-// between two lighter ones. A falling HRV may lighten more weeks in a row.
+// between two lighter ones. A falling HRV or a sudden heavy week lightens it whenever it comes.
 function lighterLately(history, date) {
   const monday = Date.parse(date + "T12:00:00Z") - ((new Date(date + "T12:00:00Z").getUTCDay() + 6) % 7) * 86400000, day = n => new Date(monday - n * 86400000).toISOString().slice(0, 10);
   return (history || []).some(r => dateKey(r.workout_date) >= day(21) && dateKey(r.workout_date) < day(0) && DELOAD.test(String(r.note || "")));
 }
 function gymDeload(context) {
   let shared = context?.recoveryWeek;
-  if (shared?.recovery && shared.reason !== "hrv_trend" && lighterLately(context?.strength?.recentCompletedSets, dateKey(context.date))) shared = { ...shared, recovery: false, reason: null };
+  if (shared?.recovery && shared.reason === "three_weeks" && lighterLately(context?.strength?.recentCompletedSets, dateKey(context.date))) shared = { ...shared, recovery: false, reason: null };
   const back = gymReturn(context?.strength?.recentCompletedSets, context?.date);
   return afterIllness(context) || (back ? { gapReturn: true, reason: L("Návrat do posilovny po " + back.gap + " dnech: série je o jednu méně a 3 opakování v rezervě" + (back.gap > 56 ? " první 4 tréninky." : " první 2 tréninky."), "Back in the gym after " + back.gap + " days: one set less and 3 reps in reserve" + (back.gap > 56 ? " for the first 4 sessions." : " for the first 2 sessions.")) } : null) || (shared?.recovery ? { shared: true, reason: L("Regenerační týden pro celý trénink (" + (shared.reason === "three_weeks" ? "po třech týdnech nad udržovací zátěží" : shared.reason === "hrv_trend" ? "HRV za poslední týden pod tvým běžným pásmem" : "po náročném týdnu") + "): posilovna je odlehčená – méně sérií, lehčí váha, RPE do 7.", "Recovery week for all training (" + (shared.reason === "three_weeks" ? "after three weeks above maintenance load" : shared.reason === "hrv_trend" ? "HRV over the last week below your usual range" : "after a hard week") + "): the gym is lighter – fewer sets, lighter weights, RPE up to 7.") } : shared?.known ? null : strengthDeload(context?.strength?.recentCompletedSets, context.date, context.trainingSetup?.experience));
 }
@@ -1894,8 +1894,10 @@ function gymDeload(context) {
 function deloadWork(work, exercise, deload, context) {
   const est=work.estimate,assisted=EXERCISE_INTELLIGENCE[exercise]?.loadUnit==='assistance_kg';
   let lighter=false;
+  // Last time's set was already an easy one of a lighter week; a hard set logged there still goes down.
+  const easedLast=est?.referenceDeload&&(est.referenceRpe??8)<=8;
   if(deload&&!deload.illness&&!deload.gapReturn&&est?.source==='own-history'&&est.referenceReps>0){
-    if(est.referenceKg>0&&!assisted&&!est.referenceDeload){
+    if(est.referenceKg>0&&!assisted&&!easedLast){
       let kg=resolveLoad(exercise,est.referenceKg*.9,est.step);
       if(kg>=est.referenceKg)kg=resolveLoad(exercise,est.referenceKg-(est.step||2.5),est.step);
       // With the athlete's own dumbbells: the one nearest 90 % that is lighter.
@@ -1913,7 +1915,7 @@ function deloadWork(work, exercise, deload, context) {
     const rpe=est.referenceRpe??8,range=String(work.rows[0]?.[4]??'').split(/[–-]/).map(x=>parseInt(x,10)),lo=range[0],hi=range.at(-1);
     // With only lighter sessions behind it, last time's reps already hold the reserve: taking more off
     // each time ended at one squat (simulated athletes, 2026-12-23).
-    let reps=est.referenceDeload?est.referenceReps:lighter?est.referenceReps-(rpe>=9?1:0):est.referenceReps-Math.max(1,Math.round(rpe-7));
+    let reps=easedLast?est.referenceReps:lighter?est.referenceReps-(rpe>=9?1:0):est.referenceReps-Math.max(1,Math.round(rpe-7));
     if(Number.isFinite(hi))reps=Math.min(reps,hi);
     // Not up to a range far above last time's reps (a saved 12–15 after a
     // set of 5): 90 % of that weight is no deload for 12 reps.
