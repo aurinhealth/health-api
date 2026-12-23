@@ -12,6 +12,8 @@ enum TrainingLook {
     /// A ring or a bar and the empty part under it.
     static let fill = Color(light: 0x078A6B, dark: 0x5FE0B6)
     static let track = Color(light: 0x08563B, dark: 0xD1FFEF, alpha: 0.12, darkAlpha: 0.14)
+    /// The paper at the bottom of the screen, behind the pinned buttons.
+    static let paper = Color(light: 0xD8F5EC, dark: 0x071515)
     static let hairline = Color(light: 0x124834, dark: 0xD1FFEF, alpha: 0.1, darkAlpha: 0.13)
     static let card = Color(light: 0xFFFFFF, dark: 0x19302E, alpha: 0.86, darkAlpha: 0.98)
     static let cardEdge = Color(light: 0xFFFFFF, dark: 0xC6FFEB, alpha: 0.9, darkAlpha: 0.11)
@@ -33,6 +35,24 @@ enum TrainingLook {
                                      startPoint: .topLeading, endPoint: .bottomTrailing)
     static let onGold = Color(light: 0x4B2C00, dark: 0xFFE9BD)
     static let onGoldMuted = Color(light: 0x73501A, dark: 0xE6C88D)
+
+    // The set at hand: its amber row, its fields and its numbers.
+    static let now = Color(light: 0xFFE9BF, dark: 0x4D3819)
+    static let nowEdge = Color(light: 0xF0CF94, dark: 0x8A6A33)
+    static let nowField = Color(light: 0xFFF9EE, dark: 0x6A4E22)
+    static let onNow = Color(light: 0x8A4B00, dark: 0xFFD08A)
+    /// The exercise under way in the exercise row, and a superset's pair.
+    static let current = Color(light: 0xFFE5AE, dark: 0x6A4716)
+    static let onCurrent = Color(light: 0x6B3B00, dark: 0xFFE2AB)
+    static let currentRing = Color(light: 0xB96A00, dark: 0xFFC46B)
+    static let superset = Color(light: 0x8C6AD4, dark: 0xB79BF0, alpha: 0.12, darkAlpha: 0.2)
+    // The rest between two sets.
+    static let rest = Color(light: 0xC9F2E0, dark: 0x1D4539)
+    static let restEdge = Color(light: 0x8FDCBD, dark: 0x3C7A66)
+    static let restField = Color(light: 0xFFFFFF, dark: 0x2B5B4C)
+    static let tick = Color(light: 0x1F6B52, dark: 0x97EFD0)
+    static let onTick = Color(light: 0xFFFFFF, dark: 0x10382D)
+    static let tickEdge = Color(light: 0x647E76, dark: 0x9CC4BB)
 
     /// How loaded a muscle is, 0–1.
     static func heat(_ part: Double) -> Color {

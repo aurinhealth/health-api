@@ -5,16 +5,12 @@ import SwiftUI
 // stats panel, the exercise segments under the header, the rest's cell under the
 // set rows, the pinned button and the folded cards of the rest of the workout.
 
-/// Time, heart rate, calories and volume over the sets, with the heart rate
-/// zone as a bar, its number and its range ("Zone 3 123 to 139 bpm") and what
-/// measures the heart. Without a heart rate source its cell and the bar are
-/// not there at all (D-ZIVY-7, as before the redesign).
+/// Time, heart rate and calories over the sets, with the heart rate zone as a
+/// bar, its number and its range ("Zone 3 123 to 139 bpm") and what measures
+/// the heart. Without a heart rate source its cell and the bar are not there
+/// at all (D-ZIVY-7, as before the redesign).
 struct LiveStatsPanel: View {
     let live: LiveWorkout
-    /// kg × reps of the done sets.
-    var volume: Double = 0
-    /// Reps of the done work sets: shown instead of the volume while it is 0 (bodyweight, 617 C15).
-    var reps = 0
     /// The heart rate zones' lower bounds, zone 1 first (empty: no bar).
     var zoneLows: [Double] = []
 
@@ -30,39 +26,30 @@ struct LiveStatsPanel: View {
                     }
                     divider
                     cell(L10n.tr("Kalorie"), live.kcal.map { Fmt.int($0) } ?? "–", "kcal")
-                    divider
-                    if volume == 0, reps > 0 {
-                        cell(L10n.tr("Opakování"), String(reps), nil)
-                    } else {
-                        cell(L10n.tr("Objem"), Fmt.int(Units.weight(volume)), Units.imperial ? "lb" : "kg")
-                    }
                 }
                 // The dividers would otherwise take all the height the list
                 // under the panel leaves free (608: a tall empty tile).
                 .fixedSize(horizontal: false, vertical: true)
                 if let bpm = live.heartRate, !zoneLows.isEmpty {
                     let zone = zoneLows.lastIndex { bpm >= $0 } ?? 0
-                    HStack(spacing: 3) {
+                    HStack(spacing: 4) {
                         ForEach(zoneLows.indices, id: \.self) { i in
-                            Capsule().fill(Palette.Zone.color(i).opacity(i == zone ? 1 : 0.25))
+                            Capsule().fill(i == zone ? TrainingLook.fill : TrainingLook.track)
                         }
                     }
-                    .frame(height: 4)
-                    .padding(.horizontal, 12).padding(.top, 2)
+                    .frame(height: 4).padding(.top, 8)
                     HStack(spacing: 6) {
-                        Circle().fill(Palette.Zone.color(zone)).frame(width: 6, height: 6)
-                        Text(verbatim: L10n.f("Zóna %@", String(zone + 1))).font(Typo.caption.weight(.semibold)).foregroundStyle(Palette.ink)
-                        Text(verbatim: Self.range(zone, lows: zoneLows)).font(Typo.caption).foregroundStyle(Palette.muted)
+                        Text(verbatim: L10n.f("Zóna %@", String(zone + 1))).fontWeight(.semibold).foregroundStyle(TrainingLook.green)
+                        Text(verbatim: Self.range(zone, lows: zoneLows)).foregroundStyle(TrainingLook.muted)
                         Spacer(minLength: 6)
-                        if let source = live.heartSource {
-                            Text(verbatim: source).font(Typo.caption).foregroundStyle(Palette.muted).lineLimit(1)
-                        }
+                        if let source = live.heartSource { Text(verbatim: source).foregroundStyle(TrainingLook.muted) }
                     }
-                    .lineLimit(1)
-                    .padding(.horizontal, 12).padding(.top, 7).padding(.bottom, 10)
+                    .font(.footnote).monospacedDigit().lineLimit(1).minimumScaleFactor(0.8)
+                    .padding(.top, 6)
                 }
             }
-            .cardSurface(cornerRadius: 18)
+            .padding(.horizontal, 15).padding(.vertical, 11)
+            .background(TrainingLook.card, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
         }
         .accessibilityElement(children: .combine)
     }
@@ -81,19 +68,35 @@ struct LiveStatsPanel: View {
         return TrainingModeView.clock(Int(live.elapsed(at: now)))
     }
 
-    private var divider: some View { Rectangle().fill(Palette.hairline).frame(width: 1).padding(.vertical, 10) }
+    private var divider: some View { Rectangle().fill(TrainingLook.hairline).frame(width: 1) }
 
     /// `dim`: the last heart beat, not a live one (LiveWorkout.heartQuiet).
     private func cell(_ title: String, _ value: String, _ unit: String?, dim: Bool = false) -> some View {
-        VStack(alignment: .leading, spacing: 1) {
-            Text(title).font(Typo.caption).foregroundStyle(Palette.muted).lineLimit(1).minimumScaleFactor(0.7)
-            HStack(alignment: .lastTextBaseline, spacing: 2) {
-                Text(value).font(Typo.number(25)).monospacedDigit().foregroundStyle(dim ? Palette.muted : Palette.ink).lineLimit(1).minimumScaleFactor(0.6)
-                if let unit { Text(unit).font(Typo.tiny).foregroundStyle(Palette.muted).lineLimit(1).minimumScaleFactor(0.7) }
+        VStack(spacing: 2) {
+            Text(title).font(.footnote).foregroundStyle(TrainingLook.muted).lineLimit(1).minimumScaleFactor(0.7)
+            HStack(alignment: .lastTextBaseline, spacing: 4) {
+                Text(value).font(.title3.weight(.bold)).monospacedDigit().foregroundStyle(dim ? TrainingLook.muted : TrainingLook.ink).lineLimit(1).minimumScaleFactor(0.6)
+                if let unit { Text(unit).font(.caption2.weight(.medium)).foregroundStyle(TrainingLook.ink).lineLimit(1).minimumScaleFactor(0.7) }
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 10).padding(.vertical, 9)
+        .frame(maxWidth: .infinity)
+        .padding(.horizontal, 4)
+    }
+}
+
+/// The exercise's name over the workout: bold, always whole, at most two
+/// lines: 32 pt on one line, else 26, only the longest go down to 20.
+struct LiveTitle: View {
+    let text: String
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            Text(verbatim: text).scaledFont(32, weight: .bold).tracking(-1.4).lineLimit(1).fixedSize()
+            Text(verbatim: text).scaledFont(26, weight: .bold).tracking(-1).lineLimit(2).minimumScaleFactor(20 / 26)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .foregroundStyle(TrainingLook.ink)
+        .accessibilityAddTraits(.isHeader)
     }
 }
 
@@ -111,10 +114,10 @@ struct ExerciseSegments: View {
                 let done = e.workCount > 0 && e.doneCount >= e.workCount
                 GeometryReader { geo in
                     ZStack(alignment: .leading) {
-                        Capsule().fill(done ? Palette.green : Palette.track)
+                        Capsule().fill(done ? TrainingLook.fill : TrainingLook.track)
                         if !done, i == current {
                             let share = e.workCount > 0 ? Double(e.doneCount) / Double(e.workCount) : 0
-                            Capsule().fill(Palette.amber).frame(width: max(8, geo.size.width * share))
+                            Capsule().fill(TrainingLook.currentRing).frame(width: max(8, geo.size.width * share))
                         }
                     }
                 }
@@ -139,23 +142,23 @@ enum GymCue {
     }
 }
 
-/// What the rest's cell says (set screen v13): the next set's target the
-/// biggest, or the next exercise with what to load, and a line to compare.
-struct LiveRestInfo: Equatable {
-    /// "Next set" or "Next exercise".
-    var label: String
-    /// "25 kg × 8" or "Hip thrust 60 kg".
-    var title: String
-    /// "−2,5": how the weight moved against the set before.
+/// The weight offered after a set and the reserve it came from.
+struct LiveAdvice: Equatable {
+    /// The done set it follows.
+    let row: Int
+    var rir: Int? = nil
+    /// "67.5 kg" and "+2.5 kg"; nil: the weight stays.
+    var weight: String? = nil
     var delta: String? = nil
-    /// "Keep 27,5 kg": goes on with the weight of the set before.
-    var keep: String? = nil
-    var lines: [String] = []
-    /// "Lower in 2–3 s, explode up" (GymCue), shown for the rest's last
-    /// seconds; cueSeconds nil: for the whole rest (before an exercise).
-    var cue: String? = nil
-    var cueSeconds: Int? = 10
+    var taken = false
 
+    var reason: String {
+        guard let weight else { return L10n.pick("Váhu nech", "Keep this weight") }
+        return taken ? L10n.tr("Další série") : String(format: L10n.pick("Zkus %@", "Try %@"), weight)
+    }
+}
+
+enum LiveRestInfo {
     /// "−2,5" or "+5" between two weights as shown; nil when they are the same or no numbers.
     static func delta(from: String?, to: String?) -> String? {
         guard let a = from.flatMap(LiftWeight.number), let b = to.flatMap(LiftWeight.number), a != b else { return nil }
@@ -163,81 +166,185 @@ struct LiveRestInfo: Equatable {
     }
 }
 
-/// The rest running now, as a cell under the set just done (or over the next
-/// exercise): the time left in green, what comes next, and a line that fills
-/// along the top as the rest goes. The only clock of the rest on the screen.
-struct LiveRestCell: View {
-    let info: LiveRestInfo
-    let end: Date
-    let total: Int
-    var onKeep: () -> Void = {}
+/// The offered weight on one line: "Try 67.5 kg" and its button.
+struct LiveAdviceLine: View {
+    let advice: LiveAdvice
+    var onRIR: ((Int) -> Void)? = nil
+    let onTake: () -> Void
 
     var body: some View {
-        // Ticks on the rest's own seconds.
-        TimelineView(.periodic(from: end.addingTimeInterval(-TimeInterval(total)), by: 1)) { context in
-            let left = max(0, Int(end.timeIntervalSince(context.date).rounded(.up)))
-            let share = total > 0 ? 1 - Double(left) / Double(total) : 1
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(alignment: .top, spacing: 14) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(verbatim: L10n.tr("Odpočinek")).font(Typo.tiny).foregroundStyle(Palette.muted)
-                        Text(verbatim: TrainingModeView.clock(left)).font(Typo.tabular(.title)).foregroundStyle(Palette.green)
-                            .contentTransition(.numericText(countsDown: true))
-                            .animation(.snappy(duration: 0.25), value: left)
-                    }
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(L10n.f("Pauza, zbývá %@", TrainingModeView.clock(left)))
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(verbatim: info.label).font(Typo.tiny).foregroundStyle(Palette.muted)
-                        HStack(alignment: .firstTextBaseline, spacing: 6) {
-                            Text(verbatim: info.title).font(.title3.weight(.semibold)).monospacedDigit().foregroundStyle(Palette.ink)
-                                .lineLimit(2).minimumScaleFactor(0.7)
-                            if let delta = info.delta {
-                                Text(verbatim: delta).font(Typo.small.weight(.semibold)).monospacedDigit().foregroundStyle(Palette.amber)
-                            }
+        HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 1) {
+                if let rir = advice.rir, let onRIR {
+                    Menu {
+                        GymRIRChoices(selected: rir, onPick: onRIR)
+                    } label: {
+                        HStack(spacing: 4) {
+                            Text(verbatim: "RIR " + GymRIR.text(rir)).font(.subheadline.weight(.semibold))
+                            Image(systemName: "chevron.down").scaledFont(9, weight: .bold, cap: .denseCap)
                         }
+                        .foregroundStyle(TrainingLook.ink)
+                        .contentShape(Rectangle())
+                        .tapTarget(width: 60, height: 22)
                     }
-                    .accessibilityElement(children: .combine)
-                    Spacer(minLength: 0)
-                    if let keep = info.keep {
-                        Button(action: onKeep) {
-                            Text(verbatim: keep).font(Typo.caption.weight(.semibold)).foregroundStyle(Palette.ink).lineLimit(1)
-                                .padding(.horizontal, 10).frame(height: 30)
-                                .overlay { Capsule().stroke(Palette.ink.opacity(0.18), lineWidth: 1) }
-                                .tapTarget(width: 44, height: 30)
-                        }
-                        .buttonStyle(.plain)
-                        .tapTarget(width: 60, height: 30)
-                    }
+                    .accessibilityLabel(L10n.pick("Opakování v rezervě", "Reps in reserve"))
+                    .accessibilityValue(GymRIR.meaning(rir))
                 }
-                let cue: String? = (info.cueSeconds.map { left <= $0 } ?? true) ? info.cue : nil
-                if cue != nil || !info.lines.isEmpty {
-                    Rectangle().fill(Palette.hairline).frame(height: 1)
-                    VStack(alignment: .leading, spacing: 2) {
-                        if let cue {
-                            Text(verbatim: cue).font(Typo.caption.weight(.semibold)).foregroundStyle(Palette.ink)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                        ForEach(info.lines, id: \.self) { line in
-                            Text(verbatim: line).font(Typo.caption).foregroundStyle(Palette.secondary)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                    }
-                }
+                Text(verbatim: advice.reason).font(.caption).monospacedDigit().foregroundStyle(TrainingLook.muted)
             }
-            .padding(12)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Palette.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-            .overlay { RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Palette.cardEdge, lineWidth: 1.5) }
-            .overlay(alignment: .top) {
-                GeometryReader { geo in
-                    Capsule().fill(Palette.green).frame(width: geo.size.width * share, height: 2.5)
-                        .animation(.linear(duration: 1), value: share)
+            Spacer(minLength: 8)
+            if let delta = advice.delta, let weight = advice.weight {
+                Button(action: onTake) {
+                    Text(verbatim: advice.taken ? weight : delta).font(.subheadline.weight(.semibold)).monospacedDigit()
+                        .foregroundStyle(advice.taken ? TrainingLook.onChoice : TrainingLook.onPicked)
+                        .padding(.horizontal, 20).frame(minHeight: 44)
+                        .background(advice.taken ? TrainingLook.choice : TrainingLook.picked, in: Capsule())
                 }
-                .frame(height: 2.5).padding(.horizontal, 14)
-                .accessibilityHidden(true)
+                .buttonStyle(.plain)
+                .accessibilityLabel(advice.taken ? String(format: L10n.pick("Použito %@", "Applied %@"), weight) : String(format: L10n.pick("Zkus %@", "Try %@"), weight))
+                .accessibilityHint(advice.taken ? L10n.tr("Vrátit") : "")
             }
         }
+    }
+}
+
+/// The five answers to "How many more could you do?" in a menu.
+struct GymRIRChoices: View {
+    let selected: Int?
+    let onPick: (Int) -> Void
+
+    var body: some View {
+        Section(L10n.pick("Kolik opakování bys ještě dal?", "How many more could you do?")) {
+            ForEach(GymRIR.choices, id: \.self) { choice in
+                let text = GymRIR.text(choice) + "  " + GymRIR.meaning(choice)
+                Button { onPick(choice) } label: {
+                    if choice == selected { Label(text, systemImage: "checkmark") } else { Text(verbatim: text) }
+                }
+            }
+        }
+    }
+}
+
+/// The rest running now, as a cell under the set just done (or over the next
+/// exercise): the time left, the next set's weight and reps to change right
+/// here, the offered weight, and a line that fills along the top. The only
+/// clock of the rest on the screen.
+struct LiveRestCell: View {
+    let end: Date
+    let total: Int
+    /// "Next set 3".
+    let label: String
+    /// Nil: an exercise without weight.
+    var kg: Binding<String>?
+    var reps: Binding<String>
+    let unit: String
+    var repsHint = ""
+    /// "Lower in 2–3 s, explode up" (GymCue), for the rest's last seconds.
+    var cue: String? = nil
+    var advice: LiveAdvice? = nil
+    /// The weight sheet of a bar or a machine; nil: the number is typed.
+    var onWeight: (() -> Void)? = nil
+    var onRIR: (Int) -> Void = { _ in }
+    var onTake: () -> Void = {}
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .bottom, spacing: 12) {
+                clock
+                Spacer(minLength: 0)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(verbatim: label).font(.caption.weight(.semibold)).foregroundStyle(TrainingLook.muted)
+                    HStack(spacing: 6) {
+                        if let kg {
+                            weight(kg)
+                            Text(verbatim: "×").font(.footnote).foregroundStyle(TrainingLook.muted).accessibilityHidden(true)
+                        }
+                        field(reps, unit: L10n.tr("opak."), hint: repsHint, keyboard: .numberPad, label: L10n.tr("Opakování"))
+                    }
+                }
+            }
+            if let advice, advice.rir != nil {
+                Rectangle().fill(TrainingLook.hairline).frame(height: 1)
+                LiveAdviceLine(advice: advice, onRIR: onRIR, onTake: onTake)
+            }
+        }
+        .padding(.horizontal, 14).padding(.top, 14).padding(.bottom, 10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(TrainingLook.rest, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .overlay { RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(TrainingLook.restEdge, lineWidth: 1).allowsHitTesting(false) }
+        .overlay(alignment: .top) { line }
+    }
+
+    /// Ticks on the rest's own seconds; the fields stay out of it, so a tick never touches the keyboard.
+    private var clock: some View {
+        TimelineView(.periodic(from: end.addingTimeInterval(-TimeInterval(total)), by: 1)) { context in
+            let left = max(0, Int(end.timeIntervalSince(context.date).rounded(.up)))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(verbatim: L10n.tr("Odpočinek")).font(.caption.weight(.semibold)).foregroundStyle(TrainingLook.muted)
+                Text(verbatim: TrainingModeView.clock(left)).font(.system(.largeTitle, weight: .bold)).monospacedDigit().foregroundStyle(TrainingLook.title)
+                    .contentTransition(.numericText(countsDown: true))
+                    .animation(.snappy(duration: 0.25), value: left)
+                if let cue, left <= 10 {
+                    Text(verbatim: cue).font(.caption.weight(.semibold)).foregroundStyle(TrainingLook.ink).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(L10n.f("Pauza, zbývá %@", TrainingModeView.clock(left)))
+        }
+    }
+
+    private var line: some View {
+        TimelineView(.periodic(from: end.addingTimeInterval(-TimeInterval(total)), by: 1)) { context in
+            let share = total > 0 ? min(1, max(0, 1 - end.timeIntervalSince(context.date) / Double(total))) : 1
+            GeometryReader { geo in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(TrainingLook.track)
+                    Capsule().fill(TrainingLook.fill).frame(width: geo.size.width * share).animation(.linear(duration: 1), value: share)
+                }
+            }
+        }
+        .frame(height: 3).padding(.horizontal, 14)
+        .accessibilityHidden(true)
+    }
+
+    @ViewBuilder
+    private func weight(_ kg: Binding<String>) -> some View {
+        if let onWeight {
+            Button(action: onWeight) {
+                HStack(alignment: .firstTextBaseline, spacing: 4) {
+                    Text(verbatim: kg.wrappedValue.nilIfBlank ?? "–").font(.title3.weight(.semibold)).monospacedDigit().foregroundStyle(TrainingLook.ink)
+                    Text(verbatim: unit).font(.caption.weight(.medium)).foregroundStyle(TrainingLook.ink)
+                }
+                .lineLimit(1).minimumScaleFactor(0.6)
+                .modifier(LiveRestField())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(L10n.tr("Váha"))
+            .accessibilityValue(kg.wrappedValue + " " + unit)
+            .accessibilityHint(L10n.tr("Naložit kotouče"))
+        } else {
+            field(kg.weightTyped, unit: unit, hint: "–", keyboard: .decimalPad, label: L10n.tr("Váha"))
+        }
+    }
+
+    private func field(_ text: Binding<String>, unit: String, hint: String, keyboard: UIKeyboardType, label: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 4) {
+            TextField("–", text: text, prompt: Text(verbatim: hint).foregroundStyle(TrainingLook.muted))
+                .keyboardType(keyboard).multilineTextAlignment(.trailing)
+                .font(.title3.weight(.semibold)).monospacedDigit().foregroundStyle(TrainingLook.ink)
+                .accessibilityLabel(label)
+            Text(verbatim: unit).font(.caption.weight(.medium)).foregroundStyle(TrainingLook.ink).fixedSize().accessibilityHidden(true)
+        }
+        .modifier(LiveRestField())
+    }
+}
+
+/// A white field in the rest's cell.
+private struct LiveRestField: ViewModifier {
+    func body(content: Content) -> some View {
+        content.padding(.horizontal, 10).frame(width: 84).frame(minHeight: 44)
+            .background(TrainingLook.restField, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .contentShape(Rectangle())
     }
 }
 
@@ -252,12 +359,9 @@ struct LiveRestButton: View {
         HStack(spacing: 10) {
             side("−15 s", label: "Zkrátit pauzu o 15 sekund") { shift(-15) }
             Button(action: skip) {
-                Text(verbatim: L10n.tr("Přeskočit pauzu")).font(Typo.bodyStrong).foregroundStyle(Palette.onButton)
-                    .lineLimit(1).minimumScaleFactor(0.8)
-                    .frame(maxWidth: .infinity).frame(height: 56)
-                    .background(Palette.button, in: Capsule())
+                Text(verbatim: L10n.tr("Přeskočit pauzu")).lineLimit(1).minimumScaleFactor(0.8)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(TrainingMainButton())
             .accessibilityValue(TrainingModeView.clock(max(0, Int(end.timeIntervalSinceNow))))
             .accessibilityHint(L10n.tr("Ukončí pauzu"))
             side("+15 s", label: "Prodloužit pauzu o 15 sekund") { shift(15) }
@@ -266,22 +370,23 @@ struct LiveRestButton: View {
 
     private func side(_ text: String, label: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Text(verbatim: text).font(Typo.small.weight(.semibold)).foregroundStyle(Palette.ink)
-                .frame(width: 56, height: 56)
-                .chromeGlass(in: Circle())
+            Text(verbatim: text).font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(TrainingLook.green)
+                .lineLimit(1).minimumScaleFactor(0.8).padding(.horizontal, 6)
+                .frame(width: 76, height: 54)
+                .chromeGlass(in: Capsule())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(L10n.tr(label))
     }
 }
 
-/// An exercise's sets (set screen v13): Technique, Check form and History as
-/// glass capsules on top, the table on its card, and under it Each side as a
-/// switch, the planned rest as a button and Add set.
+/// An exercise's sets (approved screen training-set): Settings on the left,
+/// Technique, Check form and History on the right, then the table on its card
+/// with Each side and + Set at its foot.
 struct LiveSetCard<Table: View>: View {
-    /// The name with a fold arrow on top, for an exercise opened in place.
+    /// The name on top, for another exercise opened from the row under the sets.
     var title: String? = nil
-    var onFold: (() -> Void)? = nil
+    var onSettings: () -> Void = {}
     let onHistory: () -> Void
     let onTechnique: () -> Void
     /// Check form (My form's camera); nil where My form is off or can't judge the exercise.
@@ -289,9 +394,8 @@ struct LiveSetCard<Table: View>: View {
     /// Each side on or off; nil: no such switch (a set by sides can't change).
     var sidesOn: Bool? = nil
     var onSides: () -> Void = {}
-    /// "Rest 1:30": the rest planned after the set at hand; nil while a rest runs.
-    var restTitle: String? = nil
-    var onRest: () -> Void = {}
+    /// What the RIR column says, until the first choice in it.
+    var help: String? = nil
     let onAddSet: () -> Void
     var disabled = false
     /// "Cable 1:1 ⌄" on a cable exercise (GymCable).
@@ -299,187 +403,61 @@ struct LiveSetCard<Table: View>: View {
     @ViewBuilder var table: Table
 
     var body: some View {
-        VStack(spacing: 8) {
+        VStack(alignment: .leading, spacing: 8) {
             if let title {
-                Button { onFold?() } label: {
-                    HStack {
-                        Text(title).font(Typo.bodyStrong.weight(.semibold)).foregroundStyle(Palette.ink).lineLimit(2)
-                        Spacer(minLength: 8)
-                        if onFold != nil {
-                            Image(systemName: "chevron.up").font(.footnote.weight(.semibold)).foregroundStyle(Palette.faint)
-                        }
-                    }
-                    .padding(.horizontal, 12).frame(minHeight: 44)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .disabled(onFold == nil)
-                .accessibilityHint(onFold == nil ? "" : L10n.tr("Sbalí cvik"))
+                Text(verbatim: title).font(.headline).foregroundStyle(TrainingLook.ink).lineLimit(2)
+                    .padding(.horizontal, 8).accessibilityAddTraits(.isHeader)
             }
-            if let cable {
-                HStack { cable; Spacer(minLength: 0) }.padding(.horizontal, 8)
-            }
-            // Technique | Check form | History (Petr 2026-12-07).
             HStack(spacing: 8) {
-                capsule(L10n.tr("Technika"), onTechnique)
-                if let onFilm { capsule(L10n.tr("Kontrola"), onFilm) }
-                capsule(L10n.tr("Historie"), onHistory)
-            }
-            table
-                .padding(.vertical, 6).padding(.horizontal, 2)
-                .background(Palette.card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-            HStack(spacing: 8) {
-                if let sidesOn {
-                    Toggle(isOn: Binding(get: { sidesOn }, set: { _ in onSides() })) {
-                        Text(verbatim: L10n.tr("Každá strana")).font(Typo.caption.weight(.medium)).foregroundStyle(Palette.ink).lineLimit(1)
+                word(L10n.pick("Nastavení", "Settings"), onSettings).chromeGlass(in: Capsule())
+                Spacer(minLength: 0)
+                HStack(spacing: 0) {
+                    word(L10n.tr("Technika"), onTechnique)
+                    divider
+                    if let onFilm {
+                        word(L10n.tr("Kontrola"), onFilm)
+                        divider
                     }
-                    .tint(Palette.green)
-                    .fixedSize()
-                    .padding(.horizontal, 12).frame(height: 44)
-                    .chromeGlass(in: Capsule(), interactive: false)
+                    word(L10n.tr("Historie"), onHistory)
                 }
-                if let restTitle {
-                    capsule(restTitle, onRest).accessibilityHint(L10n.tr("Délka pauzy"))
-                } else {
-                    Spacer(minLength: 0)
-                }
-                capsule(L10n.tr("+ Série"), onAddSet).accessibilityLabel(L10n.tr("Přidat sérii"))
-                    .frame(maxWidth: restTitle == nil ? 130 : .infinity)
-            }
-            .disabled(disabled)
-        }
-    }
-
-    private func capsule(_ text: String, _ action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(verbatim: text).font(Typo.caption.weight(.medium)).monospacedDigit().foregroundStyle(Palette.ink)
-                .lineLimit(1).minimumScaleFactor(0.8)
-                .padding(.horizontal, 8)
-                .frame(maxWidth: .infinity, minHeight: 44)
                 .chromeGlass(in: Capsule())
-        }
-        .buttonStyle(.plain)
-    }
-}
-
-/// The slim row over or under the open exercise: "3 done 25:02" in green,
-/// "6 upcoming Next Walking lunge" neutral. A tap unfolds what it holds.
-struct LiveListRow: View {
-    let title: String
-    let detail: String
-    var done = false
-    let open: Bool
-    let toggle: () -> Void
-
-    var body: some View {
-        Button(action: toggle) {
-            HStack(spacing: 8) {
-                Text(verbatim: title).font(Typo.caption.weight(.semibold)).foregroundStyle(Palette.ink)
-                Spacer(minLength: 8)
-                Text(verbatim: detail).font(Typo.caption).monospacedDigit().foregroundStyle(Palette.muted).lineLimit(1)
-                Image(systemName: open ? "chevron.up" : "chevron.down").font(.caption2.weight(.bold)).foregroundStyle(Palette.faint)
             }
-            .padding(.horizontal, 12).frame(minHeight: 44)
-            .background(done ? Palette.greenSoft : Palette.track, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityHint(L10n.tr(open ? "Sbalí seznam" : "Rozbalí seznam"))
-    }
-}
-
-/// An exercise or a part that is done, folded to one green row: "Back squat,
-/// 4 sets in 10:12" with the volume, or "Warm-up, 5 moves in 5:10". A tap
-/// opens it in place.
-struct LiveDoneRow: View {
-    let title: String
-    let detail: String
-    /// The big number on the right: the volume or the part's time.
-    let value: String
-    var unit: String? = nil
-    let open: () -> Void
-
-    var body: some View {
-        Button(action: open) {
-            HStack(spacing: 8) {
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(title).font(Typo.bodyStrong.weight(.semibold)).foregroundStyle(Palette.ink).lineLimit(2)
-                    Text(verbatim: detail).font(Typo.caption).foregroundStyle(Palette.muted).lineLimit(1)
+            VStack(spacing: 0) {
+                table
+                if let help {
+                    Text(verbatim: help).font(.footnote).foregroundStyle(TrainingLook.muted).multilineTextAlignment(.center)
+                        .frame(maxWidth: .infinity).padding(.horizontal, 12).padding(.top, 8)
                 }
-                Spacer(minLength: 8)
-                HStack(alignment: .lastTextBaseline, spacing: 2) {
-                    Text(verbatim: value).font(Typo.number(22)).monospacedDigit().foregroundStyle(Palette.ink)
-                    if let unit { Text(verbatim: unit).font(Typo.tiny).foregroundStyle(Palette.muted) }
-                }
-                Image(systemName: "chevron.down").font(.caption2.weight(.bold)).foregroundStyle(Palette.faint)
-            }
-            .padding(.horizontal, 14).padding(.vertical, 10)
-            .background(Palette.greenSoft, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .overlay { RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Palette.green.opacity(0.35), lineWidth: 1) }
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityElement(children: .combine)
-        .accessibilityHint(L10n.tr("Otevře cvik"))
-    }
-}
-
-/// An exercise still to come (or the one under way while another is open),
-/// folded: its name and "3 × 10, 180 kg", Swap and Technique, the arrow. No
-/// photo (Petr). A tap opens it in place.
-struct LiveFoldedCard: View {
-    let title: String
-    let detail: String
-    /// "Now" in amber on the exercise under way while another one is open.
-    var now = false
-    var onSwap: (() -> Void)? = nil
-    var onTechnique: (() -> Void)? = nil
-    let open: () -> Void
-    /// Under SwipeToDelete: the lift that ends a swipe opens nothing.
-    @Environment(\.swipeTapGate) private var gate
-
-    var body: some View {
-        HStack(spacing: 4) {
-            Button { tapped(open) } label: {
                 HStack(spacing: 8) {
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(title).font(Typo.bodyStrong.weight(.semibold)).foregroundStyle(Palette.ink).lineLimit(2)
-                        Text(verbatim: detail).font(Typo.caption).foregroundStyle(Palette.muted).lineLimit(1)
+                    if let sidesOn {
+                        Toggle(isOn: Binding(get: { sidesOn }, set: { _ in onSides() })) {
+                            Text(verbatim: L10n.tr("Každá strana")).font(.footnote.weight(.medium)).foregroundStyle(TrainingLook.ink).lineLimit(1)
+                        }
+                        .tint(TrainingLook.fill)
+                        .fixedSize()
                     }
-                    Spacer(minLength: 4)
-                    if now {
-                        Text("Teď").font(Typo.caption.weight(.semibold)).foregroundStyle(Palette.amber)
-                    }
+                    if let cable { cable }
+                    Spacer(minLength: 0)
+                    word(L10n.tr("+ Série"), onAddSet).accessibilityLabel(L10n.tr("Přidat sérii"))
                 }
-                .contentShape(Rectangle())
+                .padding(.leading, 12)
+                .disabled(disabled)
             }
-            .buttonStyle(.plain)
-            .accessibilityHint(L10n.tr("Otevře cvik"))
-            if let onSwap { round("arrow.up.arrow.down", label: "Nahradit cvik", action: onSwap) }
-            if let onTechnique { round("info", label: "Technika", action: onTechnique) }
-            Button { tapped(open) } label: {
-                Image(systemName: "chevron.down").font(.caption2.weight(.bold)).foregroundStyle(Palette.faint)
-                    .frame(width: 28, height: 44).contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityHidden(true)
+            .padding(.vertical, 8).padding(.horizontal, 2)
+            .background(TrainingLook.card, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
         }
-        .padding(.leading, 14).padding(.trailing, 6).padding(.vertical, 4)
-        .cardSurface(cornerRadius: 16)
     }
 
-    private func tapped(_ action: () -> Void) {
-        if gate?.lets ?? true { action() }
-    }
+    private var divider: some View { Rectangle().fill(TrainingLook.hairline).frame(width: 1, height: 18).accessibilityHidden(true) }
 
-    private func round(_ systemImage: String, label: String, action: @escaping () -> Void) -> some View {
-        Button { tapped(action) } label: {
-            Image(systemName: systemImage).font(.footnote.weight(.semibold)).foregroundStyle(Palette.secondary)
-                .frame(width: 32, height: 32).background(Palette.track, in: Circle())
-                .frame(width: 44, height: 44).contentShape(Rectangle())
+    private func word(_ text: String, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(verbatim: text).font(.subheadline.weight(.semibold)).foregroundStyle(TrainingLook.green)
+                .lineLimit(1).minimumScaleFactor(0.8)
+                .padding(.horizontal, 14).frame(minHeight: 44)
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(L10n.tr(label))
     }
 }
 
@@ -607,15 +585,6 @@ struct StartCountdown: View {
     }
 }
 
-/// Behind the workout: the gym's paper, and the training mode's own once it is finished.
-struct LiveBackground: View {
-    let finished: Bool
-
-    var body: some View {
-        if finished { TrainingBackground() } else { ScreenBackground(glow: Palette.Glow.gym) }
-    }
-}
-
 /// Under the live workout's pinned buttons (Set done, the rest with ±15 s,
 /// Resume): the list ends above them and fades out behind them, so a card
 /// under the buttons never reads as part of them (617 C6). The last card
@@ -624,7 +593,7 @@ struct LivePinnedBackground: View {
     var body: some View {
         ZStack {
             Rectangle().fill(.ultraThinMaterial)
-            Palette.background.opacity(0.75)
+            TrainingLook.paper.opacity(0.75)
         }
         .padding(.top, -18)
         .mask(LinearGradient(stops: [.init(color: .black.opacity(0), location: 0), .init(color: .black, location: 0.3), .init(color: .black, location: 1)],
