@@ -23,7 +23,9 @@ import {
 } from '../src/household.js';
 import { build } from '../scripts/build-recipes.mjs';
 
-const migrationSql = readFileSync(new URL('../migrations/0041_households.sql', import.meta.url), 'utf8');
+// Today and later: only a running plan is carried into a household.
+const DAY = new Date().toISOString().slice(0, 10);
+const migrationSql = readFileSync(new URL('../migrations/0043_households.sql', import.meta.url), 'utf8');
 const schemaSql = readFileSync(new URL('../staging/schema.sql', import.meta.url), 'utf8');
 
 function setupEnv() {
@@ -32,10 +34,10 @@ function setupEnv() {
   core.sqlite.exec(migrationSql);
   core.sqlite.prepare("INSERT INTO users(id, email, name) VALUES(10, 'petr@example.test', 'Petr'), (20, 'marie@example.test', 'Marie'), (30, 'other@example.test', 'Other')").run();
   core.sqlite.prepare("INSERT INTO dashboard_profile(user_id, id, profile_json) VALUES(10, 1, ?)").run(JSON.stringify({
-    displayName: 'Petr', dietEating: 'everything', dietAvoid: ['mushrooms'], dietStyle: 'balanced', cookOften: 'twice'
+    displayName: 'Petr', dietEating: 'everything', dietAvoid: ['mushrooms'], dietStyle: 'balanced', cookDays: [3, 6]
   }));
   core.sqlite.prepare("INSERT INTO dashboard_profile(user_id, id, profile_json) VALUES(20, 1, ?)").run(JSON.stringify({
-    displayName: 'Marie', dietEating: 'vegetarian', dietAvoid: ['peanuts'], dietStyle: 'balanced', cookOften: 'daily'
+    displayName: 'Marie', dietEating: 'vegetarian', dietAvoid: ['peanuts'], dietStyle: 'balanced', cookDays: [0, 2, 4]
   }));
   core.sqlite.prepare("INSERT INTO dashboard_profile(user_id, id, profile_json) VALUES(30, 1, ?)").run(JSON.stringify({
     displayName: 'Other', dietEating: 'everything', dietAvoid: []
@@ -97,7 +99,7 @@ test('invite flow: create, preview, self-reject, accept, already-in-household 40
   const petr = makeEnv(core, 10), marie = makeEnv(core, 20), other = makeEnv(core, 30);
 
   // Seed a pre-existing meal_plan row on Petr's account before linking.
-  await saveMealPlan(petr.DB, 10, '2026-12-03', { lunch: 'veg_ok1' });
+  await saveMealPlan(petr.DB, 10, DAY, { lunch: 'veg_ok1' });
 
   // Create invite.
   const invRes = await api(petr, 'POST', '/app/api/household/invite', { name: 'Petr' });
@@ -122,7 +124,7 @@ test('invite flow: create, preview, self-reject, accept, already-in-household 40
   const accRes = await api(marie, 'POST', '/app/api/household/accept', { token: inv.token, name: 'Marie', shareAvoid: false });
   assert.equal(accRes.status, 200);
   const acc = await accRes.json();
-  assert.equal(acc.household.cookOften, 'twice');
+  assert.deepEqual(acc.household.cookDays, [3, 6]);
   assert.equal(acc.household.partners[0].name, 'Petr');
   assert.equal(acc.household.partners[0].avoid, null, 'partner avoid stays hidden unless shareAvoid=true');
 
@@ -133,16 +135,16 @@ test('invite flow: create, preview, self-reject, accept, already-in-household 40
   const petrHh = await (await api(petr, 'GET', '/app/api/household')).json();
   assert.equal(petrHh.household.partners[0].name, 'Marie');
   assert.equal(petrHh.household.partners[0].avoid, null);
-  const sharedPlans = await householdMealPlan(core, petrHh.household.id, '2026-12-03');
+  const sharedPlans = await householdMealPlan(core, petrHh.household.id, DAY);
   assert.equal(sharedPlans.lunch, 'veg_ok1');
 
-  // Marie turns on shareAvoid and updates cookOften equally (no admin).
-  const patchRes = await api(marie, 'PATCH', '/app/api/household/me', { shareAvoid: true, cookOften: 'weekly' });
+  // Marie turns on shareAvoid and updates cookDays equally (no admin).
+  const patchRes = await api(marie, 'PATCH', '/app/api/household/me', { shareAvoid: true, cookDays: [6, 6, 9] });
   assert.equal(patchRes.status, 200);
-  assert.equal((await patchRes.json()).household.cookOften, 'weekly');
+  assert.deepEqual((await patchRes.json()).household.cookDays, [6]);
   const petrAfter = await (await api(petr, 'GET', '/app/api/household')).json();
   assert.deepEqual(petrAfter.household.partners[0].avoid, ['peanuts']);
-  assert.equal(petrAfter.household.cookOften, 'weekly');
+  assert.deepEqual(petrAfter.household.cookDays, [6]);
 
   // Already in a household cannot accept another invite (409).
   const otherInv = await (await api(other, 'POST', '/app/api/household/invite', { name: 'Other' })).json();
@@ -179,31 +181,26 @@ test('shared plan: silent combined diet/avoid, consistent picks, shared Swap via
   assert.deepEqual(cleanExtraExclude('Gluten, pOrk, bad token!, usda_sr_legacy:123'), ['gluten', 'pork', 'usda_sr_legacy:123']);
 
   const index = await recipeIndex(rEnv.FOOD_CATALOG_R2);
-  const foodPetr = { date: '2026-12-03', meals: [{ type: 'breakfast', suggestion: { kcal: 400 } }, { type: 'lunch', suggestion: { kcal: 700, carbs: 100 } }] };
-  const freshDay = {};
-  const fresh = planMeals(index, foodPetr, {
-    diet: combined.diet, exclude: combined.exclude, seed: `household:${ctxPetr.id}`,
-    date: '2026-12-03', often: 'twice', stored: {}, dayStored: {}, freshDay
-  });
   // Only veg_ok1 fits vegetarian + no peanuts + no mushrooms + no gluten!
+  const foodPetr = { date: DAY, meals: [{ type: 'breakfast', suggestion: { kcal: 400 } }, { type: 'lunch', suggestion: { kcal: 700, carbs: 100 } }] };
+  const fresh = planMeals(index, foodPetr, { diet: combined.diet, exclude: combined.exclude, seed: `household:${ctxPetr.id}`, date: DAY, often: 'twice', stored: {} });
   assert.equal(foodPetr.meals[1].recipe.id, 'veg_ok1');
-  await saveHouseholdMealPlan(core, ctxPetr.id, '2026-12-03', fresh, 10);
-  await saveHouseholdMealPlan(core, ctxPetr.id, '2026-12-03', freshDay, 10);
+  await saveHouseholdMealPlan(core, ctxPetr.id, DAY, fresh, 10);
 
   // Store privacy-minimal portions for Petr and load them for Marie.
-  await saveHouseholdPortions(core, ctxPetr.id, 10, [{ date: '2026-12-03', meal: 'lunch', recipeId: 'veg_ok1', baseFactor: 1, carbFactor: 1.4 }]);
-  const partnerPortions = await loadPartnerPortions(core, ctxPetr.id, 20, '2026-12-03', '2026-12-03');
-  assert.deepEqual(partnerPortions.get('2026-12-03:lunch').get(10), { recipeId: 'veg_ok1', base: 1, carb: 1.4 });
+  await saveHouseholdPortions(core, ctxPetr.id, 10, [{ date: DAY, meal: 'lunch', recipeId: 'veg_ok1', baseFactor: 1, carbFactor: 1.4 }]);
+  const partnerPortions = await loadPartnerPortions(core, ctxPetr.id, 20, DAY, DAY);
+  assert.deepEqual(partnerPortions.get(`${DAY}:lunch`).get(10), { recipeId: 'veg_ok1', base: 1, carb: 1.4 });
 
   // Marie Swaps lunch via PUT /app/api/recipes/plan; Petr immediately sees the swapped dish.
   const swapReq = new Request('https://aurin.health/app/api/recipes/plan', {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json', Origin: 'https://aurin.health' },
-    body: JSON.stringify({ start: '2026-12-03', meal: 'lunch', id: 'veg_ok2' })
+    body: JSON.stringify({ start: DAY, meal: 'lunch', id: 'veg_ok2' })
   });
   const swapRes = await withLang('cs', () => handleRecipesApi(swapReq, marie, new URL(swapReq.url), { signedIn: true }));
   assert.equal(swapRes.status, 200);
-  assert.equal((await householdMealPlan(core, ctxPetr.id, '2026-12-03')).lunch, 'veg_ok2');
+  assert.equal((await householdMealPlan(core, ctxPetr.id, DAY)).lunch, 'veg_ok2');
 });
 
 test('shopping state & single-device Reminders ownership work for both linked households and solo users', async () => {
@@ -276,7 +273,7 @@ test('health pause strips household avoid & portions; account deletion and cross
   await api(marie, 'POST', '/app/api/household/accept', { token: inv.token, name: 'Marie', shareAvoid: true });
   const ctx = await getUserHouseholdContext(core, 10);
   await syncMemberDiet(core, ctx, 10, { dietEating: 'everything', dietAvoid: ['gluten'], dietStyle: 'balanced' });
-  await saveHouseholdPortions(core, ctx.id, 10, [{ date: '2026-12-03', meal: 'lunch', recipeId: 'veg_ok1', baseFactor: 1, carbFactor: 1.5 }]);
+  await saveHouseholdPortions(core, ctx.id, 10, [{ date: DAY, meal: 'lunch', recipeId: 'veg_ok1', baseFactor: 1, carbFactor: 1.5 }]);
 
   // Health pause clears Marie's avoid & portions while keeping household intact.
   await pauseUserHousehold(core, 10);

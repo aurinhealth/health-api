@@ -5,12 +5,16 @@
 // The carb side has its own servings: a batch weighs it per day (NAVRH.md §2).
 import { L, lang } from './lang.js';
 import { recipeDetail } from './recipes.js';
+import { STAPLES } from './staples-data.js';
 
 export const MAX_ITEMS = 20, MAX_SERVINGS = 64;
+// The week's list of the app: every batch and quick recipe, and the simple meals' foods.
+export const MAX_DISHES = 60, MAX_FOODS = 400;
 // A drained tin gives about 60 % of its weight (a 400 g tin of chickpeas, 240 g; recipe rules).
 export const DRAINED = 0.6;
 export const PANTRY = /\b(cloves?|allspice|bicarbonate of soda|saffron|ground coriander|star anise|chilli powder|ground caraway|cardamom|cayenne|salt|black pepper|pepper, ground|oil|vinegar|cumin|paprika|cinnamon|curry powder|oregano|thyme|bay lea(f|ves)|nutmeg|turmeric|chilli flakes|garam masala|spice|baking (powder|soda)|vanilla|stock cube|bouillon|sugar|cornflour|cornstarch)\b/i;
 const WATER = /^water\b/i;
+const STAPLE = new Map(STAPLES.map(f => [f.k, f]));
 
 // The first section whose words match the English name.
 export const SECTIONS = [
@@ -65,13 +69,27 @@ export function pieceInfo(en, grams) {
   return null;
 }
 
-// The list for parsed items: { sections: [{ key, title, items: [{ k, name, grams }] }], pantry: [{ k, name }] }.
-export async function shoppingList(bucket, index, items) {
+// The app's own request, { dishes: [{ id, servings, carb, todayServings, todayCarb }], foods: [{ k, grams, today }] }; null when it is not that.
+export function shoppingBody(body) {
+  if (!body || typeof body !== 'object') return null;
+  const dishes = body.dishes ?? [], foods = body.foods ?? [];
+  if (!Array.isArray(dishes) || !Array.isArray(foods) || dishes.length > MAX_DISHES || foods.length > MAX_FOODS) return null;
+  const amount = (v, max) => typeof v === 'number' && v >= 0 && v <= max;
+  if (!dishes.every(d => typeof d?.id === 'string' && amount(d.servings, MAX_SERVINGS) && amount(d.carb ?? 0, MAX_SERVINGS)
+    && amount(d.todayServings ?? 0, MAX_SERVINGS) && amount(d.todayCarb ?? 0, MAX_SERVINGS))) return null;
+  if (!foods.every(f => STAPLE.has(f?.k) && amount(f.grams, 50_000))) return null;
+  return { dishes: dishes.map(d => ({ id: d.id, servings: d.servings, carb: d.carb ?? d.servings, todayServings: d.todayServings ?? 0, todayCarb: d.todayCarb ?? 0 })),
+    foods: foods.map(f => ({ k: f.k, grams: f.grams, today: f.today === true })) };
+}
+
+// The list for parsed items: { sections: [{ key, title, items: [{ k, name, grams, today }] }], pantry: [{ k, name }] }.
+// foods: the plain foods of the simple meals. today: how much of it is for today's cooking.
+export async function shoppingList(bucket, index, items, foods = []) {
   index.names ??= new Map(index.ingredients.map(i => [i.k, i]));
   // An ingredient without a catalogue food ("u:" key) comes by its name in the app's language.
   const untracked = new Map(index.ingredients.filter(i => i.k.startsWith('u:')).map(i => [lang() === 'en' ? i.en : i.cs, i.k]));
   const sums = new Map();
-  for (const { id, servings, carb } of items) {
+  for (const { id, servings, carb, todayServings = 0, todayCarb = 0 } of items) {
     const recipe = await recipeDetail(bucket, index, id);
     if (!recipe) continue;
     const base = Math.max(1, Number(recipe.servings_base) || 1);
@@ -80,10 +98,17 @@ export async function shoppingList(bucket, index, items) {
       const known = index.names.get(key), en = known?.en || '', name = known ? (lang() === 'en' ? known.en : known.cs) : item.untracked || item.display || '';
       if (key === 'x:' || WATER.test(en)) continue;
       const grams = (Number(item.grams) || 0) * (component.role === 'carb' ? carb : servings) / base;
-      const row = sums.get(key) || { k: key, name, en, grams: 0 };
+      const row = sums.get(key) || { k: key, name, en, grams: 0, today: 0 };
       row.grams += grams;
+      row.today += (Number(item.grams) || 0) * (component.role === 'carb' ? todayCarb : todayServings) / base;
       sums.set(key, row);
     }
+  }
+  for (const { k, grams, today } of foods) {
+    const food = STAPLE.get(k), row = sums.get(k) || { k, name: lang() === 'en' ? food.en : food.cs, en: food.en, grams: 0, today: 0 };
+    row.grams += grams;
+    if (today) row.today += grams;
+    sums.set(k, row);
   }
   const rows = [...sums.values()].sort((a, b) => a.name.localeCompare(b.name, lang() === 'en' ? 'en' : 'cs'));
   const staple = r => PANTRY.test(r.en) && !/\bin oil\b/i.test(r.en);
@@ -99,6 +124,7 @@ export async function shoppingList(bucket, index, items) {
         k: r.k,
         name: r.name,
         grams: rounded,
+        ...(r.today > 0 ? { today: Math.min(rounded, roundGrams(r.today)) } : {}),
         ...(packs ? { packs } : {}),
         ...(tin ? { tin } : {}),
         ...(piece ? piece : {})

@@ -7,6 +7,7 @@ import { L } from './lang.js';
 import { EATING, cleanAvoid } from './diet.js';
 import { dashboardProfile, shiftDate } from './dashboard-shared.js';
 import { localToday } from './user-time.js';
+import { cleanCookDays, cleanCookMoves } from './cook-days.js';
 import { siteLang } from './site-pages.js';
 import { scriptPolicy } from './web-security.js';
 
@@ -17,10 +18,11 @@ export const recipesOn = env => {
     || (/^\d+$/.test(item) && Number(item) === Number(env?.USER_ID)));
 };
 
-const COOK_OFTEN = ['daily', 'twice', 'weekly'];
 export const MAX_HOUSEHOLD_MEMBERS = 4;
 export const INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 export const MAX_EXTRA_EXCLUDE = 60;
+// Thursday and Sunday, for an account that has not chosen its cook days.
+export const DEFAULT_COOK_DAYS = [3, 6];
 const REMINDERS_MAP_KEY = '__reminders_map__';
 const PLAN_MEALS = ['breakfast', 'lunch', 'dinner', 'snack_am', 'snack_pm', 'snack_late'];
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -38,7 +40,8 @@ export async function ensureHouseholdTables(db) {
   await db.batch([
     db.prepare(`CREATE TABLE IF NOT EXISTS households (
       id TEXT PRIMARY KEY,
-      cook_often TEXT NOT NULL DEFAULT 'twice',
+      cook_days_json TEXT,
+      cook_moves_json TEXT,
       reminders_owner_user_id INTEGER,
       reminders_owner_device TEXT,
       reminders_owner_device_id TEXT,
@@ -120,6 +123,10 @@ export function cleanExtraExclude(raw) {
   return cleanAvoid(arr, MAX_EXTRA_EXCLUDE);
 }
 
+// What the people the user cooks for without an account of their own don't eat.
+// In a header, so it is in no address or log, and it is never stored.
+export const avoidOf = request => cleanExtraExclude(request.headers.get('X-Food-Avoid'));
+
 function parseJsonArray(text) {
   try { const arr = JSON.parse(text || '[]'); return Array.isArray(arr) ? arr.map(String) : []; } catch { return []; }
 }
@@ -150,7 +157,7 @@ export async function getUserHouseholdContext(db, userId) {
   if (!membership?.household_id) return null;
   const hid = membership.household_id;
   const [hh, rows] = await Promise.all([
-    db.prepare('SELECT id, cook_often, reminders_owner_user_id, reminders_owner_device, reminders_owner_device_id, reminders_map_json, created_at FROM households WHERE id = ?').bind(hid).first(),
+    db.prepare('SELECT id, cook_days_json, cook_moves_json, reminders_owner_user_id, reminders_owner_device, reminders_owner_device_id, reminders_map_json, created_at FROM households WHERE id = ?').bind(hid).first(),
     db.prepare('SELECT household_id, user_id, display_name, share_avoid, diet_eating, diet_avoid_json, diet_style, joined_at FROM household_members WHERE household_id = ? ORDER BY joined_at ASC, user_id ASC').bind(hid).all()
   ]);
   if (!hh) return null;
@@ -168,7 +175,8 @@ export async function getUserHouseholdContext(db, userId) {
   const partners = members.filter(m => m.userId !== Number(userId));
   return {
     id: hh.id,
-    cookOften: COOK_OFTEN.includes(hh.cook_often) ? hh.cook_often : 'twice',
+    cookDays: cleanCookDays(parseJsonArray(hh.cook_days_json)) || [],
+    cookMoves: cleanCookMoves(parseJsonObject(hh.cook_moves_json)),
     createdAt: hh.created_at,
     me,
     partners,
@@ -359,7 +367,8 @@ function serializeHousehold(ctx) {
   if (!ctx) return null;
   return {
     id: ctx.id,
-    cookOften: ctx.cookOften,
+    cookDays: ctx.cookDays,
+    cookMoves: ctx.cookMoves,
     me: {
       name: ctx.me.name,
       shareAvoid: ctx.me.shareAvoid
@@ -470,7 +479,8 @@ export async function handleHouseholdApi(request, env, url, session = {}) {
         .bind(env.USER_ID, from).all().catch(() => ({ results: [] }))).results || [];
     }
     const seedPayload = JSON.stringify({
-      cookOften: COOK_OFTEN.includes(profile?.cookOften) ? profile.cookOften : 'twice',
+      cookDays: cleanCookDays(profile?.cookDays) || DEFAULT_COOK_DAYS,
+      cookMoves: cleanCookMoves(profile?.cookMoves),
       dietEating: EATING.includes(profile?.dietEating) ? profile.dietEating : 'everything',
       dietAvoid: cleanAvoid(profile?.dietAvoid),
       dietStyle: profile?.dietStyle || 'balanced',
@@ -550,9 +560,8 @@ export async function handleHouseholdApi(request, env, url, session = {}) {
     const hid = existingInviter?.id || randomId(16);
     const statements = [];
     if (!existingInviter) {
-      const cookOften = COOK_OFTEN.includes(seed.cookOften) ? seed.cookOften : 'twice';
       statements.push(
-        db.prepare('INSERT INTO households(id, cook_often, created_at) VALUES(?,?,?)').bind(hid, cookOften, now),
+        db.prepare('INSERT INTO households(id, cook_days_json, cook_moves_json, created_at) VALUES(?,?,?,?)').bind(hid, JSON.stringify(cleanCookDays(seed.cookDays) || DEFAULT_COOK_DAYS), JSON.stringify(cleanCookMoves(seed.cookMoves)), now),
         db.prepare('INSERT INTO household_members(household_id, user_id, display_name, share_avoid, diet_eating, diet_avoid_json, diet_style, joined_at) VALUES(?,?,?,?,?,?,?,?)')
           .bind(hid, Number(inv.inviter_user_id), cleanName(inv.inviter_name, 'Partner'), 0, EATING.includes(seed.dietEating) ? seed.dietEating : 'everything', JSON.stringify(cleanAvoid(seed.dietAvoid)), seed.dietStyle || 'balanced', now)
       );
@@ -585,9 +594,11 @@ export async function handleHouseholdApi(request, env, url, session = {}) {
       const nextShare = body.shareAvoid !== undefined ? (body.shareAvoid ? 1 : 0) : (ctx.me.shareAvoid ? 1 : 0);
       statements.push(db.prepare('UPDATE household_members SET display_name = ?, share_avoid = ? WHERE household_id = ? AND user_id = ?').bind(nextName, nextShare, ctx.id, env.USER_ID));
     }
-    if (body.cookOften !== undefined) {
-      if (!COOK_OFTEN.includes(body.cookOften)) return json({ message: L('Neplatná frekvence vaření.', 'Invalid cooking frequency.') }, 400);
-      statements.push(db.prepare('UPDATE households SET cook_often = ? WHERE id = ?').bind(body.cookOften, ctx.id));
+    if (body.cookDays !== undefined || body.cookMoves !== undefined) {
+      const days = body.cookDays === undefined ? ctx.cookDays : cleanCookDays(body.cookDays);
+      if (!days) return json({ message: L('Neplatné dny vaření.', 'Invalid cook days.') }, 400);
+      statements.push(db.prepare('UPDATE households SET cook_days_json = ?, cook_moves_json = ? WHERE id = ?')
+        .bind(JSON.stringify(days), JSON.stringify(cleanCookMoves(body.cookMoves === undefined ? ctx.cookMoves : body.cookMoves)), ctx.id));
     }
     if (statements.length) await db.batch(statements);
     const updated = await getUserHouseholdContext(db, env.USER_ID);

@@ -4,7 +4,8 @@
 
 CREATE TABLE IF NOT EXISTS households (
   id TEXT PRIMARY KEY,
-  cook_often TEXT NOT NULL DEFAULT 'twice',
+  cook_days_json TEXT,
+  cook_moves_json TEXT,
   reminders_owner_user_id INTEGER,
   reminders_owner_device TEXT,
   reminders_owner_device_id TEXT,
