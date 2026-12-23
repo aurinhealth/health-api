@@ -28,6 +28,13 @@ final class DrinkShelfTests: XCTestCase {
         XCTAssertEqual(ids, ["water.330", "water.750", "coffee.200"])
     }
 
+    /// Amounts left by an account that signed out are not the next one's buttons.
+    func testAmountsAloneDoNotBringTheOldButtons() {
+        DrinkPrefs.settle(defaults)
+        defaults.set("300,400", forKey: DrinkPrefs.amountsKey("tea"))
+        XCTAssertEqual(ids, ["water.330", "water.750", "coffee.200"])
+    }
+
     func testWhoNeverSetThemKeepsTheOldButtons() {
         defaults.set(7, forKey: AvatarStore.idKey)
         DrinkPrefs.settle(defaults)

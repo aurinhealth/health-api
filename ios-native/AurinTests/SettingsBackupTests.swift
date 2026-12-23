@@ -55,7 +55,12 @@ final class SettingsBackupTests: XCTestCase {
         defaults.set(true, forKey: "remind.water.on")
         defaults.set(true, forKey: DeviceLocation.followKey)
         defaults.set("token", forKey: "push.sentToken")
+        defaults.set("300", forKey: DrinkPrefs.amountsKey("tea"))
+        defaults.set("2026-12-23|lunch", forKey: Reminders.loggedMealsKey)
+        XCTAssertNil(SettingsBackup.current(defaults)[Reminders.loggedMealsKey], "today's meals are no setting")
         SettingsBackup.forget(defaults)
+        XCTAssertNil(defaults.string(forKey: DrinkPrefs.amountsKey("tea")))
+        XCTAssertNil(defaults.string(forKey: Reminders.loggedMealsKey))
         XCTAssertTrue(SettingsBackup.current(defaults).isEmpty)
         XCTAssertEqual(defaults.string(forKey: "push.sentToken"), "token")
     }

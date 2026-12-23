@@ -90,7 +90,8 @@ extension DrinkPrefs {
     static func shelf(_ stored: String? = nil, in defaults: UserDefaults = .standard) -> [DrinkPreset] {
         let saved = decode(stored ?? defaults.string(forKey: shelfKey) ?? "")
         if !saved.isEmpty { return saved }
-        return choseBefore(defaults) ? before(defaults) : firstShelf
+        // The amounts alone can be left from an account that signed out.
+        return defaults.string(forKey: favoritesKey) != nil ? before(defaults) : firstShelf
     }
 
     /// `edited`: in Favorite drinks, where the water's glass is chosen too.
