@@ -240,8 +240,17 @@ struct PlateLoaderSheet: View {
         self.usual = usual
         self.stack = stack
         self.done = done
-        _bar = State(initialValue: PlateBar.saved(exercise) ?? usual)
         _onePeg = State(initialValue: oneSide)
+        // Loaded from the start, so the number does not count up as the sheet opens.
+        let bar = PlateBar.saved(exercise) ?? usual
+        let single = oneSide && bar == .machine
+        let start = startKg.map(LiftWeight.shownValue) ?? bar.weight
+        let plates = PlateLoad.plates(for: single ? start * 2 : start, bar: bar.weight, sizes: PlateLoad.sizes)
+        let made = single ? plates.reduce(0, +) : PlateLoad.total(plates, bar: bar.weight)
+        _bar = State(initialValue: bar)
+        _plates = State(initialValue: plates)
+        // A weight the plates can't make (typed in before) stays as it is.
+        if startKg != nil, abs(made - start) >= 0.01 { _typed = State(initialValue: start) }
     }
 
     private var total: Double { typed ?? sum(plates, on: bar) }
@@ -279,12 +288,6 @@ struct PlateLoaderSheet: View {
             Spacer(minLength: 0)
         }
         .weightSheet(typing: typing != nil)
-        .onAppear {
-            let start = startKg.map(LiftWeight.shownValue) ?? bar.weight
-            plates = loading(start, on: bar)
-            // A weight the plates can't make (typed in before) stays as it is.
-            if startKg != nil, abs(sum(plates, on: bar) - start) >= 0.01 { typed = start }
-        }
         .onChange(of: bar) { old, new in
             // A lighter or heavier bar keeps the weight where the plates can.
             plates = loading(sum(plates, on: old), on: new)

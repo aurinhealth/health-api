@@ -372,6 +372,9 @@ private struct StackPlate: View {
                 UIGraphicsPushContext(ctx)
                 defer { UIGraphicsPopContext() }
                 GearScene.photo(.stack, row, in: CGRect(origin: .zero, size: size), ctx)
+                // The photo's own "40": its window filled from the plain metal beside it, the plate's number goes there.
+                let plain = CGRect(x: row.minX + row.width * 0.594, y: row.minY + row.height * 0.183, width: row.width * 0.175, height: row.height * 0.609)
+                GearScene.photo(.stack, plain, in: CGRect(x: size.width * 0.262, y: size.height * 0.183, width: size.width * 0.175, height: size.height * 0.609), ctx)
                 guard pinned else { return }
                 let box = CGRect(x: size.width * 0.437, y: size.height * 0.16, width: size.width * 0.375, height: size.height * 0.68)
                 let shape = CGMutablePath()

@@ -293,10 +293,19 @@ struct GearSceneView: View {
         TimelineView(.animation(paused: started == nil)) { context in
             let loaded = Self.loading(from: before, to: shown, after: started.map { context.date.timeIntervalSince($0) })
             Canvas { graphics, size in
-                let scale = min(size.width / GearScene.size.width, size.height / GearScene.size.height)
-                graphics.translateBy(x: (size.width - GearScene.size.width * scale) / 2, y: (size.height - GearScene.size.height * scale) / 2)
-                graphics.scaleBy(x: scale, y: scale)
-                graphics.withCGContext { GearScene(kind: kind, plates: loaded).draw(in: $0) }
+                // From edge to edge; in a lower space (the number keys) smaller, from the left
+                // edge. The plates fill 86 % of the photo's height, the rest may be cut.
+                let scale = min(size.width / GearScene.size.width, size.height / (GearScene.size.height * 0.86))
+                let width = GearScene.size.width * scale
+                var scene = graphics
+                scene.translateBy(x: 0, y: (size.height - GearScene.size.height * scale) / 2)
+                scene.scaleBy(x: scale, y: scale)
+                scene.withCGContext { GearScene(kind: kind, plates: loaded).draw(in: $0) }
+                guard width < size.width - 1 else { return }
+                // No hard edge where the photo ends.
+                graphics.blendMode = .destinationOut
+                graphics.fill(Path(CGRect(x: width * 0.85, y: 0, width: width * 0.15 + 1, height: size.height)),
+                              with: .linearGradient(Gradient(colors: [.clear, .black]), startPoint: CGPoint(x: width * 0.85, y: 0), endPoint: CGPoint(x: width, y: 0)))
             }
         }
         .onChange(of: plates) { old, new in

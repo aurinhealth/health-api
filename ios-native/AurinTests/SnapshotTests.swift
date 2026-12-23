@@ -1090,6 +1090,14 @@ final class SnapshotTests: XCTestCase {
         try render("training-weight-dumbbell", height: 633, window: true) {
             HandWeightSheet(title: "Shoulder press", hand: .dumbbell, startKg: 16, rack: HandWeight.dumbbell.rack(pounds: false), done: nothing).background(WeightLook.ground)
         }
+        // The room left over the number keys.
+        try render("training-gear-low", height: 330, window: true) {
+            VStack(spacing: 20) {
+                GearSceneView(kind: .barbell, plates: [20, 2.5]).frame(height: 144)
+                GearSceneView(kind: .tBarRow, plates: [20, 2.5]).frame(height: 144)
+            }
+            .background(WeightLook.ground)
+        }
         try render("training-weight-keys", height: 330, window: true) {
             WeightKeypad(text: .constant("65"), cancel: {}, use: {}).padding(16).background(WeightLook.ground).environment(\.colorScheme, .dark)
         }
