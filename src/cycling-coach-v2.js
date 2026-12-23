@@ -448,8 +448,11 @@ export function buildCyclingCoachV2({date,daily,week,fitness,health,gym,preferen
 
   // The last session of this sport: the loaded weeks reach back 7 to 13 days,
   // the activities read with `returns` 90 (last), so a longer break shows too.
-  const lastDone=returns?.last?.[sport]?diffDays(targetDate,returns.last[sport]):null;
-  const lastRide=[...completedAll.map(a=>diffDays(targetDate,a.date)),lastDone].filter(d=>d!=null&&d>=0).sort((a,b)=>a-b)[0];
+  // A day further ahead (farAhead) counts the days off up to today: the empty days between are not trained yet,
+  // they are no break.
+  const offDate=farAhead?now:targetDate;
+  const lastDone=returns?.last?.[sport]?diffDays(offDate,returns.last[sport]):null;
+  const lastRide=[...completedAll.map(a=>diffDays(offDate,a.date)),lastDone].filter(d=>d!=null&&d>=0).sort((a,b)=>a-b)[0];
   const lastHard=completedAll.filter(hardOf).map(a=>diffDays(targetDate,a.date)).filter(d=>d!=null&&d>=0).sort((a,b)=>a-b)[0];
   // The other sport tires the same legs and heart: a hard run counts before a
   // hard ride (and the other way round) for the 48 h rule and the week's quality.
@@ -470,7 +473,7 @@ export function buildCyclingCoachV2({date,daily,week,fitness,health,gym,preferen
   const firstBack=lastRide!=null&&lastRide>=14;
   const breakGap=firstBack?lastRide:backDays!=null&&backDays>=0?n(returns?.gap?.[sport],0):0;
   const backSessions=firstBack?0:n(returns?.since?.[sport],0);
-  const breakStart=breakGap>=14?new Date(Date.parse(targetDate+"T12:00:00Z")-(breakGap+(firstBack?0:backDays))*864e5).toISOString().slice(0,10):null;
+  const breakStart=breakGap>=14?new Date(Date.parse((firstBack?offDate:targetDate)+"T12:00:00Z")-(breakGap+(firstBack?0:backDays))*864e5).toISOString().slice(0,10):null;
   const elsewhere=Boolean(breakStart&&athleteState?.elsewhere&&athleteState.elsewhere>=breakStart);
   const breakWeek=!elsewhere&&breakGap>=14&&(breakGap>=28?backSessions<3||(backDays??0)<7:backSessions<2);
   const qualityOk=!novice&&(lastHard==null||lastHard>=2)&&!otherRecent&&hardAll7<3&&!(lastRide!=null&&lastRide>=7)&&!breakWeek;
@@ -714,10 +717,11 @@ export function buildCyclingCoachV2({date,daily,week,fitness,health,gym,preferen
   // longest one of the last 30 days, as Frandsen 2025 measured it (R9, Petr
   // 2026-11-26); 30 min after 14 days without a run.
   if(run&&kind!=="race"&&!plannedInfo?.minutes){
-    const within=days=>completedAll.filter(a=>{const d=diffDays(targetDate,a.date);return d!=null&&d>=1&&d<=days;});
+    // A day further ahead looks back from today (offDate), today's own run included.
+    const recent=(date,days)=>{const d=diffDays(offDate,date);return d!=null&&d>=(farAhead?0:1)&&d<=days;},within=days=>completedAll.filter(a=>recent(a.date,days));
     // The coach's week reaches back 7 to 13 days: the 30 days come from
     // sportReturns (coach-pick.js, longestRun), read with the breaks.
-    const lastRun=returns?.last?.run?diffDays(targetDate,returns.last.run):null,ran=within(14).length||(lastRun!=null&&lastRun>=1&&lastRun<=14);
+    const ran=within(14).length||Boolean(returns?.last?.run&&recent(returns.last.run,14));
     // R6: the main race does not count as the longest run.
     const raceDay=focus?.pastRace?.date,notRace=d=>d!==raceDay;
     const fromReturns=Array.isArray(returns?.runs)?Math.max(0,...returns.runs.filter(r=>notRace(r.day)).map(r=>n(r.minutes,0))):n(returns?.longestRun,0);
