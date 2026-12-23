@@ -332,6 +332,14 @@ extension APIClient {
         return page.recipes
     }
 
+    /// The library's recipes with these words, for the search in My recipes.
+    func recipes(matching text: String) async throws -> [PlannedDish] {
+        var allowed = CharacterSet.alphanumerics
+        allowed.insert(charactersIn: "-_")
+        let page: RecipePage = try await get("/app/api/recipes?limit=20&q=" + (text.addingPercentEncoding(withAllowedCharacters: allowed) ?? ""))
+        return page.recipes
+    }
+
     func recipeMarks() async throws -> RecipeMarks { try await get("/app/api/recipes/marks") }
 
     /// "saved", "hidden" or nil (no mark).

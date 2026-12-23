@@ -87,6 +87,18 @@ enum AppRoute: Hashable {
     case journalItem(String, String)
     /// Food → Week: the week's energy, its balance and water.
     case foodWeek
+    /// Food → Meals this week and what opens from it (Screens/Household).
+    case mealWeek
+    case mealPlan
+    case mealPlanSetup
+    case shoppingList
+    case myRecipes
+    /// A planned meal by its day and type.
+    case plannedMeal(String, String)
+    /// A dish picked in Swap or My recipes, before it takes a meal.
+    case dishPreview(DishPreview)
+    /// A link that shares the meal plan (aurin.health/h/<token>).
+    case householdInvite(String)
     /// The running plan, from "Otevřít plán" under a plan the coach started.
     case trainingPlan
     /// Training → Choose a plan: the four goals (ChoosePlanView.swift).
@@ -107,6 +119,7 @@ enum AppRoute: Hashable {
         switch self {
         case .readiness, .sleep, .sleepDebt, .metric, .weight, .cycle, .aurinAge: return .health
         case .sleepSettings, .dayReview, .steps, .strain, .recoveryTime, .stretch, .coachPick, .journal, .journalImpact, .journalItem: return .today
+        case .mealWeek, .mealPlan, .mealPlanSetup, .shoppingList, .myRecipes, .plannedMeal, .dishPreview, .householdInvite: return .food
         default: return .training
         }
     }
@@ -141,6 +154,10 @@ enum AppRoute: Hashable {
     init?(url: URL) {
         let parts = url.pathComponents.filter { $0 != "/" }
         if url.scheme == "https", Self.linkHosts.contains(url.host() ?? "") {
+            if parts.count == 2, parts[0] == "h", Self.isInvite(parts[1]) {
+                self = .householdInvite(parts[1])
+                return
+            }
             guard parts.count == 2, parts[0] == "t", Self.isShareId(parts[1]) else { return nil }
             self = .sharedWorkout(parts[1])
             return
@@ -178,6 +195,8 @@ enum AppRoute: Hashable {
         case "journal": self = .journal(parts.count > 1 && Self.isDay(parts[1]) ? parts[1] : AppModel.shift(AppModel.localDate(Date()), by: -1) ?? AppModel.localDate(Date()))
         case "my-workouts": self = .myWorkouts
         case "friend-workouts": self = .friendWorkouts
+        case "meals": self = .mealWeek
+        case "household" where parts.count > 1 && Self.isInvite(parts[1]): self = .householdInvite(parts[1])
         case "share" where parts.count > 1 && Self.isShareId(parts[1]): self = .sharedWorkout(parts[1])
         default: return nil
         }
@@ -191,6 +210,11 @@ enum AppRoute: Hashable {
     /// A muscle's id in /app/api/muscles: lower-case letters and underscores (upper_back).
     static func isMuscleId(_ id: String) -> Bool {
         !id.isEmpty && id.count <= 40 && id.allSatisfy { $0.isASCII && ($0.isLowercase || $0.isNumber || $0 == "_") }
+    }
+
+    /// An invitation's token: letters and digits (src/household.js randomId).
+    static func isInvite(_ token: String) -> Bool {
+        (12...64).contains(token.count) && token.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber) }
     }
 
     /// A link's id: ten letters and digits (src/workout-templates.js).
@@ -235,6 +259,14 @@ struct RouteScreen: View {
             if let training = model.training { ZonesDetailView(training: training) } else { LoadingScreen { await model.refreshTraining() } }
         case .steps: StepsPage()
         case .foodWeek: FoodWeekView()
+        case .mealWeek: MealsWeekView()
+        case .mealPlan: MealPlanView()
+        case .mealPlanSetup: MealPlanSetupView()
+        case .shoppingList: ShoppingListView()
+        case .myRecipes: MyRecipesView()
+        case .plannedMeal(let date, let meal): PlannedMealView(date: date, meal: meal)
+        case .dishPreview(let preview): PlannedMealView(date: preview.date, meal: preview.meal, preview: preview)
+        case .householdInvite(let token): HouseholdInviteView(token: token)
         case .strain: StrainDetailView()
         case .strainDay(let date): StrainDetailView(date: date)
         case .recoveryTime: RecoveryTimeView()

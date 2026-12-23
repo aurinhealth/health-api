@@ -107,7 +107,8 @@ struct FoodContent: View {
     /// The Today card's row: the next meal still empty with what is left for it.
     /// The server gives a meal's suggestion only while it is still ahead.
     private var nextMeal: FoodSnapshot.Meal? {
-        food.meals.first { $0.entries.isEmpty && ($0.suggestion?.kcal ?? 0) > 0 }
+        // A box moved from lunch to dinner shows where it will be eaten.
+        (food.cooking == nil ? food : MealPlanStore.shared.arranged(food)).meals.first { $0.entries.isEmpty && ($0.suggestion?.kcal ?? 0) > 0 }
     }
     var scan: () -> Void = {}
     @Environment(\.tabActions) private var actions
@@ -191,7 +192,9 @@ struct FoodContent: View {
         switch kind {
         case .foodDay:
             VStack(spacing: 12) {
-                FoodHero(food: food, next: nextMeal, add: { add($0.type) }, setTarget: actions.settings)
+                FoodHero(food: food, next: nextMeal, add: addNext, setTarget: actions.settings)
+                // Only where the meal plan is on (src/cook-plan.js).
+                if food.cooking != nil { MealsWeekRow(food: food) }
                 FoodActions(start: { start(quickMeal, $0) }, scan: scan)
             }
             .padding(.top, 10)
@@ -237,6 +240,12 @@ struct FoodContent: View {
         }
     }
 
+    /// A planned meal is logged as it was planned, with Undo; without a plan the user picks the food.
+    private func addNext(_ meal: FoodSnapshot.Meal) {
+        guard !model.demo, meal.recipe != nil || meal.simple != nil else { return add(meal.type) }
+        MealPlanStore.shared.log(model, meal, date: food.date)
+    }
+
     /// The meal a food goes to when none was picked: this time's, on another day the last one.
     private var quickMeal: String {
         food.date == AppModel.localDate(Date()) ? MealSlot.now(slots: food.mealSlots) : (food.mealSlots?.last ?? "dinner")
@@ -244,6 +253,13 @@ struct FoodContent: View {
 
     private var meals: some View {
         VStack(alignment: .leading, spacing: 0) {
+            if food.cooking != nil {
+                HStack(spacing: 8) {
+                    SoftButton(title: "Přidat jídlo", onCard: false) { add(quickMeal) }
+                    SoftButton(title: "Moje recepty", onCard: false) { model.push(.myRecipes) }
+                }
+                .padding(.top, 8)
+            }
             HStack(alignment: .firstTextBaseline) {
                 SectionLabel(text: "Jídla")
                 Spacer()
@@ -988,8 +1004,11 @@ struct NextMealRow: View {
     let meal: FoodSnapshot.Meal
     let add: (FoodSnapshot.Meal) -> Void
 
+    /// The meal plan says what it is (Screens/Household).
+    private var planned: Bool { meal.recipe != nil || meal.simple != nil }
+
     private var detail: String {
-        let kcal = ((meal.suggestion?.kcal ?? 0) / 10).rounded() * 10
+        let kcal = (((planned ? meal.recipe?.eatKcal ?? meal.simple?.kcal : nil) ?? meal.suggestion?.kcal ?? 0) / 10).rounded() * 10
         return [(MealTimes.chosen(meal.type) ?? meal.time).nilIfBlank, L10n.f("kolem %@ kcal", Fmt.int(kcal))].compactMap { $0 }.joined(separator: ", ")
     }
 
@@ -1003,9 +1022,9 @@ struct NextMealRow: View {
 
     private var label: some View {
         HStack(spacing: 10) {
-            FoodThumb(name: "")
+            if planned { FoodCluster(names: MealLook.foods(meal), size: 48) } else { FoodThumb(name: "") }
             VStack(alignment: .leading, spacing: 3) {
-                Text(verbatim: meal.label).scaledFont(15, weight: .semibold).foregroundStyle(Palette.ink)
+                Text(verbatim: planned ? MealLook.title(meal) : meal.label).scaledFont(15, weight: .semibold).foregroundStyle(Palette.ink)
                 Text(verbatim: detail).scaledFont(13).foregroundStyle(Palette.muted)
             }
             .fixedSize(horizontal: false, vertical: true)

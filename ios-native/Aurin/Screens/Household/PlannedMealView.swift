@@ -388,14 +388,14 @@ struct SwapSheet: View {
     }
 
     private func row(_ choice: DishPreview) -> some View {
-        let minutes = choice.dish?.minutes ?? choice.simple?.minutes, kcal = choice.dish?.kcal ?? choice.simple?.kcal
+        let minutes = choice.dish?.minutes ?? choice.simple?.minutes, kcal = choice.dish?.eatKcal ?? choice.simple?.kcal
         return HStack(spacing: 12) {
             FoodCluster(names: choice.dish.map { $0.plate ?? [$0.title] } ?? choice.simple?.foods.map(\.name) ?? [], size: 46)
             VStack(alignment: .leading, spacing: 5) {
                 Text(verbatim: choice.title).scaledFont(16, weight: .semibold).foregroundStyle(Palette.ink)
                 Text(verbatim: [minutes.map { Fmt.duration($0) }, kcal.map { Fmt.int($0) + " kcal" }].compactMap { $0 }.joined(separator: ", "))
                     .scaledFont(14).foregroundStyle(Palette.muted)
-                MacroLine(carbs: choice.dish?.carbs ?? choice.simple?.carbs, protein: choice.dish?.protein ?? choice.simple?.protein, fat: choice.dish?.fat ?? choice.simple?.fat)
+                MacroLine(carbs: choice.dish?.eatCarbs ?? choice.simple?.carbs, protein: choice.dish?.eatProtein ?? choice.simple?.protein, fat: choice.dish?.eatFat ?? choice.simple?.fat)
             }
             .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)

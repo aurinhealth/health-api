@@ -22,7 +22,7 @@ final class MealPlanStore {
     private(set) var swapped: Set<String> = []
     /// My share of a box when I set its weight: "2026-10-09:lunch" → factor.
     private(set) var shares: [String: Double] = [:]
-    private static let swappedKey = "meals.swapped.v1", sharesKey = "meals.shares.v1"
+    private static let swappedKey = "meals.swapped.v1", sharesKey = "meals.shares.v1", invitedKey = "meals.invited.v1"
 
     let people: HouseholdPeople
     private let defaults: UserDefaults
@@ -50,6 +50,11 @@ final class MealPlanStore {
             if let answer = await shared {
                 household = answer.household
                 inviteURL = answer.pendingInvite.flatMap { URL(string: $0.url) }
+                // They joined with their own account: the person kept on this phone would count twice.
+                if household?.partners.isEmpty == false, let id = defaults.string(forKey: Self.invitedKey) {
+                    if let person = people.people.first(where: { $0.id.uuidString == id }) { people.remove(person) }
+                    defaults.removeObject(forKey: Self.invitedKey)
+                }
             }
             week = fresh
             revision = asked
@@ -82,6 +87,7 @@ final class MealPlanStore {
         revision = -1
         defaults.removeObject(forKey: Self.swappedKey)
         defaults.removeObject(forKey: Self.sharesKey)
+        defaults.removeObject(forKey: Self.invitedKey)
     }
 
     /// For the tests' pictures and the demo.
@@ -223,9 +229,11 @@ final class MealPlanStore {
         } catch { return error.localizedDescription }
     }
 
-    func invite(_ model: AppModel) async throws -> URL {
+    /// `person`: whom on this phone the link is for; they give way to the account once it joins.
+    func invite(_ model: AppModel, person: HouseholdPerson? = nil) async throws -> URL {
         let url = try await model.api.inviteToHousehold(name: myName)
         inviteURL = url
+        if let person { defaults.set(person.id.uuidString, forKey: Self.invitedKey) }
         return url
     }
 
