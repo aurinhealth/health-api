@@ -58,6 +58,11 @@ test('headlines from the share done, Czech, and a week still going', () => {
   assert.equal(withLang('cs', () => weekSummary({ start: START, today: SUNDAY, days, sleep }).sleep.text), 'Spal jsi v průměru 7 h 5 min, asi o 20 min méně než obvykle.');
   const wed = withLang('en', () => weekSummary({ start: START, today: '2026-11-11', days }));
   assert.deepEqual([wed.workouts.done, wed.workouts.planned, wed.missed.length], [3, 3, 0]);
+  // Sunday's own session still to do: neither missed nor done.
+  const open = days.filter(d => !['2026-11-12', '2026-11-15'].includes(d.date)).concat(day('2026-11-15', [plan(9, 'Swim')]));
+  const sunday = withLang('en', () => weekSummary({ start: START, today: SUNDAY, days: open }));
+  assert.equal(sunday.headline, '4 of 5 planned workouts done so far.');
+  assert.deepEqual([sunday.missed.length, sunday.stoodOut.note], [0, null]);
   assert.equal(withLang('en', () => weekSummary({ start: START, today: SUNDAY, days: [] })).headline, 'No workouts this week.');
   assert.equal(weekSummary({ start: START, today: SUNDAY, days: [] }).sleep, null);
 });

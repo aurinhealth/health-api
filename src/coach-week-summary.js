@@ -71,14 +71,13 @@ function totals(days, gymSets = 0) {
   return { done: sports.reduce((n, s) => n + s.done, 0), planned: sports.reduce((n, s) => n + s.planned, 0), minutes: sports.reduce((n, s) => n + s.minutes, 0), sports };
 }
 
-// A planned session whose day has no done workout of its sport, before today.
-function missedOf(days, today) {
-  // Today's session can still be done: only the days before count as missed.
-  return days.filter(d => d.date < today).flatMap(d => {
-    const sports = new Set(done(d).map(sportOf));
-    return planned(d).filter(p => !sports.has(sportOf(p))).map(p => ({ date: d.date, sport: sportOf(p), name: String(p.name || '').slice(0, 80) || null }));
-  });
-}
+// The planned sessions whose day has no done workout of their sport.
+const openOf = days => days.flatMap(d => {
+  const sports = new Set(done(d).map(sportOf));
+  return planned(d).filter(p => !sports.has(sportOf(p))).map(p => ({ date: d.date, sport: sportOf(p), name: String(p.name || '').slice(0, 80) || null }));
+});
+// Today's session can still be done: only the days before count as missed.
+const missedOf = (days, today) => openOf(days.filter(d => d.date < today));
 
 const avg = list => list.length ? Math.round(list.reduce((n, x) => n + x, 0) / list.length) : null;
 function sleepOf(sleep, start, end) {
@@ -93,10 +92,11 @@ function sleepOf(sleep, start, end) {
 }
 
 // The share of the plan done: planned sessions minus the missed ones (an extra
-// unplanned run does not make up a missed tempo run).
-function headline({ done: total, planned: of }, missed) {
-  const n = of ? Math.max(0, of - missed) : total;
+// unplanned run does not make up a missed tempo run) and today's still to do.
+function headline({ done: total, planned: of }, missed, waiting) {
+  const n = of ? Math.max(0, of - missed - waiting) : total;
   if (!of) return n ? L(`Tento týden ${n} ${n === 1 ? 'trénink' : n < 5 ? 'tréninky' : 'tréninků'}.`, `${n} ${n === 1 ? 'workout' : 'workouts'} this week.`) : L('Tento týden bez tréninku.', 'No workouts this week.');
+  if (waiting) return L(`Zatím hotovo ${n} z ${of} plánovaných tréninků.`, `${n} of ${of} planned workouts done so far.`);
   if (n >= of) return L('Všechny plánované tréninky hotové.', 'Every planned workout done.');
   if (n * 3 >= of * 2) return L(`Dobrý týden, hotovo ${n} z ${of} plánovaných tréninků.`, `Good week: ${n} of ${of} planned workouts done.`);
   return L(`Lehčí týden, než byl plán: hotovo ${n} z ${of}.`, `A lighter week than planned: ${n} of ${of} done.`);
@@ -117,7 +117,7 @@ function ordinalRepeat(count, weekdayNom) {
   return L(`${capFirst(weekdayNom)}, ${csOrd} za poslední čtyři týdny`, `${weekdayNom}, the ${enOrd} ${weekdayNom} in four weeks`);
 }
 
-function buildStoodOut({ start, today, week, historyDays = [], missed = [], prefs = null, gymSets = 0 }) {
+function buildStoodOut({ start, today, week, historyDays = [], missed = [], waiting = 0, prefs = null, gymSets = 0 }) {
   const daysBack = historyDays.length ? historyDays : week;
   // 1. Went well (up to 2 notable workouts from this week).
   const completed = week.flatMap(d => done(d).map(a => ({ date: d.date, raw: a, compact: compactActivity(a), sport: sportOf(a), minutes: minutesOf(a) })));
@@ -215,7 +215,7 @@ function buildStoodOut({ start, today, week, historyDays = [], missed = [], pref
     note = L('Vynechaný trénink nedoháním. Jeden vynechaný trénink plán nemění.', "I won't make up the missed workout. One missed session does not change the plan.");
   } else if (missedItems.length > 1) {
     note = L('Vynechané tréninky nedoháníme. Důležitý je další týden v klidu.', "We won't make up missed sessions. What matters is keeping next week steady.");
-  } else if (completed.length > 0) {
+  } else if (completed.length > 0 && !waiting) {
     note = L('Všechno podle plánu, tělo to zvládlo bez mezer.', 'Everything went to plan with no missed sessions.');
   }
 
@@ -281,18 +281,19 @@ export function weekSummary({ start, today, days = [], sleep = [], load = null, 
   const end = shiftDate(start, 6), last = today < end ? today : end;
   const week = days.filter(d => d?.date >= start && d.date <= last), before = days.filter(d => d?.date >= shiftDate(start, -7) && d.date < start);
   const now = totals(week, gymSets), was = before.length ? totals(before) : null, missed = missedOf(week, today);
+  const waiting = openOf(week.filter(d => d.date === today)).length;
   const loadLabel = load?.level ? capFirst(loadLevelLabel(load.level)) : null;
-  const stoodOut = buildStoodOut({ start, today, week, historyDays: historyDays.length ? historyDays : days, missed, prefs, gymSets });
+  const stoodOut = buildStoodOut({ start, today, week, historyDays: historyDays.length ? historyDays : days, missed, waiting, prefs, gymSets });
   const subline = stoodOut.recurring
     ? L(`Jedna věc k úpravě: ${stoodOut.recurring.weekdayName}.`, `One thing to fix: ${stoodOut.recurring.weekdayName}.`)
-    : focus?.event?.date && now.done > 0 && !missed.length
+    : focus?.event?.date && now.done > 0 && !missed.length && !waiting
       ? L(`Jdeš podle plánu na ${focus.event.date}.`, `You are on track for ${focus.event.date}.`)
       : null;
 
   return {
     start,
     end,
-    headline: headline(now, missed.length),
+    headline: headline(now, missed.length, waiting),
     ...(subline ? { subline } : {}),
     workouts: { done: now.done, planned: now.planned, ...(was ? { was: { done: was.done, planned: was.planned } } : {}) },
     minutes: { total: now.minutes, ...(was ? { was: was.minutes } : {}) },
