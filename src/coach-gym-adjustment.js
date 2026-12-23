@@ -153,12 +153,13 @@ export function extendGymPlan(gym,minutes,memories=[],broken=[]){
 
 // Does the asked focus change the day's plan ("Dneska jen horní polovinu")?
 // upper: the plan has legs; lower: it has upper-body work; named muscle
-// groups: one of them is not in it yet. Core counts for neither half.
+// groups: one of them is not in it yet, or (without) the plan trains one that
+// was left out ("celé tělo, ale bez nohou"). Core counts for neither half.
 const LEGS=['quads','hamstrings','hips','calves'],CORE=['abs','obliques','lower_back'];
-export function focusChanges(values,{focus=null,muscles=[]}={}){
+export function focusChanges(values,{focus=null,muscles=[],without=false}={}){
   let parsed;try{parsed=parseStrengthPlan(values);}catch{return false;}
   const groups=new Set(parsed.rows.filter(r=>r.type==='WORK').flatMap(r=>Object.keys(FOCUS_GROUPS).filter(g=>FOCUS_GROUPS[g].exercises.includes(r.exercise))));
-  if(muscles.length)return muscles.some(g=>FOCUS_GROUPS[g]&&!groups.has(g));
+  if(muscles.length)return muscles.some(g=>FOCUS_GROUPS[g]&&!groups.has(g))||without&&[...groups].some(g=>!muscles.includes(g));
   const legs=LEGS.some(g=>groups.has(g)),upper=[...groups].some(g=>!LEGS.includes(g)&&!CORE.includes(g));
   // A plan of neither half (core only) changes with either.
   if(focus==='upper')return legs||!upper;

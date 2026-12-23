@@ -38,6 +38,8 @@ export const COACH_ACTION_FORMAT={type:'json_schema',name:'coach_reply',strict:t
 export const ACTION_INSTRUCTIONS=actionInstructions();
 // Words the athlete must have used before the coach may propose Sick or Injured.
 export const SICK_WORDS=/nemoc|horeč|horec|sick|chřip|chrip|nachl|rým|covid|vir[oó]z|viros|teplot|\bill\b|illness|unwell|fever|\bflu\b|\bcold\b|virus|sore throat|temperature/i;
+// "Mám 38,2." is a fever without the word (coach trap test 2026-12-23).
+const FEVER_READING=/(?<![\d.,])(?:3[89]|4[01])(?:[.,]\d(?!\d)(?!\s*(?:km|kg|h(?!\p{L})|min|%))|\s*°)/iu;
 export const INJURY_WORDS=PAIN_WORDS;
 // The multi-week plans the coach can start (training-plans.js), as the coach sees them.
 // A plan whose sports the athlete picks (multisport without a race) starts in the app, not from the coach.
@@ -252,7 +254,10 @@ export function validateCoachActions(actions,context,today,{userInitiated=false}
   const out=new Array(list.length);
   const taken=()=>out.flat().filter(Boolean);
   for(const i of [...list.keys()].sort((i,j)=>first(list[i])-first(list[j])||i-j))out[i]=check(list[i]);
-  const kept=out.flat();
+  // A gym session the check dropped takes the rest of the plan it was to replace
+  // with it: the rest alone would leave the day with no gym at all.
+  const lost=new Set(list.filter((a,i)=>a?.type==='workout'&&a.sport==='gym'&&!out[i].length).map(a=>a.date));
+  const kept=out.flat().filter(a=>!(a.type==='rest'&&a.sport==='gym'&&lost.has(a.date)&&!holdBackToday(context)&&!unwellNow(context.userMessage)));
   // A new ride or run on a day the plan has one of the same sport replaces it:
   // without the coach's rest or move the calendar would hold two (Coach
   // evaluation run 18, S26), so its rest comes with the card.
@@ -379,7 +384,7 @@ export function validateCoachActions(actions,context,today,{userInitiated=false}
     }
     if(a.type==='status'&&Object.hasOwn(ATHLETE_STATUSES,a.status)){
       const words=[context.userMessage,...(context.conversation||[]).filter(t=>t.role==='user').map(t=>t.content)].join(' ');
-      if(a.status==='sick'&&!SICK_WORDS.test(words))return [];
+      if(a.status==='sick'&&!SICK_WORDS.test(words)&&!FEVER_READING.test(words))return [];
       if(a.status==='injured'&&!INJURY_WORDS.test(words))return [];
       const until=a.status!=='active'&&validDay(a.statusUntil)&&a.statusUntil>today?a.statusUntil:null;
       return [{type:'status',status:a.status,reason,...(until?{statusUntil:until}:{})}];
@@ -387,7 +392,7 @@ export function validateCoachActions(actions,context,today,{userInitiated=false}
     if(['move','rest'].includes(a.type)){
       const since=new Date(Date.parse(today+'T12:00:00Z')-86400000).toISOString().slice(0,10);
       const signals=[context.userMessage,...(context.athleteFeedback||[]).filter(f=>f.date&&f.date>=since&&f.date<=today).map(f=>f.notes)].join(' ');
-      const requestedRest=/(?:odpoč|pauz|zruš|zrus|volno|vynech|nemoc|horeč|horec|bolest|bolí|zran|\brest\b|\bbreak\b|cancel|skip|day off|\bsick|\bill\b|fever|\bpain|\bhurt|injur)/i.test(signals);
+      const requestedRest=/(?:odpoč|pauz|zruš|zrus|volno|vynech|nemoc|horeč|horec|bolest|bolí|zran|\brest\b|\bbreak\b|cancel|skip|day off|\bsick|\bill\b|fever|\bpain|\bhurt|injur|swollen|swelling|gave way|otek|otéka|oteče|podlom)/i.test(signals);
       if(a.type==='rest'&&gymAdjustmentRequest(context.userMessage||'',context.appContext)&&!requestedRest&&!trainingStatus(context.athleteState).paused&&context.cyclingCoachV2?.readiness?.status!=='red')return [];
       const event=events.get(String(a.eventId));
       if(!event||event.date<today||!String(a.eventId).startsWith('planned:'))return [];
@@ -440,7 +445,9 @@ export function validateCoachActions(actions,context,today,{userInitiated=false}
         let planDate=null;try{planDate=context.gymPlan?.values?.length?parseStrengthPlan(context.gymPlan.values).date:null;}catch{}
         if(planDate&&planDate===a.date){
           const values=context.gymPlan.values;
-          if(context.chatV1&&replaceAsked(context.userMessage)&&focusChanges(values,{focus,muscles}))return planStarted(values)?[]:[{...session,replace:{source:values}}];
+          // The coach's own rest of that plan in the same answer says "instead of it" too.
+          const paired=list.some(x=>x?.type==='rest'&&events.get(String(x.eventId))?.date===a.date&&eventSport(events.get(String(x.eventId)))==='gym');
+          if(context.chatV1&&(replaceAsked(context.userMessage)&&focusChanges(values,{focus,muscles})||paired&&focusChanges(values,{focus,muscles,without:true})))return planStarted(values)?[]:[{...session,replace:{source:values}}];
           // Lighter or heavier weights of the same plan (Chat v1), not another length.
           // Cut to the asked length first, then the weights (review of #1091).
           const trimmed=trimGymPlan(values,a.minutes,{parts:routineMinutes(values)}),load=context.chatV1?gymLoadAsked(context.userMessage):0,base=trimmed?.values||values,scaled=load?scalePlanLoads(base,load):null;

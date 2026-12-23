@@ -47,7 +47,7 @@ import {buildHealth} from './app-health.js';
 import {buildHealthSeries,SERIES_METRICS,SERIES_RANGES} from './health-series.js';
 import {seriesRows} from './health-series-store.js';
 import {buildWeightSeries} from './weight-trend.js';
-import {historyFacts,asksHistory} from './coach-history.js';
+import {historyFacts,historyWanted} from './coach-history.js';
 import {translateMemories} from './memory-translate.js';
 import {vo2maxView,aurinAgeView,estimatePoints,profileAge,withNorm,fitnessNormOf} from './health-estimates.js';
 import {buildDays,DAYS_MAX} from './app-days.js';
@@ -3736,7 +3736,7 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       if(task!=='simple'){
         ctx.waitUntil(reconcileWorkoutLibraryCompletions(env,ctx,internalAuth).catch(error=>console.error('Assistant reconciliation failed',error.message)));
         // Started alongside the other reads, awaited where its step shows.
-        const historyLoading=asksHistory(message)?coachHistory(env,ctx,internalAuth,date).catch(error=>{console.error('Coach history failed',error.message);return null;}):null;
+        const historyLoading=historyWanted(message,conversation)?coachHistory(env,ctx,internalAuth,date).catch(error=>{console.error('Coach history failed',error.message);return null;}):null;
         const [loaded,athleteFeedback,notes,prefs,blockHistory,thresholds,earlierProposals]=await Promise.all([
           loadCoachInputs(env,ctx,internalAuth,date,{performance:true}),recentWorkoutFeedback(env.DB,shiftDate(date,-28)),listReflections(env.DB,{limit:5}).catch(()=>[]),
           getWeekPlan(env.DB,date).then(async prefs=>({...prefs,weather:task==='adjustment'?null:await weekForecast(env,ctx,prefs.location,mondayOfDate(date))})),
