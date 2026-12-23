@@ -72,7 +72,7 @@ enum GymSessionMath {
     }
 
     /// The rows of the sets to come whose weight or reps were typed in ahead.
-    struct Typed: Equatable {
+    struct Typed: Codable, Equatable {
         var kg: Set<Int> = []
         var reps: Set<Int> = []
 
@@ -617,7 +617,7 @@ struct MinimizedGym {
     /// The weight and reps typed for the set at hand, as its fields held them.
     var draft: Draft? = nil
 
-    struct Draft: Equatable {
+    struct Draft: Codable, Equatable {
         let row: Int
         let kg: String
         let reps: String

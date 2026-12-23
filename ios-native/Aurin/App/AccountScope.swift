@@ -40,6 +40,8 @@ enum AccountCaches {
         CoachTextMemory.values = [:]
         ThresholdCheckMemory.kept = nil
         GymHistoryCache.clear()
+        ExerciseNotes.shared.forget()
+        WatchBridge.forgetExerciseInfo()
         ActivityDetailMemory.values = [:]
     }
 }

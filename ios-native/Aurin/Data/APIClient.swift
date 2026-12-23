@@ -848,7 +848,7 @@ final class APIClient: @unchecked Sendable {
     func logout() async {
         let value = HTTPCookieStorage.shared.cookies(for: baseURL)?.first { $0.name == Self.sessionCookie }?.value
         let answer = try? await session.data(for: makeRequest("/app/logout", method: "POST"))
-        let heard = (answer?.1 as? HTTPURLResponse).map { $0.statusCode < 500 } ?? false
+        let heard = Self.endedSession((answer?.1 as? HTTPURLResponse)?.statusCode)
         // No signal: the server ends that session at the next one (endLeftSession).
         if !heard, let value, let host = baseURL.host() { SessionKeychain.endLater(value, host: host) }
         signOut()
@@ -857,14 +857,21 @@ final class APIClient: @unchecked Sendable {
     /// A sign-out that had no signal ends its session now. Only while this phone
     /// has no session of its own: the server's sign-out ends every session of the
     /// account, so a sign-in made since keeps working (it replaced that session here).
+    /// Each sign-in waits for it (AppModel.signIn), so it is not left behind by a new session.
     func endLeftSession() async {
         guard let host = baseURL.host(), let value = SessionKeychain.leftToEnd(host) else { return }
         guard !hasSession else { SessionKeychain.forgetLeft(host); return }
         var request = makeRequest("/app/logout", method: "POST")
+        request.timeoutInterval = 10
         request.httpShouldHandleCookies = false
         request.setValue("\(Self.sessionCookie)=\(value)", forHTTPHeaderField: "Cookie")
-        guard let (_, response) = try? await session.data(for: request), let http = response as? HTTPURLResponse, http.statusCode < 500 else { return }
+        guard let (_, response) = try? await session.data(for: request), Self.endedSession((response as? HTTPURLResponse)?.statusCode) else { return }
         SessionKeychain.forgetLeft(host)
+    }
+
+    /// The server ended the session, or it had ended before (401). Anything else is tried again.
+    static func endedSession(_ status: Int?) -> Bool {
+        status.map { (200..<300).contains($0) || $0 == 401 } ?? false
     }
 
     func signOut() {
