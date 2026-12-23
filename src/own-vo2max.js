@@ -284,11 +284,14 @@ export function sleepHabits(nights) {
   if (list.length < 10) return { hours: null, spreadMin: null, nights: list.length };
   const hours = list.reduce((sum, s) => sum + s.durationMin, 0) / list.length / 60;
   // The middle of the night on the user's wall clock (a change to summer time or
-  // a trip moves the UTC instant, not the habit), in minutes from noon so that
-  // midnight is no edge.
-  const mids = list.map(s => { const a = Date.parse(s.startTime), b = Date.parse(s.endTime); if (!Number.isFinite(a) || !Number.isFinite(b)) return null; const mid = (a + b) / 2, local = (mid + zoneOffsetMs(mid)) / 60000; return ((local - 720) % 1440 + 1440) % 1440; }).filter(v => v != null);
-  const mean = mids.reduce((x, y) => x + y, 0) / mids.length;
-  const spread = mids.length >= 10 ? Math.sqrt(mids.reduce((x, y) => x + (y - mean) ** 2, 0) / mids.length) : null;
+  // a trip moves the UTC instant, not the habit), as minutes on a 24-hour circle:
+  // no hour is an edge, not even noon for those who sleep by day.
+  const mids = list.map(s => { const a = Date.parse(s.startTime), b = Date.parse(s.endTime); if (!Number.isFinite(a) || !Number.isFinite(b)) return null; const mid = (a + b) / 2, local = (mid + zoneOffsetMs(mid)) / 60000; return (local % 1440 + 1440) % 1440; }).filter(v => v != null);
+  // Each night as its distance from the circular mean, the short way round the clock.
+  const angle = v => v * Math.PI / 720, total = f => mids.reduce((sum, v) => sum + f(angle(v)), 0);
+  const middle = Math.atan2(total(Math.sin), total(Math.cos)) * 720 / Math.PI;
+  const offsets = mids.map(v => ((v - middle + 720) % 1440 + 1440) % 1440 - 720), mean = offsets.reduce((x, y) => x + y, 0) / offsets.length;
+  const spread = mids.length >= 10 ? Math.sqrt(offsets.reduce((x, y) => x + (y - mean) ** 2, 0) / offsets.length) : null;
   return { hours: round2(hours), spreadMin: spread == null ? null : Math.round(spread), nights: list.length };
 }
 
