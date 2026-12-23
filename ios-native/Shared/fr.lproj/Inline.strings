@@ -282,3 +282,15 @@
 "Cycle settings" = "Réglages du cycle";
 "of sleep planned" = "de sommeil prévu";
 "Wake %@" = "Réveil %@";
+"Yesterday is done" = "Hier est terminé";
+"Log today when you’re ready" = "Note aujourd’hui quand tu veux";
+"Journal settings" = "Réglages du journal";
+"%@ left" = "reste %@";
+"Same as the day before" = "Comme la veille";
+"From your data" = "D’après tes données";
+"Fills in by itself" = "Se remplit tout seul";
+"changed by you" = "modifié par toi";
+"How is today going?" = "Comment se passe aujourd’hui ?";
+"How was yesterday?" = "Comment était hier ?";
+"How was %@?" = "Comment était %@ ?";
+"%@ is done" = "%@ : terminé";

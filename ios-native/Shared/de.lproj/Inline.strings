@@ -282,3 +282,15 @@
 "Cycle settings" = "Zykluseinstellungen";
 "of sleep planned" = "Schlaf geplant";
 "Wake %@" = "Wecker %@";
+"Yesterday is done" = "Gestern ist fertig";
+"Log today when you’re ready" = "Trag heute ein, wann du willst";
+"Journal settings" = "Tagebuch-Einstellungen";
+"%@ left" = "noch %@";
+"Same as the day before" = "Wie am Tag davor";
+"From your data" = "Aus deinen Daten";
+"Fills in by itself" = "Füllt sich von selbst aus";
+"changed by you" = "von dir geändert";
+"How is today going?" = "Wie läuft heute?";
+"How was yesterday?" = "Wie war gestern?";
+"How was %@?" = "Wie war %@?";
+"%@ is done" = "%@ ist fertig";

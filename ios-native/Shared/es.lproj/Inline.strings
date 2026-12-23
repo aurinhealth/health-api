@@ -282,3 +282,15 @@
 "Cycle settings" = "Ajustes del ciclo";
 "of sleep planned" = "de sueño previsto";
 "Wake %@" = "Alarma %@";
+"Yesterday is done" = "Ayer está completo";
+"Log today when you’re ready" = "Registra hoy cuando quieras";
+"Journal settings" = "Ajustes del diario";
+"%@ left" = "faltan %@";
+"Same as the day before" = "Igual que el día anterior";
+"From your data" = "De tus datos";
+"Fills in by itself" = "Se rellena solo";
+"changed by you" = "cambiado por ti";
+"How is today going?" = "¿Qué tal va hoy?";
+"How was yesterday?" = "¿Qué tal ayer?";
+"How was %@?" = "¿Qué tal el %@?";
+"%@ is done" = "%@: completo";
