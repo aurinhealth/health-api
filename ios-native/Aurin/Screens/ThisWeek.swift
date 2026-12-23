@@ -174,14 +174,16 @@ private struct WeekCapsule: View {
 }
 
 /// Slanted lines 6 pt apart: planned, not done yet.
-private struct CapsuleHatch: Shape {
+struct CapsuleHatch: Shape {
+    var step: CGFloat = 8.5
+
     func path(in rect: CGRect) -> Path {
         var p = Path()
         var x = rect.minX - rect.height
         while x < rect.maxX {
             p.move(to: CGPoint(x: x, y: rect.maxY))
             p.addLine(to: CGPoint(x: x + rect.height, y: rect.minY))
-            x += 8.5
+            x += step
         }
         return p
     }

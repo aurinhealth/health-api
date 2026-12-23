@@ -106,6 +106,16 @@ enum Palette {
         static let load = Color(light: 0xE07B16, dark: 0xD98324)
     }
 
+    /// The Cycle page and widget (approved with `cycle-opened`, 23 Dec 2026):
+    /// rose is the period, violet the pill and what is estimated. Only for shapes.
+    enum Cycle {
+        static let rose = Color(light: 0xE0457B, dark: 0xF0709B)
+        static let violet = Color(light: 0x5B50E6, dark: 0x8F88F5)
+        static let onViolet = Color(light: 0xFFFFFF, dark: 0x17151F)
+        static let capsule = Color(light: 0xFFFFFF, dark: 0x2C2D38)
+        static let ring = Color(light: 0xCFCCD6, dark: 0x5B5C6A)
+    }
+
     /// The one zone palette (Petr 2026-11-15, set B), for heart-rate and power
     /// zones everywhere: settings, the route map, charts and share images.
     /// Z1 grey, Z2 blue, Z3 green, Z4 amber, Z5 red, Z6 purple, Z7 pink.

@@ -105,6 +105,8 @@ final class AppModel {
     /// Cycle tracking (AppModel+Cycle.swift): nil until loaded, `available`
     /// false unless the profile's sex is female.
     var cycle: CycleResponse?
+    /// The loaded months of the cycle by "YYYY-MM", for the strip of days.
+    var cycleMonths: [String: [CycleDay]] = [:]
     /// What the journal's habits go with, for readiness (Patterns.swift): nil until loaded.
     var patterns: JournalImpact?
     /// Svaly (MuscleViews.swift): loaded by the widgets, the screen and the

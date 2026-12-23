@@ -249,6 +249,7 @@ extension AppModel {
         WeekTarget.keep("")
         weekBehind = false
         cycle = nil
+        cycleMonths = [:]
         patterns = nil
         cycleHealthSynced = false
         cycleConsentAsk = false

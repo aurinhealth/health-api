@@ -205,9 +205,9 @@ enum WidgetKind: String, CaseIterable, Identifiable {
         switch self {
         case .restingHR, .hrv, .vo2max, .form, .thisWeek, .sleep, .steps, .activeCalories, .weight, .bodyFat, .musclesFigure:
             return [.small, .medium, .large]
-        case .respiration, .skinTemp, .oxygen, .zones, .food, .drinks, .sleepDebt, .muscle, .musclesGlance, .cycle:
+        case .respiration, .skinTemp, .oxygen, .zones, .food, .drinks, .sleepDebt, .muscle, .musclesGlance, .cycle, .bedtime:
             return [.small, .medium]
-        case .sessions, .plan, .macros, .bedtime, .journal, .patterns, .weekCalories, .healthMonitor, .night, .body, .foodDay, .foodMacros, .foodCoach, .foodMeals:
+        case .sessions, .plan, .macros, .journal, .patterns, .weekCalories, .healthMonitor, .night, .body, .foodDay, .foodMacros, .foodCoach, .foodMeals:
             return [.medium]
         }
     }
@@ -688,7 +688,7 @@ struct PanelWidget: View {
         case .sleepDebt:
             if let debt = data.health?.sleep.debt { SleepDebtWidget(debt: debt, size: item.size) }
         case .bedtime:
-            if let h = data.health { SleepSettingsCard(tonight: h.sleep.tonight) }
+            if let h = data.health { TonightWidget(tonight: h.sleep.tonight, size: item.size) }
         case .steps:
             if let t = data.today {
                 if data.panel == .today && item.size == .medium { TodayStepsCard(steps: t.steps) } else { StepsWidget(steps: t.steps, size: item.size) }
@@ -720,8 +720,7 @@ struct PanelWidget: View {
             if let h = data.health { BodyCard(health: h).allowsHitTesting(linked) }
         case .cycle:
             if let t = data.today, let cycle = t.cycle {
-                // On Zdraví today's state with the pill card (the morning
-                // question too), each opening the calendar.
+                // On Zdraví at full width with the pill card under it.
                 if data.panel == .health, item.size == .medium, t.steps.hour != nil, let state = model.cycle?.state {
                     CycleHealthSection(state: state, today: cycle).allowsHitTesting(linked)
                 } else {

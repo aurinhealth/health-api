@@ -237,35 +237,6 @@ struct SleepSettingsForm: View {
     }
 }
 
-/// Health → Spánek: tonight from bedtime to the wake time and the sleep it
-/// plans; opens Spánek with the dial.
-struct SleepSettingsCard: View {
-    let tonight: HealthSnapshot.Tonight
-
-    var body: some View {
-        Card {
-            HStack {
-                WidgetHeader(title: "Dnešní noc", color: Palette.indigo)
-                Spacer(minLength: 8)
-                Image(systemName: "chevron.right").scaledFont(12, weight: .semibold).foregroundStyle(Palette.faint)
-            }
-            if let bed = tonight.bedtime, let wake = tonight.wake {
-                HStack(alignment: .firstTextBaseline, spacing: 10) {
-                    Text(ClockText.format(bed)).font(Typo.number(38)).foregroundStyle(Palette.ink)
-                    Image(systemName: "arrow.right").scaledFont(14, weight: .medium).foregroundStyle(Palette.faint)
-                    Text(ClockText.format(wake)).font(Typo.number(38)).foregroundStyle(Palette.ink)
-                }
-                Text(L10n.f("spánek %@", SleepPlanner.short(tonight.sleep ?? tonight.need)))
-                    .font(Typo.caption).foregroundStyle(Palette.muted)
-            } else {
-                Text("Nastav si budík").font(Typo.heading(22)).foregroundStyle(Palette.ink)
-            }
-        }
-        .accessibilityElement(children: .combine)
-        .accessibilityHint("Otevře plán spánku")
-    }
-}
-
 /// "i" on Tonight: how the night is planned.
 private struct TonightInfo: View {
     @Environment(\.dismiss) private var dismiss

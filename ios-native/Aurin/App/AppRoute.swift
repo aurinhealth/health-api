@@ -251,7 +251,7 @@ struct RouteScreen: View {
         case .muscleGroup(let id): MuscleGroupView(id: id)
         case .hardSets: HardSetsView()
         case .exercises(let muscle): ExerciseLibraryView(muscle: muscle)
-        case .cycle: CycleCalendarView()
+        case .cycle: CyclePage()
         case .coachPick(let all): CoachPickView(all: all)
         case .myWorkouts: MyWorkoutsView(friends: false)
         case .friendWorkouts: MyWorkoutsView(friends: true)

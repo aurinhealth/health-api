@@ -9,6 +9,8 @@ struct OpenedPage<Content: View>: View {
     let line: String
     let tint: OpenedTint
     let coach: CoachEntry
+    /// What a tap on the line opens (Cycle: the month calendar).
+    var openLine: (() -> Void)? = nil
     @ViewBuilder var content: Content
     @Environment(\.dismiss) private var dismiss
 
@@ -16,7 +18,7 @@ struct OpenedPage<Content: View>: View {
         PageScroll {
             VStack(spacing: 0) {
                 BackSlot { dismiss() }
-                OpenedPageBody(line: line) { content }
+                OpenedPageBody(line: line, openLine: openLine) { content }
             }
             .frame(maxWidth: .infinity)
             .padding(.horizontal, PageGrid.margin)
@@ -32,16 +34,35 @@ struct OpenedPage<Content: View>: View {
 /// The page under its title, without the scroll view, so tests can render it whole.
 struct OpenedPageBody<Content: View>: View {
     let line: String
+    var openLine: (() -> Void)? = nil
     @ViewBuilder var content: Content
 
     var body: some View {
         VStack(spacing: 0) {
-            Text(verbatim: line).scaledFont(15).foregroundStyle(Palette.muted).multilineTextAlignment(.center)
+            if let openLine {
+                Button(action: openLine) {
+                    HStack(spacing: 5) {
+                        lineText
+                        Image(systemName: "chevron.down").scaledFont(11, weight: .semibold).foregroundStyle(Palette.muted)
+                    }
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                // The taller target stays as close to the title as the plain line.
+                .padding(.vertical, -10)
+            } else {
+                lineText
+            }
             content
         }
         // A wide window (iPhone Duo open) keeps the page its phone width in the middle.
         .frame(maxWidth: 480)
         .frame(maxWidth: .infinity)
+    }
+
+    private var lineText: some View {
+        Text(verbatim: line).scaledFont(15).foregroundStyle(Palette.muted).multilineTextAlignment(.center)
     }
 }
 
@@ -50,6 +71,7 @@ struct OpenedTint {
     let right: Color
     let left: Color
 
+    static let cycle = OpenedTint(right: Color(light: 0x5AA8F0, dark: 0x5AA8F0), left: Palette.Cycle.violet)
     static let patterns = OpenedTint(right: Color(light: 0xF0A95A, dark: 0xF0A95A), left: Color(light: 0x3FB6A0, dark: 0x3FB6A0))
     static let training = OpenedTint(right: Color(light: 0xF0A95A, dark: 0xF0A95A), left: Color(light: 0xF0A95A, dark: 0xF0A95A))
     static let steps = OpenedTint(right: Color(light: 0x3FB6A0, dark: 0x3FB6A0), left: Color(light: 0x7CC46A, dark: 0x7CC46A))
