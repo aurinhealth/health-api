@@ -121,14 +121,22 @@ enum WidgetBridge {
     static func followWeek(_ today: TodaySnapshot, api: APIClient) async {
         let sessions = today.plan.compactMap(\.session)
         func minutes(_ status: String) -> Double { Double(sessions.filter { $0.status == status }.compactMap(\.minutes).reduce(0, +)) }
-        let day = WidgetWeek.load()?.days.first { $0.date == today.date }
-        if let day, day.minutes == minutes("done"), day.planned == minutes("planned") { return }
+        let saved = WidgetWeek.load()
+        let day = saved?.days.first { $0.date == today.date }
+        if let day, day.minutes == minutes("done"), day.planned == minutes("planned"),
+           nextFits(saved?.nextDetail, plannedToday: sessions.contains { $0.status == "planned" }, today: today.date) { return }
         let mark = [today.date, String(minutes("done")), String(minutes("planned"))].joined(separator: "|")
         guard mark != followed, let training = try? await api.training(), !Task.isCancelled else { return }
         followed = mark
         update(training: training)
     }
     @MainActor private static var followed: String?
+
+    /// The saved next workout still holds: today's when one is planned today, and
+    /// not one from a day gone by (yesterday's missed session hid today's).
+    static func nextFits(_ next: WidgetWeek.NextDetail?, plannedToday: Bool, today: String) -> Bool {
+        plannedToday ? next?.date == today : next.map { $0.date >= today } ?? true
+    }
 
     /// Today's coach card for the Coach widget (CoachTextCard on Today).
     static func update(coach: WidgetCoach) {

@@ -83,7 +83,11 @@ struct DrinkHistoryView: View {
                 WaterGoalSheet(store: store, water: model.settingsToday?.nutrition.water, goalMl: model.todayGoals?.waterMl, today: AppModel.localDate(Date()))
             }
         }
-        .onChange(of: goalSheet) { _, open in if !open { Task { await model.refreshFood() } } }
+        .onChange(of: goalSheet) { _, open in if !open { Task {
+            await model.refreshFood()
+            // The widgets, the watch and the water reminders have the goal from Today.
+            await model.reloadToday()
+        } } }
         .task {
             guard store == nil else { return }
             let s = SettingsStore(api: model.api, demo: model.demo)
