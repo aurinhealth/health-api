@@ -6028,10 +6028,10 @@
 "Zatím bez hodnoty" = "Pas encore de valeur";
 "Klepni na živinu a nastav si vlastní cíl." = "Touche un nutriment pour fixer ton propre objectif.";
 "Zatím tu nejsou žádné hodnoty." = "Aucune valeur enregistrée pour l’instant.";
-"%@: cíl je splněný." = "%@ : objectif couvert.";
-"%@: jídla pokrývají %@ %% cíle." = "%@ : tes repas couvrent %@ %% de l’objectif.";
+"%@: cíl je splněný." = "%@ : objectif couvert.";
+"%@: jídla pokrývají %@ %% cíle." = "%@ : tes repas couvrent %@ %% de l’objectif.";
 "Jídla pokrývají všech %@ cílů." = "Tes repas couvrent les %@ objectifs.";
-"Jídla pokrývají %@ z %@ cílů. Nejméně máš: %@." = "Tes repas couvrent %@ objectifs sur %@. Le plus bas : %@.";
+"Jídla pokrývají %@ z %@ cílů. Nejméně máš: %@." = "Tes repas couvrent %@ objectifs sur %@. Le plus bas : %@.";
 "Průměr z %@ ze %@ dnů." = "Moyenne sur %@ jours de %@.";
 "Hodnoty mají všechna jídla." = "Tous les repas enregistrés sont inclus.";
 "Jedno z %@ jídel nemá hodnoty živin." = "1 repas sur %@ n’a pas de valeurs nutritionnelles.";

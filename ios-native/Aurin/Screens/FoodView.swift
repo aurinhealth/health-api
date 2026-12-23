@@ -583,7 +583,7 @@ struct DrinksCard: View {
                 }
                 .padding(.horizontal, 14).padding(.vertical, 11)
                 .background(Palette.blue.opacity(0.14), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                .transition(.opacity.combined(with: .move(edge: .top)))
+                .motionTransition(.opacity.combined(with: .move(edge: .top)))
             }
             // Horko: today's ride or run outdoors on a hot day (src/heat-advice.js); the goal stays as it is.
             if let heat = water.heat { HeatLine(text: heat, compact: true) }
@@ -630,9 +630,9 @@ struct DrinksCard: View {
         let text = L10n.f("Přidáno: %@ %@", L10n.tr(DrinkKind.find(kind)?.label ?? kind).inSentence, Units.volumeText(Double(ml)))
         withMotion(.easeOut(duration: 0.2)) { added = (id, text) }
         let shown = adds
-        // The favourite's button is free again at once; the line goes after 4 s.
+        // The favourite's button is free again at once; the line goes after 4 s, with VoiceOver after 20 s.
         Task {
-            try? await Task.sleep(nanoseconds: 4_000_000_000)
+            try? await Task.sleep(for: .seconds(UIAccessibility.isVoiceOverRunning ? 20 : 4))
             if adds == shown { withMotion(.easeOut(duration: 0.2)) { added = nil } }
         }
         return true
