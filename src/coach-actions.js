@@ -3,7 +3,7 @@ import { L } from './lang.js';
 import { PAIN_WORDS, sorePartsFor, painAreas, illNow, unwellNow } from './pain-words.js';
 import { validDay } from './training-availability.js';
 import { trainingStatus, ATHLETE_STATUSES } from './training-status.js';
-import { prepareGymSwap,prepareGymAdd,prepareGymRemove,gymAdjustmentRequest,extendGymPlan,focusChanges,planStarted } from './coach-gym-adjustment.js';
+import { prepareGymSwap,prepareGymAdd,prepareGymRemove,gymAdjustmentRequest,extendGymPlan,focusChanges,trainsAny,planStarted } from './coach-gym-adjustment.js';
 import { kcalTargets } from './activity-edits.js';
 import { isHardSession, isHardKind } from './session-intensity.js';
 import { trimGymPlan } from './gym-trim.js';
@@ -183,6 +183,7 @@ const MUSCLE_WORDS=[
   [/zadní\s+stehn\p{L}*|zadni\s+stehn\p{L}*|hamstrings?/iu,['hamstrings']],
   [/přední\s+stehn\p{L}*|predni\s+stehn\p{L}*|quads?(?!\p{L})|quadriceps/iu,['quads']]
 ];
+const LEG_GROUPS=['quads','hamstrings','hips','calves'],LEG_WORD='(?:noh(?:y|ou|ama|ám|ách)?|legs?)(?!\\p{L})';
 const MUSCLE_ANY=new RegExp(MUSCLE_WORDS.map(([re])=>'(?:'+re.source+')').join('|'),'iu');
 // "na prsa a triceps", "for chest and arms", "procvičit záda", "chest day", "cviky na prsa",
 // "přidej tam i ty bicepsy", "add some biceps" (Petr 2026-11-14).
@@ -193,10 +194,26 @@ export function requestedMuscles(message){
   for(const m of String(message||'').matchAll(MUSCLE_WISH))for(const [re,groups] of MUSCLE_WORDS)if(new RegExp(re.source,'giu').test(m[0]))for(const g of groups)if(!out.includes(g))out.push(g);
   return out;
 }
+// The groups the athlete leaves out by name ("celé tělo, ale bez nohou, zad a
+// hrudníku", "full body, no legs"). Not "no back pain", "vynech leg press", "včera
+// jsem vynechal nohy", "don't skip legs" or "proč je bez nohou" (review 2026-12-23).
+const BODY_PART='(?:'+MUSCLE_ANY.source+'|'+LEG_WORD+')',PART_JOIN='\\s*(?:,|/|\\+|&|(?:ani|and|or|a|i)(?!\\p{L}))\\s*(?:(?:na|bez|no)\\s+)?';
+const LEFT_OUT=new RegExp('(?<!(?<!\\p{L})(?:ne|nechci|nechceš|nemám|nikdy|proč|don[\'’]?t|do not|never|can[\'’]?t|cannot|not|did i|why)\\s+(?:\\p{L}+\\s+){0,3})(?<!\\p{L})'
+  +'(?:(?:bez|mimo|a[žz] na|krom[ěe]|vynech\\p{L}*(?<!vynech(?:al|án|an)\\p{L}*)|without|no|except(?:\\s+for)?|skip(?:ping)?)|(?:nechci|not|don[\'’]?t train))\\s+'
+  +'(?:(?:the|my|any|pros[ií]m|dnes(?:ka)?|cvik[ůu]\\s+na|zapojen[ií])\\s+)*'+BODY_PART+'(?:'+PART_JOIN+BODY_PART+')*(?!\\p{L})'
+  +'(?!(?:'+PART_JOIN+BODY_PART+')*\\s*(?:pain|ache|sore|hurt|injur|problem|issue|discomfort|support|rest(?!\\p{L})|strength|were|was|press|curl|squat|extension|raise|row|bol|zran))'
+  +'(?!(?<=(?<!\\p{L})(?:nechci|not|don[\'’]?t train)\\s[^.!?]*)(?:'+PART_JOIN+BODY_PART+')*\\s+(?!dnes|today)\\p{L})','giu');
+export function leftOutMuscles(message){
+  const out=new Set();
+  for(const m of String(message||'').matchAll(LEFT_OUT)){
+    if(new RegExp(LEG_WORD,'iu').test(m[0]))for(const g of LEG_GROUPS)out.add(g);
+    for(const [re,groups] of MUSCLE_WORDS)if(new RegExp(re.source,'iu').test(m[0]))for(const g of groups)out.add(g);
+  }
+  return [...out];
+}
 // What a single group needs beside it to fill a real session: 75 minutes of
 // chest alone would be seven presses and flyes.
 const COMPANIONS={chest:['triceps','abs'],upper_back:['lats','biceps'],lats:['upper_back','biceps'],front_delts:['side_delts','triceps'],side_delts:['rear_delts','triceps'],rear_delts:['upper_back','side_delts'],biceps:['triceps','forearms'],triceps:['biceps','chest'],abs:['obliques','lower_back'],obliques:['abs','lower_back'],quads:['hamstrings','hips'],hamstrings:['quads','hips'],hips:['quads','hamstrings'],calves:['quads','hamstrings'],forearms:['biceps','triceps'],traps:['upper_back','rear_delts'],lower_back:['hips','abs']};
-const LEG_GROUPS=['quads','hamstrings','hips','calves'];
 // The muscle groups a gym card is built around: the ones the athlete named
 // always, then the coach's, at most five; a lone group gets its companions
 // for a session of 45 minutes or more.
@@ -204,7 +221,14 @@ export function gymMusclesOf(a,message){
   const asked=requestedMuscles(message),coach=(Array.isArray(a?.gymMuscles)?a.gymMuscles:[]).filter(g=>GYM_MUSCLES.includes(g));
   let out=[...new Set([...asked,...coach])].slice(0,5);
   if(out.length===1&&Number(a?.minutes)>=45)out=[...out,...COMPANIONS[out[0]]];
-  return out;
+  const left=leftOutMuscles(message);
+  if(!left.length)return out;
+  out=out.filter(g=>!left.includes(g));
+  if(out.length)return out;
+  // Only what to leave out is known: the main groups that remain, in the half of the body asked for.
+  const rest=['quads','chest','upper_back','hamstrings','side_delts','biceps','triceps','abs'].filter(g=>!left.includes(g));
+  const half=a?.gymFocus==='upper'?rest.filter(g=>!LEG_GROUPS.includes(g)):a?.gymFocus==='lower'?rest.filter(g=>LEG_GROUPS.includes(g)):[];
+  return (half.length?half:rest).slice(0,5);
 }
 // One card per setting: units, language, or the one notification turned on.
 const settingGroup=a=>String(a.setting||'')==='notify_on'?'notify:'+String(a.notifyKind||''):String(a.setting||'').split('_')[0];
@@ -454,7 +478,11 @@ export function validateCoachActions(actions,context,today,{userInitiated=false}
           const values=context.gymPlan.values;
           // The coach's own rest of that plan in the same answer says "instead of it" too.
           const paired=!LENGTH_OR_ADD.test(String(context.userMessage||''))&&!gymLoadAsked(context.userMessage)&&!LOAD_WORD.test(String(context.userMessage||''))&&list.some(x=>x?.type==='rest'&&events.get(String(x.eventId))?.date===a.date&&eventSport(events.get(String(x.eventId)))==='gym');
-          if(context.chatV1&&(replaceAsked(context.userMessage)&&focusChanges(values,{focus,muscles})||paired&&focusChanges(values,{focus,muscles,without:true})))return planStarted(values)?[]:[{...session,replace:{source:values}}];
+          // "Celé tělo, ale bez nohou": the plan trains a group the athlete leaves out
+          // and the coach's card does not, so it goes in the plan's place, with a rest beside it or not.
+          // Another length asked for with it is the card's own: a shortened plan would keep the legs.
+          const left=muscles.length?leftOutMuscles(context.userMessage):[];
+          if(context.chatV1&&(left.length&&trainsAny(values,left)||replaceAsked(context.userMessage)&&focusChanges(values,{focus,muscles})||paired&&focusChanges(values,{focus,muscles,without:true})))return planStarted(values)?[]:[{...session,replace:{source:values}}];
           // Lighter or heavier weights of the same plan (Chat v1), not another length.
           // Cut to the asked length first, then the weights (review of #1091).
           const trimmed=trimGymPlan(values,a.minutes,{parts:routineMinutes(values)}),load=context.chatV1?gymLoadAsked(context.userMessage):0,base=trimmed?.values||values,scaled=load?scalePlanLoads(base,load):null;

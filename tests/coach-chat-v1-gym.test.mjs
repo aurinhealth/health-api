@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { validateCoachActions, actionSummary, chatV1On, replaceAsked } from '../src/coach-actions.js';
+import { validateCoachActions, actionSummary, chatV1On, replaceAsked, leftOutMuscles } from '../src/coach-actions.js';
 import { quickOptions } from '../src/coach-quick-change.js';
 import { extendGymPlan, focusChanges, planStarted } from '../src/coach-gym-adjustment.js';
 import { planValues } from '../src/gym-plan-store.js';
@@ -115,6 +115,35 @@ test('a new plan only when the athlete asks for another focus instead, never for
   assert.ok(longer.trim?.added?.length && !longer.replace, 'lengthened, not replaced');
   const [shorter] = validateCoachActions([gymAction({ minutes: 30, gymFocus: 'upper' })], { ...ctx, userMessage: 'Zkrať to na 30 min' }, date, { userInitiated: true });
   assert.ok(shorter.trim && !shorter.replace && !shorter.trim.added);
+});
+
+test('"full body, but no legs, back or chest": the plan that trains them makes way, with a rest beside the card or not', () => {
+  const muscles = ['side_delts', 'biceps', 'triceps', 'abs'], ctx = { ...base, gymPlan: { values: full }, chatV1: true };
+  const cards = (userMessage, extra = {}, c = ctx) => validateCoachActions([gymAction({ minutes: 41, gymFocus: 'upper', gymMuscles: muscles, ...extra })], { ...c, userMessage }, date, { userInitiated: true });
+  for (const m of ['Chci dneska celé tělo, ale bez nohou, zad a hrudníku.', 'Full body today, but no legs, back or chest.']) {
+    const [card] = cards(m);
+    assert.ok(card?.replace, m);
+    assert.deepEqual(card.gymMuscles, muscles, m);
+  }
+  assert.ok(cards('Dneska bez nohou.', { gymMuscles: [] })[0]?.replace, 'the upper half without named groups');
+  // What is left out never gets into the card, not from the coach's own list either.
+  assert.deepEqual(cards('Dneska bez hrudníku.', { gymMuscles: ['chest', ...muscles] })[0].gymMuscles, muscles);
+  // With a length the card is that long and still has none of it.
+  for (const m of ['Celé tělo bez nohou na 30 minut', 'Zkrať to na 30 min bez nohou']) assert.deepEqual([cards(m, { minutes: 30 })[0]?.minutes, !!cards(m, { minutes: 30 })[0]?.replace], [30, true], m);
+  // The coach named no groups: the rest of the body, also on a day without a plan.
+  assert.deepEqual(cards('Celé tělo bez zad', { gymMuscles: [], gymFocus: undefined }, { ...ctx, gymPlan: null })[0].gymMuscles, ['quads', 'chest', 'hamstrings', 'side_delts', 'biceps']);
+  // The plan does not train it: no new plan.
+  assert.deepEqual(cards('Dneska bez nohou.', {}, { ...ctx, gymPlan: { values: upper } }).filter(a => a.replace), []);
+});
+
+test('what was left out before, a pain, an exercise or a question leaves no muscle group out', () => {
+  for (const m of ['No back pain today', 'No chest or back pain today, full body please', 'No leg or shoulder pain', 'No back issues today', 'There is no back support on the machine', 'bez bolesti nohou',
+    'Včera jsem vynechal nohy, dej mi je dneska', 'Minule jsem vynechala záda, tak je dnes chci', 'Nechci vynechat nohy', 'Nevynechávej nohy', "Don't skip legs", 'I never skip legs', 'Did I skip back last time?',
+    'Proč je ten trénink bez nohou?', 'Vynech leg press', 'skip back squat', 'Nechci nohy přetížit', 'Nechci záda a nohy přetížit']) assert.deepEqual(leftOutMuscles(m), [], m);
+  const legs = ['quads', 'hamstrings', 'hips', 'calves'], back = leftOutMuscles('bez zad');
+  assert.ok(back.length);
+  for (const m of ['Vynech prosím nohy', 'Vynechej dneska nohy', 'Celé tělo kromě nohou', 'Celé tělo až na nohy', 'Dneska ne moc, nechci nohy', 'Full body but not legs', "Don't train legs today", 'No back pain, no legs', 'skip leg day']) assert.deepEqual(leftOutMuscles(m), legs, m);
+  for (const m of ['bez nohou/zad', 'Bez cviků na nohy a na záda', 'Nechci nohy ani záda.']) assert.deepEqual(leftOutMuscles(m).sort(), [...legs, ...back].sort(), m);
 });
 
 test("the plan's own length or less is never a lengthening", () => {
