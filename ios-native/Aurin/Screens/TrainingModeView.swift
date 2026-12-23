@@ -685,6 +685,11 @@ struct TrainingModeView: View {
             Button { confirmRemove = exercise.name } label: { Label("Odebrat tento cvik", systemImage: "minus.circle") }
         }
         Button { editing = true } label: { Label("Upravit cviky", systemImage: "list.bullet") }
+        // A warm-up skipped at the start, cardio or stretching: the row under the sets holds only exercises.
+        let parts = GymDayParts.resolved(day, stored: dayParts, date: date)
+        ForEach((parts.before(day) + parts.after(day)).filter { !partDone($0, day) }) { part in
+            Button { go(.part(part), auto: true) } label: { Label(L10n.tr(part.kind.title), systemImage: part.kind.symbol) }
+        }
         Button { sensors = true } label: {
             Label {
                 Text("Zdroj tepu")
