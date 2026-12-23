@@ -128,8 +128,9 @@ export async function lastUndoInChat(db, chatId, since) {
     const all = same.length ? same : [{ token: row.token, c }];
     return { token: all[0].token, tokens: all.map(r => r.token), proposal: all.map(r => r.c.proposal).filter(Boolean).join(', ') };
   }
-  // Confirmed after this change was made (cards may be confirmed in any order).
-  const later = c.draftId ? ((await db.prepare("SELECT draft_json FROM coach_inbox WHERE user_id=? AND status='confirmed' AND id<>? AND confirmed_at>? AND draft_json LIKE ?").bind(db.userId, c.draftId, row.created_at, chat).all()).results || []) : [];
+  // Confirmed after this change was made (cards may be confirmed in any order), or
+  // since then undone by its own button (coach-reopen.js).
+  const later = c.draftId ? ((await db.prepare("SELECT draft_json FROM coach_inbox WHERE user_id=? AND id<>? AND ((status='confirmed' AND confirmed_at>?) OR json_extract(draft_json,'$.undoneAt')>=?) AND draft_json LIKE ?").bind(db.userId, c.draftId, row.created_at, row.created_at, chat).all()).results || []) : [];
   const gymChange = a => ['gym_swap', 'gym_add', 'gym_remove'].includes(a?.type) || (a?.type === 'workout' && a.sport === 'gym');
   const stale = later.some(r => { try { return gymChange(JSON.parse(r.draft_json).action); } catch { return false; } });
   return { token: row.token, tokens: [row.token], proposal: c.proposal || '', ...(stale ? { stale: true } : {}) };

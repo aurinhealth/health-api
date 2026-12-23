@@ -21,7 +21,10 @@ export async function reopenDraft(db, id, from, today) {
   // it open the next Confirm would answer "already saved" and save nothing.
   const plan = Number(draft.action.preview?.draftId);
   if (from === 'confirmed' && Number.isInteger(plan) && plan > 0) await db.prepare("UPDATE coach_inbox SET status='draft',confirmed_at=NULL WHERE user_id=? AND id=? AND status='confirmed'").bind(db.userId, plan).run();
-  const opened = await db.prepare("UPDATE coach_inbox SET status='draft',confirmed_at=NULL WHERE user_id=? AND id=? AND status=?").bind(db.userId, Number(id), from).run();
+  // `reopened` keeps a card of a coming day open past its own day; `undoneAt` tells the
+  // chat's "vrať to" that this change already went back (coach-chat-confirm.js).
+  const saved = { ...draft, reopened: true, ...(from === 'confirmed' ? { undoneAt: new Date().toISOString().slice(0, 19).replace('T', ' ') } : {}) };
+  const opened = await db.prepare("UPDATE coach_inbox SET status='draft',confirmed_at=NULL,draft_json=? WHERE user_id=? AND id=? AND status=?").bind(JSON.stringify(saved), db.userId, Number(id), from).run();
   return opened.meta?.changes === 1;
 }
 

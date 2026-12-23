@@ -164,13 +164,21 @@ export async function setActivityTime(env, id, time, meta = {}) {
 async function undoAddedGym(env, change, token) {
   const { deletePlannedEvent } = await import('./planned-events.js');
   const { restoreGymPlan } = await import('./gym-plan-store.js');
+  const { planStarted } = await import('./coach-gym-adjustment.js');
+  // A set logged while the card was still being saved is already in the plan as kept.
+  if (planStarted(change.after)) throw fail(L('Trénink už má zapsané série, vrátit ho už nejde.', 'The workout already has logged sets, it can no longer be undone.'));
   const after = JSON.stringify(change.after);
   // Taken in one conditional write, so a set logged at the same moment is never lost.
   const taken = await env.DB.prepare('DELETE FROM gym_plans WHERE user_id = ? AND workout_date = ? AND values_json = ?').bind(env.USER_ID, change.date, after).run();
   if (taken.meta?.changes !== 1) throw fail(L('Plán se od té změny upravil, vrátit ho už nejde.', 'The plan has changed since, it can no longer be undone.'));
   try {
     const made = await env.DB.prepare("SELECT id FROM local_workouts WHERE user_id = ? AND event_key = ? AND status = 'scheduled'").bind(env.USER_ID, 'health-strength-' + change.date).first();
-    if (made) await deletePlannedEvent(env, { eventId: 'planned:' + made.id });
+    // An event the day had before the card (a gym without its exercises) comes back as it was.
+    if (change.event) {
+      const { storeLocalEvent, syncLocalWorkout } = await import('./local-workouts.js');
+      const local = await storeLocalEvent(env.DB, change.event, { key: 'health-strength-' + change.date });
+      await syncLocalWorkout(env, local.id).catch(() => null);
+    } else if (made) await deletePlannedEvent(env, { eventId: 'planned:' + made.id });
   } catch (error) {
     // The plan stays with its event and the token, so Vrátit can be tried again.
     await env.DB.prepare('INSERT OR IGNORE INTO gym_plans(user_id,workout_date,values_json) VALUES(?,?,?)').bind(env.USER_ID, change.date, after).run().catch(() => null);
