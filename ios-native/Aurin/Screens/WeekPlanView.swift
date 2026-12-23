@@ -734,7 +734,7 @@ struct WeekPlanView: View {
                     : !WeekOpenDays.shown([day], on: date, today: today, chosen: chosen, sessions: planned.map(\.sport)).isEmpty else {
                     throw APIError.message(L10n.tr("Týden se mezitím změnil. Vygeneruj ho znovu v Nastavení plánu."))
                 }
-                try await WeekPlanGenerator.add(model, sport: day.sport, date: date, available: minutes, environment: environment ?? "outdoor")
+                try await WeekPlanGenerator.add(model, sport: day.sport, date: date, available: minutes, environment: environment)
             }
             let before = Set(planned.map(\.id))
             if moving {

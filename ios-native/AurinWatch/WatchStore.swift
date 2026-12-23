@@ -146,6 +146,7 @@ final class WatchStore: NSObject, ObservableObject {
             snapshot = nil
             GymStore.shared.clear()
             CoachStore.shared.clear()
+            WatchAlarm.shared.signedOut()
             UserDefaults.standard.removeObject(forKey: Self.savedKey)
             ComplicationShelf.clear()
             WidgetCenter.shared.reloadAllTimelines()
@@ -232,7 +233,9 @@ final class WatchStore: NSObject, ObservableObject {
         let session = WCSession.default
         guard session.activationState == .activated else { return }
         let message = WatchAPI.owned([WatchSnapshot.waterKey: drink.ml, WatchSnapshot.drinkKindKey: drink.kind,
-                                        WatchSnapshot.drinkAtKey: drink.at.timeIntervalSince1970])
+                                        WatchSnapshot.drinkAtKey: drink.at.timeIntervalSince1970,
+                                        // The same drink when it goes twice (the iPhone got it, its answer got lost).
+                                        WatchSnapshot.drinkIdKey: UUID().uuidString])
         if session.isReachable {
             session.sendMessage(message, replyHandler: { _ in }, errorHandler: { _ in
                 WCSession.default.transferUserInfo(message)
@@ -358,6 +361,7 @@ extension WatchStore: WCSessionDelegate {
         let answer = message[WatchCoach.answerKey] as? Data
         let ended = message[WatchGym.endKey] as? Bool == true
         let open = message[WatchGym.openKey] as? Bool == true
+        let discarded = message[WatchGym.discardKey] as? String
         let draft = (message[WatchGym.draftKey] as? Data).flatMap(WatchGym.Draft.decode)
         let rest = (message[WatchGym.restKey] as? Data).flatMap(WatchGym.Rest.decode)
         Task { @MainActor in
@@ -370,6 +374,7 @@ extension WatchStore: WCSessionDelegate {
                     Task { await GymStore.shared.endWithoutScreen(at: nil, endedOnPhone: true) }
                 }
             }
+            if let discarded { GymStore.shared.discardedOnPhone(date: discarded) }
             if open { GymStore.shared.openFromPhone() }
             if let draft, GymWorkout.shared.running { GymStore.shared.phoneDraft = draft }
             if let gym { GymStore.shared.received(gym) }

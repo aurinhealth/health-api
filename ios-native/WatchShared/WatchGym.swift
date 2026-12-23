@@ -75,6 +75,9 @@ struct WatchGym: Codable, Equatable, Sendable {
         /// The sheet's plan for it: a set whose plan differs from the one
         /// before (typed in ahead on the iPhone) keeps its own weight.
         var plannedKg: Double? = nil
+        /// Ticked here on the watch, and still without the iPhone's answer (keepDone).
+        var doneHere: Date? = nil
+        var waiting: Bool? = nil
         /// Not a warm-up nor a drop set.
         var work: Bool { !warmup && !drop }
         /// Which set the crown's weight and reps are for: the row alone is not
@@ -224,6 +227,13 @@ struct WatchGym: Codable, Equatable, Sendable {
         var kg: Double?
         var sets: Int?
         var reps: String?
+        /// As GymAlternative on the iPhone: the new exercise's own note, whether it is
+        /// an isolation exercise and warmed up; nil from an older iPhone or server.
+        var note: String? = nil
+        var isolation: Bool? = nil
+        var warmup: Bool? = nil
+        /// Offered as a swap (gym/alternatives), so the reps and the note are its own.
+        var swap: Bool? = nil
         var id: String { name }
     }
 

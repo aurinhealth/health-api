@@ -128,6 +128,13 @@ final class WeekPlanTests: XCTestCase {
         XCTAssertNil(WeekPlanGenerator.refusal("gym", there: wednesday))
     }
 
+    /// Add workout: a swim goes to the pool, with its metres; outdoor would be open water.
+    func testAnAddedSwimIsInThePool() {
+        XCTAssertEqual(WeekPlanGenerator.place("swim"), "indoor")
+        XCTAssertEqual(WeekPlanGenerator.place("ride"), "outdoor")
+        XCTAssertEqual(WeekPlanGenerator.place("run"), "outdoor")
+    }
+
     /// What Generate saves and what makes way for it, as one request.
     func testWeekSaveRequest() throws {
         let removals = WeekPlanGenerator.removals(["2026-10-07", "2026-10-08"], calendar: try calendar())

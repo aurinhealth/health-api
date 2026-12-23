@@ -931,6 +931,7 @@ enum WeekPlanGenerator {
                 } else if let gym = s.gym {
                     guard let draftId = gym.draftId else { ok = false; continue }
                     try await model.api.confirmGym(draftId: draftId, rows: gym.rows)
+                    Task { await WatchBridge.shared.gymRebuilt(date: s.date) }
                 } else if let w = s.workout {
                     let raceLeg = s.role == "race" ? raceLegs[s.date] : nil
                     let event = try await model.api.scheduleWorkout(id: w.id, date: s.date, indoor: s.environment == "indoor",
@@ -950,10 +951,10 @@ enum WeekPlanGenerator {
 
     /// "Add workout": one workout of the sport on the day, as long as the day's time allows.
     @MainActor
-    static func add(_ model: AppModel, sport: String, date: String, available: Int, environment: String = "outdoor") async throws {
+    static func add(_ model: AppModel, sport: String, date: String, available: Int, environment: String? = nil) async throws {
         let minutes = available > 0 ? min(available, WeekPlanSport.maxMinutes(sport)) : WeekPlanSport.usualMinutes(sport)
         let draft = await WeekSessionDraft(date: date, sport: sport, minutes: max(minutes, WeekPlanSport.minMinutes(sport)),
-                                           environment: sport == "gym" ? nil : environment).building(model.api)
+                                           environment: sport == "gym" ? nil : environment ?? place(sport)).building(model.api)
         if case .failed(let message) = draft.status { throw APIError.message(message) }
         // The server's own reason, when it refused the workout.
         var reason: Error?
@@ -961,6 +962,10 @@ enum WeekPlanGenerator {
             throw reason ?? APIError.message(L10n.tr("Trénink se nepodařilo sestavit."))
         }
     }
+
+    /// Where an added workout is: a swim in the pool, as the server plans it
+    /// (outdoor is open water: time only, no metres), the others outside.
+    static func place(_ sport: String) -> String { sport == "swim" ? "indoor" : "outdoor" }
 
     /// Why the day cannot take one more workout of the sport: it holds one gym plan only.
     static func refusal(_ sport: String, there: [CalendarActivity]) -> String? {
@@ -978,6 +983,7 @@ enum WeekPlanGenerator {
             guard let draftId = gym.draftId else { throw APIError.message(L10n.tr("Trénink se nepodařilo sestavit.")) }
             try await model.api.confirmGym(draftId: draftId, rows: gym.rows)
             if let eventId = a.eventId { try await model.api.deletePlanned(eventId: eventId) }
+            Task { await WatchBridge.shared.gymRebuilt(date: a.date) }
             return
         }
         guard let eventId = a.eventId else { return }
