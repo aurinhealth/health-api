@@ -26,18 +26,29 @@ enum OpenedPictures {
             controller.view.layoutIfNeeded()
             let fitted = height ?? controller.sizeThatFits(in: CGSize(width: width, height: .greatestFiniteMagnitude)).height
             let size = CGSize(width: width, height: min(ceil(fitted), 4000))
+            // A view taller than about 2,700 points is drawn black: it passes through the window in parts, as in a scroll view.
+            let part = CGSize(width: width, height: min(size.height, 2000))
+            let host = UIViewController()
+            host.view.clipsToBounds = true
+            host.addChild(controller)
+            host.view.addSubview(controller.view)
+            controller.didMove(toParent: host)
             let window = UIWindow(windowScene: scene)
-            window.frame = CGRect(origin: .zero, size: size)
-            window.rootViewController = controller
+            window.frame = CGRect(origin: .zero, size: part)
+            window.rootViewController = host
             window.isHidden = false
+            controller.view.frame = CGRect(origin: .zero, size: size)
             controller.view.layoutIfNeeded()
             RunLoop.main.run(until: Date().addingTimeInterval(0.4))
             controller.view.layoutIfNeeded()
             let format = UIGraphicsImageRendererFormat()
-            // A taller picture than this comes out black in twice the size.
-            format.scale = size.height > 2400 ? 1 : 2
+            format.scale = 2
             let image = UIGraphicsImageRenderer(size: size, format: format).image { _ in
-                _ = controller.view.drawHierarchy(in: CGRect(origin: .zero, size: size), afterScreenUpdates: true)
+                for top in stride(from: 0, to: size.height, by: part.height) {
+                    controller.view.frame.origin.y = -top
+                    host.view.layoutIfNeeded()
+                    _ = host.view.drawHierarchy(in: CGRect(origin: CGPoint(x: 0, y: top), size: part), afterScreenUpdates: true)
+                }
             }
             window.isHidden = true
             window.rootViewController = nil
