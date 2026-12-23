@@ -728,7 +728,10 @@ final class SnapshotTests: XCTestCase {
         confirmed.decided = [9: "Done."]
         confirmed.replaced = [9: "Full body, 1 h"]
         confirmed.undo = [9: "token"]
+        let before = model.training
+        model.training = DemoData.trainingAfterCoach
         try chat("coach-v2-yes", [question, confirmed])
+        model.training = before
         var rejected = answer
         rejected.states = [9: .rejected]
         rejected.decided = [9: "Dismissed."]
@@ -761,6 +764,7 @@ final class SnapshotTests: XCTestCase {
         for (file, size) in [("coach-v2-settings", DynamicTypeSize.large), ("coach-v2-settings-large", .accessibility2)] {
             try render(file, height: 1500, typeSize: size, window: true) {
                 CoachSettingsSheet(defaultGhost: .constant(false), openMemory: {}, openPro: {}, deleteAll: {}, hasChats: true)
+                    .background { CoachSettingsSheet.backdrop }
                     .environment(model).environment(\.locale, L10n.locale)
             }
         }

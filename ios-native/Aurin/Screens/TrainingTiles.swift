@@ -175,6 +175,7 @@ struct ZoneColumns: View {
                 if part.name != parts.last?.name { Spacer(minLength: 0) }
             }
         }
-        .accessibilityHidden(true)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(parts.map { L10n.tr($0.name) + " " + Fmt.int($0.minutes) + " min" }.joined(separator: ", "))
     }
 }

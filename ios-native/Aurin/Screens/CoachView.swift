@@ -594,7 +594,7 @@ struct CoachView: View {
             photoMenu
             VStack(alignment: .leading, spacing: 8) {
                 if let photo { photoThumb(photo).padding(.top, 8) }
-                TextField(L10n.tr("Napiš kouči"), text: $input, axis: .vertical)
+                TextField(L10n.tr("Napiš kouči"), text: $input, prompt: Text(L10n.tr("Napiš kouči")).foregroundStyle(CoachLook.muted), axis: .vertical)
                     .font(.callout)
                     .lineLimit(1...5)
                     .focused($focused)
@@ -1006,7 +1006,7 @@ struct CoachView: View {
             if confirm, action.changesNotification || action.type == "app_setting" { rememberSetting(action) }
             if confirm, action.changesNotification, let kind = action.notifyKind { await setNotification(kind, on: false) }
             if confirm, action.type == "app_setting" { await applySetting(action, undo: false) }
-            if confirm { await model.refreshTraining(); await model.refresh(); if action.changesFood { await model.refreshFood() } }
+            if confirm { weekFollows(action); await model.refreshTraining(); await model.refresh(); if action.changesFood { await model.refreshFood() } }
             // The pill and the period on Health and in the calendar follow the card.
             if confirm, action.changesCycle { await model.loadCycle() }
         } catch {
@@ -1048,6 +1048,7 @@ struct CoachView: View {
             }
             if action.changesSleep { await syncSleep() }
             await restorePhoneSetting(action)
+            weekFollows(action)
             await model.refreshTraining(); await model.refresh()
             if action.changesFood { await model.refreshFood() }
             if action.changesCycle { await model.loadCycle() }
@@ -1055,6 +1056,11 @@ struct CoachView: View {
             edit(bubble) { $0.undo[draftId] = token }
             self.error = error.localizedDescription
         }
+    }
+
+    /// Food of a day gone by changes what is left for today: the week is asked for again.
+    private func weekFollows(_ action: CoachAction) {
+        if action.type.hasPrefix("food_"), action.date.map({ $0 < AppModel.localDate(Date()) }) ?? true { model.weekBehind = true }
     }
 
     /// "Show proposal" after Not now: the card with Confirm is back.
@@ -1485,7 +1491,8 @@ struct CoachView: View {
         messages.append(Bubble(mine: true, text: label))
         do {
             let r = try await model.api.weekDraftConfirm(draftId: draft.draftId, label: label)
-            messages.append(Bubble(mine: false, text: r.reply ?? "", weekDraft: r.week))
+            let writing = r.week?.status == "confirming" ? L10n.pick("Týden se ještě ukládá do Tréninku.", "The week is still being saved to Training.") : ""
+            messages.append(Bubble(mine: false, text: r.reply ?? writing, weekDraft: r.week))
             await model.refreshTraining()
         } catch {
             messages.append(Bubble(mine: false, text: weekFailed))
@@ -1494,7 +1501,7 @@ struct CoachView: View {
 
     /// Undo after saving: the plan from before comes back.
     private func weekUndo() async {
-        guard let draft = latestDraft, draft.status == "confirmed", !weekBusy else { return }
+        guard let draft = latestDraft, draft.saved, !weekBusy else { return }
         weekBusy = true
         defer { weekBusy = false }
         do {
@@ -2142,7 +2149,7 @@ struct ChatsPanel: View {
             .presentationDetents([.large])
             .presentationCornerRadius(34)
             .presentationBackground {
-                LinearGradient(stops: [.init(color: CoachLook.top, location: 0), .init(color: CoachLook.back, location: 0.26)], startPoint: .top, endPoint: .bottom)
+                CoachSettingsSheet.backdrop
             }
         }
         .alert(L10n.tr("Smazat všechny konverzace?"), isPresented: $confirmDeleteAll) {
@@ -2201,7 +2208,7 @@ struct ChatsPanel: View {
     private var searchField: some View {
         HStack(spacing: 8) {
             Image(systemName: "magnifyingglass").scaledFont(14, cap: .denseCap).foregroundStyle(Palette.muted)
-            TextField("Hledat", text: $query)
+            TextField("Hledat", text: $query, prompt: Text(L10n.tr("Hledat")).foregroundStyle(CoachLook.muted))
                 .autocorrectionDisabled()
                 .submitLabel(.search)
             if !query.isEmpty {
@@ -2436,6 +2443,11 @@ struct CoachDots: View {
 /// Customization, Memory and temporary chat, what the coach may read (the same
 /// GDPR art. 9 consents as Soukromí a data) and Your data.
 struct CoachSettingsSheet: View {
+    /// The sheet's own light at the top, over the paper.
+    static var backdrop: some View {
+        LinearGradient(stops: [.init(color: CoachLook.top, location: 0), .init(color: CoachLook.back, location: 0.26)], startPoint: .top, endPoint: .bottom)
+    }
+
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     @Binding var defaultGhost: Bool

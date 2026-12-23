@@ -26,6 +26,8 @@ struct TwoLights: View {
     /// button and the chat move, so a page at rest isn't redrawn all the time
     /// (638 device test: Training at rest 20 to 30 fps).
     var live = true
+    /// The coach's chat draws them as smooth spheres, without the rim of the small symbol (approved 2026-12-23).
+    var spheres = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var scheme
     @Environment(\.scenePhase) private var scenePhase
@@ -105,6 +107,14 @@ struct TwoLights: View {
         halo.fill(circle(at: CGPoint(x: -19 * s, y: -21 * s), radius: 37 * s), with: .color(AurinMark.amber))
         halo.fill(circle(at: CGPoint(x: 19 * s, y: 21 * s), radius: 37 * s), with: .color(AurinMark.green))
 
+        if spheres {
+            for (centre, colors) in [(a, Self.amberSphere), (b, Self.greenSphere)] {
+                context.fill(circle(at: centre, radius: 33 * s),
+                             with: .radialGradient(Gradient(stops: [.init(color: colors[0], location: 0), .init(color: colors[1], location: 0.52), .init(color: colors[2], location: 1)]),
+                                                   center: CGPoint(x: centre.x - 10.5 * s, y: centre.y - 14.5 * s), startRadius: 0, endRadius: 64 * s))
+            }
+            return
+        }
         context.fill(circle(at: a, radius: 33 * s), with: .color(AurinMark.amber))
         context.fill(circle(at: b, radius: 33 * s), with: .color(AurinMark.green))
         for centre in [a, b] {
@@ -113,6 +123,9 @@ struct TwoLights: View {
                          with: .radialGradient(shine, center: CGPoint(x: centre.x - 10 * s, y: centre.y - 13 * s), startRadius: 0, endRadius: 35 * s))
         }
     }
+
+    private static let amberSphere = [Color(light: 0xFFE2B4, dark: 0xFFE2B4), Color(light: 0xF2A65A, dark: 0xF2A65A), Color(light: 0xDD7F35, dark: 0xDD7F35)]
+    private static let greenSphere = [Color(light: 0xC5F5E2, dark: 0xC5F5E2), Color(light: 0x55B996, dark: 0x55B996), Color(light: 0x2C8B69, dark: 0x2C8B69)]
 
     private func circle(at centre: CGPoint, radius: CGFloat) -> Path {
         Path(ellipseIn: CGRect(x: centre.x - radius, y: centre.y - radius, width: radius * 2, height: radius * 2))

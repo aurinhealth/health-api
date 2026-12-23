@@ -75,4 +75,15 @@ final class CoachChatTests: XCTestCase {
         XCTAssertNil(CoachStrain.of(8.3, date: "2026-10-09", today: today))
         XCTAssertNil(CoachStrain.of(nil, date: today.date, today: today))
     }
+
+    /// A week the server still writes keeps its Undo instead of a card without any button.
+    func testAWeekStillBeingSavedCountsAsSaved() throws {
+        func week(_ status: String) throws -> WeekDraft {
+            try JSONDecoder().decode(WeekDraft.self, from: Data(#"{"draftId":1,"weekStart":"2026-10-12","status":"\#(status)","days":[]}"#.utf8))
+        }
+        XCTAssertTrue(try week("confirming").saved)
+        XCTAssertTrue(try week("confirmed").saved)
+        XCTAssertFalse(try week("draft").saved)
+        XCTAssertFalse(try week("undone").saved)
+    }
 }

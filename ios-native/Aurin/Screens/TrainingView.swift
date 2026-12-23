@@ -47,7 +47,7 @@ struct TrainingView: View {
                 PlanToastView(toast: toast) { undo(toast) }
                     .padding(.horizontal, 16)
                     .padding(.bottom, 92)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                    .motionTransition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
         .animation(.snappy, value: toast?.id)
@@ -1183,7 +1183,8 @@ struct ZoneWeekBars: View {
             }
             .padding(.trailing, tagWidth)
         }
-        .accessibilityHidden(true)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(weeks.map { L10n.f("týden %@", Self.label($0)) + ": " + Fmt.int($0.counted) + " min" }.joined(separator: ", "))
     }
 
     @ViewBuilder

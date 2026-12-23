@@ -81,7 +81,7 @@ struct CoachWorkoutCard<Extra: View, Buttons: View>: View {
                         .accessibilityHidden(true)
                 }
             }
-            HStack(spacing: 0) {
+            HStack(alignment: .top, spacing: 0) {
                 ForEach(Array(content.cells.enumerated()), id: \.offset) { i, cell in
                     if i > 0 { Rectangle().fill(CoachLook.line).frame(width: 1, height: 48) }
                     VStack(spacing: 3) {
@@ -91,7 +91,7 @@ struct CoachWorkoutCard<Extra: View, Buttons: View>: View {
                             if let unit = cell.unit { Text(verbatim: unit).font(Typo.caption.weight(.medium)) }
                         }
                         .foregroundStyle(CoachLook.ink)
-                        .frame(minHeight: 32)
+                        .frame(minHeight: 36)
                     }
                     .lineLimit(1).minimumScaleFactor(0.7)
                     .frame(maxWidth: .infinity)
@@ -245,6 +245,7 @@ struct CoachStateLine: View {
     let text: String
     var done = false
     var button: (title: String, action: () -> Void)? = nil
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         HStack(spacing: 8) {
@@ -254,17 +255,18 @@ struct CoachStateLine: View {
             }
             Text(verbatim: text).font(Typo.body.weight(.medium)).foregroundStyle(done ? CoachLook.ink : CoachLook.muted)
                 .fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 8)
+                .frame(maxWidth: .infinity, alignment: .leading)
             if let button {
                 Button(action: button.action) {
                     Text(verbatim: button.title).font(Typo.body.weight(.semibold)).foregroundStyle(CoachLook.ink)
                         .padding(.horizontal, 8).frame(minHeight: 44).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .fixedSize()
             }
         }
         .frame(minHeight: 44)
-        .padding(.horizontal, 4)
+        .padding(.horizontal, 4).padding(.vertical, typeSize.isAccessibilitySize ? 8 : 0)
     }
 }
 
@@ -290,6 +292,7 @@ struct CoachWorkoutProposal: View {
     var reopen: () -> Void = {}
     var adjust: (String, String?) -> Void = { _, _ in }
     var start: ((String) -> Void)? = nil
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var pickingDay = false
     @State private var open = false
 
@@ -404,7 +407,8 @@ struct CoachWorkoutProposal: View {
 
     @ViewBuilder private var buttons: some View {
         if state == .open, action.draftId != nil {
-            HStack(spacing: 6) {
+            let row = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 4)) : AnyLayout(HStackLayout(spacing: 6))
+            row {
                 Button { decide(true) } label: { Text("Potvrdit") }.buttonStyle(CoachMainButton())
                 Button { decide(false) } label: {
                     Text("Teď ne").font(Typo.body.weight(.semibold)).foregroundStyle(CoachLook.ink)

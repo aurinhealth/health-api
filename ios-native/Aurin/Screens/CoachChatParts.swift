@@ -116,7 +116,7 @@ struct CoachLights: View {
     var mode: TwoLights.Mode = .idle
 
     var body: some View {
-        TwoLights(size: size * 1.5, mode: mode).frame(width: size, height: size)
+        TwoLights(size: size * 1.5, mode: mode, spheres: true).frame(width: size, height: size)
     }
 }
 

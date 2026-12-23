@@ -437,7 +437,7 @@
 "Good morning, %@" = "Bonjour, %@";
 "Good afternoon, %@" = "Bon après-midi, %@";
 "Good evening, %@" = "Bonsoir, %@";
-"Hi %@, what do you need?" = "Salut %@, de quoi as-tu besoin ?";
+"Hi %@, what do you need?" = "Salut %@, de quoi as-tu besoin202F?";
 "Your ride is done." = "Ta sortie vélo est faite.";
 "Your run is done." = "Ta course est faite.";
 "Your swim is done." = "Ta séance de natation est faite.";
@@ -488,3 +488,4 @@
 "Show proposal" = "Voir la proposition";
 "Memory and temporary chat" = "Mémoire et chat temporaire";
 "Couldn’t load. Try again later." = "Impossible de charger. Réessaie plus tard.";
+"The week is still being saved to Training." = "La semaine est encore en cours d’enregistrement dans Entraînement.";
