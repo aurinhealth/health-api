@@ -575,7 +575,7 @@ export function buildCyclingCoachV2({date,daily,week,fitness,health,gym,preferen
   // rides, runs and walks still recovering, not for the gym's muscles.
   const cardioRecovering=(recoveryTime?.causes||[]).some(c=>["ride","run","walk"].includes(c.kind)&&c.readyAt&&localDateTime(c.readyAt)>targetDate+"T18:00");
   // Recovering from the gym alone: only heavy legs hold a key session, and in a plan the athlete decides (planEase).
-  const gymOnly=(recoveryTime?.causes||[]).length>0&&recoveryTime.causes.every(c=>c.kind==="gym"),gymHolds=!gymOnly||(legsHeavy&&!goal?.plan);
+  const sessionCauses=(recoveryTime?.causes||[]).filter(c=>!["sleep","hrv","restingHR"].includes(c.kind)),gymOnly=sessionCauses.length>0&&sessionCauses.every(c=>c.kind==="gym"),gymHolds=!gymOnly||(legsHeavy&&!goal?.plan);
   const waitsForRecovery=notRecovered&&(cardioRecovering||(!chatAsked&&gymHolds));
   // No ride in the data at all with a known fitness says nothing about a break.
   const offBreak=lastRide!=null&&lastRide>=7;

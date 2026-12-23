@@ -26,12 +26,13 @@ test("hard leg sets: the big exercises, not calves, not an easy set", () => {
 });
 
 const date = "2026-11-05";
-const coach = (gym, goal = { focus: "threshold", plan: true }) => buildCyclingCoachV2({ date, today: date, week: { days: [-4, -7, -9].map(n => ({ date: shift(date, n), daily: { training: { completed: [{ type: "Ride", name: "Easy", date: shift(date, n), durationHours: 1.2, tss: 50, intensity: .6 }] } } })) }, fitness: { wellness: Array.from({ length: 20 }, (_, i) => ({ id: shift(date, -i), ctl: 50, atl: 48, hrv: 60, restingHR: 50, sleepSecs: 28800 })) }, gym: { history: gym }, manualReadiness: 85, availabilityMinutes: 75, goal });
+const coach = (gym, goal = { focus: "threshold", plan: true }, { sleep = 28800, hrv = 60, rides = [] } = {}) => buildCyclingCoachV2({ date, today: date, week: { days: [...[-4, -7, -9].map(n => ({ date: shift(date, n), daily: { training: { completed: [{ type: "Ride", name: "Easy", date: shift(date, n), durationHours: 1.2, tss: 50, intensity: .6 }] } } })), ...rides] }, fitness: { wellness: Array.from({ length: 20 }, (_, i) => ({ id: shift(date, -i), ctl: 50, atl: 48, hrv: i ? 60 : hrv, restingHR: 50, sleepSecs: i ? 28800 : sleep })) }, gym: { history: gym }, manualReadiness: 85, availabilityMinutes: 75, goal });
 
 test("light leg work cancels no key session; heavy legs do it only without a plan", () => {
   assert.equal(coach(legs(shift(date, -1), 4)).recommendation.session.kind, "threshold");
   assert.equal(coach(legs(shift(date, -1), 8)).recommendation.session.kind, "threshold", "in a plan the athlete decides on the card");
   assert.equal(coach(legs(shift(date, -1), 8), { focus: "threshold" }).recommendation.session.kind, "endurance");
+  assert.equal(coach(legs(shift(date, -1), 4), undefined, { sleep: 455 * 60 }).recommendation.session.kind, "threshold", "a slightly short night changes nothing about light legs");
 });
 
 const ftp = { templateId: "ride-ftp", sport: "ride", startDate: monday }, quality = { items: [{ date, sport: "ride", slot: 0, minutes: 60, label: "Threshold", plan: { kind: "quality", family: "thr" } }] };
@@ -47,6 +48,7 @@ test("six hard leg sets in two days offer a lighter key session on a green morni
   assert.equal(planEase(ftp, free, date, "green", { legSets: 8 }).option, "easy", "a lighter version of the day, not another day");
   const swimFirst = { items: [{ ...quality.items[0], sport: "swim" }, quality.items[0]] };
   assert.equal(planEase({ templateId: "tri-olympic", sport: "triathlon", startDate: monday }, swimFirst, date, "green", { legSets: 8 })?.sport, "ride");
+  assert.equal(planEase({ templateId: "tri-olympic", sport: "triathlon", startDate: monday }, swimFirst, date, "yellow", { legSets: 8 })?.sport, "ride");
   assert.equal(planChoice({ ...ftp, ease }, ease, "keep", { today: date }).edits, undefined);
   assert.equal(planEase({ ...ftp, sport: "swim", templateId: "swim-1500" }, { items: [{ ...quality.items[0], sport: "swim" }] }, date, "green", { legSets: 8 }), null, "legs say nothing about a swim");
 });
@@ -126,7 +128,8 @@ test("one side of a one-sided exercise is half a set", () => {
 test("a beginner's long session stays as long, only without the tempo", () => {
   const long = { date, sport: "ride", role: "long", minutes: 225, label: "Long", plan: { kind: "long", family: "z2" } }, novice = { ride: { from: shift(monday, 14) } };
   assert.deepEqual(easeNovice({ items: [long] }, novice).items[0], long);
-  const eased = easeNovice({ items: [{ ...long, plan: { kind: "long", family: "z2-progressive" } }] }, novice).items[0];
+  const eased = easeNovice({ items: [{ ...long, label: "Progressive ride", plan: { kind: "long", family: "z2-progressive" } }] }, novice).items[0];
+  assert.notEqual(eased.label, "Progressive ride");
   assert.deepEqual([eased.minutes, eased.plan.kind, eased.plan.family], [225, "long", "z2"]);
 });
 

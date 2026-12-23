@@ -1003,7 +1003,10 @@ export function easeNovice(targets, novice = {}) {
   return { ...targets, items: targets.items.map(x => {
     const start = novice[x.sport], key = x.plan ? ["quality", "test"].includes(x.plan.kind) : x.role === "quality";
     // The long session stays as long, only without a tempo in it.
-    if (start && x.plan?.kind === "long" && TEMPO_LONG.includes(x.plan.family)) { const family = LONG_FAMILY[x.sport]; return { ...x, intervalsFrom: start.from, plan: { ...x.plan, family, level: null, workoutId: planWorkoutId(x.sport, { family }, x.minutes), instead: x.label } }; }
+    if (start && x.plan?.kind === "long" && TEMPO_LONG.includes(x.plan.family)) {
+      const family = LONG_FAMILY[x.sport], workoutId = planWorkoutId(x.sport, { family }, x.minutes);
+      return { ...x, label: planName(baseName(workoutId)) || ROLE_LABELS.long, intervalsFrom: start.from, plan: { ...x.plan, family, level: null, workoutId, instead: x.label } };
+    }
     if (!start || !key || x.role === "race" || EASY_KEYS.includes(x.plan?.family)) return x;
     const minutes = Math.min(60, x.minutes), family = EASY_FAMILY[x.sport], { level: _level, shiftBy: _shiftBy, ...plan } = x.plan || {}, workoutId = planWorkoutId(x.sport, { family }, minutes);
     return { ...x, role: "endurance", focus: ROLE_FOCUS.endurance, label: x.plan ? planName(baseName(workoutId)) || ROLE_LABELS.endurance : ROLE_LABELS.endurance, minutes, tss: Math.round(minutes / 60 * .7 * .7 * 100), intervalsFrom: start.from,
@@ -1592,7 +1595,8 @@ export function planEase(plan, targets, today, zone, numbers = {}) {
   const allPlan = (targets?.items || []).filter(x => x.plan && (tri ? TRI_SPORTS.includes(x.sport) : x.sport === sport && (x.slot || 0) === 0));
   const body = ["yellow", "red"].includes(zone);
   // Legs from the gym say nothing about a swim.
-  const hard = allPlan.find(x => x.date === today && (body || x.sport !== "swim") && (["quality", "test"].includes(x.plan.kind) || (x.plan.kind === "long" && TEMPO_LONG.includes(x.plan.family))) && !x.plan.movedFrom);
+  const hardOnes = allPlan.filter(x => x.date === today && (["quality", "test"].includes(x.plan.kind) || (x.plan.kind === "long" && TEMPO_LONG.includes(x.plan.family))) && !x.plan.movedFrom);
+  const hard = (legs && hardOnes.find(x => x.sport !== "swim")) || (body ? hardOnes[0] : null);
   if (!hard) return null;
   const n = v => Number(v) > 0 ? Math.round(Number(v)) : null;
   // A long session with tempo in it: as long, without the tempo (Petr 2026-12-23); a red morning is no day for it.
