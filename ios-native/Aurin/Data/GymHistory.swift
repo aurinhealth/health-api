@@ -44,6 +44,11 @@ struct GymHistory: Codable, Equatable {
 
     static let empty = GymHistory(exercises: [])
 
+    /// A copy saved before the exercises were renamed, under the new names.
+    var renamed: GymHistory {
+        GymHistory(exercises: exercises.map { Exercise(name: ExerciseName.current($0.name), sessions: $0.sessions, next: $0.next) })
+    }
+
     func exercise(_ name: String) -> Exercise? {
         exercises.first { $0.name == name }
     }
@@ -106,7 +111,7 @@ enum GymHistoryCache {
 
     static func load() -> GymHistory? {
         guard let data = try? Data(contentsOf: url) else { return nil }
-        return try? JSONDecoder().decode(GymHistory.self, from: data)
+        return (try? JSONDecoder().decode(GymHistory.self, from: data))?.renamed
     }
 
     static func clear() {
