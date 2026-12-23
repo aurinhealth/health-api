@@ -25,6 +25,24 @@ final class GymResumeBarTests: XCTestCase {
         XCTAssertFalse(MinimizedGym.runs(day), "no set left")
     }
 
+    /// A weight only offered does not show on the lock screen until it is taken.
+    func testTheBarShowsTheWeightTheScreenHolds() throws {
+        var day = GymDay(date: "2026-12-09", values: [], cancelled: nil)
+        day.ensureHeader(date: "2026-12-09")
+        day.appendExercise("Squat", suggestion: GymSuggestion(warmups: [], work: [GymSuggestion.Planned(kg: 100, reps: 5), GymSuggestion.Planned(kg: 100, reps: 5)], line: ""))
+        let row = day.exercises[0].sets[0].row
+        day.complete(row: row, kg: "100", reps: "5", rpe: "6")
+        let exercise = day.exercises[0], next = exercise.sets[1]
+        let offered = try XCTUnwrap(GymSessionMath.adjustment(next, after: exercise.sets[0])).kg
+        var bar = MinimizedGym(resumed: day, date: "2026-12-09")
+        XCTAssertEqual(bar.shown(next, exercise)?.kg, "100")
+        bar.applied = [row]
+        XCTAssertEqual(bar.shown(next, exercise)?.kg, offered)
+        XCTAssertNotEqual(offered, "100")
+        bar.draft = MinimizedGym.Draft(row: next.row, kg: "95", reps: "", machineLb: false)
+        XCTAssertEqual(bar.shown(next, exercise)?.kg, "95")
+    }
+
     func testTheBarStandsAtTheFirstExerciseWithASetLeft() {
         var day = day()
         day.markStarted(Date(timeIntervalSince1970: 1_800_000_000))

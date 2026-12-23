@@ -128,7 +128,9 @@ enum GymSessionMath {
               let range = repRange(set.plannedReps ?? before.plannedReps) else { return nil }
         // Reps in reserve: 10 − the letter's RPE (M 7.5 → 2.5, F → 0).
         let planned = 10 - (GymIntensity.letter(set.intensity).flatMap(GymIntensity.rpe).flatMap { Double($0) } ?? 8)
-        let rpe = GymIntensity.letter(before.intensity).flatMap(GymIntensity.rpe).flatMap { Double($0) } ?? before.rpe.flatMap(LiftWeight.number)
+        // The RPE itself first: the letter rounds the reserve that was picked (2 left is H, and H reads 1).
+        let rpe = before.rpe.flatMap(LiftWeight.number).flatMap { $0 > 0 ? $0 : nil }
+            ?? GymIntensity.letter(before.intensity).flatMap(GymIntensity.rpe).flatMap { Double($0) }
         let reserve = rpe.map { 10 - $0 } ?? planned
         if done < Double(range.lo) || reserve + 2 <= planned {
             let best = kg * (1 + (done + reserve) / 30)
@@ -294,7 +296,8 @@ struct GymSetTableHeader: View {
             if !noWeight { unit.frame(width: kgWidth) }
             Text("Opak.").lineLimit(1).fixedSize().frame(width: repsWidth)
             if effort {
-                Text("Úsilí").lineLimit(1).fixedSize().frame(width: 52)
+                Text(verbatim: "RIR").lineLimit(1).fixedSize().frame(width: 52)
+                    .accessibilityLabel(L10n.pick("Opakování v rezervě", "Reps in reserve"))
                 // The tick's column has its own header (set screen v13).
                 Image(systemName: "checkmark").frame(width: 44).accessibilityHidden(true)
             } else if !planOnly {
@@ -303,7 +306,8 @@ struct GymSetTableHeader: View {
             }
         }
         // Live (effort): brighter, as the 608 test asked for more contrast.
-        .font(.caption2.weight(.medium)).textCase(.uppercase).foregroundStyle(effort ? Palette.muted : Palette.faint)
+        .font(effort ? .caption.weight(.semibold) : .caption2.weight(.medium)).textCase(.uppercase)
+        .foregroundStyle(effort ? TrainingLook.muted : Palette.faint)
         .padding(.horizontal, effort ? 8 : 10).padding(.bottom, 4)
     }
 
@@ -325,7 +329,7 @@ struct GymSetTableHeader: View {
                     Text(verbatim: text)
                     Image(systemName: "chevron.down").scaledFont(8, weight: .bold, cap: .denseCap)
                 }
-                .foregroundStyle(pounds ? Palette.amber : Palette.faint)
+                .foregroundStyle(effort ? TrainingLook.green : pounds ? Palette.amber : Palette.faint)
                 .frame(minWidth: 44, minHeight: 28)
                 .contentShape(Rectangle())
             }
@@ -359,6 +363,11 @@ struct GymSetRow: View {
     var planned = false
     /// The letter tapped: its sheet. Nil shows no letter column.
     var onIntensity: (() -> Void)? = nil
+    /// The live table's RIR column (GymRIR): the reserve shown, and a choice
+    /// from its menu (nil: a warm-up, a drop set or a set to come). The kind of
+    /// set (onIntensity) is then behind the set's number.
+    var rir: Int? = nil
+    var onRIR: ((Int) -> Void)? = nil
     /// A ticked set's weight and reps changed afterwards, or a set to come's
     /// typed in ahead (shown kg, reps).
     var onEdit: ((String, String) -> Void)? = nil
@@ -414,31 +423,32 @@ struct GymSetRow: View {
     var body: some View {
         HStack(spacing: large ? 6 : 8) {
             HStack(spacing: 6) {
-                Text(label).font(.subheadline.weight(.semibold))
-                    .foregroundStyle(drop ? GymIntensity.color("D") : state == .current ? Palette.amber : state == .next ? Palette.faint : Palette.secondary)
-                    .frame(width: side == nil ? labelWidth : labelWidth - 10, alignment: .leading)
+                if large, let onIntensity {
+                    Button(action: onIntensity) { number.frame(minHeight: 44).contentShape(Rectangle()) }
+                        .buttonStyle(.plain)
+                        .tapTarget(width: labelWidth, height: 44)
+                        .accessibilityLabel(spokenSet)
+                        .accessibilityHint(L10n.pick("Druh série", "Kind of set"))
+                } else {
+                    number
+                }
                 if let side {
                     // Stored as "L"/"P"; shown as the language's letter, neutral (no colour without a meaning).
                     Text(verbatim: GymSides.letter(side)).font(.caption.weight(.bold)).foregroundStyle(Palette.muted).frame(width: 12)
                 }
             }
             // One line (Petr 2026-11-27): a long one ("222,5 × 12") smaller before it would be cut.
-            Text(lastTime ?? "—").font(large ? Font.footnote.monospacedDigit() : .footnote).foregroundStyle(Palette.faint).lineLimit(1).minimumScaleFactor(0.5)
+            Text(lastTime ?? "—").font(large ? Font.footnote.monospacedDigit() : .footnote).foregroundStyle(large ? TrainingLook.muted : Palette.faint).lineLimit(1).minimumScaleFactor(0.5)
                 .frame(maxWidth: .infinity, alignment: .leading)
             if !noWeight { field(kg, kgText, keyboard: .decimalPad, edit: $editKg, field: .kg, hint: kgHint) }
             field(reps, repsText, keyboard: .numberPad, edit: $editReps, field: .reps, hint: repsHint).frame(width: repsWidth)
-            if let onIntensity {
+            if large {
+                reserve
+            } else if let onIntensity {
                 Button(action: onIntensity) {
-                    Group {
-                        // Live: only the set at hand shows the empty oval, the others a dash (set screen v13).
-                        if large, intensity == nil, state != .current {
-                            Text(verbatim: "—").font(.footnote).foregroundStyle(Palette.faint)
-                        } else {
-                            IntensityPill(letter: intensity, planned: planned, large: large)
-                                .opacity(state == .next ? 0.75 : 1)
-                        }
-                    }
-                        .frame(width: large ? 52 : 40, height: large ? 44 : 40)
+                    IntensityPill(letter: intensity, planned: planned)
+                        .opacity(state == .next ? 0.75 : 1)
+                        .frame(width: 40, height: 40)
                         .tapTarget(width: 40, height: 40)
                 }
                 .buttonStyle(.plain)
@@ -449,12 +459,12 @@ struct GymSetRow: View {
             Button(action: toggle) {
                 Group {
                     if state == .done {
-                        Image(systemName: "checkmark").scaledFont(13, weight: .bold, cap: .denseCap).foregroundStyle(Palette.onAccent)
-                            .frame(width: large ? 44 : 30, height: 30).background(Palette.green, in: RoundedRectangle(cornerRadius: large ? 15 : 8, style: .continuous))
+                        Image(systemName: "checkmark").scaledFont(13, weight: .bold, cap: .denseCap).foregroundStyle(large ? TrainingLook.onTick : Palette.onAccent)
+                            .frame(width: large ? 44 : 30, height: 30).background(large ? TrainingLook.tick : Palette.green, in: RoundedRectangle(cornerRadius: large ? 15 : 8, style: .continuous))
                     } else {
                         // Live: a capsule as wide as the effort's oval (set screen v13).
                         RoundedRectangle(cornerRadius: large ? 15 : 8, style: .continuous)
-                            .stroke(state == .current ? Palette.amber : large ? Palette.faint : Palette.hairline, lineWidth: large ? 2 : 1.5)
+                            .stroke(state == .current ? (large ? TrainingLook.onNow : Palette.amber) : large ? TrainingLook.tickEdge : Palette.hairline, lineWidth: large ? 2 : 1.5)
                             .frame(width: large ? 42 : 30, height: 30)
                     }
                 }
@@ -468,9 +478,12 @@ struct GymSetRow: View {
         }
         .padding(.horizontal, large ? 8 : 10)
         .padding(.vertical, large ? 0 : 5)
-        .frame(minHeight: large ? 46 : 44)
-        .background(state == .current ? Palette.track : .clear, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .overlay { RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(state == .current ? Palette.amber.opacity(0.55) : .clear, lineWidth: 1.5) }
+        .frame(minHeight: large ? 49 : 44)
+        .background(state == .current ? (large ? TrainingLook.now : Palette.track) : .clear, in: RoundedRectangle(cornerRadius: large ? 18 : 12, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: large ? 18 : 12, style: .continuous)
+                .stroke(state == .current ? (large ? TrainingLook.nowEdge : Palette.amber.opacity(0.55)) : .clear, lineWidth: large ? 1 : 1.5)
+        }
         .onAppear { editKg = kg; editReps = reps }
         .onChange(of: kg) { _, value in if focus == nil { editKg = value } }
         .onChange(of: reps) { _, value in if focus == nil { editReps = value } }
@@ -490,6 +503,40 @@ struct GymSetRow: View {
         }
     }
 
+    private var number: some View {
+        Text(label).font(.subheadline.weight(.semibold))
+            .foregroundStyle(drop ? GymIntensity.color("D") : large ? (state == .current ? TrainingLook.onNow : state == .done ? TrainingLook.green : TrainingLook.muted)
+                             : state == .current ? Palette.amber : state == .next ? Palette.faint : Palette.secondary)
+            .frame(width: side == nil ? labelWidth : labelWidth - 10, alignment: .leading)
+    }
+
+    /// The live RIR column: the set at hand shows the plan's reserve or the one
+    /// picked, a done set its own, a set to come a dash. A tap asks how many
+    /// more reps were left.
+    @ViewBuilder
+    private var reserve: some View {
+        let shown = state == .next ? nil : rir
+        let text = Text(verbatim: shown.map(GymRIR.text) ?? "—").font(.subheadline.weight(state == .current ? .bold : .medium)).monospacedDigit()
+            .foregroundStyle(state == .current ? TrainingLook.onNow : TrainingLook.muted)
+            .frame(width: 52, height: 44)
+        if let onRIR {
+            Menu {
+                GymRIRChoices(selected: rir, onPick: onRIR)
+            } label: {
+                text.contentShape(Rectangle())
+            }
+            .accessibilityLabel(L10n.pick("Opakování v rezervě", "Reps in reserve") + ", " + spokenSet)
+            .accessibilityValue(shown.map(GymRIR.meaning) ?? L10n.tr("Bez hodnocení"))
+        } else {
+            text.accessibilityHidden(true)
+        }
+    }
+
+    /// The number fields' colours: the live table has its own.
+    private var fieldInk: Color { large ? TrainingLook.ink : Palette.ink }
+    private var fieldQuiet: Color { large ? TrainingLook.muted : Palette.faint }
+    private var fieldBack: Color { large ? TrainingLook.nowField : Palette.card }
+
     @ViewBuilder
     private func field(_ value: String, _ binding: Binding<String>?, keyboard: UIKeyboardType, edit: Binding<String>, field: Field, hint: String? = nil) -> some View {
         if state != .current, onEdit != nil {
@@ -499,10 +546,10 @@ struct GymSetRow: View {
                 .keyboardType(keyboard)
                 .multilineTextAlignment(.center)
                 .font(numberFont(edit.wrappedValue))
-                .foregroundStyle(state == .next && focus != field ? Palette.faint : Palette.ink)
+                .foregroundStyle(state == .next && focus != field ? fieldQuiet : fieldInk)
                 .focused($focus, equals: field)
                 .frame(width: kgWidth, height: fieldHeight)
-                .background(focus == field ? Palette.card : .clear, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .background(focus == field ? fieldBack : .clear, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                 .overlay {
                     if state == .next, focus != field, !large {
                         RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Palette.hairline, style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
@@ -513,27 +560,27 @@ struct GymSetRow: View {
             Button(action: onKgTap) {
                 Text(binding?.wrappedValue.nilIfBlank ?? (value.isEmpty ? "–" : value))
                     .font(numberFont(binding?.wrappedValue.nilIfBlank ?? value))
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(fieldInk)
                     .frame(width: kgWidth, height: fieldHeight)
-                    .background(Palette.card, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    .background(fieldBack, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
             }
             .buttonStyle(.plain)
             .accessibilityLabel(spokenField(field))
             .accessibilityValue(binding?.wrappedValue.nilIfBlank ?? value)
             .accessibilityHint(L10n.tr("Naložit kotouče"))
         } else if let binding, state == .current {
-            TextField("–", text: keyboard == .decimalPad ? binding.weightTyped : binding, prompt: Text(verbatim: hint?.nilIfBlank ?? "–").foregroundStyle(Palette.faint))
+            TextField("–", text: keyboard == .decimalPad ? binding.weightTyped : binding, prompt: Text(verbatim: hint?.nilIfBlank ?? "–").foregroundStyle(fieldQuiet))
                 .keyboardType(keyboard)
                 .multilineTextAlignment(.center)
                 .font(numberFont(binding.wrappedValue.nilIfBlank ?? hint ?? ""))
-                .foregroundStyle(Palette.ink)
+                .foregroundStyle(fieldInk)
                 .frame(width: kgWidth, height: fieldHeight)
-                .background(Palette.card, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .background(fieldBack, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                 .accessibilityLabel(spokenField(field))
         } else {
             Text(value.isEmpty ? "–" : value).font(numberFont(value))
                 .lineLimit(1).minimumScaleFactor(0.7)
-                .foregroundStyle(state == .next ? Palette.faint : Palette.ink)
+                .foregroundStyle(state == .next ? fieldQuiet : fieldInk)
                 .frame(width: kgWidth)
                 .accessibilityLabel(spokenField(field))
                 .accessibilityValue(value.isEmpty ? L10n.tr("Nevyplněno") : value)
@@ -625,6 +672,10 @@ struct MinimizedGym {
     var activity: GymLiveActivity.Part? = nil
     /// The weight and reps typed for the set at hand, as its fields held them.
     var draft: Draft? = nil
+    /// The sets typed in ahead, the offered weights taken and each exercise's weight step, as on the screen.
+    var typed = GymSessionMath.Typed()
+    var applied: Set<Int> = []
+    var steps: [String: Double] = [:]
     /// Made after a launch: the exercise, rest and typed weight are in the spot kept on the phone.
     var resumed = false
 
@@ -637,6 +688,16 @@ struct MinimizedGym {
 }
 
 extension MinimizedGym {
+    /// The weight and reps the bar and the lock screen show for a set, as the
+    /// screen would: a weight only offered does not move it.
+    @MainActor
+    func shown(_ set: GymSet, _ exercise: GymExercise) -> (kg: String?, reps: String?)? {
+        let keep = Set(exercise.sets.filter(\.done).map(\.row)).subtracting(applied)
+        let carry = GymSessionMath.carried(set, in: exercise, keep: keep, typed: typed, step: steps[exercise.name] ?? GymCoach.step)
+        guard let draft, draft.row == set.row, !set.done else { return carry }
+        return TrainingModeView.typed(kg: draft.kg, reps: draft.reps, machineLb: draft.machineLb, else: carry)
+    }
+
     /// A day the app was closed in while its workout ran: started, not
     /// finished, sets still to do.
     static func runs(_ day: GymDay) -> Bool {
@@ -731,7 +792,7 @@ struct MinimizedGymBar: View {
         if let part = gym.activity {
             return (part.title, part.detail)
         }
-        guard let state = GymLiveActivity.state(gym.day, focus: gym.index, restStart: nil, restEnd: nil), !state.exercise.isEmpty else {
+        guard let state = GymLiveActivity.state(gym.day, focus: gym.index, restStart: nil, restEnd: nil, shown: gym.shown), !state.exercise.isEmpty else {
             return (gym.title, nil)
         }
         if resting { return (state.exercise, L10n.f("Další: %@", state.load)) }

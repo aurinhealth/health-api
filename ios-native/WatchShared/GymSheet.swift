@@ -109,7 +109,8 @@ struct GymDay: Decodable, Equatable {
         let type = (cell(values[row], 0) ?? "WORK").uppercased()
         if letter == "W", type == "WORK" { set(row: row, column: 0, "WARMUP") }
         if letter != "W", type == "WARMUP" { set(row: row, column: 0, "WORK") }
-        guard Self.isDone(cell(values[row], 8)) else { return }
+        // Not done yet: a reserve picked before goes, or it would win over this letter at the tick.
+        guard Self.isDone(cell(values[row], 8)) else { return set(row: row, column: 7, "") }
         set(row: row, column: 7, GymIntensity.rpe(letter) ?? "")
         set(row: row, column: 11, letter == "F" ? "TRUE" : "FALSE")
     }
@@ -771,7 +772,9 @@ extension GymDay {
     /// A set done on the watch, as a set ticked in Training mode: its start
     /// marks the workout's start when nothing did yet.
     mutating func apply(_ done: WatchGym.Done, start: Date) {
-        complete(row: done.row, kg: Self.kgText(done.kg), reps: String(done.reps), rpe: "")
+        // The reserve picked ahead on the iPhone stays.
+        let rpe = values.indices.contains(done.row) ? cell(values[done.row], 7) ?? "" : ""
+        complete(row: done.row, kg: Self.kgText(done.kg), reps: String(done.reps), rpe: rpe)
         if startedAt == nil { markStarted(start) }
     }
 
