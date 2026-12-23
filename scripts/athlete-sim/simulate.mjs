@@ -137,7 +137,7 @@ export async function simulate(a, { weeks = 12, calories = true, start: first = 
       }
       const pw = plan && !plan.pauseFrom ? planWeek(plan, start) : null, tri = plan?.sport === "triathlon";
       const shifts = tri ? Object.fromEntries(planSports(plan).map(s => [s, caps(s)])) : plan ? caps(plan.sport) : {};
-      const planFor = pw ? { plan, pw, thresholdPace: a.pace, roles: planRoleOptions(plan, planQuality(pw), planSports(plan)), load: planLoad(pw), apply: t => applyPlan(t, plan, start, { thresholdPace: a.pace, hasPower: true, shifts, ftp: thresholds.ftp, weight: a.weight, swimCss: a.css, freeOn: date => a.minutes[(new Date(date + "T12:00:00Z").getUTCDay() + 6) % 7] }) }
+      const planFor = pw ? { plan, pw, thresholdPace: a.pace, roles: planRoleOptions(plan, planQuality(pw), planSports(plan)), load: planLoad(pw), apply: (t, extra) => applyPlan(t, plan, start, { ...extra, thresholdPace: a.pace, hasPower: true, shifts, ftp: thresholds.ftp, weight: a.weight, swimCss: a.css, freeOn: date => a.minutes[(new Date(date + "T12:00:00Z").getUTCDay() + 6) % 7] }) }
         : { plan: null, pw: null, roles: a.who.includes("+") ? { mainSport: a.who.split("+") } : FOCUS[main] || main === "gym" ? { mainSport: main } : {}, load: null, apply: t => t };
       const p = weekProposal({ prefs, start, today, week: { days: history.filter(d => d.date >= shift(start, -7)) }, fitness: { wellness: a.data ? wellness : [] }, health: {}, state, focus: athleteFocus(profile, today), history: history.slice(-84), plan: { ...planFor, beginner: { run: levels.run === "beginner", swim: levels.swim === "beginner" } } });
       return { pw, proposal: p, items: planWorkoutsFit({ items: p.items }).items };

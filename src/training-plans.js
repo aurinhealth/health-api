@@ -867,12 +867,14 @@ export { phaseLabel };
 // not next to another key day.
 // The plan's sport's sessions without a family of their own.
 const EASY_FAMILY = { ride: "z2", run: "run-easy", swim: "swim-recovery" };
+// The long sessions with tempo or force work in them.
+const TEMPO_LONG = ["run-long-mp", "run-long-progressive", "z2-durability", "z2-progressive", "z2-force"];
 const LONG_FAMILY = { ride: "z2", run: "run-long", swim: "swim-endurance" };
 const RECOVERY_FAMILY = { ride: "recovery", run: "run-recovery", swim: "swim-recovery" };
-export function applyPlan(targets, plan, weekStart, { thresholdPace = null, hasPower = true, shifts = {}, ftp = null, weight = null, swimCss = null, freeOn = null } = {}) {
+export function applyPlan(targets, plan, weekStart, { thresholdPace = null, hasPower = true, shifts = {}, ftp = null, weight = null, swimCss = null, freeOn = null, novice = {} } = {}) {
   const pw = planWeek(plan, weekStart);
   if (!pw || !targets?.items || pw.template.sport === "gym") return targets;
-  if (pw.template.sport === "triathlon") return applyTriathlon(targets, plan, weekStart, pw, { thresholdPace, shifts, ftp, weight, swimCss });
+  if (pw.template.sport === "triathlon") return applyTriathlon(targets, plan, weekStart, pw, { thresholdPace, shifts, ftp, weight, swimCss, novice });
   const { template, spec } = pw, sport = template.sport;
   const race = template.race && plan.raceDate && plan.raceDate >= weekStart && plan.raceDate <= shift(weekStart, 6) ? plan.raceDate : null;
   const raceKm = Number(plan.raceKm) || template.race?.km;
@@ -999,7 +1001,9 @@ const EASY_KEYS = ["swim-technique", "run-walk"];
 export function easeNovice(targets, novice = {}) {
   if (!targets?.items || !Object.keys(novice).length) return targets;
   return { ...targets, items: targets.items.map(x => {
-    const start = novice[x.sport], key = x.plan ? KEY_KINDS.includes(x.plan.kind) : x.role === "quality";
+    const start = novice[x.sport], key = x.plan ? ["quality", "test"].includes(x.plan.kind) : x.role === "quality";
+    // The long session stays as long, only without a tempo in it.
+    if (start && x.plan?.kind === "long" && TEMPO_LONG.includes(x.plan.family)) { const family = LONG_FAMILY[x.sport]; return { ...x, intervalsFrom: start.from, plan: { ...x.plan, family, level: null, workoutId: planWorkoutId(x.sport, { family }, x.minutes), instead: x.label } }; }
     if (!start || !key || x.role === "race" || EASY_KEYS.includes(x.plan?.family)) return x;
     const minutes = Math.min(60, x.minutes), family = EASY_FAMILY[x.sport], { level: _level, shiftBy: _shiftBy, ...plan } = x.plan || {}, workoutId = planWorkoutId(x.sport, { family }, minutes);
     return { ...x, role: "endurance", focus: ROLE_FOCUS.endurance, label: x.plan ? planName(baseName(workoutId)) || ROLE_LABELS.endurance : ROLE_LABELS.endurance, minutes, tss: Math.round(minutes / 60 * .7 * .7 * 100), intervalsFrom: start.from,
@@ -1019,7 +1023,7 @@ export function noviceLine(novice = {}) {
 // one added). Race week: the three legs on race day, nothing after it.
 // The athlete's skipped and shortened days count; moving a session is for
 // single-sport plans.
-function applyTriathlon(targets, plan, weekStart, pw, { thresholdPace = null, shifts = {}, ftp = null, weight = null, swimCss = null } = {}) {
+function applyTriathlon(targets, plan, weekStart, pw, { thresholdPace = null, shifts = {}, ftp = null, weight = null, swimCss = null, novice = {} } = {}) {
   const { template, spec } = pw, weekEnd = shift(weekStart, 7), inWeek = d => d >= weekStart && d < weekEnd;
   const race = plan.raceDate && inWeek(plan.raceDate) ? plan.raceDate : null;
   const day = race && template.race?.tri ? triRaceDay(template.race.tri, { thresholdPace, ftp, weight, swimCss }) : null;
@@ -1066,12 +1070,13 @@ function applyTriathlon(targets, plan, weekStart, pw, { thresholdPace = null, sh
   // them (the athlete's days leave it no other place), so each sport keeps its key every other
   // week; the weeks it stays, the other key goes only when it would make the row longer.
   // The two keys at least 48 hours apart (Petr 2026-12-23); when the days do not allow it, one of them by turns.
-  const tight = Boolean(ride && run && apart(ride.date, run.date) < 2);
-  const keys = [ride, run].filter(Boolean), row = threeInARow([...longDates, ...keys]);
-  const makers = row ? keys.filter(k => !threeInARow([...longDates, ...keys.filter(x => x !== k)])) : [];
+  // A sport still without intervals (easeNovice) has no hard key, so it takes no turn.
+  const both = Boolean(ride && run && !novice.ride && !novice.run), tight = both && apart(ride.date, run.date) < 2;
+  const keys = [novice.ride ? null : ride, novice.run ? null : run].filter(Boolean), row = threeInARow([...longDates, ...keys]);
+  const makers = row && both ? keys.filter(k => !threeInARow([...longDates, ...keys.filter(x => x !== k)])) : [];
   const other = makers.length === 1 ? keys.find(k => k !== makers[0]) : null;
   // Both keys make it (or only together): one of them every week, by turns.
-  const dropped = tight ? (pw.week % 2 ? run : ride) : !row ? null : makers.length !== 1 ? (pw.week % 2 ? run : ride) : pw.week % 2 ? makers[0]
+  const dropped = tight ? (pw.week % 2 ? run : ride) : !row || !both ? null : makers.length !== 1 ? (pw.week % 2 ? run : ride) : pw.week % 2 ? makers[0]
     : other && [...longDates, makers[0].date].some(d => apart(d, other.date) < 2) ? other : null;
   const hard = [...longDates, ...[ride, run].filter(x => x && x !== dropped).map(x => x.date)];
   const swim = options("swim").sort((a, b) => Number(hard.includes(a.date)) - Number(hard.includes(b.date)) || far("swim", b) - far("swim", a) || b.minutes - a.minutes)[0];
@@ -1106,7 +1111,8 @@ function applyTriathlon(targets, plan, weekStart, pw, { thresholdPace = null, sh
     let s = out.get(x);
     if (!s) { result.push(x); continue; }
     // The athlete's lighter choice for the day (planEase): the key session easy, the long one without its tempo.
-    if (edits[x.date]?.easy && KEY_KINDS.includes(s.kind)) s = { kind: "easy", family: EASY_FAMILY[x.sport], minutes: Math.min(60, x.minutes) };
+    const eased = edits[x.date]?.easy && (!edits[x.date].sport || edits[x.date].sport === x.sport);
+    if (eased && ["quality", "test"].includes(s.kind)) s = { kind: "easy", family: EASY_FAMILY[x.sport], minutes: Math.min(60, x.minutes) };
     if (edits[x.date]?.steady && s.kind === "long" && TEMPO_LONG.includes(s.family)) s = { ...s, family: LONG_FAMILY[x.sport], level: null };
     const shiftBy = s.kind === "quality" ? levelShift(shifts[x.sport]?.[systemOf(x.sport, s.family)]) + (spec.stepUp || 0) : 0;
     let minutes = Number(edits[x.date]?.minutes) > 0 ? Math.round(Number(edits[x.date].minutes)) : s.minutes ?? (s.kind === "quality" ? Math.max(x.minutes, minutesFor(x.sport, s, shiftBy, swimCss) || 0) : x.minutes);
@@ -1170,7 +1176,7 @@ export function planChanges(items = [], original = [], plan, weekStart) {
       change = { kind: "moved", line: L("Přesunuto z ", "Moved from ") + DAY_SHORT()[d],
         text: own ? L("Přesunuto ", "You moved it here ") + DAY_FROM()[d] + "." : L(DAY_ON()[d] + " zůstal nesplněný, proto je přesunutý sem.", "Missed " + DAY_ON()[d] + ", so it moved here."), original: was(o) };
     } else if (edit?.easy && o && KEY_KINDS.includes(o.plan.kind) && !KEY_KINDS.includes(x.plan.kind)) {
-      change = { kind: "easier", line: L("Lehčí: tvoje volba", "Easier: your choice"), text: L("Připravenost byla ráno nižší, proto je dnes místo náročného tréninku lehká vytrvalost.", "Readiness was lower this morning, so today is an easy endurance session instead of the hard one."), original: was(o) };
+      change = { kind: "easier", line: L("Lehčí: tvoje volba", "Easier: your choice"), text: edit.legs ? L(`V posilovně jsi měl za dva dny ${edit.legs} těžkých sérií na nohy, proto je tu místo náročného tréninku lehká vytrvalost.`, `You did ${edit.legs} hard leg sets in the gym in two days, so this is an easy endurance session instead of the hard one.`) : L("Připravenost byla ráno nižší, proto je dnes místo náročného tréninku lehká vytrvalost.", "Readiness was lower this morning, so today is an easy endurance session instead of the hard one."), original: was(o) };
     } else if (edit?.steady && o && x.plan.family !== o.plan.family) {
       change = { kind: "easier", line: L("Lehčí: tvoje volba", "Easier: your choice"), text: L("Stejně dlouhý trénink, jen bez tempa.", "As long as planned, just without the tempo."), original: was(o) };
     } else if (Number(edit?.minutes) > 0 && o && x.minutes < o.minutes) {
@@ -1577,8 +1583,6 @@ export function planTrend(plan, monday, data = {}) {
 // fits, an easy session instead on yellow, the day off on red. A triathlon
 // plan moves no sessions (applyTriathlon), so it gets the red day off only.
 // `numbers`: { hrv, low, high, sleep } for the reason.
-// The long sessions with tempo or force work in them.
-const TEMPO_LONG = ["run-long-mp", "run-long-progressive", "z2-durability", "z2-progressive", "z2-force"];
 export function planEase(plan, targets, today, zone, numbers = {}) {
   const sport = getTemplate(plan?.templateId)?.sport;
   // Heavy legs from the gym (six hard sets in two days, week-planner.js hardLegSets) offer a lighter key session too.
@@ -1586,15 +1590,17 @@ export function planEase(plan, targets, today, zone, numbers = {}) {
   if (!sport || sport === "gym" || plan.edits?.[today] || !(["yellow", "red"].includes(zone) || legs)) return null;
   const tri = sport === "triathlon";
   const allPlan = (targets?.items || []).filter(x => x.plan && (tri ? TRI_SPORTS.includes(x.sport) : x.sport === sport && (x.slot || 0) === 0));
-  const hard = allPlan.find(x => x.date === today && (["quality", "test"].includes(x.plan.kind) || (x.plan.kind === "long" && TEMPO_LONG.includes(x.plan.family))) && !x.plan.movedFrom);
+  const body = ["yellow", "red"].includes(zone);
   // Legs from the gym say nothing about a swim.
-  if (!hard || (hard.sport === "swim" && !["yellow", "red"].includes(zone))) return null;
+  const hard = allPlan.find(x => x.date === today && (body || x.sport !== "swim") && (["quality", "test"].includes(x.plan.kind) || (x.plan.kind === "long" && TEMPO_LONG.includes(x.plan.family))) && !x.plan.movedFrom);
+  if (!hard) return null;
   const n = v => Number(v) > 0 ? Math.round(Number(v)) : null;
   // A long session with tempo in it: as long, without the tempo (Petr 2026-12-23); a red morning is no day for it.
   if (hard.plan.kind === "long" && zone !== "red") return { type: "ease", date: today, zone, option: "steady", sport: hard.sport, label: hard.label || null, minutes: hard.minutes, to: null, toLabel: null, legs: zone === "yellow" ? null : n(numbers.legSets), hrv: n(numbers.hrv), low: n(numbers.low), high: n(numbers.high), sleep: n(numbers.sleep) };
   const own = allPlan.filter(x => x.sport === hard.sport);
   const keyDays = own.filter(x => x.date > today && KEY_KINDS.includes(x.plan.kind)).map(x => x.date), race = allPlan.find(x => x.plan.kind === "race")?.date;
-  const other = tri ? null : own.find(x => x.date > today && !KEY_KINDS.includes(x.plan.kind) && x.plan.kind !== "race" && !x.brick && !(race && daysBetween(x.date, race) <= 2) && keyDays.every(d => Math.abs(daysBetween(d, x.date)) >= 2));
+  // For heavy legs the lighter version of the day, not another day.
+  const other = tri || !body ? null : own.find(x => x.date > today && !KEY_KINDS.includes(x.plan.kind) && x.plan.kind !== "race" && !x.brick && !(race && daysBetween(x.date, race) <= 2) && keyDays.every(d => Math.abs(daysBetween(d, x.date)) >= 2));
   const option = other ? "swap" : zone === "red" ? "skip" : tri && !legs ? null : "easy";
   if (!option) return null;
   return { type: "ease", date: today, zone, option, sport: hard.sport, label: hard.label || null, to: other?.date || null, toLabel: other?.label || null, legs: ["yellow", "red"].includes(zone) ? null : n(numbers.legSets), hrv: n(numbers.hrv), low: n(numbers.low), high: n(numbers.high), sleep: n(numbers.sleep) };
@@ -1623,7 +1629,7 @@ export function planChoice(plan, proposal, choice, { today, date = null } = {}) 
   if (proposal.type === "ease") {
     const { to, zone, hrv, low, high, sleep } = proposal;
     out.ease = null;
-    out.edits = { ...(plan.edits || {}), [today]: proposal.option === "swap" ? (["yellow", "red"].includes(zone) ? { to, auto: zone, hrv, low, high, sleep } : { to }) : proposal.option === "skip" ? { skip: true } : proposal.option === "steady" ? { steady: true } : { easy: true } };
+    out.edits = { ...(plan.edits || {}), [today]: proposal.option === "swap" ? { to, auto: zone, hrv, low, high, sleep } : proposal.option === "skip" ? { skip: true } : proposal.option === "steady" ? { steady: true } : { easy: true, sport: proposal.sport, ...(proposal.legs ? { legs: proposal.legs } : {}) } };
   } else if (proposal.type === "missed") {
     if (choice === "move" && !(date && date >= today && date < shift(monday, 7))) throw new Error(L("Vyber den do konce týdne.", "Pick a day before the week ends."));
     out.moves = [...(plan.moves || []).filter(m => m.from >= shift(monday, -7)), { from: proposal.date, to: choice === "move" ? date : null }];

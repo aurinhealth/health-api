@@ -420,7 +420,7 @@ export function weekProposal({ prefs, start, today, week = {}, fitness = {}, sta
   const afterLongIllness = !backWeek && longIllness && start < shift(String(state.recoveredAt).slice(0, 10), LONG_ILLNESS_EASY_DAYS + 7);
   // Sport by sport, until its intervals start (week-planner.js noviceIn), the same rule as on the day.
   const novices = noviceSports(history || week.days || [], start, { ctl, beginner: plan?.beginner, today }), weekSports = ['ride', 'run', 'swim'].filter(s => proposedPrefs.days.some(d => (d || []).includes(s)));
-  const novice = weekSports.length > 0 && weekSports.every(s => novices[s]), low = !(Number(ctl) >= NOVICE_CTL);
+  const novice = weekSports.length > 0 && weekSports.every(s => novices[s]), low = Number(ctl) > 0 && Number(ctl) < NOVICE_CTL;
   const shownNovices = Object.fromEntries(Object.entries(novices).filter(([s]) => weekSports.includes(s)));
   const readiness = backWeek || novice ? 'red' : (afterLongIllness || low) && formReadiness === 'green' ? 'yellow' : formReadiness;
   const roleOptions = { ...(split?.weak ? { avoid: split.learning, prefer: split.strong } : {}), ...(plan?.roles || {}), ...roleTime(proposedPrefs, start) };
@@ -435,7 +435,7 @@ export function weekProposal({ prefs, start, today, week = {}, fitness = {}, sta
     warnings.push({ text: why + (readiness === 'yellow' ? L(': tento týden jen jeden klíčový trénink.', ': just one key session this week.') : L(': tento týden žádný klíčový trénink, jen lehké.', ': no key sessions this week, only easy ones.')) });
   }
   if (Object.keys(shownNovices).length && !backWeek) warnings.push({ text: noviceLine(shownNovices) });
-  const withPlan = t => easeNovice(plan?.apply ? plan.apply(t) : t, novices);
+  const withPlan = t => easeNovice(plan?.apply ? plan.apply(t, { novice: novices }) : t, novices);
   // Running this week so far (done, and planned still ahead or today) counts against the weekly running cap.
   const runOf = list => (list || []).filter(isRunActivity).reduce((m, a) => m + (Number(a.durationHours) || 0) * 60, 0);
   const runCommitted = existing.reduce((n, d) => n + committedRunMinutes(d.date, today, runOf(d.daily?.training?.planned), runOf(d.daily?.training?.completed)), 0);

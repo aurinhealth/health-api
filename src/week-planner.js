@@ -3,6 +3,7 @@ import { personalBaseline } from "./recovery-model.js";
 import { normalizeAvailability, ensureWeekOverrides, weekStartOf, validDay } from './training-availability.js';
 import {trainingHistory,starterPlan,experienceChoices} from './training-history.js';
 import { weekFree, withCalendarFree, ensureCalendarFree } from './calendar-free.js';
+import { strengthSetOptions } from './gym-set-options.js';
 import { MAX_MINUTES } from './workout-model.js';
 import { isOtherSport, typeName } from './activity-type.js';
 import { otherSportKind } from './strength-balance.js';
@@ -382,7 +383,8 @@ export const NOVICE_CTL = 15;
 // Hard leg sets: work sets of the big leg exercises, not calves or hips, and not one rated 6 or less.
 export const HARD_LEG_SETS = 6;
 const HARD_LEGS = /squat|dřep|drep|leg press|leg extension|leg curl|hip thrust|deadlift|mrtv|pendulum|lunge|výpad|vypad|step.?up|good morning/i;
-export const hardLegSets = sets => (sets || []).filter(x => HARD_LEGS.test(String(x?.exercise || x?.name || "")) && !(Number(x?.rpe) > 0 && Number(x.rpe) <= 6)).length;
+// One side of a one-sided exercise (gym-sides.js, a row for L and one for P) is half a set.
+export const hardLegSets = sets => Math.round((sets || []).filter(x => HARD_LEGS.test(String(x?.exercise || x?.name || "")) && !(Number(x?.rpe) > 0 && Number(x.rpe) <= 6)).reduce((n, x) => n + (strengthSetOptions(x).side ? .5 : 1), 0));
 export function recoveryWeek({ base, weekLoads = [], hrvDown = false }) {
   const loads = (weekLoads || []).map(Number).filter(Number.isFinite);
   if (hrvDown) return { recovery: true, reason: "hrv_trend" };

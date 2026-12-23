@@ -42,7 +42,11 @@ test("six hard leg sets in two days offer a lighter key session on a green morni
   assert.deepEqual([ease.option, ease.legs], ["easy", 8]);
   const view = proposalView(ease, ftp, date);
   assert.match(view.text, /8/);
-  assert.deepEqual(planChoice({ ...ftp, ease }, ease, ease.option, { today: date }).edits[date], { easy: true });
+  assert.deepEqual(planChoice({ ...ftp, ease }, ease, ease.option, { today: date }).edits[date], { easy: true, sport: "ride", legs: 8 });
+  const free = { items: [...quality.items, { date: shift(date, 3), sport: "ride", slot: 0, minutes: 60, plan: { kind: "easy", family: "z2" } }] };
+  assert.equal(planEase(ftp, free, date, "green", { legSets: 8 }).option, "easy", "a lighter version of the day, not another day");
+  const swimFirst = { items: [{ ...quality.items[0], sport: "swim" }, quality.items[0]] };
+  assert.equal(planEase({ templateId: "tri-olympic", sport: "triathlon", startDate: monday }, swimFirst, date, "green", { legSets: 8 })?.sport, "ride");
   assert.equal(planChoice({ ...ftp, ease }, ease, "keep", { today: date }).edits, undefined);
   assert.equal(planEase({ ...ftp, sport: "swim", templateId: "swim-1500" }, { items: [{ ...quality.items[0], sport: "swim" }] }, date, "green", { legSets: 8 }), null, "legs say nothing about a swim");
 });
@@ -112,4 +116,31 @@ test("a triathlon's key ride and key run are 48 hours apart, or take turns", () 
     assert.ok(Math.min(gap, 7 - gap) >= 2 || list.length < 2, JSON.stringify(list.map(x => [x.date, x.sport])));
   }
   assert.deepEqual([...new Set([0, 1].flatMap(k => keys(tight, k).map(x => x.sport)))].sort(), ["ride", "run"], "by turns");
+});
+
+test("one side of a one-sided exercise is half a set", () => {
+  const sides = Array.from({ length: 3 }, () => ["L", "P"]).flat().map(side => ({ exercise: "Bulgarian Split Squat", note: `[Strana ${side}]` }));
+  assert.equal(hardLegSets(sides), 3);
+});
+
+test("a beginner's long session stays as long, only without the tempo", () => {
+  const long = { date, sport: "ride", role: "long", minutes: 225, label: "Long", plan: { kind: "long", family: "z2" } }, novice = { ride: { from: shift(monday, 14) } };
+  assert.deepEqual(easeNovice({ items: [long] }, novice).items[0], long);
+  const eased = easeNovice({ items: [{ ...long, plan: { kind: "long", family: "z2-progressive" } }] }, novice).items[0];
+  assert.deepEqual([eased.minutes, eased.plan.kind, eased.plan.family], [225, "long", "z2"]);
+});
+
+test("missing fitness data make nobody a beginner", () => {
+  const rows = [1, 2, 3, 4, 5].flatMap(k => [1, 3, 5].map(d => shift(monday, -7 * k + d))).sort().map(day => ({ date: day, daily: { training: { completed: [{ type: "Ride", durationHours: 1, date: day }] } } }));
+  const make = wellness => weekProposal({ prefs: { days: [[], ["ride"], [], ["ride"], [], ["ride"], []], availability: Array.from({ length: 7 }, () => ({ minutes: 90 })), weeklyActivities: 3 }, start: monday, today: monday, fitness: { wellness }, history: rows, week: { days: rows } });
+  assert.equal(make([]).warnings.filter(w => /Začínáš|starting out/.test(w.text)).length, 0);
+});
+
+test("a triathlete still without run intervals keeps the key ride every week", () => {
+  const plan = { templateId: "tri-olympic", sport: "triathlon", startDate: monday }, tight = [[1, "ride"], [2, "run"], [5, "ride"], [6, "run"]];
+  for (const k of [0, 1]) {
+    const start = shift(monday, 7 * k), items = tight.map(([d, sport]) => ({ date: shift(start, d), sport, slot: 0, role: "endurance", minutes: 60, tss: 40, intensity: .7 }));
+    const week = applyPlan({ items }, plan, start, { novice: { run: { from: shift(monday, 21) } } });
+    assert.ok(week.items.some(x => x.sport === "ride" && x.plan?.kind === "quality"), "week " + (k + 1));
+  }
 });

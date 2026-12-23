@@ -1551,7 +1551,7 @@ async function computeWeekTargets(env,ctx,start,prefs,{original=false,calendar=f
       // A plan needs its sessions even before there is a fitness history.
       return plan.plan&&t.status!=='ok'?estimatedTargets(roles,start,asOf,of,history):t;
     };
-    const {targets,past}=plan.plan?planWholeWeek(make,p.apply,start,today):{targets:p.apply(make(today)),past:[]};
+    const {targets,past}=plan.plan?planWholeWeek(make,t=>p.apply(t,{novice}),start,today):{targets:p.apply(make(today)),past:[]};
     const out=planWorkoutsFit(capWeekTargets(capRideLength(capRunVolume(easeNovice(targets,novice),runCap,runCommitted),rideCap),prefs,[],weather));
     return past.length?{...out,past}:out;
   };
@@ -1659,7 +1659,7 @@ async function planResult(env,ctx,today){
   return {id:plan.id,templateId:template.id,name:template.name,sport:plan.sport,startDate:plan.firstDay||plan.startDate,endDate:plan.endDate,ftpStart:plan.sport==='swim'?null:plan.start?.ftp??null,ftpEnd:plan.sport==='swim'?null:Number(thresholds.ftp)||null,...(plan.sport==='swim'&&plan.start?.css&&Number(thresholds.swimCss)>0?{cssStart:plan.start.css,cssEnd:Math.round(Number(thresholds.swimCss))}:{}),ctlStart:plan.start?.ctl??null,ctlEnd:ctl,sessionsDone:doneDates.length,sessionsPlanned:plan.start?.sessions??null,minutesDone:Math.round(minutes),minutesPlanned:plan.start?.minutes??null,completion,weeks:templateSummary(template,template.choose?planSports(plan):null).weeks,next};
 }
 // Hard leg sets of the two days before a date (week-planner.js hardLegSets), a read of those days' sets.
-const recentLegSets=(db,date)=>db.prepare("SELECT exercise,rpe FROM strength_sets WHERE user_id=? AND workout_date>=? AND workout_date<? AND completed=1 AND type='WORK'").bind(db.userId,shiftDate(date,-2),date).all().then(r=>hardLegSets(r.results)).catch(()=>0);
+const recentLegSets=(db,date)=>db.prepare("SELECT exercise,rpe,note FROM strength_sets WHERE user_id=? AND workout_date>=? AND workout_date<? AND completed=1 AND type='WORK'").bind(db.userId,shiftDate(date,-2),date).all().then(r=>hardLegSets(r.results)).catch(()=>0);
 // A yellow or red morning, or heavy legs from the gym: the plan offers to ease today's hard session
 // (training-plans.js planEase) and changes nothing by itself. Checked once a
 // day; the offer is kept with the plan until it is answered or the day ends.
@@ -4401,7 +4401,7 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       let asked=proposal;
       if(isToday&&synced.active&&synced.active.easeChecked!==date&&!synced.active.pauseFrom&&!synced.active.proposal){
         const readiness=readinessFor({date,google:health?.wellness||[],intervals:fitness?.wellness||[],sessions:sleep?.sessions||[],profile:profile||{},checkin});
-        const legSets=await recentLegSets(env.DB,date);
+        const legSets=await cached(env,ctx,'leg-sets:'+date,()=>recentLegSets(env.DB,date));
         if(['yellow','red'].includes(readiness?.zone)||legSets>=HARD_LEG_SETS){const ease=await planEaseCheck(env,ctx,date,readiness,legSets).catch(()=>null);if(ease&&!asked)asked=ease;}
       }
       const trainingPlan=summary?.started?{name:summary.name,week:summary.week,weeksCount:summary.weeksCount,phaseLabel:summary.phaseLabel,raceDate:summary.raceDate,paused:summary.paused,canUndo:Boolean(active.undo),...(Number.isInteger(sessionsLeft)&&!summary.paused?{sessionsLeft}:{}),proposal:asked?{type:asked.type,title:asked.title,text:asked.text,options:asked.options,days:asked.days||null,button:asked.button,...(asked.headline?{headline:asked.headline,keep:asked.keep}:{}),...(asked.chart?{chart:asked.chart}:{})}:null}:null;
