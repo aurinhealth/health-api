@@ -288,11 +288,13 @@ struct SetupFlowView: View {
 
     // MARK: - Consent (accounts set up before the consent, after a version bump)
 
-    // What the health consent covers (CONSENT_VERSION in src/consent.js). The AI
+    // What the health consent covers (HEALTH_TEXT_VERSIONS in src/consent.js): a
+    // change is a new healthTextVersion here and there. The AI
     // has its own card below (AI_CONSENT_VERSION), so the optional consent names
     // OpenAI right at its box (release 1.0.1 point 1, App Review 5.1.2(i)).
+    static let healthTextVersion = "2026-12-23"
     private static let consentPoints: [(String, String)] = [
-        ("Co", "Tep, variabilita tepu (HRV), spánek, dech, okysličení krve, teplota ve spánku, kroky, váha a tělesný tuk, jídlo a pití, tréninky a jak ti šly a co si zapíšeš do deníku."),
+        ("Co", "Tep, variabilita tepu (HRV), spánek, dech, okysličení krve, teplota ve spánku, kroky, váha a tělesný tuk, jídlo a pití včetně alergií a jídel, která nejíš, tréninky a jak ti šly a co si zapíšeš do deníku."),
         ("Odkud", "Ze služeb, které připojíš (třeba Apple Health, Google Health, WHOOP, prsten Ultrahuman, Intervals.icu nebo Wahoo), a z toho, co zadáš sám."),
         ("K čemu", "Jen k přehledům, výpočtům a plánům v Aurinu. Data neprodáváme a nepoužíváme k reklamě."),
         ("Odvolání", "Souhlas kdykoli odvoláš v Nastavení → Soukromí a data, nebo smažeš účet. Předtím si tam můžeš stáhnout všechna svoje data.")
