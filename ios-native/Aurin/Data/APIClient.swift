@@ -227,13 +227,21 @@ final class APIClient: @unchecked Sendable {
         return (r.action, r.memoryChanges)
     }
 
-    /// "Vrátit" under a confirmed delete, merge or time change of a done activity.
-    /// Returns the Apple Health key of a workout the coach logged, whose copy goes too.
+    /// "Show proposal" after Not now: the workout is a proposal again, with Confirm.
+    func reopenCoachAction(draftId: Int) async throws {
+        struct Response: Decodable { let reopened: Bool?; let message: String? }
+        let r: Response = try await send("/app/api/assistant/action", method: "POST", body: ["draftId": JSONValue.number(Double(draftId)), "decision": .string("reopen")])
+        // An older server knows only Confirm and Not now: it answers without opening anything.
+        guard r.reopened == true else { throw APIError.message(r.message ?? L10n.tr("Návrh už neplatí.")) }
+    }
+
+    /// "Vrátit" under a confirmed change: the Apple Health key of a workout the
+    /// coach logged, whose copy goes too, and whether the proposal is open again.
     @discardableResult
-    func undoActivityChange(token: String) async throws -> String? {
-        struct Response: Decodable { let activityKey: String? }
+    func undoActivityChange(token: String) async throws -> (activityKey: String?, reopened: Bool) {
+        struct Response: Decodable { let activityKey: String?; let reopened: Bool? }
         let r: Response = try await send("/app/api/activity/undo", method: "POST", body: ["token": JSONValue.string(token)])
-        return r.activityKey
+        return (r.activityKey, r.reopened == true)
     }
 
     func chats() async throws -> [ChatSummary] {

@@ -1,39 +1,79 @@
 import SwiftUI
 
-// Coach chat parts of the redesign (concept 09-kouc-chat, part C): the
-// coach's words bare on the background under the two lights, the athlete's
-// words in a quiet grey bubble, the opening with the day, the prompts above
+// Coach chat parts (approved screen coach-chat): the coach's words bare on the
+// background, the athlete's in a green bubble, the opening, the prompts above
 // the field and the app's own lines (the week's messages, offline, an error)
 // in its own voice, not the coach's.
 
-/// The athlete's message: a grey bubble on the right, its last corner tight.
+/// The athlete's message: a green bubble on the right.
 struct CoachUserBubble<Content: View>: View {
     @ViewBuilder var content: Content
 
-    private var shape: UnevenRoundedRectangle {
-        UnevenRoundedRectangle(topLeadingRadius: 22, bottomLeadingRadius: 22, bottomTrailingRadius: 7, topTrailingRadius: 22, style: .continuous)
-    }
-
     var body: some View {
         content
-            .foregroundStyle(Palette.ink)
-            .padding(.horizontal, 16).padding(.vertical, 11)
-            .background(Palette.ink.opacity(0.05), in: shape)
-            .overlay(shape.strokeBorder(Palette.ink.opacity(0.08), lineWidth: 1))
+            .foregroundStyle(.white)
+            .padding(.horizontal, 15).padding(.vertical, 9)
+            .background(CoachLook.bubble, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
     }
 }
 
-/// The coach's words: no bubble, the two lights above them.
+/// The coach's words: no bubble and no sign of the coach, the header has it.
 struct CoachWords: View {
     let text: String
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 5) {
-            TwoLights(size: 20)
-                .padding(.leading, -3)
-            CoachMarkdown(text: text).equatable()
+        CoachMarkdown(text: text, chat: true).equatable()
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// While the coach works: one grey line of what it does now and, from 3 s, the
+/// seconds. Gone once the answer and its card are there. VoiceOver reads the step only.
+struct CoachThinkingRow: View {
+    let text: String
+    var since: Date? = nil
+    @State private var appeared = Date()
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 1)) { context in
+            let seconds = Int(context.date.timeIntervalSince(since ?? appeared))
+            HStack(spacing: 8) {
+                Text(verbatim: text)
+                    .contentTransition(.opacity)
+                    .animation(.easeInOut(duration: 0.25), value: text)
+                if seconds >= 3 { Text(verbatim: L10n.f("%lld s", seconds)).monospacedDigit() }
+            }
+            .font(Typo.body).foregroundStyle(CoachLook.muted)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(text)
+    }
+}
+
+/// The questions to ask next under the latest answer: rows with an arrow, one tap sends.
+struct CoachFollowUps: View {
+    let questions: [String]
+    var tap: (String) -> Void
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ForEach(Array(questions.enumerated()), id: \.offset) { i, question in
+                if i > 0 { Rectangle().fill(CoachLook.line).frame(height: 1) }
+                Button { tap(question) } label: {
+                    HStack(spacing: 14) {
+                        Image(systemName: "arrow.turn.down.right").scaledFont(14, weight: .medium, cap: .denseCap).foregroundStyle(CoachLook.muted)
+                            .accessibilityHidden(true)
+                        Text(verbatim: question).font(Typo.bodyStrong).foregroundStyle(CoachLook.ink)
+                            .multilineTextAlignment(.leading)
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.vertical, 11).frame(minHeight: 46)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+        }
     }
 }
 
@@ -51,96 +91,32 @@ struct CoachSystemLine: View {
     }
 }
 
-/// The open chat before the first message: the coach's greeting (the
-/// approved serif exception, the question in green italic) and the day.
+/// The chat opened from a detail, before the first message: what it is about.
 struct CoachOpening: View {
-    /// The server's line about the day ("Morning run is done, upper body is on tonight.").
-    let headline: String?
-    let sessions: [WeekSession]
-    /// Opened from a detail: what it is about, instead of the day.
-    let subject: CoachSubject?
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            TwoLights(size: 24).padding(.leading, -4).padding(.bottom, 4)
-            VStack(alignment: .leading, spacing: 8) {
-                if let headline, !headline.isEmpty {
-                    Text(verbatim: headline).font(Typo.heading(28, relativeTo: .title)).foregroundStyle(Palette.ink)
-                }
-                Text("Co potřebuješ?").font(Typo.sentenceItalic(28, relativeTo: .title)).foregroundStyle(Palette.green)
-            }
-            .fixedSize(horizontal: false, vertical: true)
-            .accessibilityElement(children: .combine)
-            .accessibilityAddTraits(.isHeader)
-            .accessibilityIdentifier("coach.opening")
-            if let subject {
-                CoachSubjectCard(subject: subject).padding(.top, 22)
-            } else {
-                SectionLabel(text: "Dnes").padding(.top, 26).padding(.leading, 8).padding(.bottom, 10)
-                CoachTodayCard(sessions: sessions)
-            }
-        }
-    }
-}
-
-/// TODAY on the opening: the day's workouts, done and planned, or a rest day.
-struct CoachTodayCard: View {
-    let sessions: [WeekSession]
+    let subject: CoachSubject
 
     var body: some View {
         VStack(spacing: 0) {
-            if sessions.isEmpty {
-                row(symbol: "circle.fill", color: Palette.faint, title: L10n.tr("Den volna"), line: nil, minutes: nil, rest: true)
-            }
-            ForEach(Array(sessions.enumerated()), id: \.element.id) { i, s in
-                if i > 0 { Rectangle().fill(Palette.hairline).frame(height: 1).padding(.leading, 50) }
-                row(symbol: SportIcon.symbol(s.sport == "gym" ? "strength" : s.sport, type: s.type), color: Palette.Sport.color(s.sport),
-                    title: s.title, line: Self.line(s), minutes: s.minutes, rest: false)
-            }
+            CoachLights(size: 72).padding(.bottom, 18)
+            Text("Co potřebuješ?").font(Typo.sentenceItalic(31, relativeTo: .title)).foregroundStyle(CoachLook.green)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityAddTraits(.isHeader)
+                .accessibilityIdentifier("coach.opening")
+            CoachSubjectCard(subject: subject).padding(.top, 22)
         }
-        .padding(.horizontal, 16).padding(.vertical, 6)
-        .cardSurface(cornerRadius: 22)
+        .frame(maxWidth: .infinity)
+        .padding(.top, 24)
     }
+}
 
-    private func row(symbol: String, color: Color, title: String, line: String?, minutes: Int?, rest: Bool) -> some View {
-        HStack(spacing: 12) {
-            Image(systemName: symbol)
-                .scaledFont(rest ? 8 : 15, weight: .semibold, cap: .denseCap)
-                .foregroundStyle(color)
-                .frame(width: 36, height: 36)
-                .background(color.opacity(rest ? 0.12 : 0.14), in: Circle())
-            VStack(alignment: .leading, spacing: 1) {
-                Text(verbatim: title).font(Typo.body).foregroundStyle(Palette.ink)
-                if let line { Text(verbatim: line).font(Typo.caption).foregroundStyle(Palette.muted) }
-            }
-            Spacer(minLength: 8)
-            if let minutes, minutes > 0 {
-                // "1 h 7 min", never "67 min" (Petr 2026-11-23: one length format everywhere).
-                HStack(alignment: .firstTextBaseline, spacing: 3) {
-                    if minutes >= 60 {
-                        Text(verbatim: "\(minutes / 60)").font(Typo.number(20)).foregroundStyle(Palette.ink)
-                        Text(verbatim: "h").font(Typo.caption).foregroundStyle(Palette.muted)
-                    }
-                    if minutes % 60 > 0 {
-                        Text(verbatim: "\(minutes % 60)").font(Typo.number(20)).foregroundStyle(Palette.ink)
-                        Text("min").font(Typo.caption).foregroundStyle(Palette.muted)
-                    }
-                }
-                .dynamicTypeSize(...DynamicTypeSize.denseCap)
-            }
-        }
-        .padding(.vertical, 8)
-        .accessibilityElement(children: .combine)
-    }
+/// The two lights in a box of their own size, as large in it as the approved chat draws them.
+struct CoachLights: View {
+    let size: CGFloat
+    var mode: TwoLights.Mode = .idle
 
-    /// "Done", "Done at 7:02", "Tonight at 17:30", "Planned", "Missed".
-    static func line(_ s: WeekSession) -> String {
-        let at = s.time.map { ClockText.format($0) }
-        switch s.status {
-        case "done": return at.map { L10n.f("Hotovo v %@", $0) } ?? L10n.tr("Hotovo")
-        case "missed": return L10n.tr("Nesplněno")
-        default: return at.map { L10n.f("V %@", $0) } ?? L10n.tr("Naplánováno")
-        }
+    var body: some View {
+        TwoLights(size: size * 1.5, mode: mode).frame(width: size, height: size)
     }
 }
 
@@ -154,11 +130,11 @@ struct CoachPrompts: View {
             ForEach(prompts, id: \.self) { prompt in
                 Button { send(prompt) } label: {
                     Text(verbatim: prompt)
-                        .font(.subheadline.weight(.medium)).foregroundStyle(Palette.ink)
+                        .font(Typo.bodyStrong).foregroundStyle(CoachLook.ink)
                         .multilineTextAlignment(.leading)
                         .padding(.horizontal, 16).padding(.vertical, 10)
                         .frame(minHeight: 44)
-                        .cardSurface(cornerRadius: 22)
+                        .coachGlass(in: RoundedRectangle(cornerRadius: 22, style: .continuous))
                 }
                 .buttonStyle(.plain)
             }

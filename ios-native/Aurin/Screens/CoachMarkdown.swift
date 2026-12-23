@@ -5,6 +5,10 @@ import SwiftUI
 /// easily. Text is never a format string: "80 %" stays as it is.
 struct CoachMarkdown: View, Equatable {
     let text: String
+    /// The chat's text is a step smaller than the page it is on (approved chat, 15 pt).
+    var chat = false
+
+    private var words: Font { chat ? Typo.body : .body }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -30,18 +34,18 @@ struct CoachMarkdown: View, Equatable {
         switch block {
         case .heading(let level, let t):
             Text(Self.inline(t))
-                .font(level <= 1 ? .title3.weight(.semibold) : level == 2 ? .headline : .subheadline.weight(.semibold))
+                .font(level <= 1 ? (chat ? .headline : .title3.weight(.semibold)) : level == 2 && !chat ? .headline : .subheadline.weight(.semibold))
                 .foregroundStyle(Palette.ink)
                 .padding(.top, 4)
         case .paragraph(let t):
-            Text(Self.inline(t)).font(.body).foregroundStyle(Palette.ink).lineSpacing(3)
+            Text(Self.inline(t)).font(words).foregroundStyle(Palette.ink).lineSpacing(3)
                 .fixedSize(horizontal: false, vertical: true)
         case .bullets(let items):
             VStack(alignment: .leading, spacing: 6) {
                 ForEach(Array(items.enumerated()), id: \.offset) { _, item in
                     HStack(alignment: .firstTextBaseline, spacing: 9) {
                         Circle().fill(Palette.green).frame(width: 5, height: 5).offset(y: -3)
-                        Text(Self.inline(item)).font(.body).foregroundStyle(Palette.ink).lineSpacing(2)
+                        Text(Self.inline(item)).font(words).foregroundStyle(Palette.ink).lineSpacing(2)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
@@ -50,8 +54,8 @@ struct CoachMarkdown: View, Equatable {
             VStack(alignment: .leading, spacing: 6) {
                 ForEach(Array(items.enumerated()), id: \.offset) { i, item in
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Text("\(start + i).").font(.body.weight(.semibold).monospacedDigit()).foregroundStyle(Palette.green)
-                        Text(Self.inline(item)).font(.body).foregroundStyle(Palette.ink).lineSpacing(2)
+                        Text("\(start + i).").font(words.weight(.semibold).monospacedDigit()).foregroundStyle(Palette.green)
+                        Text(Self.inline(item)).font(words).foregroundStyle(Palette.ink).lineSpacing(2)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }

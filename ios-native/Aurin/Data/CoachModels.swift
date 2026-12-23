@@ -358,6 +358,8 @@ struct CoachAction: Decodable, Equatable, Identifiable {
     struct Preview: Decodable, Equatable {
         var workout: LibraryWorkout? = nil
         var plan: GymPreviewResponse.Plan? = nil
+        /// The workout's own strain, 0 to 21 (src/app-training.js proposalStrain; older servers: nil).
+        var strain: Double? = nil
     }
 
     struct Snapshot: Decodable, Equatable {
