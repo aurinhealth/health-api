@@ -60,7 +60,7 @@ struct TodayView: View {
         .sheet(item: $welcome) { q in WelcomeBackSheet(question: q, week: welcomeWeek) }
         .fullScreenCover(isPresented: $proOffer) {
             PaywallView(close: { proOffer = false },
-                        allowAI: proNeedsAI ? { [model] in try await model.api.allowAI(); model.setAIOff(false) } : nil)
+                        allowAI: proNeedsAI ? { [model] in try await model.api.allowAI(); model.setAIOff(false) } : nil, setupEnd: true)
         }
     }
 

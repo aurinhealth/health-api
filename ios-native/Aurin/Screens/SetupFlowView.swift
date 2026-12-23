@@ -606,6 +606,10 @@ struct SetupFlowView: View {
             .fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal, 4)
         SportsPicker(choice: $focus.sports)
+        Text("Další sporty přidáš v Nastavení → Cíle → Sporty.")
+            .font(Typo.small).foregroundStyle(Palette.muted)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, 4)
         if focus.sports.swims {
             SwimLevelGroup(swims100: $focus.swims100)
         }
