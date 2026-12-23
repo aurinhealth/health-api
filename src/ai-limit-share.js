@@ -74,10 +74,15 @@ export async function inFreeWeek(env) {
 // as "new" (the fixed brake and half limits).
 function purchaseGroup(env) {
   if (!groupOnce.has(env)) groupOnce.set(env, (async () => {
+    // Asked side by side, so they share one trip to the central database (d1-batch.js):
+    // one after another they were three, on every open of every account.
+    const packs = packMessagesLeft(env).catch(() => 0);
+    const account = (env.RAW_DB || env.DB).prepare("SELECT created_at FROM users WHERE id = ?").bind(env.USER_ID).first();
+    account.catch(() => {}); // read only for "free" below, where a failure counts as "new"
     const group = groupOfSubscription(await subscriptionRow(env));
-    if (group !== "paid" && group !== "gift" && await packMessagesLeft(env).catch(() => 0) > 0) return "paid";
+    if (group !== "paid" && group !== "gift" && await packs > 0) return "paid";
     if (group !== "free") return group;
-    const user = await (env.RAW_DB || env.DB).prepare("SELECT created_at FROM users WHERE id = ?").bind(env.USER_ID).first();
+    const user = await account;
     return user?.created_at && String(user.created_at) <= newAccountSince() ? "free" : "new";
   })().catch(error => { console.error("AI group not read", error?.message || error); return "new"; }));
   return groupOnce.get(env);

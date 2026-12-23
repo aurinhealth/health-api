@@ -74,15 +74,50 @@ test("a statement that spoils the batch is asked alone, the others still answer,
   assert.deepEqual(trips.sort(), ["all SELECT x FROM no_such_table_here", "first SELECT v FROM t WHERE id=2"]);
 }));
 
-test("a D1 blip or one heavy read failing the batch: each read is asked alone", () => timed(async () => {
+test("one heavy read resetting the database fails the batch: each read is asked alone", () => timed(async () => {
   const { db, trips } = counted();
   let blips = 1;
   const batch = db.batch;
-  db.batch = statements => (blips-- > 0 ? Promise.reject(new Error("D1_ERROR: D1 DB is overloaded. Requests queued for too long.")) : batch(statements));
+  db.batch = statements => (blips-- > 0 ? Promise.reject(new Error("D1_ERROR: D1 DB exceeded its CPU time limit and was reset.")) : batch(statements));
   const b = batchingD1(db);
   const read = id => withD1Retry(() => b.prepare("SELECT v FROM t WHERE id=?").bind(id).first(), { sleep: async () => {} });
   assert.deepEqual(await Promise.all([read(1), read(2)]), [{ v: "a" }, { v: "b" }]);
   assert.deepEqual(trips, ["first SELECT v FROM t WHERE id=?", "first SELECT v FROM t WHERE id=?"], "after the failed batch each read is asked alone, none failed by the other");
+}));
+
+test("an overloaded database is asked again with the same single trip, not once per read", () => timed(async () => {
+  const { db, trips } = counted();
+  let refusals = 2;
+  const batch = db.batch;
+  db.batch = statements => (refusals-- > 0 ? (trips.push("refused " + statements.length), Promise.reject(new Error("D1_ERROR: D1 DB is overloaded. Requests queued for too long."))) : batch(statements));
+  const b = batchingD1(db);
+  const read = id => withD1Retry(() => b.prepare("SELECT v FROM t WHERE id=?").bind(id).first());
+  assert.deepEqual(await Promise.all([read(1), read(2), read(3)]), [{ v: "a" }, { v: "b" }, { v: "c" }]);
+  assert.deepEqual(trips, ["refused 3", "refused 3", "batch 3"]);
+}));
+
+test("a database overloaded for good fails every read after the trip's own tries, without starting over", async t => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  t.mock.method(Math, "random", () => 0.5);
+  const { db } = counted();
+  let calls = 0, settled = false;
+  db.batch = () => { calls++; return Promise.reject(new Error("D1_ERROR: D1 DB is overloaded. Too many resources consumed within a 10 second window.")); };
+  const b = batchingD1(db);
+  const all = timed(() => Promise.allSettled([1, 2].map(id => withD1Retry(() => b.prepare("SELECT v FROM t WHERE id=?").bind(id).first(), { target: "user" }))));
+  all.then(() => { settled = true; });
+  for (let i = 0; i < 200 && !settled; i++) { t.mock.timers.tick(100); await new Promise(resolve => setImmediate(resolve)); }
+  assert.ok((await all).every(r => r.status === "rejected" && /overloaded/.test(r.reason.message)));
+  assert.equal(calls, 5, "the first try, three short waits and the longer one for the 10 second window; the 4 s hedge adds none");
+});
+
+test("a read that is never joined leaves the reads waiting beside it in their one trip", () => timed(async () => {
+  const { db, trips } = counted();
+  const b = batchingD1(db);
+  const missing = () => b.prepare("SELECT y FROM another_missing_table").first().catch(() => null);
+  await Promise.all([missing(), b.prepare("SELECT v FROM t WHERE id=1").first()]);
+  trips.length = 0;
+  await Promise.all([b.prepare("SELECT v FROM t WHERE id=1").first(), missing(), b.prepare("SELECT v FROM t WHERE id=2").first()]);
+  assert.deepEqual(trips.sort(), ["batch 2", "first SELECT y FROM another_missing_table"]);
 }));
 
 test("a write that returns rows (RETURNING) still goes after the reads started before it", () => timed(async () => {

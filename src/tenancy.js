@@ -461,8 +461,15 @@ export function mayUpgradeFrom(request, env = {}) {
 
 export async function ensureTenancy(db, env, { budgetMs = UPGRADE_BUDGET_MS, chunkRows = COPY_CHUNK_ROWS, request = null } = {}) {
   if (tenancyReady || !db) return;
-  await db.prepare("CREATE TABLE IF NOT EXISTS schema_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)").run();
-  const version = await db.prepare("SELECT value FROM schema_meta WHERE key='tenancy_version'").first();
+  // The first trips of every new copy of the Worker, before any page: a busy database is
+  // asked again, and the table is made only where it is missing (load test 2026-12-23).
+  const core = retryingDb(db);
+  const versionRow = () => core.prepare("SELECT value FROM schema_meta WHERE key='tenancy_version'").first();
+  const version = await versionRow().catch(async error => {
+    if (!/no such table/i.test(String(error?.message || error))) throw error;
+    await core.prepare("CREATE TABLE IF NOT EXISTS schema_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)").run();
+    return versionRow();
+  });
   if (version?.value === TENANCY_VERSION) { tenancyReady = true; return; }
 
   const owner = ownerEmail(env);

@@ -8,7 +8,7 @@
 // account was too busy: "back off and try again later", 2026-11-19): after a lost connection or a
 // reset a write may already have happened, and running it twice could add a
 // row twice.
-import { beginWait, noteD1, viaBatcher } from "./request-timing.js";
+import { beginWait, noteD1, timingStore, viaBatcher } from "./request-timing.js";
 
 const TRANSIENT = /D1 DB is overloaded|Requests queued for too long|generating too much load on D1|exceeded its CPU time limit and was reset|Network connection lost|storage caused object to be reset|transient issue|Cannot resolve D1 DB|internal error; reference/i;
 const NEVER_RAN = /D1 DB is overloaded|Requests queued for too long|generating too much load on D1/i;
@@ -16,6 +16,10 @@ const NEVER_RAN = /D1 DB is overloaded|Requests queued for too long|generating t
 // databases) a few reads were still refused after 650 ms. Each wait is spread over
 // half to one and a half of its length, so requests refused together don't all come back together.
 export const D1_RETRY_DELAYS_MS = [150, 500, 1500];
+// "Too many resources consumed within a 10 second window" passes only as that window
+// moves on, so a read waits once more, longer (load test 2026-12-23).
+const WINDOW_FULL = /within a 10 second window/i;
+export const D1_WINDOW_DELAY_MS = 4000;
 export const spread = ms => Math.round(ms * (0.5 + Math.random()));
 
 // A read the database holds far longer than any query takes (prod 2026-12-07 and
@@ -33,6 +37,8 @@ async function hedged(first, run, ms) {
   try {
     const early = await Promise.race([first.then(value => ({ value })), late.then(() => null)]);
     if (early) return early.value;
+    // Not stalled but refused and waiting for its next try (d1-batch.js): asking twice would only add load.
+    if (timingStore()?.backingOff > 0) return await first;
     console.warn(JSON.stringify({ d1_hedge: ms }));
     return await Promise.any([first, run()]).catch(error => { throw error?.errors?.[0] ?? error; });
   } finally { clearTimeout(timer); }
@@ -43,6 +49,13 @@ export function transientD1Error(error, { read = true } = {}) {
   const message = messageOf(error);
   return (read ? TRANSIENT : NEVER_RAN).test(message);
 }
+
+// D1 refused the request before running it: the database is too busy.
+export const overloadedD1 = error => NEVER_RAN.test(messageOf(error));
+// The waits before each new try after this failure.
+export const retryDelays = (error, delays = D1_RETRY_DELAYS_MS) => WINDOW_FULL.test(messageOf(error)) ? [...delays, D1_WINDOW_DELAY_MS] : delays;
+// Failures of a joined trip (d1-batch.js) that already used up its tries.
+export const TRIED = new WeakSet();
 
 // A statement that only reads: SELECT or WITH … SELECT with no write in it.
 export function readOnlySql(sql) {
@@ -66,9 +79,10 @@ export async function withD1Retry(run, { read = true, delays = D1_RETRY_DELAYS_M
       return result;
     }
     catch (error) {
-      if (attempt >= delays.length || !transientD1Error(error, { read })) throw error;
+      const waits = read && delays === D1_RETRY_DELAYS_MS ? retryDelays(error) : delays;
+      if (attempt >= waits.length || !transientD1Error(error, { read }) || TRIED.has(error)) throw error;
       console.warn(JSON.stringify({ d1_retry: attempt + 1, read, why: messageOf(error).slice(0, 160) }));
-      await sleep(spread(delays[attempt]));
+      await sleep(spread(waits[attempt]));
     }
   }
 }
