@@ -5,14 +5,14 @@ import assert from "node:assert/strict";
 import { createD1 } from "./helpers/d1.mjs";
 import { scopedDb } from "../src/tenancy.js";
 import { withLang } from "../src/lang.js";
-import { readinessCheckin, journalSickReturn } from "../src/morning-checkin.js";
-import { saveJournalEntry, getJournalSettings } from "../src/journal-store.js";
+import { readinessCheckin, journalSickReturn, bedtimeSigns } from "../src/morning-checkin.js";
+import { saveJournalEntry, getJournalSettings, setFixed } from "../src/journal-store.js";
 import { buildCyclingCoachV2 } from "../src/cycling-coach-v2.js";
 import { rankOptions } from "../src/coach-pick.js";
 import { returnAfterBreak, thresholdOffer } from "../src/threshold-check.js";
 import { progressionDecision } from "../src/strength-intelligence.js";
 import { trainingStatus } from "../src/training-status.js";
-import { effectiveAthleteState } from "../src/athlete-state.js";
+import { effectiveAthleteState, updateAthleteState } from "../src/athlete-state.js";
 
 const date = "2026-10-08";
 const day = offset => new Date(Date.parse(date + "T12:00:00Z") + offset * 86400000).toISOString().slice(0, 10);
@@ -242,4 +242,24 @@ test("R8: the fixed physio or doctor sentence with Zranění and a pain remember
   assert.equal(withLang("cs", () => memoryCheck(state, date)).message, line);
   const cold = { memories: ["jsem nachlazený"], memoryMeta: { "jsem nachlazený": { at: day(-7), check: day(0), group: "health" } } };
   assert.equal(withLang("cs", () => memoryCheck(cold, date))?.message ?? null, null, "no pain, no sentence");
+});
+
+test("Night shift in Deník is read for the day and the one before, a fixed answer too, a ✕ is not", async () => {
+  const raw = createD1(), db = scopedDb(raw, 5), other = scopedDb(raw, 6), settings = await getJournalSettings(db);
+  assert.deepEqual(await bedtimeSigns(db, date), { shifts: [], moved: false });
+  await saveJournalEntry(db, settings, { date, key: "night_shift", answer: 1 });
+  await saveJournalEntry(db, settings, { date: day(-1), key: "night_shift", answer: 0 });
+  assert.deepEqual((await bedtimeSigns(db, date)).shifts, [date]);
+  assert.deepEqual((await bedtimeSigns(db, day(1))).shifts, [date]);
+  assert.deepEqual((await bedtimeSigns(other, date)).shifts, [], "another user's journal is not read");
+  await setFixed(db, "night_shift", 1, date);
+  assert.deepEqual((await bedtimeSigns(db, day(3))).shifts, [day(2), day(3)], "always yes");
+  assert.deepEqual((await bedtimeSigns(db, date)).shifts, [date], "not before it was set, the ✕ stays");
+});
+
+test("A jump of the time zone is known for two days", async () => {
+  const db = scopedDb(createD1(), 5);
+  await updateAthleteState(db, { zone: { name: "Europe/Prague", shift: 6, changed: date } });
+  assert.equal((await bedtimeSigns(db, day(2))).moved, true);
+  assert.equal((await bedtimeSigns(db, day(3))).moved, false);
 });

@@ -54,7 +54,7 @@ import {buildDays,DAYS_MAX} from './app-days.js';
 import {buildFood, entryTime, mealOf} from './app-food.js';
 import {topicHistory} from './today-topic.js';
 import {buildFoodWeek,weekDay} from './app-food-week.js';
-import {normalizeProfile,effectiveProfile,keptOtherSports,withBirthYear,withCurrentAge} from './energy-profile.js';
+import {normalizeProfile,effectiveProfile,keptOtherSports,withBirthYear,withCurrentAge,sleepSettings} from './energy-profile.js';
 import { planNote, weekKeepsTargets, mondayOf as skipMonday } from './deficit-guard.js';
 import {withoutProDiet, cleanAvoid, avoidedIn, dietSummary} from './diet.js';
 import {athleteFocus,racePhase,mainKindsOf,SPORT_KINDS,normalizeFocus,withGoalType} from './athlete-focus.js';
@@ -99,7 +99,7 @@ import { plannedEventWorkout } from "./planned-detail.js";
 import { getWeekPlan, saveWeekPlan, addWeekSport, addWeekEvent, resetWeekPlan, planWeekRoles, freeMinutes, roleTime, usualFor, roleFor, ROLE_FOCUS, weekTargets, targetFor, weekLoadsBefore, hrvWeekTrendDown, hrvTrend, hrvSourceRows, weeklyRunCap, weeklyRideCap, capRideLength, noviceSports, hardLegSets, HARD_LEG_SETS, capRunVolume, committedRunMinutes, playedCheck } from "./week-planner.js";
 import { availabilityOn, longestFree, ownLength, trainingBudget, parseTimeWindow, validDay as validTrainingDay } from './training-availability.js';
 import { saveCalendarFree, clearCalendarFree, pruneCalendarFree } from './calendar-free.js';
-import { getCheckin, readinessCheckin, saveCheckin, feelingOf, journalSickReturn } from './morning-checkin.js';
+import { getCheckin, readinessCheckin, bedtimeSigns, saveCheckin, feelingOf, journalSickReturn } from './morning-checkin.js';
 import { HISTORY_DAYS, nutritionDayOf, nutritionDayOfToday, saveNutritionDay, withTodaysChange, loadFoodHistory, buildFoodHistory } from './nutrition-days.js';
 import { getChecks, upcomingTest } from './threshold-check.js';
 import { saveSportChoice, sportExclusion, suggestedSports } from './sport-choice.js';
@@ -113,7 +113,7 @@ import { isHardSession, isHardKind } from './session-intensity.js';
 import { reviseWeek, rulesRevision, sanitizeChanges, levelStep, levelStepSummary, revisionSignature, readRevision, saveRevision, decideRevision, shownRevision, liveRevision } from './week-revision.js';
 import { movePlannedEvent, deletePlannedEvent, isStrengthEvent } from "./planned-events.js";
 import { easierDayCard, trainedOut } from './night-check.js';
-import { readinessFor } from './readiness.js';
+import { readinessFor, primaryNights, noBedtime } from './readiness.js';
 import { lockReadiness } from "./readiness-lock.js";
 import { saveStrainTarget, strainTargets } from "./strain-targets.js";
 import { loadFitnessInsights, exerciseMuscles } from "./fitness-insights.js";
@@ -1224,7 +1224,9 @@ async function coachPush(env, ctx) {
     const recovery = morningDue ? proactiveAdvice({ ...inputs, state, readiness }) : null;
     // The morning verdict only when the coach has something to say (25.1).
     const verdict = easier || recovery ? await todayVerdict(env, ctx, date, state) : null;
-    nudge = coachNudge({ date, hour, morning: morningDue, evening: eveningDue, upcoming, sleep: inputs.health?.sleep || [], easier, recovery, verdict });
+    // The evening of a night shift: no "get to bed on time" (readiness.js noBedtime).
+    const offBed = eveningDue && noBedtime({ nights: primaryNights(inputs.health?.sleep || []), date, evening: date, signs: await bedtimeSigns(db, date).catch(() => null), tonight: sleepSettings(inputs.profile || {}).tonight });
+    nudge = coachNudge({ date, hour, offBed, morning: morningDue, evening: eveningDue, upcoming, sleep: inputs.health?.sleep || [], easier, recovery, verdict });
   }
   if (!nudge) return { sent: 0, reason: 'nothing-to-say' };
   // A swap Today already offers (the easier day, /app/api/coach/check-in) is not replaced by another.
@@ -1758,7 +1760,7 @@ async function pickBase(env,ctx,internalAuth,date,athleteRead,hour=null,call=nul
     .then(async([prefs,plan])=>({prefs,plan,targets:prefs?await computeWeekTargets(env,ctx,mondayOfDate(date),prefs).catch(soft(null)):null}));
   const around=Promise.all([loadProfiles(env.DB,env.USER_ID).catch(soft({})),recentKinds(env.DB,env.USER_ID,date),pickState(env.DB,env.USER_ID,date),readGymPlan(env.DB,date).catch(soft(null)),lessKinds(env.DB,env.USER_ID).catch(soft([])),todayPlace(env,ctx,date)]);
   around.catch(()=>{});
-  const risking=saunaRisks(env.DB,date).catch(soft({}));
+  const risking=saunaRisks(env.DB,date).catch(soft({})),signing=hour!=null?bedtimeSigns(env.DB,date).catch(soft(null)):null;
   const [inputs,week]=await Promise.all([loadCoachInputs(env,ctx,internalAuth,date),weekLoading]);
   const [[ride,run],[profiles,recent,state,gym,less,place]]=await Promise.all([Promise.all([defaultDayCoach(env,{...inputs,athleteState:athlete},date,'ride',week),defaultDayCoach(env,{...inputs,athleteState:athlete},date,'run',week)]),around]);
   if(recent.failed||place.late)degraded=true;
@@ -1772,8 +1774,9 @@ async function pickBase(env,ctx,internalAuth,date,athleteRead,hour=null,call=nul
   // alcohol, Nemoc or an injury in the journal drops the sauna (coach-pick.js saunaSigns).
   const risks=await risking;
   const noSauna=saunaSigns(readinessFor({date,google:inputs.health?.wellness||[],intervals:inputs.fitness?.wellness||[],sessions:inputs.health?.sleep||[],profile:inputs.profile}))||!!risks.alcohol||!!risks.injury||!!risks.sick;
-  // Tonight's bedtime as Today shows it, for the late card (only from 17:00 to 4:00: hour).
-  const bedtime=hour!=null?(()=>{try{return buildToday({date,hour,daily:inputs.daily,health:inputs.health,fitness:inputs.fitness,sleep:{sessions:inputs.health?.sleep||[]},profile:eff,checkin:inputs.checkin}).tonight?.bedtime||null;}catch{return null;}})():null;
+  // Tonight's bedtime as Today shows it, for the late card (only from 17:00 to 4:00: hour); false before a night shift.
+  const signs=await signing;
+  const bedtime=hour!=null?(()=>{try{const t=buildToday({date,hour,nightSigns:signs,daily:inputs.daily,health:inputs.health,fitness:inputs.fitness,sleep:{sessions:inputs.health?.sleep||[]},profile:eff,checkin:inputs.checkin}).tonight;return t?.nightShift?false:t?.bedtime||null;}catch{return null;}})():null;
   const day=rankOptions({ride,run,swim,mainSport:eff.mainSport||'general',mains,allowed,sports:recent.sports,today:recent.today,declines:state.declines,less,planned,done:recent.done,athleteStatus:athlete?.status||'active',noSauna,paused:pausedSports(athlete),...(call||{})});
   return {day,planned,less,chosen:state.chosen,gym,forecast:place.forecast??null,bedtime,today:recent.today,done:recent.done,...(degraded?{degraded:true}:{})};
 }
@@ -3826,7 +3829,7 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       // The last weight and the athlete's Deník items for the weight and journal cards (coach-body-cards.js).
       coachCtx.bodyCards=bodyCards;if(bodyCards){const [w,items]=await Promise.all([latestStoredWeight(env.DB,env.USER_ID).catch(()=>null),journalItemsForCoach(env.DB).catch(()=>[])]);coachCtx.lastWeight=w?{kg:Math.round(Number(w.value_numeric)*10)/10,date:String(w.sample_time||'').slice(0,10)||null}:null;coachCtx.journalItems=items;}
       // Tonight as Today plans it (the evening, bedtime, wake time) for the wake-time card (coach-sleep-type-cards.js).
-      coachCtx.sleepCards=sleepCards;if(sleepCards){const profile=await dashboardProfile(env).catch(()=>null);const t=profile?(()=>{try{return buildToday({date,hour:localHour(),daily:inputs.daily,health:inputs.health,fitness:inputs.fitness,sleep:{sessions:inputs.health?.sleep||[]},profile,checkin:inputs.checkin}).tonight;}catch{return null;}})():null;if(t)coachCtx.tonight={date:t.date,bedtime:t.bedtime,wake:t.wake,wakeSet:t.wakeSet};}
+      coachCtx.sleepCards=sleepCards;if(sleepCards){const [profile,signs]=await Promise.all([dashboardProfile(env).catch(()=>null),bedtimeSigns(env.DB,date).catch(()=>null)]);const t=profile?(()=>{try{return buildToday({date,hour:localHour(),nightSigns:signs,daily:inputs.daily,health:inputs.health,fitness:inputs.fitness,sleep:{sessions:inputs.health?.sleep||[]},profile,checkin:inputs.checkin}).tonight;}catch{return null;}})():null;if(t)coachCtx.tonight={date:t.date,bedtime:t.bedtime,wake:t.wake,wakeSet:t.wakeSet};}
       // The plans, the race, the active place's equipment for the setup cards (coach-setup-cards.js).
       coachCtx.setupCards=setupCards;if(setupCards)Object.assign(coachCtx,await setupContext(env,date,message).catch(()=>({})));
       coachCtx.settingsCards=settingsCards;if(settingsCards)withSettings(coachCtx,await settingsContext(env,()=>cached(env,ctx,'thresholds',()=>athleteThresholds(env))).catch(()=>({})));
@@ -4381,7 +4384,7 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       // The journal for the morning advice below: after the rest it was two database trips of its own.
       const journaling=isToday?journalForCoach(env.DB,date).catch(()=>null):null;
       // Today only: yesterday's sessions and tomorrow's plan for "Regenerace na dnes" (recovery-today.js).
-      const [daily,health,fitness,sleep,fluids,weight,coaches,profile,place,gym,yesterday,tomorrow,savedRecovery,checkin,synced,proposal,status,recoveryLess,training,risks,gymDone,feeling]=await Promise.all([
+      const [daily,health,fitness,sleep,fluids,weight,coaches,profile,place,gym,yesterday,tomorrow,savedRecovery,checkin,synced,proposal,status,recoveryLess,training,risks,gymDone,feeling,signs]=await Promise.all([
         read('/analysis/daily?date='+date),googleHealthFor(env,ctx,date).catch(error=>missing('google-health',error?.message||error)),
         // {} is a failed read (a fitness read shared with another request reports nothing here).
         cached(env,ctx,'fitness:90',()=>api('/app/api/fitness?days=90')).then(f=>Object.keys(f||{}).length||failed.has('/app/api/fitness')?f:missing('/app/api/fitness','empty')).catch(error=>missing('/app/api/fitness',error?.message||error)),
@@ -4396,7 +4399,8 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
         isToday?saunaRisks(env.DB,date).catch(()=>({})):{},
         gymDays,
         // The morning answer (fresh, normal, tired) for Today's question: checkin above is only Sick from the Journal.
-        isToday?feelingOf(env.DB,date).catch(()=>null):null
+        isToday?feelingOf(env.DB,date).catch(()=>null):null,
+        bedtimeSigns(env.DB,date).catch(()=>null)
       ]);
       // The active training plan in one line (training-plans.js), with its sessions left this week.
       const active=synced.active??synced.gym,summary=active?planSummary(active,date):null;
@@ -4417,7 +4421,7 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       const morning=isToday?await Promise.all([getAthleteState(env.DB).catch(()=>null),morningContext(env,{date,health,fitness,sleep,profile,doses:training,tomorrowDaily:tomorrow,journal:journaling}).catch(()=>({tomorrow:[],context:null}))])
         .then(([state,m])=>({...m,athleteState:state?.status||null,tired:state?.tired||null,eased:state?.eased||null,stateRow:state,context:m.context?{...m.context,memories:usedMemories(state)}:null})).catch(()=>null):null;
       applyEnergyBudget(daily,profile,health);
-      const body=withRecoveryTime(buildToday({date,hour:date===localToday()?localHour():null,training:todayRecovery(training,{today:date,gym}),daily,health,fitness,sleep,fluids,weight,coaches,profile:profile||{},connectionProblems:problems,dataSources:dataSources(status),location:place.location,forecast:place.forecast,gym:gym[date]||null,checkin,feeling,trainingPlan,
+      const body=withRecoveryTime(buildToday({date,hour:date===localToday()?localHour():null,training:todayRecovery(training,{today:date,gym}),daily,health,fitness,sleep,fluids,weight,coaches,profile:profile||{},nightSigns:signs,connectionProblems:problems,dataSources:dataSources(status),location:place.location,forecast:place.forecast,gym:gym[date]||null,checkin,feeling,trainingPlan,
         recovery:{yesterday:yesterday?.training||{},tomorrow:tomorrow?tomorrow.training||{}:null,gym,saved:savedRecovery,less:recoveryLess,risks},unavailable:todayUnavailable(failed),morning}),training,morning?.athleteState);
       // "Unavený" in the morning: the coach asks again before the session (coach-push.js tiredCheck).
       if(isToday){const tired=tiredCheck({date,feeling,tired:morning?.tired,eased:morning?.eased,sessions:body.plan,now:localNow().slice(11,16),zone:body.readiness?.zone,target:body.strain?.target,history:fitness?.activities||[]});if(tired)body.tiredCheck=tired;}
@@ -4659,7 +4663,7 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       const api=path=>handleDashboardApi(new Request(url.origin+path,{headers:request.headers}),env,ctx,new URL(url.origin+path),session).then(r=>r.ok?r.json():{}).catch(()=>({}));
       const from=shiftDate(date,-30),to=shiftDate(date,1);
       const isToday=date===localToday();
-      const [health,fitness,sleep,weight,profile,checkin,muscle,estimates,daily,gym]=await Promise.all([
+      const [health,fitness,sleep,weight,profile,checkin,muscle,estimates,daily,gym,signs]=await Promise.all([
         googleHealthFor(env,ctx,date).catch(()=>({})),
         cached(env,ctx,'fitness:90',()=>api('/app/api/fitness?days=90')).catch(()=>({})),
         read('/health/sleep?start='+from+'&end='+to).then(d=>Object.keys(d).length?intervalsSleep(env,ctx,d,from,to):d).catch(()=>({})),
@@ -4669,10 +4673,10 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
         // Aurin's own VO2max and Aurin age (own-vo2max-store.js): 98 days for the 3-month change, at most 98 rows.
         fitnessEstimatesSince(env.DB,env.USER_ID,shiftDate(date,-97)).then(rows=>rows.filter(r=>r.date<=date)).catch(()=>[]),
         // Today's done sessions, so tonight's need and bedtime are Today's (617 #3).
-        isToday?read('/analysis/daily?date='+date):null,isToday?trainingGymPlans(env,date,date).then(g=>g?.[date]||null).catch(()=>null):null
+        isToday?read('/analysis/daily?date='+date):null,isToday?trainingGymPlans(env,date,date).then(g=>g?.[date]||null).catch(()=>null):null,bedtimeSigns(env.DB,date).catch(()=>null)
       ]);
       if(isToday&&profile)ctx.waitUntil(lockReadiness(env.DB,{date,health,fitness,sleep,profile}).catch(()=>false));
-      const body=buildHealth({date,hour:isToday?localHour():null,health,fitness,sleep,weight,profile:profile||{},checkin,muscle,daily,gym});
+      const body=buildHealth({date,hour:isToday?localHour():null,health,fitness,sleep,weight,profile:profile||{},nightSigns:signs,checkin,muscle,daily,gym});
       // Only Aurin's estimate, never the watch's (T-SCI-1); null until the daily job has a row.
       body.vo2max=vo2maxView({rows:estimates,age:profileAge(profile,date),sex:profile?.sex});
       body.aurinAge=aurinAgeView({rows:withNorm(estimates,fitnessNormOf(profile)),age:profileAge(profile,date),norm:fitnessNormOf(profile)});

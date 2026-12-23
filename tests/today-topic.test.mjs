@@ -143,3 +143,11 @@ test("fuel: the AI gets no clock time of the last meal; recover: protein is low 
   assert.equal(rec.facts.proteinLow, true);
   assert.ok(!("protein" in rec.facts));
 });
+
+test("Before a night shift the topic is never bed, and the evening has no bed phase", () => {
+  const f = { now: "20:30", tomorrow: [{ hard: true, minutes: 60 }], sessions: [], food: { dinner: true } };
+  assert.equal(todayTopic(f).phase, "bedtime");
+  assert.notEqual(todayTopic({ ...f, nightShift: true }).key, "tomorrow");
+  const late = screenFacts("today", todayData({ clock: "23:30", tonight: { bedtime: null, wake: null, need: 480, nightShift: true } }));
+  assert.equal(late.facts.evening, undefined);
+});
