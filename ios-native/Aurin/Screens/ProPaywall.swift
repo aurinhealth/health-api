@@ -101,6 +101,9 @@ struct ProOffer: Identifiable, Equatable {
     @MainActor
     func terms(trialDays: Bool) -> String {
         guard priced else { return ProStore.shared.pricesFailed ? L10n.tr("Ceny z App Store se nenačetly. Zkontroluj připojení.") : L10n.tr("Načítám ceny z App Store…") }
+        // Yearly paid once only: how Apple ends a free week that leads into the 12 payments
+        // is still to be tried in its sandbox, so that plan promises nothing yet.
+        let free = trialDays ? " " + L10n.tr("Zruš aspoň 24 hodin před koncem zkoušky a nic nezaplatíš.") : ""
         let reminder = trialDays ? " " + L10n.tr("Když máš zapnutá oznámení, připomeneme ti konec 3 dny předem.") : ""
         switch kind {
         case .yearMonthly:
@@ -108,7 +111,7 @@ struct ProOffer: Identifiable, Equatable {
             return start + L10n.f("%@ měsíčně po 12 měsíců (%@). Obnovuje se každých 12 měsíců, dokud ho nezrušíš; zrušení zastaví obnovení, platby za rok běží dál.", price, total ?? "") + reminder
         case .yearOnce:
             let start = trialDays ? L10n.tr("Dnes se nic neúčtuje. Po 7 dnech ") : ""
-            return start + L10n.f("%@ ročně. Obnovuje se automaticky, zrušíš kdykoli.", price) + reminder
+            return start + L10n.f("%@ ročně. Obnovuje se automaticky, zrušíš kdykoli.", price) + free + reminder
         case .monthly:
             return L10n.f("%@ měsíčně. Obnovuje se automaticky, zrušíš kdykoli.", price)
         }
@@ -120,9 +123,12 @@ struct PaywallView: View {
     /// A fixed moment instead of the clock (the snapshot tests).
     var frozenTime: Double? = nil
     let store: ProStore
-    /// Opened once at the end of the setup (SetupProOffer) with the AI features
-    /// still off: the note says the coach needs them and the button allows them too.
+    /// The AI features are still off: the note says what of Pro needs them, the button
+    /// only buys, and the consent is asked on its own after the purchase, where it can
+    /// be turned down (GDPR art. 7, App Store 5.1.2; Petr 2026-12-23). Nil: AI is on.
     let allowAI: (() async throws -> Void)?
+    /// Opened once at the end of the setup (SetupProOffer): two plans, no "See all plans".
+    let setupEnd: Bool
     /// Where it was opened from (Paywall.present): the way in of the Pro concept.
     var entry: ProEntry? = nil
     @Environment(\.colorScheme) private var scheme
@@ -134,6 +140,10 @@ struct PaywallView: View {
     @State private var redeemCode = false
     @State private var notice: String?
     @State private var thanks: String?
+    /// After a purchase with the AI features off: their consent, with "Not now".
+    @State private var askingAI = false
+    @State private var aiAllowed = false
+    @State private var boughtTrial = false
     /// When the demo started (it waits for the way in).
     @State private var started = Date()
     /// When the way in started; nil plays none.
@@ -161,11 +171,12 @@ struct PaywallView: View {
     @State private var icons: [Int: CGPoint] = [:]
 
     init(close: @escaping () -> Void, frozenTime: Double? = nil, step: Int = 0, store: ProStore = .shared,
-         allowAI: (() async throws -> Void)? = nil, entry: ProEntry? = nil) {
+         allowAI: (() async throws -> Void)? = nil, setupEnd: Bool = false, entry: ProEntry? = nil) {
         self.close = close
         self.frozenTime = frozenTime
         self.store = store
         self.allowAI = allowAI
+        self.setupEnd = setupEnd
         self.entry = entry
         _step = State(initialValue: step)
     }
@@ -209,6 +220,12 @@ struct PaywallView: View {
                         redeem: { allPlans = false; redeemCode = true }, restore: restore)
                 .presentationDetents([.large])
                 .presentationBackground(Palette.sheet)
+        }
+        // Turned down or swiped away, Pro stays: the thanks follows either way.
+        .sheet(isPresented: $askingAI, onDismiss: { thanks = thanksText }) {
+            if let allowAI {
+                AIConsentPage(allow: allowAI, allowed: { aiAllowed = true; askingAI = false }, notNow: { askingAI = false })
+            }
         }
         // Apple's own sheet for an offer code; what it redeems comes through Transaction.updates (ProStore).
         .offerCodeRedemption(isPresented: $redeemCode) { result in
@@ -357,12 +374,12 @@ struct PaywallView: View {
         .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 10)
     }
 
-    /// What allowing the AI features sends where, in the words of the setup's AI
-    /// point (AI_CONSENT_VERSION in src/consent.js), shortened.
+    /// What of Pro works only with the AI features allowed, said before the purchase;
+    /// what they send where is in the consent itself (AIConsentCard).
     private var aiNote: some View {
         VStack(alignment: .leading, spacing: 3) {
-            Text("Aurin Pro potřebuje AI").font(.footnote.weight(.semibold)).foregroundStyle(Palette.ink)
-            Text("Kouč, jídlo z fotky a hodnocení pošlou potřebné údaje, včetně zdravotních a fotek, které pošleš, společnosti OpenAI v USA, a to i každý den kvůli shrnutí kouče a v noci kvůli jeho paměti. Vypneš to kdykoli v Nastavení → Soukromí a data.")
+            Text("AI je volitelná").font(.footnote.weight(.semibold)).foregroundStyle(Palette.ink)
+            Text("Kouč, úpravy plánu vlastními slovy, hodnocení, jídlo z fotky, slov nebo webu a hledání vybavení posilovny fungují, jen když povolíš posílání údajů společnosti OpenAI. Zeptáme se zvlášť. Tréninkové plány, Aurin Age, vitaminy a vlastní makra fungují i bez toho.")
                 .font(.caption).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -388,8 +405,7 @@ struct PaywallView: View {
                 }
                 .buttonStyle(.plain)
             }
-            // Not at the end of the setup: the sheet's button would allow the AI without saying so.
-            if allowAI == nil {
+            if !setupEnd {
             Button { allPlans = true } label: {
                 Text("Zobrazit všechny tarify").font(Typo.bodyStrong).foregroundStyle(Palette.ink)
                     .frame(minHeight: 44).contentShape(Rectangle())
@@ -415,10 +431,8 @@ struct PaywallView: View {
     }
 
     private var cta: String {
-        // At the end of the setup the purchase also allows the AI features, so the button says so whatever the plan.
         // One name for the free week everywhere (UX review 2026-12-10, point 7).
-        if allowAI != nil { return L10n.tr(withTrial ? "Povolit AI a začít 7denní zkoušku zdarma" : "Povolit AI a předplatit") }
-        return L10n.tr(withTrial ? "Začít 7denní zkoušku zdarma" : "Získej Aurin Pro")
+        L10n.tr(withTrial ? "Začít 7denní zkoušku zdarma" : "Získej Aurin Pro")
     }
 
     // MARK: - Parts
@@ -561,12 +575,9 @@ struct PaywallView: View {
                     // the transaction comes again and unlocks Pro then (Astra check of 677).
                     if !store.entitled {
                         notice = L10n.tr("Nákup proběhl. Aurin Pro se odemkne, jakmile ho potvrdí náš server.")
-                    // The button said so; should it fail, the thanks says where to turn AI on.
-                    } else if let allowAI, (try? await allowAI()) == nil {
-                        thanks = L10n.tr(trial ? "Týden zdarma začal. AI se nepodařilo zapnout, zapneš ji v Nastavení → Soukromí a data."
-                                         : "Aurin Pro je aktivní. AI se nepodařilo zapnout, zapneš ji v Nastavení → Soukromí a data.")
                     } else {
-                        thanks = L10n.tr(trial ? "Týden zdarma začal. Kouč, jídlo z fotky a hodnocení jsou odemčené." : "Aurin Pro je aktivní. Díky!")
+                        boughtTrial = trial
+                        if allowAI != nil { askingAI = true } else { thanks = thanksText }
                     }
                 case .pending:
                     notice = L10n.tr("Nákup čeká na schválení. Až ho App Store potvrdí, Aurin Pro se odemkne sám.")
@@ -577,6 +588,15 @@ struct PaywallView: View {
                 notice = error.localizedDescription
             }
         }
+    }
+
+    /// After the purchase: with the AI features left off, what works and where to turn them on.
+    private var thanksText: String {
+        if allowAI != nil, !aiAllowed {
+            return L10n.tr(boughtTrial ? "Týden zdarma začal. Kouče a další funkce s AI zapneš kdykoli v Nastavení → Soukromí a data."
+                           : "Aurin Pro je aktivní. Kouče a další funkce s AI zapneš kdykoli v Nastavení → Soukromí a data.")
+        }
+        return L10n.tr(boughtTrial ? "Týden zdarma začal. Kouč, jídlo z fotky a hodnocení jsou odemčené." : "Aurin Pro je aktivní. Díky!")
     }
 
     private func restore() {
