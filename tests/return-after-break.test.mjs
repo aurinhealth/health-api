@@ -263,3 +263,12 @@ test("A jump of the time zone is known for two days", async () => {
   assert.equal((await bedtimeSigns(db, day(2))).moved, true);
   assert.equal((await bedtimeSigns(db, day(3))).moved, false);
 });
+
+test("a day weeks ahead is no return after a break: the empty days until then are not trained yet", () => {
+  const returning = c => (c.constraints ?? c.recommendation.constraints).returning;
+  for (const [sport, type] of [["ride", "Ride"], ["run", "Run"], ["swim", "Swim"]]) {
+    const at = (last, ahead) => coach({ sport, date: day(ahead), goal: { focus: "long_endurance" }, week: week([0, 2, 4, 6].map(k => ({ date: day(-last - k), type, name: "Endurance", tss: 50, durationHours: 1 }))), returns: { last: { [sport]: day(-last) }, gap: {}, since: {} } });
+    for (const ahead of [2, 10, 24]) assert.equal(returning(at(1, ahead)), false, sport + " " + ahead);
+    for (const ahead of [0, 1, 10]) assert.equal(returning(at(20, ahead)), true, sport + " really off, " + ahead);
+  }
+});
