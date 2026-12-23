@@ -168,7 +168,7 @@ struct PlannedMealView: View {
                     }
                 }
                 .padding(.horizontal, 16).cardSurface(cornerRadius: 22)
-                Text("Vždy zkontroluj složení na obalu.").scaledFont(14).foregroundStyle(Palette.muted)
+                LabelNote(mayContain: guide.mayContain ?? [], estimate: true)
             }
             .padding(.top, 30)
             VStack(alignment: .leading, spacing: 10) {

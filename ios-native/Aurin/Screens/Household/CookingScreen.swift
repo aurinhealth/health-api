@@ -142,7 +142,7 @@ struct CookingPages: View {
                     Text("Vaříš víc porcí najednou. Vezmi větší hrnec nebo víc pánví.").scaledFont(14).foregroundStyle(Palette.muted)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                Text("Vždy zkontroluj složení na obalu.").scaledFont(14).foregroundStyle(Palette.muted)
+                LabelNote(mayContain: session.guide.mayContain ?? [])
             }
             .padding(.horizontal, PageGrid.margin).padding(.top, 8).padding(.bottom, 20)
         }

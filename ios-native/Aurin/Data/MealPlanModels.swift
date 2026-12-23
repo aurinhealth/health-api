@@ -151,6 +151,8 @@ struct CookGuide: Codable, Equatable {
     let carbServings: Double
     var minutes: Int? = nil
     var allergens: [String] = []
+    /// Allergens some brands of its ingredients have.
+    var mayContain: [String]? = nil
     /// At least twice the recipe: more pans or a bigger pot.
     var bigger: Bool? = nil
     let cookedPerServing: Cooked

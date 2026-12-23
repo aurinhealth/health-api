@@ -2455,7 +2455,7 @@ final class SnapshotTests: XCTestCase {
         shopping.show(answer, checked: ["oats"], have: ["beans": 190])
 
         func per(_ kcal: Double, _ protein: Double, _ carbs: Double, _ fat: Double) -> CookGuide.Per100 { .init(kcal: kcal, protein: protein, carbs: carbs, fat: fat) }
-        let guide = CookGuide(id: "chicken", title: chicken, servings: 6, carbServings: 2, minutes: 41, bigger: true, cookedPerServing: .init(dish: 280, carb: 180), ingredients: [
+        let guide = CookGuide(id: "chicken", title: chicken, servings: 6, carbServings: 2, minutes: 41, mayContain: ["celery", "mustard"], bigger: true, cookedPerServing: .init(dish: 280, carb: 180), ingredients: [
             .init(id: 0, k: "c", name: "Chicken breast", kind: "protein", grams: 900, exact: 900, per100: per(120, 22.5, 0, 2.6), instead: [.init(k: "t", name: "Turkey breast", per100: per(114, 23.7, 0, 1.5))]),
             .init(id: 1, k: "b", name: "Green beans", kind: "extra", grams: 900, exact: 900, per100: per(31, 1.8, 7, 0.2)),
             .init(id: 2, k: "o", name: "Olive oil", kind: "fat", grams: 60, exact: 60, per100: per(884, 0, 0, 100)),
