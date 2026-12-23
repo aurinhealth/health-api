@@ -98,6 +98,15 @@ test("what someone doesn't eat is in no dish: batches, quick recipes and simple 
   assert.ok(plan(['2026-10-09'], { stored, exclude: 'milk' }).at('2026-10-09', 'lunch').simple);
 });
 
+test('no recipe fits: the meals that wanted one say so, the others stay quiet', () => {
+  const none = plan(WEEK, { diet: 'vegan' });
+  assert.deepEqual(none.days.filter(d => d.meals.some(m => m.noRecipe)).map(d => d.date), ['2026-10-05', '2026-10-06', '2026-10-07', '2026-10-08', '2026-10-11'].filter(d => plan(WEEK).at(d, 'dinner').recipe));
+  assert.ok(none.days.every(d => d.meals.every(m => !m.recipe && (!m.noRecipe || m.type === 'dinner'))));
+  assert.ok(none.at('2026-10-08', 'dinner').simple, 'simple foods are still offered');
+  assert.ok(plan(WEEK).days.every(d => d.meals.every(m => !m.noRecipe)));
+  assert.ok(plan(WEEK, { meals: [], diet: 'vegan' }).days.every(d => d.meals.every(m => !m.noRecipe)));
+});
+
 test('a swapped dish holds for the batch, a chosen simple meal for its day', () => {
   const stored = new Map([['2026-10-08:dinner', 'batch7'], ['2026-10-07:dinner', 's:garden']]);
   const p = plan(WEEK, { stored });

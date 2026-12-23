@@ -67,6 +67,8 @@ export function planCookDay(index, food, { days, moves = {}, meals = null, store
       if (done) meal.recipe = { id: done.id, title, ...plateOf(index, done.id), minutes: done.minutes, kcal: done.kcal, protein: done.protein, carbs: done.carbs, fat: done.fat, plan: source && chosen == null ? source : date, planMeal: source && chosen == null ? 'dinner' : meal.type, done: true };
       continue;
     }
+    // A recipe was looked for: the app says when nothing fits what the user doesn't eat.
+    let asked = false;
     if (index && !isSimple(chosen)) {
       const source = meal.type === 'lunch' && wanted.has('lunch') && batches ? lunchSource(date, days, moves) : null;
       const cooked = source && dishAt(`${source}:dinner`), covers = cook => batchCovers(cook, days, moves, { lunch: wanted.has('lunch') && eats('lunch') });
@@ -80,6 +82,7 @@ export function planCookDay(index, food, { days, moves = {}, meals = null, store
         }
       }
       if (meal.type === 'dinner' && batches && isCookDay(date, days, moves)) {
+        asked = true;
         const covered = covers(date), picked = pick(key, meal.suggestion, { slot: 'dinner', days: covered.length > 1 ? COVER_DAYS : 1 });
         if (picked) {
           keep(key, picked.recipe.id);
@@ -91,6 +94,7 @@ export function planCookDay(index, food, { days, moves = {}, meals = null, store
       const far = meal.type === 'dinner' && batches && ![1, 2].some(n => isCookDay(shift(date, -n), days, moves));
       const own = meal.type === 'breakfast' && wanted.has('breakfast') || meal.type === 'lunch' && wanted.has('lunch') && !batches;
       if (far || own || chosen != null) {
+        asked ||= far || own;
         const fast = { ...index, recipes: index.recipes.filter(r => r.minutes != null && r.minutes <= QUICK_MINUTES || r.id === chosen) };
         const slot = { slot: meal.type, days: 1 };
         const quick = fast.recipes.length ? fast : index;
@@ -100,6 +104,7 @@ export function planCookDay(index, food, { days, moves = {}, meals = null, store
         if (picked) { keep(key, picked.recipe.id); row(meal, picked, { date, meal: meal.type }, { kind: far ? 'quick' : 'recipe' }); continue; }
       }
     }
+    if (asked) meal.noRecipe = true;
     const list = keto || lowerCarb ? [] : allowedSimple(meal.type, { diet, exclude });
     if (!list.length) continue;
     const mine = isSimple(chosen) && list.includes(chosen.slice(2)) ? chosen.slice(2) : null;

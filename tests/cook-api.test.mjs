@@ -34,7 +34,7 @@ function setup(profiles = {}) {
   const core = createD1();
   core.sqlite.exec(sql('../staging/schema.sql'));
   core.sqlite.exec(sql('../migrations/0013_cookbook_and_consents.sql'));
-  core.sqlite.exec(sql('../migrations/0043_households.sql'));
+  core.sqlite.exec(sql('../migrations/0045_households.sql'));
   const b = build(['d1', 'd2', 'd3', 'd4', 'd5', 'd6'].map(id => dish(id)).concat(dish('milky', { allergens: ['milk'], check_label: ['milk', 'celery'] })));
   assert.deepEqual(b.problems, []);
   const files = { 'recipes/current.json': JSON.stringify({ format: 1, version: b.version }), [`recipes/${b.version}/index.json`]: JSON.stringify(b.index), [`recipes/${b.version}/details.txt`]: b.details };

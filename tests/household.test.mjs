@@ -26,7 +26,7 @@ import { build } from '../scripts/build-recipes.mjs';
 
 // Today and later: only a running plan is carried into a household.
 const DAY = new Date().toISOString().slice(0, 10);
-const migrationSql = readFileSync(new URL('../migrations/0043_households.sql', import.meta.url), 'utf8');
+const migrationSql = readFileSync(new URL('../migrations/0045_households.sql', import.meta.url), 'utf8');
 const consentsSql = readFileSync(new URL('../migrations/0013_cookbook_and_consents.sql', import.meta.url), 'utf8');
 const schemaSql = readFileSync(new URL('../staging/schema.sql', import.meta.url), 'utf8');
 
