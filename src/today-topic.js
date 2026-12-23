@@ -39,7 +39,7 @@ export function restingTopics(history = []) {
 
 // f: the facts todayFacts builds (now, bedtimeTonight, athleteState,
 // injuryNoted, checkin, readinessZone, trends, sessions, food, foodDays,
-// tomorrow, race). Returns { key, phase }.
+// tomorrow, race, nightShift). Returns { key, phase }.
 export function todayTopic(f = {}, history = []) {
   const now = minutes(f.now);
   const resting = restingTopics(history);
@@ -87,7 +87,11 @@ export function todayTopic(f = {}, history = []) {
   // tomorrow: from 17:00 and after today's last session; dinner, then bedtime.
   const keyTomorrow = (Array.isArray(f.tomorrow) ? f.tomorrow : []).some(s => s.hard || num(s.minutes) >= 90) || num(f.race?.daysLeft) === 1;
   const sessionsLeft = sessions.some(s => !s.done);
-  if (open("tomorrow") && keyTomorrow && now >= 17 * 60 && !sessionsLeft) return pick("tomorrow", food.dinner || now >= 20 * 60 ? "bedtime" : "dinner");
+  if (open("tomorrow") && keyTomorrow && now >= 17 * 60 && !sessionsLeft) {
+    const phase = food.dinner || now >= 20 * 60 ? "bedtime" : "dinner";
+    // No bedtime on the evening of a night shift (readiness.js noBedtime).
+    if (phase === "dinner" || !f.nightShift) return pick("tomorrow", phase);
+  }
 
   // race: mornings, 2 to 14 days out.
   const left = num(f.race?.daysLeft);

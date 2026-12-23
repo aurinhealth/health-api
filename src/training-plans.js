@@ -851,6 +851,18 @@ export function planWeek(plan, date) {
 export const planOriginal = plan => plan && { ...plan, moves: [], edits: {}, lightWeeks: [], returnFrom: null, weekDays: {}, pulled: null, stepUp: null };
 // The quality days the week planner should make for the plan's week.
 export const planQuality = pw => pw ? pw.spec.q.length : null;
+// The week's threshold test for planWeekRoles `test`: the free minutes it needs and the weekday (Monday 0) the plan
+// starts on in its first week. Null in a week without one.
+export const planTest = (pw, plan) => pw?.spec.q?.some(k => k.test) && TEST_ROOM[pw.template.sport]
+  ? { minutes: TEST_ROOM[pw.template.sport], from: plan?.firstDay && mondayOf(plan.firstDay) === pw.monday ? weekdayOf(plan.firstDay) : 0 } : null;
+// The day a session of the plan is on after the athlete's own moves that week (`edits`, `moves`), null when skipped.
+export function planMovedDate(plan, date) {
+  const e = plan?.edits?.[date], monday = mondayOf(date);
+  if (e?.skip) return null;
+  if (e?.to) return e.to;
+  const swapped = Object.entries(plan?.edits || {}).find(([d, x]) => x.to === date && mondayOf(d) === monday);
+  return swapped?.[0] || (plan?.moves || []).findLast(m => m.from === date && m.to)?.to || date;
+}
 
 // The phase as a heading: a test week of a ride plan is the FTP test.
 const phaseLabel = (phase, sport = null) => ({ base: L("Základ", "Base"), build: L("Budování", "Build"), peak: L("Vrchol", "Peak"), recovery: L("Odpočinek", "Recovery"), taper: L("Ladění", "Taper"), race: L("Závod", "Race"), test: sport === "ride" || sport === "run" || sport === "swim" ? testLabel(sport) : L("Test", "Test") })[phase] || phase;
@@ -871,6 +883,8 @@ const EASY_FAMILY = { ride: "z2", run: "run-easy", swim: "swim-recovery" };
 const TEMPO_LONG = ["run-long-mp", "run-long-progressive", "z2-durability", "z2-progressive", "z2-force"];
 const LONG_FAMILY = { ride: "z2", run: "run-long", swim: "swim-endurance" };
 const RECOVERY_FAMILY = { ride: "recovery", run: "run-recovery", swim: "swim-recovery" };
+// The free minutes a threshold test needs, warm-up and cool-down included.
+const TEST_ROOM = { ride: 60, run: 60, swim: 45 };
 export function applyPlan(targets, plan, weekStart, { thresholdPace = null, hasPower = true, shifts = {}, ftp = null, weight = null, swimCss = null, freeOn = null, novice = {} } = {}) {
   const pw = planWeek(plan, weekStart);
   if (!pw || !targets?.items || pw.template.sport === "gym") return targets;
@@ -920,15 +934,19 @@ export function applyPlan(targets, plan, weekStart, { thresholdPace = null, hasP
   const easyDays = own.filter(x => x.role !== "quality" && x.role !== "race" && x.date !== race && !(race && daysBetween(x.date, race) <= 1));
   const longDay = own.find(x => x.role === "long" && x.date !== race) || (sport === "ride" && spec.long?.minutes ? easyDays.filter(x => weekdayOf(x.date) >= 5).at(-1) || easyDays.at(-1) : undefined);
   const hasDayAfterLong = longDay && own.some(d => daysBetween(longDay.date, d.date) === 1);
+  // Where the week's test goes was decided with the roles of the whole week (planWeekRoles, `test`); the other key
+  // sessions keep their order. A test already done or in the calendar leaves none here. Without that, by order.
+  const placed = items.some(x => x.sport === sport && x.test), testOn = own.find(x => x.test?.on && x.date !== race) || null;
+  const keyOf = x => {
+    if (!placed) return spec.q[quality.indexOf(x)];
+    return x === testOn ? spec.q.find(k => k.test) : spec.q.filter(k => !k.test)[quality.filter(y => y !== testOn).indexOf(x)];
+  };
   let stridesLeft = spec.strides ? 1 : 0;
   const sessionFor = x => {
     if (x.date === race) return { kind: "race", km: raceKm, workoutId: day.workoutId, label: raceWorkout(day.workoutId)?.name };
     if (race && daysBetween(x.date, race) === 1) return sport === "swim" ? { kind: "easy", family: "swim-recovery", level: 1 } : { kind: "easy", family: sport === "run" ? "run-easy-strides" : "z2-cadence", minutes: sport === "run" ? 25 : 45 };
-    const k = quality.indexOf(x);
-    if (k >= 0 && spec.q[k]) {
-      if (spec.q[k].test) return { kind: "test", workoutId: testFor(sport, hasPower), ...(sport === "swim" ? { minutes: 45 } : {}) };
-      return { kind: "quality", ...spec.q[k] };
-    }
+    const key = keyOf(x);
+    if (key) return key.test ? { kind: "test", workoutId: testFor(sport, hasPower), ...(sport === "swim" ? { minutes: 45 } : {}) } : { kind: "quality", ...key };
     if (x === longDay && spec.long) return { kind: "long", family: spec.long.family || spec.easy?.family || LONG_FAMILY[sport], level: spec.long.share ? swimLevelFor(spec.long.family, spec.long.share * raceKm * 1000) : spec.long.level ?? spec.easy?.level ?? null, minutes: spec.long.minutes ?? spec.easy?.minutes ?? null };
     if (x === longDay && spec.easy?.minutes) return { kind: "long", family: spec.easy.family, level: spec.easy.level ?? null, minutes: spec.easy.minutes };
     if (longDay && spec.backToBack && (daysBetween(longDay.date, x.date) === 1 || (!hasDayAfterLong && daysBetween(x.date, longDay.date) === 1))) return { kind: "long", family: LONG_FAMILY[sport], minutes: spec.backToBack };
@@ -960,7 +978,7 @@ export function applyPlan(targets, plan, weekStart, { thresholdPace = null, hasP
     // The long session without its tempo (planEase): the same length, an easy one all through.
     if (steady.has(x.date) && s.kind === "long" && TEMPO_LONG.includes(s.family)) s = { ...s, family: LONG_FAMILY[sport], level: null };
     const shiftBy = s.kind === "quality" ? levelShift(shifts[systemOf(sport, s.family)]) + (spec.stepUp || 0) : 0;
-    let minutes = (s.kind !== "race" && shortened[x.date]) || (s.minutes ?? (s.kind === "race" ? day.minutes : s.kind === "quality" ? Math.max(x.minutes, minutesFor(sport, s, shiftBy, swimCss) || 0) : s.kind === "test" ? Math.max(x.minutes, 60) : x.minutes));
+    let minutes = (s.kind !== "race" && shortened[x.date]) || (s.minutes ?? (s.kind === "race" ? day.minutes : s.kind === "quality" ? Math.max(x.minutes, minutesFor(sport, s, shiftBy, swimCss) || 0) : s.kind === "test" ? TEST_ROOM[sport] : x.minutes));
     if (!shortened[x.date] && sport === "run") {
       if (s.kind === "recovery") minutes = Math.min(minutes, 45);
       else if (s.kind === "easy" && longCapMinutes) minutes = Math.min(minutes, longCapMinutes);
@@ -1695,6 +1713,12 @@ export async function activePlan(db, today = null, { gym = false, state = null }
     if (r.changed) { plan = r.plan; await savePlan(db, plan); }
   }
   return plan;
+}
+// Is the date in a week of a running endurance plan? The plan has lighter weeks of its own, so the week, the
+// day coach and the gym all leave out the one after five weeks (week-planner.js recoveryWeek).
+export async function inPlanWeek(db, date) {
+  const plan = await activePlan(db), monday = shift(date, -weekdayOf(date));
+  return Boolean(plan && !plan.pauseFrom && planWeek(plan, monday));
 }
 export async function reviewPlan(db, plan, weekStart, data) {
   const r = planReview(plan, weekStart, data);

@@ -5,7 +5,7 @@ import { createD1 } from "../../tests/helpers/d1.mjs";
 import legacy from "../../src/index.js";
 import { weekProposal, holdWeek, recentlyIll, RESTED_TSB } from "../../src/adaptive-week.js";
 import { NOVICE_CTL, hardLegSets, weeklyRideCap, weeklyRunCap, planRoleOptions, recoveryWeek, weekLoadsBefore, hrvWeekTrendDown } from "../../src/week-planner.js";
-import { getTemplate, holdProposal, planStart, planDays, planWeek, planQuality, planLoad, planSports, applyPlan, planPause, planChoice, planWorkoutsFit, planSessionFor, gymPhaseFor, systemOf, levelShift, planEase, raceProposal } from "../../src/training-plans.js";
+import { getTemplate, holdProposal, planStart, planDays, planWeek, planQuality, planTest, planLoad, planSports, applyPlan, planPause, planChoice, planWorkoutsFit, planSessionFor, gymPhaseFor, systemOf, levelShift, planEase, raceProposal } from "../../src/training-plans.js";
 import { buildCyclingCoachV2 } from "../../src/cycling-coach-v2.js";
 import { generateWorkout, getWorkout, defaultCapabilities, calculateCapabilityUpdate } from "../../src/workout-library.js";
 import { generateStrengthPlan, weeklyGymDays, EXERCISES } from "../../src/strength-generator.js";
@@ -101,7 +101,7 @@ export async function simulate(a, { weeks = 12, calories = true, start: first = 
       strength: { recentCompletedSets: sets.filter(r => r.workout_date < date && r.workout_date >= shift(date, -70)), plannedSessions },
       athleteState: { memories: [], ...state }, trainingSetup: { experience: levels.gym, equipment: a.equipment, goal: "auto", warmup: true, stretching: false, cardio: "none" }, recovery: {}, checkin: null, wellnessSeries: wellness.slice(-90),
       profile: { ...profile, mainSport: MAIN[main] },
-      recoveryWeek: { ...recoveryWeek({ base: ctlNow ? ctlNow * 7 : null, weekLoads: loads, hrvDown: hrvWeekTrendDown(wellness, monday) }), weekLoads: loads, ctl: ctlNow, known: Boolean(ctlNow >= NOVICE_CTL && loads.length) } };
+      recoveryWeek: { ...recoveryWeek({ base: ctlNow ? ctlNow * 7 : null, weekLoads: loads, hrvDown: hrvWeekTrendDown(wellness, monday), plan: Boolean(plan && !plan.pauseFrom && planWeek(plan, monday)) }), weekLoads: loads, ctl: ctlNow, known: Boolean(ctlNow >= NOVICE_CTL && loads.length) } };
     ctx.adaptive = buildAdaptiveDecision(ctx);
     return ctx;
   };
@@ -138,7 +138,7 @@ export async function simulate(a, { weeks = 12, calories = true, start: first = 
       }
       const pw = plan && !plan.pauseFrom ? planWeek(plan, start) : null, tri = plan?.sport === "triathlon";
       const shifts = tri ? Object.fromEntries(planSports(plan).map(s => [s, caps(s)])) : plan ? caps(plan.sport) : {};
-      const planFor = pw ? { plan, pw, thresholdPace: a.pace, roles: planRoleOptions(plan, planQuality(pw), planSports(plan)), load: planLoad(pw), apply: (t, extra) => applyPlan(t, plan, start, { ...extra, thresholdPace: a.pace, hasPower: true, shifts, ftp: thresholds.ftp, weight: a.weight, swimCss: a.css, freeOn: date => a.minutes[(new Date(date + "T12:00:00Z").getUTCDay() + 6) % 7] }) }
+      const planFor = pw ? { plan, pw, thresholdPace: a.pace, roles: planRoleOptions(plan, planQuality(pw), planSports(plan), planTest(pw, plan)), load: planLoad(pw), apply: (t, extra) => applyPlan(t, plan, start, { ...extra, thresholdPace: a.pace, hasPower: true, shifts, ftp: thresholds.ftp, weight: a.weight, swimCss: a.css, freeOn: date => a.minutes[(new Date(date + "T12:00:00Z").getUTCDay() + 6) % 7] }) }
         : { plan: null, pw: null, roles: a.who.includes("+") ? { mainSport: a.who.split("+") } : FOCUS[main] || main === "gym" ? { mainSport: main } : {}, load: null, apply: t => t };
       const p = weekProposal({ prefs, start, today, week: { days: history.filter(d => d.date >= shift(start, -7)) }, fitness: { wellness: a.data ? wellness : [] }, health: {}, state, focus: athleteFocus(profile, today), history: history.slice(-84), plan: { ...planFor, beginner: { run: levels.run === "beginner", swim: levels.swim === "beginner" } } });
       // Monday: the plan offers a week that keeps the fitness, the athlete takes it (planTrendCheck).
@@ -171,7 +171,7 @@ export async function simulate(a, { weeks = 12, calories = true, start: first = 
         const got = await attempt("workout", date, async () => {
           const planFocus = planned ? ({ quality: systemOf(sport, planned.family), test: "threshold", long: "long_endurance", easy: "endurance", recovery: "recovery" })[planned.kind] || null : null;
           const focus = planFocus || ({ quality: "threshold", long: "long_endurance", easy: "endurance", endurance: "endurance", recovery: "recovery" })[item.role] || null;
-          const coach = buildCyclingCoachV2({ date, today: date, daily: {}, week: { days: daysSeen }, fitness: { wellness: a.data ? wellness : [] }, health: {}, gym: { history: sets.slice(-120) }, focus: athleteFocus(profile, date), profile, athleteState: state, availabilityMinutes: item.minutes, capabilities: caps(sport), experience: levels[sport], sport, goal: focus ? { focus, ...(planned ? { plan: true } : {}) } : null, returns: { sportDays: Object.fromEntries(["ride", "run", "swim"].map(k => [k, history.filter(d => (d.daily?.training?.completed || []).some(x => new RegExp(k, "i").test(x.type))).map(d => d.date)])), rides: history.slice(-90).flatMap(d => (d.daily?.training?.completed || []).filter(x => /ride/i.test(x.type)).map(x => ({ day: d.date, minutes: (x.durationHours || 0) * 60 }))) } });
+          const coach = buildCyclingCoachV2({ date, today: date, daily: {}, week: { days: daysSeen }, fitness: { wellness: a.data ? wellness : [] }, health: {}, gym: { history: sets.slice(-120) }, focus: athleteFocus(profile, date), profile, athleteState: state, availabilityMinutes: item.minutes, capabilities: caps(sport), experience: levels[sport], sport, inPlan: Boolean(plan && !plan.pauseFrom && planWeek(plan, start)), goal: focus ? { focus, ...(planned ? { plan: true } : {}) } : null, returns: { sportDays: Object.fromEntries(["ride", "run", "swim"].map(k => [k, history.filter(d => (d.daily?.training?.completed || []).some(x => new RegExp(k, "i").test(x.type))).map(d => d.date)])), rides: history.slice(-90).flatMap(d => (d.daily?.training?.completed || []).filter(x => /ride/i.test(x.type)).map(x => ({ day: d.date, minutes: (x.durationHours || 0) * 60 }))) } });
           const session = coach.recommendation?.session || {}, minutes = Math.min(item.minutes, Number(session.durationMinutes) || item.minutes);
           const kept = planSessionFor(sport, planned, { coachKind: session.kind, minutes, shiftBy: planned ? levelShift(caps(sport)[systemOf(sport, planned.family)]) : 0, swimCss: a.css });
           let workout = null, own = false;
@@ -196,6 +196,8 @@ export async function simulate(a, { weeks = 12, calories = true, start: first = 
           if (s.hard && caps(sport)[wk.primary_system]) caps(sport)[wk.primary_system] = { ...caps(sport)[wk.primary_system], ...calculateCapabilityUpdate(caps(sport)[wk.primary_system], wk, { completedPercent: 100, rpe, survey: "completed" }) };
           await db.prepare("INSERT INTO health_datapoints (user_id,source_family,data_type,external_id,start_time,payload_json) VALUES (?,'intervals','activity',?,?,?)").bind(a.id, `${date}-${sport}-${completed.length}`, date + "T07:00:00", JSON.stringify({ type: TYPE[sport], name: wk.name, moving_time: Math.round(minutes * 60), icu_training_load: s.tss, start_date_local: date + "T07:00:00" })).run();
         }
+        // What the calendar keeps of a planned workout: the choice of the next one looks at the families of the last two weeks.
+        if (wk) await db.prepare("INSERT OR IGNORE INTO workout_schedule_links (user_id,sport,workout_id,family,scheduled_date,environment,intervals_external_id) VALUES (?,?,?,?,?,?,?)").bind(a.id, sport, wk.id, wk.family || null, date, environment, `sim-${a.id}-${date}-${sport}-${out.sessions.length}`).run();
         out.sessions.push(s);
       }
       if (sportDays[i].includes("gym") && !away) {

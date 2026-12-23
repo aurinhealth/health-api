@@ -228,16 +228,16 @@ export async function buildStrengthContext(env, requestedDate = null) {
   // One recovery week for everything: the gym deloads in the week the plan
   // and the ride/run coach treat as a recovery week (src/week-planner.js).
   try {
-    const { NOVICE_CTL, recoveryWeek, weekLoadsBefore, hrvWeekTrendDown, hrvSourceRows } = await import("./week-planner.js"), { googleDashboard } = await import("./google-dashboard.js");
+    const { NOVICE_CTL, recoveryWeek, weekLoadsBefore, hrvWeekTrendDown, hrvSourceRows } = await import("./week-planner.js"), { googleDashboard } = await import("./google-dashboard.js"), { inPlanWeek } = await import("./training-plans.js");
     const monday = new Date(Date.parse(date + "T12:00:00Z") - ((new Date(date + "T12:00:00Z").getUTCDay() + 6) % 7) * 86400000).toISOString().slice(0, 10);
     // 90 days, as Today and the ride coach load them: one readiness
     // (readiness.js) from the same wellness everywhere.
     const oldestWellness = new Date(Math.min(Date.parse(monday + "T12:00:00Z") - 22 * 86400000, Date.parse(date + "T12:00:00Z") - 90 * 86400000)).toISOString().slice(0, 10);
     // Without Intervals.icu the watch's HRV (Apple, Google, Ultrahuman) still calls a recovery week.
-    const [wellness, google] = await Promise.all([intervalsGet(env, `/athlete/0/wellness?oldest=${oldestWellness}&newest=${date}`).catch(() => []), googleDashboard(env.DB, date).catch(() => ({ wellness: [] }))]);
+    const [wellness, google, plan] = await Promise.all([intervalsGet(env, `/athlete/0/wellness?oldest=${oldestWellness}&newest=${date}`).catch(() => []), googleDashboard(env.DB, date).catch(() => ({ wellness: [] })), inPlanWeek(env.DB, date).catch(() => false)]);
     const rows = Array.isArray(wellness) ? wellness : [], ctl = Number([...rows].reverse().find(r => Number(r.ctl) > 0)?.ctl) || null;
     const weekLoads = weekLoadsBefore(rows, monday);
-    context.recoveryWeek = { ...recoveryWeek({ base: ctl ? ctl * 7 : null, weekLoads, hrvDown: hrvWeekTrendDown(hrvSourceRows(rows, google.wellness, monday), monday) }), weekLoads, ctl, known: Boolean(ctl >= NOVICE_CTL && weekLoads.length) };
+    context.recoveryWeek = { ...recoveryWeek({ base: ctl ? ctl * 7 : null, weekLoads, hrvDown: hrvWeekTrendDown(hrvSourceRows(rows, google.wellness, monday), monday), plan }), weekLoads, ctl, known: Boolean(ctl >= NOVICE_CTL && weekLoads.length) };
     context.intervalsWellness = rows;
     context.googleWellness = google.wellness || [];
   } catch { context.recoveryWeek = { recovery: false, reason: null, known: false }; }

@@ -316,3 +316,12 @@ test("Health and Today give tonight the same need and bedtime after a done worko
   assert.equal(health.sleep, today.tonight.need);
   assert.ok(health.need > zonesOnly.need, "the ride raises tonight's need");
 });
+
+test("Health and Today leave tonight's bedtime out before a night shift", () => {
+  const h = buildHealth({ ...input, hour: 15, nightSigns: { shifts: [DATE] } }), plain = buildHealth({ ...input, hour: 15 });
+  assert.deepEqual([h.sleep.tonight.bedtime, h.sleep.tonight.wake, h.sleep.tonight.nightShift], [null, null, true]);
+  assert.equal(h.sleep.tonight.need, plain.sleep.tonight.need);
+  assert.equal(h.readiness.score, plain.readiness.score);
+  assert.equal(plain.sleep.tonight.nightShift, undefined);
+  assert.equal(buildToday({ ...input, hour: 15, nightSigns: { shifts: [DATE] } }).tonight.nightShift, true);
+});
