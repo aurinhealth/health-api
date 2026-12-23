@@ -1290,17 +1290,17 @@ export function gymPhaseFor(plan, date, days = []) {
   // A test week: its first session is the strength test (one heavy set of 3–5
   // after the warm-up sets, the estimated max from it); the others are light.
   if (g.test && weekday === picked[0]) return {
-    name: head + week, phaseName: g.name, sets: 1, reps: "3–5", rpe: "9", exercises: g.test, test: true, equipment,
+    name: head + week, phaseName: g.name, ...(part ? { part: GYM_PARTS()[part] } : {}), sets: 1, reps: "3–5", rpe: "9", exercises: g.test, test: true, equipment,
     rationale: L(`Plán ${pw.template.name}, týden ${pw.week}/${pw.weeks}: test síly. Po rozcvičovacích sériích jedna těžká série, kde zvládneš 3–5 opakování s jedním v rezervě; z ní se spočítá tvoje maximum. Když nemáš velkou činku, test proběhne na nejbližším cviku, na který vybavení máš.`, `Plan ${pw.template.name}, week ${pw.week}/${pw.weeks}: strength test. After the warm-up sets, one heavy set where you manage 3–5 repetitions with one in reserve; your max is worked out from it. Without a barbell the test runs on the closest exercise your equipment allows.`)
   };
   // The seventh day of seven is light: mobility and the trunk, nothing heavy.
   if (part === "light") return {
-    name: head + week, phaseName: g.name, sets: 2, reps: "10–12", rpe: "5–6", exercises: MOBILITY, equipment,
+    name: head + week, phaseName: g.name, ...(part ? { part: GYM_PARTS()[part] } : {}), sets: 2, reps: "10–12", rpe: "5–6", exercises: MOBILITY, equipment,
     rationale: L(`Plán ${pw.template.name}, týden ${pw.week}/${pw.weeks}: lehký den na pohyblivost a střed těla. Sedm dní v týdnu nechává tělu jen tento den na zotavení.`, `Plan ${pw.template.name}, week ${pw.week}/${pw.weeks}: a light day for mobility and the trunk. Seven days a week leaves only this day for recovery.`)
   };
   const sets = chosen ? gymSets(g, sessions, g.sessions, part) : g.sets, exercises = part ? gymPartSlots(g.exercises, part, equipment) : g.exercises;
   return {
-    name: head + week, phaseName: g.name, sets, reps: g.reps, rpe: g.rpe, exercises, equipment,
+    name: head + week, phaseName: g.name, ...(part ? { part: GYM_PARTS()[part] } : {}), sets, reps: g.reps, rpe: g.rpe, exercises, equipment,
     rationale: L(`Plán ${head}, týden ${pw.week}/${pw.weeks}: ${sets} série po ${g.reps} opakováních, RPE ${g.rpe} (tolik opakování nech v rezervě, kolik chybí do 10).`, `Plan ${head}, week ${pw.week}/${pw.weeks}: ${sets} sets of ${g.reps} reps, RPE ${g.rpe} (keep as many reps in reserve as are missing to 10).`)
   };
 }
@@ -1799,13 +1799,13 @@ export function planWeekDays(plan, monday, days) {
 // week. With two weeks in turn (shift work) each week takes its own time. The
 // week planner makes the real week from the same load, so the numbers are
 // close but not exact.
-const isWeekBOf = (monday, alternate) => {
+export const isWeekBOf = (monday, alternate) => {
   const weeks = Math.round((Date.parse(monday + "T12:00:00Z") - Date.parse(mondayOf(alternate) + "T12:00:00Z")) / (7 * 86400000));
   return ((weeks % 2) + 2) % 2 === 1;
 };
 const GYM_DAY = [30, 90];
 const setMinutes = m => m == null || m === "" || !Number.isFinite(Number(m)) ? null : Math.max(0, Number(m));
-export function planPreview(template, { ctl = null, days = [], firstDay = null, startDate, availability = [], availabilityB = null, alternate = null, perWeek = null, sports = null, exercisesIn = null } = {}) {
+export function planPreview(template, { ctl = null, days = [], firstDay = null, startDate, availability = [], availabilityB = null, alternate = null, perWeek = null, sports = null } = {}) {
   const sport = template.sport, gym = sport === "gym", tri = sport === "triathlon";
   // A triathlon week has its sessions per sport, some days two.
   const n = tri ? Object.values(template.perSport).reduce((a, b) => a + b, 0) : clamp(days.length || template.days[0], template.days[0], template.days[1]);
@@ -1822,25 +1822,13 @@ export function planPreview(template, { ctl = null, days = [], firstDay = null, 
   // sessions), the part of the body each trains and the day's time up to 90 minutes.
   const gymDays = sessions => gymPickDays(Array.from({ length: 7 }, (_, i) => days.includes(i) ? ["gym"] : []), sessions);
   const gymMinutes = (list, i) => clamp(minutesOf(list, i) ?? 60, 0, GYM_DAY[1]);
-  // A gym session's working sets: the phase's sets of as many of its exercises
-  // as the day's time holds (exercisesIn: strength-generator.js exerciseCountFor).
-  const gymSessionSets = (spec, minutes, sessions, k) => {
-    const g = spec.gym;
-    if (!(minutes > 0)) return 0;
-    if (g.test && k === 0) return Math.min(g.test.length, exercisesIn(minutes));
-    const chosen = sessions !== g.sessions || Number(perWeek) > 0, part = chosen ? gymPart(sessions, k) : null;
-    if (part === "light") return 2 * Math.min(MOBILITY.length, exercisesIn(minutes));
-    const slots = part ? gymPartSlots(g.exercises, part, template.equipment || null) : g.exercises;
-    return (chosen ? gymSets(g, sessions, g.sessions, part) : g.sets) * Math.min(slots.length, exercisesIn(minutes));
-  };
-  const setsOf = (spec, list, picked, sessions) => picked.map((d, k) => gymSessionSets(spec, gymMinutes(list, d), sessions, k));
   let fitness = start;
   const weeks = template.weeks.map((w, i) => {
     const list = listFor(i), free = freeOf(list), b = shifts && list === availabilityB;
     const left = i === 0 && firstFrom ? days.filter(d => d >= firstFrom).length : days.length;
     if (gym) {
       const sessions = gymSessions({ perWeek }, { spec: w, template }), picked = gymDays(sessions);
-      return { week: i + 1, phase: w.phase, phaseLabel: summary.weeks[i].phaseLabel, keys: summary.weeks[i].keys, race: Boolean(w.race), sessions, minutes: picked.reduce((sum, d) => sum + gymMinutes(list, d), 0) || sessions * 60, tss: 0, ...(exercisesIn ? { sets: setsOf(w, list, picked, sessions).reduce((a, x) => a + x, 0) } : {}), ...(b ? { weekB: true } : {}) };
+      return { week: i + 1, phase: w.phase, phaseLabel: summary.weeks[i].phaseLabel, keys: summary.weeks[i].keys, race: Boolean(w.race), sessions, minutes: picked.reduce((sum, d) => sum + gymMinutes(list, d), 0) || sessions * 60, tss: 0, ...(b ? { weekB: true } : {}) };
     }
     const sessions = i === 0 && firstFrom ? Math.min(n, Math.max(tri ? Math.round(n * left / Math.max(1, days.length)) : left, Math.min(n, w.q.length))) : n;
     const share = sessions / n, want = fitness * 7 * w.load * share * perTss, capped = want > free * share;
@@ -1849,16 +1837,8 @@ export function planPreview(template, { ctl = null, days = [], firstDay = null, 
     const keys = summary.weeks[i].keys;
     return { week: i + 1, phase: w.phase, phaseLabel: summary.weeks[i].phaseLabel, keys, race: Boolean(w.race), sessions, minutes, tss: Math.round(minutes / perTss), ...(capped ? { capped: true } : {}), ...(b ? { weekB: true } : {}) };
   });
-  // A gym plan's first week, session by session (the other sports: entrypoint.js planFirstWeek).
-  const first = gym && exercisesIn ? (() => {
-    const spec = template.weeks[0], list = listFor(0), sessions = gymSessions({ perWeek }, { spec, template }), picked = gymDays(sessions), sets = setsOf(spec, list, picked, sessions), parts = GYM_PARTS();
-    return picked.map((d, k) => {
-      const part = sessions !== spec.gym.sessions || Number(perWeek) > 0 ? gymPart(sessions, k) : null;
-      return { date: shift(startDate, d), sport: "gym", label: part ? parts[part] : L("celé tělo", "full body"), minutes: gymMinutes(list, d), sets: sets[k] };
-    }).filter(x => !firstDay || x.date >= firstDay);
-  })() : null;
   const sum = k => weeks.reduce((a, w) => a + w[k], 0);
-  return { startDate, firstDay, ...(first ? { first } : {}), endDate: shift(startDate, template.weeks.length * 7 - 1), days, weeks, totals: { sessions: sum("sessions"), minutes: sum("minutes"), tss: sum("tss") },
+  return { startDate, firstDay, endDate: shift(startDate, template.weeks.length * 7 - 1), days, weeks, totals: { sessions: sum("sessions"), minutes: sum("minutes"), tss: sum("tss") },
     time: planTime(template, { days, availability, availabilityB: shifts ? availabilityB : null, alternate: shifts ? mondayOf(alternate) : null, fitness: start, perTss, n }),
     ...(gym ? { gym: gymPreview(template, { perWeek, days, availability, gymDays, gymMinutes }) } : {}) };
 }

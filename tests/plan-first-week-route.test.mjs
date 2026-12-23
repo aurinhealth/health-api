@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 import { createD1 } from "./helpers/d1.mjs";
 import { ensureTenancy, signInEmailUser } from "../src/tenancy.js";
 import { userSessionCookie } from "../src/dashboard-auth.js";
+import { getWeekPlan, saveWeekPlan } from "../src/week-planner.js";
 import worker from "../src/entrypoint.js";
 import { localToday } from '../src/user-time.js';
 
@@ -38,13 +39,40 @@ test("a ride plan: its sessions on the chosen days, the key ones marked", async 
   assert.ok(p.first.some(x => x.key));
 });
 
-test("the plan once started has the same first week", async () => {
-  const other = `templateId=ride-ftp&startDate=${monday}&days=1,3,5,6`, before = (await preview(other)).first;
-  const post = body => worker.fetch(new Request("https://staging.example/app/api/plans", { method: "POST", headers: { ...headers, "Content-Type": "application/json", Origin: "https://staging.example" }, body: JSON.stringify(body) }), env, { waitUntil() {} });
-  assert.equal((await post({ action: "start", templateId: "ride-ftp", startDate: monday, days: [1, 3, 5, 6] })).status, 200);
-  const week = await (await worker.fetch(new Request("https://staging.example/app/api/plans/week?week=1", { headers }), env, { waitUntil() {} })).json();
-  assert.deepEqual(week.sessions.map(x => [x.date, x.label, x.minutes]), before.map(x => [x.date, x.label, x.minutes]));
+const send = (path, body) => worker.fetch(new Request("https://staging.example" + path, { method: "POST", headers: { ...headers, "Content-Type": "application/json", Origin: "https://staging.example" }, body: JSON.stringify(body) }), env, { waitUntil() {} });
+const post = body => send("/app/api/plans", body);
+const db = new Proxy(env.DB, { get: (t, k) => k === "userId" ? user.id : t[k] });
+const time = minutes => Array.from({ length: 7 }, () => ({ minutes })), rides = Array.from({ length: 7 }, (_, i) => [1, 3, 5, 6].includes(i) ? ["ride"] : []);
+const usual = { days: rides, availability: time(120), availabilityMode: "manual" }, ride = { templateId: "ride-ftp", startDate: monday, days: [1, 3, 5, 6] };
+const rideQuery = `templateId=ride-ftp&startDate=${monday}&days=1,3,5,6`;
+// What the preview said is what the started plan makes, whatever the athlete's weeks hold.
+const cases = {
+  "a usual week": {},
+  "the first week is week B of shift work": { prefs: { alternate: iso(monday, -7), availabilityB: time(45) } },
+  "an earlier plan's own long day": { prefs: { longDay: 3 } },
+  "that week alone has less time": { week: { availability: time(40) } },
+  "that week alone has other days": { week: { days: [["ride"], [], ["ride"], [], ["ride"], [], ["ride"]] } },
+  "a multisport plan keeps the days its sports already have": { prefs: { days: [["swim"], ["ride"], ["run"], ["ride"], ["swim"], ["ride", "run"], []] }, query: `templateId=multi-base&startDate=${monday}&sports=ride,run,swim`, start: { templateId: "multi-base", startDate: monday, sports: ["ride", "run", "swim"] } }
+};
+for (const [name, { prefs = {}, week = null, query = rideQuery, start = ride }] of Object.entries(cases)) test("the plan once started has the same first week: " + name, async () => {
+  await saveWeekPlan(db, { ...usual, ...prefs });
+  if (week) await saveWeekPlan(db, { ...await getWeekPlan(db, monday, { calendar: false }), ...week }, monday);
+  const before = (await preview(query)).first;
+  assert.ok(before.length > 1);
+  assert.equal((await post({ action: "start", ...start })).status, 200);
+  const made = await (await worker.fetch(new Request("https://staging.example/app/api/plans/week?week=1", { headers }), env, { waitUntil() {} })).json();
   assert.equal((await post({ action: "stop", sport: "ride" })).status, 200);
+  env.DB.sqlite.exec("DELETE FROM week_plan_overrides");
+  await saveWeekPlan(db, usual);
+  assert.deepEqual(before.map(x => [x.date, x.label, x.minutes]), made.sessions.map(x => [x.date, x.label, x.minutes]));
+});
+
+test("a race ahead of the running plan goes with it: the new plan's first week is not eased for it", async () => {
+  const query = `templateId=run-maintain&startDate=${iso(monday, -7)}&days=1,3,6`, plain = (await preview(query)).first;
+  env.DB.sqlite.prepare("INSERT INTO training_plans(user_id,template_id,sport,start_date,race_date,race_km,status,state_json) VALUES(?,?,?,?,?,?,'active','{}')").run(user.id, "run-marathon", "run", iso(monday, -7 * 16), iso(monday, -7), 42.195);
+  const next = (await preview(query)).first;
+  env.DB.sqlite.exec("DELETE FROM training_plans");
+  assert.deepEqual(next, plain);
 });
 
 test("runs, swims and a multisport week have theirs too", async () => {
@@ -73,4 +101,25 @@ test("a gym plan's first week comes with its sets; nothing is saved by looking",
   assert.equal(p.weeks[0].sets, p.first.reduce((sum, x) => sum + x.sets, 0));
   assert.deepEqual(counts(), before);
   assert.equal((await (await worker.fetch(new Request("https://staging.example/app/api/plans", { headers }), env, { waitUntil() {} })).json()).active, null);
+});
+
+test("without first=1 (older versions of the app) the answer has neither sessions nor sets", async () => {
+  for (const id of ["gym-muscle", "ride-ftp"]) {
+    const body = await (await worker.fetch(new Request(`https://staging.example/app/api/plans/preview?templateId=${id}&startDate=${monday}`, { headers }), env, { waitUntil() {} })).json();
+    assert.ok(body.weeks.length && !("first" in body) && body.weeks.every(w => !("sets" in w)));
+  }
+});
+
+test("a gym plan started today shows no session of a day gone by", async () => {
+  assert.ok((await preview("templateId=gym-muscle&days=0,1,2,3,4,5,6&perWeek=7")).first.every(x => x.date >= today));
+});
+
+test("the gym session made after the start has the sets the preview said", async () => {
+  // The preview counts with fresh muscles: rides of the days before would take sets from the legs.
+  env.DB.sqlite.exec("DELETE FROM health_datapoints");
+  const first = (await preview(`templateId=gym-muscle&startDate=${monday}&days=0,2,5&perWeek=3`)).first[0];
+  assert.equal((await post({ action: "start", templateId: "gym-muscle", startDate: monday, days: [0, 2, 5], perWeek: 3 })).status, 200);
+  const made = await (await send("/app/api/gym/generate", { date: first.date, durationMinutes: first.minutes, preview: true })).json();
+  assert.equal(made.plan.rows.filter(r => r[0] === "WORK").length, first.sets);
+  assert.equal((await post({ action: "stop", sport: "gym" })).status, 200);
 });

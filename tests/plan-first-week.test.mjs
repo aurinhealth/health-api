@@ -4,49 +4,56 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import vm from "node:vm";
 import { readFileSync } from "node:fs";
-import { getTemplate, planPreview, planSports } from "../src/training-plans.js";
-import { exerciseCountFor } from "../src/strength-generator.js";
+import { getTemplate, planSports } from "../src/training-plans.js";
+import { gymPlanSets } from "../src/gym-plan-sets.js";
 import { normalizeProfile } from "../src/energy-profile.js";
 
 const monday = "2027-01-04", hour = Array.from({ length: 7 }, () => ({ minutes: 60 }));
-const gym = (id, options = {}) => planPreview(getTemplate(id), { days: [0, 2, 5], startDate: monday, availability: hour, exercisesIn: exerciseCountFor, ...options });
+const on = (...list) => Array.from({ length: 7 }, (_, i) => list.includes(i) ? ["gym"] : []);
+const gym = (templateId, { days = on(0, 2, 5), availability = hour, first = null, from = monday, perWeek = 3, ...week } = {}) => {
+  const usual = { days, availability, ...week };
+  return gymPlanSets({ templateId, startDate: monday, perWeek }, { usual, first: first || usual, from, setup: { experience: "regular" }, profile: { sex: "male" } });
+};
+const total = list => list.reduce((sum, x) => sum + x.sets, 0);
 
 test("a gym plan says its sets a week and the first week's sessions", () => {
-  const p = gym("gym-muscle", { perWeek: 3 }), week = getTemplate("gym-muscle").weeks[0].gym;
+  const p = gym("gym-muscle");
   assert.deepEqual(p.first.map(x => [x.date, x.minutes]), [["2027-01-04", 60], ["2027-01-06", 60], ["2027-01-09", 60]]);
-  // Three full-body hours: the phase's sets of six exercises each.
-  assert.equal(p.weeks[0].sets, 3 * week.sets * 6);
-  assert.equal(p.first.reduce((sum, x) => sum + x.sets, 0), p.weeks[0].sets);
-  // Less time, fewer exercises.
-  assert.ok(gym("gym-muscle", { perWeek: 3, availability: hour.map(() => ({ minutes: 30 })) }).weeks[0].sets < p.weeks[0].sets);
+  assert.equal(p.weeks.length, getTemplate("gym-muscle").weeks.length);
+  assert.equal(total(p.first), p.weeks[0]);
+  // What fits into an hour with the rests, not the phase's sets of six exercises.
+  assert.ok(p.first.every(x => x.sets >= 6 && x.sets <= 14), JSON.stringify(p.first));
+  assert.ok(total(gym("gym-muscle", { availability: hour.map(() => ({ minutes: 30 })) }).first) < p.weeks[0]);
 });
 
 test("a gym day without time has no sets, and sessions before the first day are left out", () => {
-  const none = gym("gym-muscle", { perWeek: 3, availability: hour.map((x, i) => ({ minutes: i === 2 ? 0 : 60 })) });
-  assert.equal(none.first[1].sets, 0);
-  assert.deepEqual(gym("gym-muscle", { perWeek: 3, firstDay: "2027-01-06" }).first.map(x => x.date), ["2027-01-06", "2027-01-09"]);
+  assert.equal(gym("gym-muscle", { availability: hour.map((x, i) => ({ minutes: i === 2 ? 0 : 60 })) }).first[1].sets, 0);
+  assert.deepEqual(gym("gym-muscle", { from: "2027-01-06" }).first.map(x => x.date), ["2027-01-06", "2027-01-09"]);
+});
+
+test("the first gym week follows that week's own days and time, the later ones the usual week", () => {
+  const first = { days: on(1, 4), availability: hour.map(() => ({ minutes: 30 })) }, p = gym("gym-muscle", { first });
+  assert.deepEqual(p.first.map(x => [x.date, x.minutes]), [["2027-01-05", 30], ["2027-01-08", 30]]);
+  assert.deepEqual(p.weeks, gym("gym-muscle").weeks);
+});
+
+test("shift work: the weeks with less time have fewer sets", () => {
+  const p = gym("gym-muscle", { alternate: monday, availabilityB: hour.map(() => ({ minutes: 30 })) });
+  assert.ok(p.weeks[1] < p.weeks[0]);
 });
 
 test("every gym plan has sets in every week", () => {
-  for (const id of ["gym-muscle", "gym-strength", "gym-home", "gym-cycling", "gym-running", "gym-swimming"]) {
-    const p = gym(id, { days: [0, 1, 2, 3, 4, 5, 6] });
-    assert.ok(p.weeks.every(w => w.sets > 0), id);
-  }
-});
-
-test("without exercisesIn (the coach's plan card) the preview stays as it was", () => {
-  const p = planPreview(getTemplate("gym-muscle"), { days: [0, 2, 5], startDate: monday });
-  assert.ok(!("first" in p) && p.weeks.every(w => !("sets" in w)));
+  for (const id of ["gym-muscle", "gym-strength", "gym-home", "gym-cycling", "gym-running", "gym-swimming"]) assert.ok(gym(id, { days: on(0, 1, 2, 3, 4, 5, 6), perWeek: 7 }).weeks.every(n => n > 0), id);
 });
 
 test("the first week of a plan not started yet: its own sessions, from its first day, nothing saved", async () => {
   const source = readFileSync(new URL("../src/entrypoint.js", import.meta.url), "utf8");
-  const from = source.indexOf("async function planFirstWeek("), to = source.indexOf("// Fitness now (CTL), for the plan's estimate");
+  const from = source.indexOf("async function planFirstWeek("), to = source.indexOf("// The week of `monday` once the start has saved");
   const seen = {};
   const context = vm.createContext({
     getTemplate, planSports, planName: x => x,
     shiftDate: (d, n) => { const x = new Date(d + "T12:00:00Z"); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); },
-    planOnDays: (prefs, template, plan, days) => ({ days: Array.from({ length: 7 }, (_, i) => days.includes(i) ? ["ride"] : []) }),
+    weekOnceStarted: async (env, prefs, usual, week) => ({ ...prefs, days: usual.days, week }),
     computeWeekTargets: async (env, ctx, start, prefs, options) => {
       Object.assign(seen, { start, prefs, options });
       const item = (date, sport, role, more = {}) => ({ date, sport, slot: 0, role, minutes: 59.6, label: role, plan: { workoutId: "x" }, ...more });
@@ -55,7 +62,7 @@ test("the first week of a plan not started yet: its own sessions, from its first
   });
   vm.runInContext(source.slice(from, to), context);
   const plan = { templateId: "ride-ftp", sport: "ride", startDate: monday, firstDay: "2027-01-13" };
-  const first = await context.planFirstWeek({}, {}, plan, { days: [1, 3], prefs: { days: [], location: "Praha" }, firstWeek: 2 });
+  const first = await context.planFirstWeek({}, {}, plan, { usual: { days: [] }, prefs: { days: [], location: "Praha" }, firstWeek: 2 });
   assert.deepEqual(JSON.parse(JSON.stringify(first)), [{ date: "2027-01-14", sport: "ride", label: "quality", minutes: 60, key: true }]);
   assert.equal(seen.start, "2027-01-11");
   assert.equal(seen.options.preview, plan);
