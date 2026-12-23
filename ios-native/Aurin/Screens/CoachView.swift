@@ -43,7 +43,7 @@ struct CoachView: View {
     /// The coach needs Aurin Pro (402): the offer instead of an error.
     @State private var needsSubscription = false
     /// The question that asked for Pro or the AI consent: sent again once it has it.
-    @State private var unsent: (bubble: UUID, text: String, photo: UIImage?)?
+    @State private var unsent: (bubble: UUID, text: String, photo: UIImage?, replyTo: Int?)?
     /// One photo for the next message, taken or picked next to the field.
     @State private var photo: UIImage?
     /// The photo of a message that got no answer, for its Try again.
@@ -445,11 +445,8 @@ struct CoachView: View {
     /// question that ran into it goes out once it is given.
     private var consentCard: some View {
         AIConsentCard(allow: { try await model.api.allowAI() }, later: {
-            // The question goes back to the field; on the opening the questions answered from data return.
-            if let question = unsent {
-                messages.removeAll { $0.id == question.bubble }
-                if !hasText { input = question.text; photo = question.photo }
-            }
+            // On the opening the questions answered from data return.
+            takeBackUnsent()
             dropCards()
         }) {
             model.setAIOff(false)
@@ -467,7 +464,8 @@ struct CoachView: View {
                 await loadAllowance()
                 guard hasPro == true, needsSubscription, !sending else { return }
                 needsSubscription = false
-                await sendUnsent()
+                // The offer has just asked for the AI consent too: after its "Not now" no second card.
+                if model.aiOff { takeBackUnsent() } else { await sendUnsent() }
             }
         }
     }
@@ -475,10 +473,19 @@ struct CoachView: View {
     /// The question that waited goes out again; a draft typed meanwhile stays in the field.
     private func sendUnsent() async {
         guard let question = unsent else { return }
+        guard !usedUp || question.replyTo != nil else { takeBackUnsent(); return }
         unsent = nil
         messages.removeAll { $0.id == question.bubble }
-        photo = question.photo
-        await send(resend: question.text)
+        await send(replyTo: question.replyTo, resend: question.text, resendPhoto: question.photo)
+    }
+
+    /// The question that waited goes back to the field, before a draft typed meanwhile.
+    private func takeBackUnsent() {
+        guard let question = unsent else { return }
+        unsent = nil
+        messages.removeAll { $0.id == question.bubble }
+        input = [question.text, input].filter { !$0.isEmpty }.joined(separator: "\n")
+        photo = photo ?? question.photo
     }
 
     /// Another question or another chat: the Pro offer and the consent belong to the one before.
@@ -615,9 +622,10 @@ struct CoachView: View {
     // MARK: Actions
 
     /// `replyTo`: the coach message whose question chip the text is (a free answer).
-    private func send(replyTo: Int? = nil, resend: String? = nil) async {
+    /// `resend`: a question that got no answer goes out again with its own photo; the field stays as it is.
+    private func send(replyTo: Int? = nil, resend: String? = nil, resendPhoto: UIImage? = nil) async {
         let text = (resend ?? input).trimmingCharacters(in: .whitespacesAndNewlines)
-        let picture = photo
+        let picture = resend == nil ? photo : resendPhoto
         // A data question from the arrow, sent as it was put in: still answered from data.
         if let prompt = filled, replyTo == nil, resend == nil {
             filled = nil
@@ -631,8 +639,7 @@ struct CoachView: View {
         }
         // A chip of the server's question is a free answer, also with the week's messages used up.
         guard !text.isEmpty || picture != nil, !sending, !usedUp || replyTo != nil else { return }
-        if resend == nil { input = "" }
-        photo = nil
+        if resend == nil { input = ""; photo = nil }
         error = nil
         dropCards()
         unfinished = nil
@@ -747,18 +754,18 @@ struct CoachView: View {
             messages.removeAll { $0.id == id }
             // Without Pro the offer first, also from a server that asks for the consent before it.
             if hasPro == nil { await loadAllowance() }
-            unsent = (mine.id, text, picture)
+            unsent = (mine.id, text, picture, replyTo)
             needsSubscription = hasPro == false
             needsConsent = !needsSubscription
         } catch APIError.subscriptionRequired {
             messages.removeAll { $0.id == id }
-            unsent = (mine.id, text, picture)
+            unsent = (mine.id, text, picture, replyTo)
             needsSubscription = true
         } catch APIError.coachAllowanceUsed(_, let a) {
             // The question stays in the field for next week.
             messages.removeAll { $0.id == id || $0.id == mine.id }
             if resend == nil || input.isEmpty { input = text }
-            photo = picture
+            photo = photo ?? picture
             if let a { allowance = a }
             usedUp = true
         } catch {
@@ -804,10 +811,10 @@ struct CoachView: View {
             Task { await ask(prompt, again: true) }
             return
         }
-        photo = failedPhoto
+        let picture = failedPhoto
         failedPhoto = nil
         // The failed text goes out as it was; a draft typed meanwhile stays in the field (audit K1).
-        Task { await send(resend: bubble.text) }
+        Task { await send(resend: bubble.text, resendPhoto: picture) }
     }
 
     /// Under the line about the lost connection: the answer from the chat once the server saved it.

@@ -61,11 +61,13 @@ struct LibraryCoachEdit: View {
     private var consentCard: some View {
         AIConsentCard(allow: { try await model.api.allowAI() }, later: {
             needsConsent = false
-            input = asked ?? ""
+            input = [asked ?? "", input].filter { !$0.isEmpty }.joined(separator: "\n")
             asked = nil
         }) {
             model.setAIOff(false)
+            let draft = input
             await send(asked ?? "")
+            input = draft
         }
     }
 
