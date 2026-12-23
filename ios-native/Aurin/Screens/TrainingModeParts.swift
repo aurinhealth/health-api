@@ -672,6 +672,10 @@ struct MinimizedGym {
     var activity: GymLiveActivity.Part? = nil
     /// The weight and reps typed for the set at hand, as its fields held them.
     var draft: Draft? = nil
+    /// The sets typed in ahead, the offered weights taken and each exercise's weight step, as on the screen.
+    var typed = GymSessionMath.Typed()
+    var applied: Set<Int> = []
+    var steps: [String: Double] = [:]
     /// Made after a launch: the exercise, rest and typed weight are in the spot kept on the phone.
     var resumed = false
 
@@ -684,6 +688,16 @@ struct MinimizedGym {
 }
 
 extension MinimizedGym {
+    /// The weight and reps the bar and the lock screen show for a set, as the
+    /// screen would: a weight only offered does not move it.
+    @MainActor
+    func shown(_ set: GymSet, _ exercise: GymExercise) -> (kg: String?, reps: String?)? {
+        let keep = Set(exercise.sets.filter(\.done).map(\.row)).subtracting(applied)
+        let carry = GymSessionMath.carried(set, in: exercise, keep: keep, typed: typed, step: steps[exercise.name] ?? GymCoach.step)
+        guard let draft, draft.row == set.row, !set.done else { return carry }
+        return TrainingModeView.typed(kg: draft.kg, reps: draft.reps, machineLb: draft.machineLb, else: carry)
+    }
+
     /// A day the app was closed in while its workout ran: started, not
     /// finished, sets still to do.
     static func runs(_ day: GymDay) -> Bool {
@@ -778,7 +792,7 @@ struct MinimizedGymBar: View {
         if let part = gym.activity {
             return (part.title, part.detail)
         }
-        guard let state = GymLiveActivity.state(gym.day, focus: gym.index, restStart: nil, restEnd: nil), !state.exercise.isEmpty else {
+        guard let state = GymLiveActivity.state(gym.day, focus: gym.index, restStart: nil, restEnd: nil, shown: gym.shown), !state.exercise.isEmpty else {
             return (gym.title, nil)
         }
         if resting { return (state.exercise, L10n.f("Další: %@", state.load)) }

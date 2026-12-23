@@ -777,17 +777,13 @@ struct TrainingModeView: View {
     private func doNow(_ name: String) async {
         guard var next = day else { return }
         let rows = next.bringForward(name, before: index)
-        guard next != day else { return }
-        let move: (Int) -> Int? = { rows[$0] }
-        picked = Set(picked.compactMap(move))
-        planLetters = Self.moved(planLetters, move)
-        applied = Set(applied.compactMap(move))
-        typed.move(move)
-        moveRests(move)
+        // Within one superset nothing moves: the partner is only opened.
+        if next != day { moveState { rows[$0] } }
         viewing = nil
         index = next.exercises.firstIndex { $0.name == name } ?? index
+        // Before the save: a weight typed while it runs stays.
+        if let e = next.exercises[safe: index] { prefill(nextSet(e), in: e) }
         await saveDay(next)
-        if let e = day?.exercises[safe: index] { prefill(nextSet(e), in: e) }
         syncActivity()
     }
 
@@ -1051,6 +1047,10 @@ struct TrainingModeView: View {
                     // The next set is in the cell: its row comes back when the rest is over.
                     restCell(next, in: exercise, end: end).id(Self.atHandID)
                         .padding(.horizontal, 4).padding(.vertical, 4)
+                    if let change = warmupMoved(next, in: exercise) {
+                        AdjustmentNote(text: change.text, keep: change.keep) { keepPlan(in: exercise) }
+                            .padding(.horizontal, 8).padding(.vertical, 2)
+                    }
                 } else if s.row != exercise.sets.last?.row {
                     Rectangle().fill(TrainingLook.hairline).frame(height: 1).padding(.horizontal, 8)
                         .accessibilityHidden(true)
@@ -2695,6 +2695,10 @@ struct TrainingModeView: View {
     /// left to do after it.
     private func saveEdited(_ edited: GymDay) async {
         let before = Self.atHand(day, index)
+        if let day {
+            let rows = GymDay.rowMap(from: day.exercises, to: edited.exercises)
+            moveState { rows[$0] }
+        }
         day = edited
         if !edited.exercises.contains(where: { $0.sets.contains { !$0.done } }) { restEnd = nil }
         startAtFirstOpen()
@@ -2842,7 +2846,9 @@ struct TrainingModeView: View {
         model.minimizedGym = MinimizedGym(date: date, title: title(day), day: day, index: index, restStart: restStart,
                                           restEnd: restEnd, restTotal: restTotal, next: current(day)?.name, startTapped: startTapped,
                                           part: activePart, waiting: waiting, activity: activityPart,
-                                          draft: atHand.map { MinimizedGym.Draft(row: $0.row, kg: kg, reps: reps, machineLb: atHandPounds) })
+                                          draft: atHand.map { MinimizedGym.Draft(row: $0.row, kg: kg, reps: reps, machineLb: atHandPounds) },
+                                          typed: typed, applied: applied,
+                                          steps: Dictionary(day.exercises.map { ($0.name, weightStep($0)) }, uniquingKeysWith: { a, _ in a }))
     }
 
     /// The exercise and rest on screen, kept on the phone: after iOS closed the
@@ -2906,7 +2912,7 @@ struct TrainingModeView: View {
         activePart = gym.part
         // What was typed for the set at hand before the workout was hidden.
         if let draft = gym.draft, draft.row == atHand?.row { kg = draft.kg; reps = draft.reps; fieldsFor = day.flatMap(current)?.name }
-        if gym.resumed { restoreSpot() }
+        if gym.resumed { restoreSpot() } else { typed = gym.typed; applied = gym.applied }
         // Each lock-screen tap once, in order (two taps on Série hotová are one).
         var seen: [GymActivityAction] = []
         for action in gym.pending where !seen.contains(action) { seen.append(action) }
@@ -2942,8 +2948,9 @@ struct TrainingModeView: View {
                 // The weight typed before the set, if it was this one (Petr 2026-11-24).
                 let typed = gym.draft.flatMap { $0.row == row ? $0 : nil }
                     .map { Self.typed(kg: $0.kg, reps: $0.reps, machineLb: $0.machineLb, else: nil) }
-                gym.day.complete(row: row, kg: typed?.kg ?? set.kg ?? set.plannedKg ?? "", reps: typed?.reps ?? set.reps ?? set.plannedReps ?? "",
-                                 rpe: "", intensity: nil, keepDrops: [])
+                let kg = typed?.kg ?? set.kg ?? gym.shown(set, gym.day.exercises[at])?.kg ?? set.plannedKg
+                gym.day.complete(row: row, kg: kg ?? "", reps: typed?.reps ?? set.reps ?? set.plannedReps ?? "",
+                                 rpe: set.rpe ?? "", intensity: nil, keepDrops: [])
                 gym.index = at
             }
         case .partDone:
@@ -2955,13 +2962,9 @@ struct TrainingModeView: View {
         model.minimizedGym = gym
         let end = gym.restEnd
         Task { await Reminders.restEnds(at: end) }
-        let draft = gym.draft
+        let shown = gym.shown
         GymLiveActivity.sync(day: gym.day, focus: gym.index, restStart: gym.restStart, restEnd: gym.restEnd, part: gym.activity, title: gym.title,
-                             shown: { set, exercise in
-                                 let carry = GymSessionMath.carried(set, in: exercise)
-                                 guard let draft, draft.row == set.row, !set.done else { return carry }
-                                 return Self.typed(kg: draft.kg, reps: draft.reps, machineLb: draft.machineLb, else: carry)
-                             })
+                             shown: shown)
     }
 
     /// The cross: a workout changed here can be kept for later or thrown away.
@@ -3046,7 +3049,9 @@ struct TrainingModeView: View {
     private func addSet(at offset: Int? = nil) async {
         let at = offset ?? index
         guard var next = day, next.exercises.indices.contains(at) else { return }
+        let before = next.exercises[at].sets.count
         next.addSet(at: at)
+        rowsBack(next.exercises[at].sets.dropFirst(before).map(\.row))
         day = next
         guard !model.demo else { return }
         saving = true
@@ -3227,18 +3232,17 @@ struct TrainingModeView: View {
     /// warm-ups, Undo of a swap's side rows): what is kept by row follows the rows after them.
     private func rowsGone(_ gone: [Int]) {
         guard !gone.isEmpty else { return }
-        let move: (Int) -> Int? = { row in gone.contains(row) ? nil : row - gone.filter { $0 < row }.count }
-        picked = Set(picked.compactMap(move))
-        planLetters = Self.moved(planLetters, move)
-        applied = Set(applied.compactMap(move))
-        typed.move(move)
-        moveRests(move)
+        moveState { row in gone.contains(row) ? nil : row - gone.filter { $0 < row }.count }
     }
 
     /// The other way, when rows come in (Undo puts them back, a swap's side rows).
     private func rowsBack(_ gone: [Int]) {
         guard !gone.isEmpty else { return }
-        let move: (Int) -> Int? = { row in gone.sorted().reduce(row) { at, back in back <= at ? at + 1 : at } }
+        moveState { row in gone.sorted().reduce(row) { at, back in back <= at ? at + 1 : at } }
+    }
+
+    /// What is kept by row follows its sets to their new rows (nil: the set is gone).
+    private func moveState(_ move: (Int) -> Int?) {
         picked = Set(picked.compactMap(move))
         planLetters = Self.moved(planLetters, move)
         applied = Set(applied.compactMap(move))
@@ -3305,6 +3309,13 @@ struct TrainingModeView: View {
         next.setRIR(row: row, rir)
         picked.insert(row)
         let old = day
+        // Another reserve gives another weight: the one taken goes back to an offer.
+        if applied.contains(row), let exercise = day.flatMap(current), let at = atHand {
+            let pounds = lb(exercise.name)
+            let taken = kg == LiftWeight.shown(carried(at, in: exercise)?.kg, machineLb: pounds)
+            applied.remove(row)
+            if taken { kg = LiftWeight.shown(carried(at, in: exercise)?.kg ?? at.plannedKg, machineLb: pounds) ?? "" }
+        }
         await saveDay(next)
         refill(from: old)
     }
@@ -3336,6 +3347,8 @@ struct TrainingModeView: View {
     private func undo(_ set: GymSet) async {
         guard var next = day else { return }
         next.undo(row: set.row, keepDrops: typed.kg)
+        // A weight taken after it was its advice: done again, it is offered again.
+        applied.remove(set.row)
         day = next
         restEnd = nil
         // The set back to do shows its own weight and reps again.
@@ -3400,11 +3413,11 @@ struct TrainingModeView: View {
         lb(exercise.name) ? GymCoach.step : GymSessionMath.step(exercise, history: history.exercise(exercise.name))
     }
 
-    /// A first try whose warm-up went well off its plan (GymSessionMath.fromWarmup):
+    /// An exercise whose warm-up went well off its plan (GymSessionMath.fromWarmup):
     /// the ✦ line says why the weight moved and "Nechat 35,5" keeps the plan,
     /// so a typo or another bar never moves it silently (strength coach, 608).
     private func warmupMoved(_ set: GymSet, in exercise: GymExercise) -> (text: String, keep: String)? {
-        guard !set.done, !typed.kg.contains(set.row), history.last(exercise.name, before: date) == nil,
+        guard !set.done, !typed.kg.contains(set.row),
               GymSessionMath.previous(set, in: exercise) == nil,
               let kg = GymSessionMath.fromWarmup(set, in: exercise, step: weightStep(exercise)), let plan = set.plannedKg else { return nil }
         let pounds = lb(exercise.name)

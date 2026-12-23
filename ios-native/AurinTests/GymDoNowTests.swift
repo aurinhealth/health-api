@@ -48,6 +48,19 @@ final class GymDoNowTests: XCTestCase {
         XCTAssertEqual(now?.kg, "42.5")
     }
 
+    /// Two drop sets of one set keep their own place, a set taken out in Edit loses it.
+    func testTheRowMapTellsDropSetsApartAndForgetsRemovedOnes() throws {
+        var next = day([("A", nil), ("B", nil)])
+        let first = next.exercises[0].sets[0].row
+        let one = try XCTUnwrap(next.addDrop(after: first)), two = try XCTUnwrap(next.addDrop(after: first))
+        let rows = next.bringForward("B", before: 0)
+        let drops = next.exercises.first { $0.name == "A" }?.sets.filter(\.drop).map(\.row)
+        XCTAssertEqual([rows[one], rows[two]], drops)
+
+        let was = next.exercises
+        XCTAssertNil(GymDay.rowMap(from: was, to: Array(was.dropFirst()))[was[0].sets[0].row])
+    }
+
     func testNothingMovesWithinOneSuperset() {
         var next = day([("A", "A"), ("B", "A")])
         let before = next

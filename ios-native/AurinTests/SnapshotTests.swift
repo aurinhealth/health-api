@@ -1039,8 +1039,7 @@ final class SnapshotTests: XCTestCase {
                         row("1", .done, 2)
                         if resting {
                             row("2", .done, 4)
-                            // Far off, so the picture is the same each time.
-                            LiveRestCell(end: Date().addingTimeInterval(3600), total: 7200, label: "Next set 3", kg: .constant("65"), reps: .constant("8"), unit: "kg",
+                            LiveRestCell(end: Date().addingTimeInterval(107), total: 150, label: "Next set 3", kg: .constant("65"), reps: .constant("8"), unit: "kg",
                                          advice: LiveAdvice(row: 2, rir: 4, weight: "67.5 kg", delta: "+2.5 kg"), onWeight: {})
                                 .padding(4)
                         } else {
@@ -1056,8 +1055,13 @@ final class SnapshotTests: XCTestCase {
             .padding(16)
             .background { TrainingBackground() }
         }
-        try render("training-set", height: 620) { screen(resting: false) }
-        try render("training-set-rest", height: 660) { screen(resting: true) }
+        try render("training-set", height: 620, window: true) { screen(resting: false) }
+        try render("training-set-rest", height: 660, window: true) { screen(resting: true) }
+        // The longest values typed by hand (no weight sheet), on the narrow iPhone and in the largest text.
+        let long = LiveRestCell(end: Date().addingTimeInterval(107), total: 150, label: "Next set 3", kg: .constant("102.5"), reps: .constant(""), unit: "kg", repsHint: "8–12",
+                                advice: LiveAdvice(row: 2, rir: 4, weight: "105 kg", delta: "+2.5 kg"))
+        try render("training-rest-narrow", height: 240, width: 375, window: true) { long.padding(24) }
+        try render("training-rest-large-text", height: 700, width: 375, typeSize: .accessibility3, window: true) { long.padding(24) }
     }
 
     /// Start workout's 3, 2, 1 over the first part (concept 08).

@@ -13,6 +13,27 @@ final class GymIntensityTests: XCTestCase {
         return day
     }
 
+    /// RIR 2 picked ahead, then F: the set is saved as F, not as the old reserve.
+    func testANewLetterDropsTheReservePickedBefore() {
+        var sheet = day()
+        let row = sheet.exercises[0].sets[0].row
+        sheet.setRIR(row: row, 2)
+        sheet.setIntensity(row: row, "F")
+        XCTAssertNil(sheet.exercises[0].sets[0].rpe?.nilIfBlank)
+        sheet.complete(row: row, kg: "10", reps: "12", rpe: sheet.exercises[0].sets[0].rpe ?? "")
+        XCTAssertEqual(sheet.exercises[0].sets[0].rpe, "10")
+        XCTAssertEqual(sheet.exercises[0].sets[0].intensity, "F")
+    }
+
+    /// Picked on the iPhone, ticked on the watch.
+    func testTheWatchKeepsTheReservePickedAhead() {
+        var sheet = day()
+        let row = sheet.exercises[0].sets[0].row
+        sheet.setRIR(row: row, 2)
+        sheet.apply(WatchGym.Done(date: "2026-10-18", row: row, kg: 10, reps: 12), start: Date())
+        XCTAssertEqual(sheet.exercises[0].sets[0].rpe, "8")
+    }
+
     func testTheSetTakesThePlansLetterAndItsRpe() throws {
         var sheet = day()
         let first = sheet.exercises[0].sets[0]

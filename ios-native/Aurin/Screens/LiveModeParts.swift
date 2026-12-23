@@ -247,11 +247,14 @@ struct LiveRestCell: View {
     var onRIR: (Int) -> Void = { _ in }
     var onTake: () -> Void = {}
 
+    @Environment(\.dynamicTypeSize) private var textSize
+
     var body: some View {
+        let row = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10)) : AnyLayout(HStackLayout(alignment: .bottom, spacing: 12))
         VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .bottom, spacing: 12) {
+            row {
                 clock
-                Spacer(minLength: 0)
+                if !textSize.isAccessibilitySize { Spacer(minLength: 0) }
                 VStack(alignment: .leading, spacing: 4) {
                     Text(verbatim: label).font(.caption.weight(.semibold)).foregroundStyle(TrainingLook.muted)
                     HStack(spacing: 6) {
@@ -282,6 +285,7 @@ struct LiveRestCell: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(verbatim: L10n.tr("Odpočinek")).font(.caption.weight(.semibold)).foregroundStyle(TrainingLook.muted)
                 Text(verbatim: TrainingModeView.clock(left)).font(.system(.largeTitle, weight: .bold)).monospacedDigit().foregroundStyle(TrainingLook.title)
+                    .lineLimit(1).minimumScaleFactor(0.6)
                     .contentTransition(.numericText(countsDown: true))
                     .animation(.snappy(duration: 0.25), value: left)
                 if let cue, left <= 10 {
@@ -332,6 +336,7 @@ struct LiveRestCell: View {
             TextField("–", text: text, prompt: Text(verbatim: hint).foregroundStyle(TrainingLook.muted))
                 .keyboardType(keyboard).multilineTextAlignment(.trailing)
                 .font(.title3.weight(.semibold)).monospacedDigit().foregroundStyle(TrainingLook.ink)
+                .minimumScaleFactor(0.6)
                 .accessibilityLabel(label)
             Text(verbatim: unit).font(.caption.weight(.medium)).foregroundStyle(TrainingLook.ink).fixedSize().accessibilityHidden(true)
         }
@@ -341,8 +346,12 @@ struct LiveRestCell: View {
 
 /// A white field in the rest's cell.
 private struct LiveRestField: ViewModifier {
+    @Environment(\.dynamicTypeSize) private var textSize
+
     func body(content: Content) -> some View {
-        content.padding(.horizontal, 10).frame(width: 84).frame(minHeight: 44)
+        // Wide enough for "102.5 kg" and "8–12 reps"; the largest texts share the whole row.
+        let large = textSize.isAccessibilitySize
+        content.padding(.horizontal, 8).frame(width: large ? nil : 92).frame(maxWidth: large ? .infinity : nil, minHeight: 44)
             .background(TrainingLook.restField, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             .contentShape(Rectangle())
     }
