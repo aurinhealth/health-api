@@ -106,7 +106,7 @@ import { saveSportChoice, sportExclusion, suggestedSports } from './sport-choice
 import { getAthleteState, updateAthleteState, explicitPreference, assertTrainingAllowed, proactiveAdvice, memoryList, pastMemoryList, memoryCheck, memoryChanges, memorySaves, usedMemories, healthMemorySince, statusCheck, pausedSports } from './athlete-state.js';
 import { recentNotes, earlierToday, chatSummary, coachNoteDays, queueDayNote, summarizeChatStart, forgetNote, usersWithNotesDue, runCoachNotes } from './coach-notes.js';
 import { planWorkoutsFit, easeNovice, FREE_PLANS, planWholeWeek, triRaceDay, openWaterMinutes, TRI_RACES, planSports, chosenSports, savePlanState, planChoice, planUndo, missedSession, planSessionsLeft, proposalView, phaseLabel, planWeek, planWorkoutId, planSessionFor, planChanges, planEase, levelShift, systemOf, planTemplates, templateSummary, planSummary, planStart, planDays, startPlan, stopPlan, getTemplate, planName, planEdit, planWeekDays, planPreview, planCompletion, finishedPlan, closePlanResult } from './training-plans.js';
-import { capWeekTargets, estimatedTargets, weekProposal, withoutPlannedFrom, withoutPlannedOn, replanAffects, environmentFor, openWaterDue, activityHistoryEstimate, indoorMinutes, sessionsOn, sportOf } from './adaptive-week.js';
+import { capWeekTargets, holdWeek, RESTED_TSB, estimatedTargets, weekProposal, withoutPlannedFrom, withoutPlannedOn, replanAffects, environmentFor, openWaterDue, activityHistoryEstimate, indoorMinutes, sessionsOn, sportOf } from './adaptive-week.js';
 import { chatLibraryQuery, askedSession } from './chat-ask.js';
 import { keepBackLimits, proposeWeekAI, adjustByChip, adjustByText, guardSessionChange, coachEases, kindOfSystem, KINDS, FOCUS_OF, WEEK_SPORTS, MIN_MINUTES } from './week-ai.js';
 import { isHardSession, isHardKind } from './session-intensity.js';
@@ -1552,13 +1552,15 @@ async function computeWeekTargets(env,ctx,start,prefs,{original=false,calendar=f
       return plan.plan&&t.status!=='ok'?estimatedTargets(roles,start,asOf,of,history):t;
     };
     const {targets,past}=plan.plan?planWholeWeek(make,t=>p.apply(t,{novice}),start,today):{targets:p.apply(make(today)),past:[]};
-    const out=planWorkoutsFit(capWeekTargets(capRideLength(capRunVolume(easeNovice(targets,novice),runCap,runCommitted),rideCap),prefs,[],weather));
+    const capped=capWeekTargets(capRideLength(capRunVolume(easeNovice(targets,novice),runCap,runCommitted),rideCap),prefs,[],weather);
+    const out=planWorkoutsFit(p.plan?.holds?.includes(start)?holdWeek(capped,prefs)?.targets||capped:capped);
     return past.length?{...out,past}:out;
   };
   // Monday: the plan follows the trend of the week before (planTrendCheck); changed, the week is built again.
   if(plan.plan&&start===mondayOfDate(today)&&!(plan.plan.trendChecked>=start)){
     const rows=hrvSourceRows(wellness,(await healthLoading)?.wellness,start);
-    const changed=await planTrendCheck(env,plan.plan,start,{hrvDown,hrv:hrvDown?hrvTrend(rows,start,wellness):null,thresholdPace:plan.thresholdPace,race:{longest:history.some(d=>d.daily?.training?.completed?.length)?plan.plan.sport==='run'?runCap.longest||runCap.single:rideCap&&(rideCap.longest||rideCap.single):null,novice:Boolean(rideCap?.novice),freeMinutes:longestFree(prefs),ftp:plan.ftp,weight:plan.weight}}).catch(()=>null);
+    const last=wellness.at(-1),tsb=last?.tsb??(Number(last?.ctl)-Number(last?.atl)),hold=!hrvDown&&Number(tsb)>=RESTED_TSB?holdWeek(build(plan),prefs):null;
+    const changed=await planTrendCheck(env,plan.plan,start,{hrvDown,hrv:hrvDown?hrvTrend(rows,start,wellness):null,thresholdPace:plan.thresholdPace,race:{hold,longest:history.some(d=>d.daily?.training?.completed?.length)?plan.plan.sport==='run'?runCap.longest||runCap.single:rideCap&&(rideCap.longest||rideCap.single):null,novice:Boolean(rideCap?.novice),freeMinutes:longestFree(prefs),ftp:plan.ftp,weight:plan.weight}}).catch(()=>null);
     if(changed)return computeWeekTargets(env,ctx,start,prefs,{original,calendar});
   }
   const targets=build(plan);
@@ -3481,7 +3483,7 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       const {active,gym}=await syncedPlans(env,today);
       let summary=active?planSummary(active,today):null,gymSummary=gym?planSummary(gym,today):null,finished=null,finishedGym=null;
       // The plan's own proposal (a lighter week sooner, a level up): its card on the plan's screen too.
-      if(summary&&['lighter','harder','back','race'].includes(active.proposal?.type))summary.proposal=proposalView(active.proposal,active,today);
+      if(summary&&['lighter','harder','back','race','hold'].includes(active.proposal?.type))summary.proposal=proposalView(active.proposal,active,today);
       if(summary?.started){
         const prefs=await getWeekPlan(env.DB).catch(()=>({}));
         summary.completion=planCompletion(active,{days:sportDays(prefs.days,active),doneDates:await planSportDates(env,active,active.startDate,mondayOfDate(today)).catch(()=>[]),today});

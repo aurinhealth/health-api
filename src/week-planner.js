@@ -390,7 +390,9 @@ export function recoveryWeek({ base, weekLoads = [], hrvDown = false }) {
   if (hrvDown) return { recovery: true, reason: "hrv_trend" };
   if (!(Number(base) >= NOVICE_CTL * 7) || !loads.length) return { recovery: false, reason: null };
   if (loads[0] >= base * 1.25) return { recovery: true, reason: "heavy_last_week" };
-  if (loads.length >= 3 && loads.slice(0, 3).every(w => w >= base)) return { recovery: true, reason: "three_weeks" };
+  // Three weeks that built fitness, or five without a lighter one: holding it is no reason to rest sooner (Petr 2026-12-23).
+  if (loads.length >= 3 && loads.slice(0, 3).every(w => w >= Math.round(base * 1.1))) return { recovery: true, reason: "three_weeks" };
+  if (loads.length >= 5 && loads.slice(0, 5).every(w => w >= base * .85)) return { recovery: true, reason: "five_weeks" };
   return { recovery: false, reason: null };
 }
 // Is the 7-day lnRMSSD average before `weekStart` below the 60-day baseline
@@ -444,7 +446,7 @@ export function weekLoadsBefore(wellness, weekStart) {
   const shift = (d, n) => new Date(Date.parse(d + "T12:00:00Z") + n * 86400000).toISOString().slice(0, 10);
   const rows = (wellness || []).filter(r => r?.id && r.id < weekStart);
   const loads = [];
-  for (let k = 1; k <= 3; k++) {
+  for (let k = 1; k <= 5; k++) {
     const from = shift(weekStart, -7 * k), to = shift(weekStart, -7 * k + 7), week = rows.filter(r => r.id >= from && r.id < to);
     if (week.length < 5) break;
     loads.push(Math.round(week.reduce((sum, r) => sum + (Number(r.ctlLoad ?? r.atlLoad ?? r.load) || 0), 0)));

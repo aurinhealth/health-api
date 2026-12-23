@@ -62,7 +62,7 @@ test("too little time for a long session gives a short easy one, not intervals",
 test("a beginner's load makes no recovery week, a falling HRV still does", () => {
   assert.equal(recoveryWeek({ base: 90, weekLoads: [140, 130, 120] }).recovery, false);
   assert.equal(recoveryWeek({ base: 90, weekLoads: [140], hrvDown: true }).reason, "hrv_trend");
-  assert.equal(recoveryWeek({ base: 200, weekLoads: [210, 205, 200] }).reason, "three_weeks");
+  assert.equal(recoveryWeek({ base: 200, weekLoads: [230, 225, 220] }).reason, "three_weeks");
 });
 
 const gym = (over = {}) => ({ date: "2026-12-14", cycling: { recentActivities: [], plannedWorkouts: [] }, running: { recentActivities: [], plannedWorkouts: [] }, recovery: {}, strength: { recentCompletedSets: [] }, trainingSetup: { experience: "beginner", equipment: "gym", warmup: false, stretching: false }, ...over });
