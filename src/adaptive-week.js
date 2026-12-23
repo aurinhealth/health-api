@@ -204,7 +204,8 @@ export const recentlyIll = (state, day) => Boolean(state?.recoveredAt) && shift(
 const HOLD_BELOW = .9, HOLD_GAIN = .1, HOLD_ROLES = ['endurance', 'long'];
 // What the library's rides really give of the week's estimate (scripts/simulate-athletes.mjs, 100 athletes, 12 weeks); runs and swims match it.
 const RIDE_GIVES = { recovery: .8, endurance: .82, long: .9, quality: .78 };
-export const holdKey = x => x.date + '|' + x.sport + '|' + (x.slot || 0);
+// The session, not the day: one the athlete moved keeps the key of the day it came from.
+export const holdKey = x => (x.plan?.movedFrom || x.date) + '|' + x.sport + '|' + (x.slot || 0);
 export function holdWeek(targets, prefs, days = []) {
   const goal = Number(targets?.base) || 0;
   if (targets?.status !== 'ok' || targets.recovery || targets.rampHold || goal < NOVICE_CTL * 7) return null;
@@ -238,10 +239,14 @@ export function holdWeek(targets, prefs, days = []) {
 // holdWeek), the same every day of the week. A length changed since by hand stays, and so does a key session.
 export function withHeld(targets, sessions, prefs, edits = null) {
   if (!sessions || targets?.recovery || !targets?.items) return targets;
+  // Running stays inside the weekly cap as it is now.
+  const cap = targets.runCap;
+  let runRoom = cap?.cap == null ? Infinity : Math.max(0, cap.cap - (cap.committed || 0) - targets.items.filter(x => x.sport === 'run').reduce((n, x) => n + x.minutes, 0));
   return { ...targets, items: targets.items.map(x => {
     const free = availabilityOn(prefs, x.date).minutes, others = targets.items.filter(y => y !== x && y.date === x.date).reduce((n, y) => n + y.minutes, 0);
-    const minutes = Math.min(Number(sessions[holdKey(x)]) || 0, free == null ? Infinity : free - others);
+    const minutes = Math.min(Number(sessions[holdKey(x)]) || 0, free == null ? Infinity : free - others, x.environment === 'indoor' ? INDOOR_LIMITS[x.sport]?.max ?? Infinity : Infinity, x.sport === 'run' ? x.minutes + Math.floor(runRoom / 5) * 5 : Infinity);
     if (!(minutes > x.minutes) || x.chosenMinutes || Number(edits?.[x.date]?.minutes) > 0 || edits?.[x.date]?.easy || !HOLD_ROLES.includes(x.role) || ['quality', 'test', 'race'].includes(x.plan?.kind)) return x;
+    if (x.sport === 'run') runRoom -= minutes - x.minutes;
     const { outdoorMinutes, planMinutes: _planMinutes, ...rest } = x, was = outdoorMinutes ? indoorCut(x.sport, x.minutes, outdoorMinutes) : null, cut = outdoorMinutes > minutes ? indoorCut(x.sport, minutes, outdoorMinutes) : '';
     return { ...rest, minutes, tss: Math.round(x.tss * minutes / x.minutes), ...(cut ? { outdoorMinutes } : {}), ...(was && x.reason ? { reason: x.reason.replace(was, cut).trim() } : {}) };
   }) };
@@ -505,7 +510,7 @@ export function weekProposal({ prefs, start, today, week = {}, fitness = {}, sta
   // Rested, with time to spare, yet too light to keep the fitness: without a plan this proposal is the offer itself,
   // a plan asks first on Monday (training-plans.js "hold") and its answer holds here too.
   if (plan?.plan) targets = withHeld(targets, plan.plan.holds?.[start], proposedPrefs, plan.plan.edits);
-  else if (tsb != null && tsb >= RESTED_TSB && readiness === 'green' && !recentlyIll(state, start)) {
+  else if (tsb != null && Number(wellness?.atl) > 0 && tsb >= RESTED_TSB && readiness === 'green' && !recentlyIll(state, start)) {
     const holding = holdWeek(targets, proposedPrefs, existing);
     if (holding) {
       targets = holding.targets;

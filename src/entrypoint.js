@@ -1559,8 +1559,9 @@ async function computeWeekTargets(env,ctx,start,prefs,{original=false,calendar=f
   // Monday: the plan follows the trend of the week before (planTrendCheck); changed, the week is built again.
   if(plan.plan&&start===mondayOfDate(today)&&!(plan.plan.trendChecked>=start)){
     const rows=hrvSourceRows(wellness,(await healthLoading)?.wellness,start);
-    const last=wellness.at(-1),tsb=last?.tsb??(Number(last?.ctl)>0?Number(last.ctl)-Number(last.atl||0):null);
-    const offer=!hrvDown&&tsb!=null&&Number(tsb)>=RESTED_TSB&&!plan.plan.proposal?holdWeek(build(plan),prefs):null,hold=offer&&!recentlyIll(await getAthleteState(env.DB).catch(()=>null),start)?offer:null;
+    // A day without the values yet is no rested day: the last one that has them.
+    const last=wellness.findLast(r=>Number(r.ctl)>0&&Number(r.atl)>0),tsb=last?Number(last.ctl)-Number(last.atl):null;
+    const offer=!hrvDown&&tsb!=null&&tsb>=RESTED_TSB?holdWeek(build(plan),prefs):null,hold=offer&&!recentlyIll(await getAthleteState(env.DB).catch(()=>null),start)?offer:null;
     const changed=await planTrendCheck(env,plan.plan,start,{hrvDown,hrv:hrvDown?hrvTrend(rows,start,wellness):null,thresholdPace:plan.thresholdPace,race:{hold,longest:history.some(d=>d.daily?.training?.completed?.length)?plan.plan.sport==='run'?runCap.longest||runCap.single:rideCap&&(rideCap.longest||rideCap.single):null,novice:Boolean(rideCap?.novice),freeMinutes:longestFree(prefs),ftp:plan.ftp,weight:plan.weight}}).catch(()=>null);
     if(changed)return computeWeekTargets(env,ctx,start,prefs,{original,calendar});
   }

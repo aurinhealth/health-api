@@ -90,3 +90,13 @@ test("no offer over a proposal still waiting, nor right after an illness; planne
   const hold = holdWeek(targets([item(1, "quality", 60), item(3, "endurance", 45), item(5, "long", 75)]), prefs, swim);
   assert.ok(hold.targets.items[1].minutes <= 75);
 });
+
+test("the taken lengths follow a moved session, the trainer's limit and the running cap", () => {
+  const sessions = { [shift(monday, 3) + "|ride|0"]: 110, [shift(monday, 5) + "|ride|0"]: 150 }, out = { environment: "outdoor" };
+  const swapped = [item(5, "endurance", 60, { ...out, plan: { kind: "easy", movedFrom: shift(monday, 3) } }), item(3, "long", 90, { ...out, plan: { kind: "long", movedFrom: shift(monday, 5) } })];
+  const wide = { ...prefs, availability: free.map(() => ({ minutes: 240 })) };
+  assert.deepEqual(withHeld(targets(swapped), sessions, wide).items.map(x => x.minutes), [110, 150]);
+  assert.deepEqual(withHeld(targets([item(3, "endurance", 40), item(5, "long", 65)]), sessions, wide).items.map(x => x.minutes), [90, 90], "rain moved them inside");
+  const run = item(4, "long", 30, { sport: "run", ...out });
+  assert.equal(withHeld(targets([run], { runCap: { cap: 180, committed: 130 } }), { [shift(monday, 4) + "|run|0"]: 110 }, wide).items[0].minutes, 50);
+});
