@@ -36,9 +36,10 @@ struct AurinApp: App {
                 // unless the workout goes on (iOS closed the app mid-workout): then it is taken up again.
                 .task {
                     if !LiveWorkout.resumable { GymLiveActivity.endOrphans() }
-                    // Files an app that ended left in tmp: the data export, replies to the coach.
+                    // Files an app that ended left in tmp: the data export, shared pictures, replies to the coach.
                     Task.detached(priority: .utility) {
                         APIClient.removeExports()
+                        AccountFiles.removeTemporary()
                         CoachReplyUpload.sweep(olderThan: 2 * CoachReplyUpload.resourceLimit)
                     }
                     // Read before any sign-in, so the offer waits for the next start.

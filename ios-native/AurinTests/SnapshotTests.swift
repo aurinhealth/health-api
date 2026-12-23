@@ -684,6 +684,31 @@ final class SnapshotTests: XCTestCase {
         try render("finish-setup-en", height: 520) {
             FinishSetupCard(today: DemoData.today, lifts: true).padding(16).padding(.top, 30).environment(AppModel(demo: true)).environment(\.locale, L10n.locale)
         }
+        // The free plan of the main sport under the goal, while no plan runs (Petr 2026-12-23).
+        let plan = try JSONDecoder().decode(TrainingPlans.Template.self, from: Data("""
+        {"id":"run-5k-start","sport":"run","name":"Couch to 5 km","goal":"","description":"","level":"beginner","weeksCount":10,"days":[3,3],"weeks":[]}
+        """.utf8))
+        try render("finish-setup-plan-en", height: 580) {
+            FinishSetupCard(today: DemoData.today, lifts: true, freePlan: plan).padding(16).padding(.top, 30).environment(AppModel(demo: true)).environment(\.locale, L10n.locale)
+        }
+        XCTAssertEqual(FinishSetupCard.freePlanID(SportsChoice(kinds: ["run"], mains: ["run"])), "run-5k-start")
+        XCTAssertEqual(FinishSetupCard.freePlanID(SportsChoice(kinds: ["ride", "run", "swim"], mains: ["ride", "run", "swim"])), "tri-sprint")
+        XCTAssertNil(FinishSetupCard.freePlanID(SportsChoice(kinds: ["run"], mains: [])), "general fitness has no one sport")
+        // Pro with the AI features off: at the end of the setup, elsewhere, and the consent after the purchase.
+        let trialStore = ProStore(trialEligible: true)
+        try render("paywall-setup-end-ai-en", height: 759, window: true) {
+            PaywallView(close: {}, frozenTime: 3, step: 1, store: trialStore, allowAI: {}, setupEnd: true).environment(\.locale, L10n.locale)
+        }
+        try render("paywall-ai-off-en", height: 759, window: true) {
+            PaywallView(close: {}, frozenTime: 3, step: 1, store: trialStore, allowAI: {}).environment(\.locale, L10n.locale)
+        }
+        try render("ai-consent-page-en", height: 700, window: true) {
+            AIConsentPage(allow: {}, allowed: {}, notNow: {}).background(Palette.sheet).environment(\.locale, L10n.locale)
+        }
+        // Yearly paid once says how the free week ends free; the 12 payments do not promise it yet.
+        let yearly = ProOffer.plans(yearly: "1 990 Kč", monthly: "249 Kč", perMonth: nil, commitment: ProStore.Commitment(monthly: "179 Kč", total: "2 148 Kč"), trial: true)
+        let line = L10n.tr("Zruš aspoň 24 hodin před koncem zkoušky a nic nezaplatíš.")
+        XCTAssertEqual(yearly.map { $0.terms(trialDays: $0.trial).contains(line) }, [false, true, false])
         // Part Pro: Manage Subscription without Pro, and the banner on Today.
         try render("manage-free-en", height: 900, window: true) {
             NavigationStack { ManageFreePage().navigationTitle(L10n.tr("Správa předplatného")).navigationBarTitleDisplayMode(.inline) }
@@ -1583,9 +1608,9 @@ final class SnapshotTests: XCTestCase {
         }
         try render("paywall-plans", height: 844, window: true) { PaywallView(close: {}, frozenTime: 3, step: 1, store: ProStore()) }
         try render("paywall-plans-trial", height: 844, window: true) { PaywallView(close: {}, frozenTime: 3, step: 1, store: ProStore(trialEligible: true)) }
-        // The end of the first setup with the AI features left off: the note and "Povolit AI a začít týden zdarma",
+        // The end of the first setup with the AI features left off: the note that AI is optional,
         // at the safe-area height of a 6.1" iPhone (852 − 59 − 34).
-        try render("paywall-setup-end-ai", height: 759, window: true) { PaywallView(close: {}, frozenTime: 3, step: 1, store: ProStore(trialEligible: true), allowAI: {}) }
+        try render("paywall-setup-end-ai", height: 759, window: true) { PaywallView(close: {}, frozenTime: 3, step: 1, store: ProStore(trialEligible: true), allowAI: {}, setupEnd: true) }
         // "View more plans" (variant 8c): where the year can be paid monthly (CZ) and where it can't (US).
         // The App Store prices (Aurin.storekit): 1 990 Kč a year, 179 Kč a month for 12 months, 249 Kč a month.
         let czech = ProOffer.plans(yearly: "1 990 Kč", monthly: "249 Kč", perMonth: "166 Kč",

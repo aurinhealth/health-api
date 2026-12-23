@@ -2824,11 +2824,24 @@ struct TrainingModeView: View {
     /// app (or it was swiped away) the workout opens where it was, with the rest
     /// still running (TF 671: it opened on the first exercise, the rest lost).
     static let spotKey = "gym.live.spot"
-    private struct Spot: Codable { let date: String; let exercise: String; let restStart: Date?; let restEnd: Date?; let restTotal: Int }
+    struct Spot: Codable {
+        let date: String
+        let exercise: String
+        let restStart: Date?
+        let restEnd: Date?
+        let restTotal: Int
+        /// What the fields of the set at hand held, not ticked yet (nil in a spot kept by an older build).
+        var draft: MinimizedGym.Draft? = nil
+        /// The sets to come typed in ahead: they keep their own weight and reps.
+        var typed: GymSessionMath.Typed? = nil
+    }
 
     private func keepSpot() {
         guard !model.demo, started, !finishedSession, let name = day?.exercises[safe: index]?.name else { return }
-        let spot = Spot(date: date, exercise: name, restStart: restStart, restEnd: restEnd, restTotal: restTotal)
+        let spot = Spot(date: date, exercise: name, restStart: restStart, restEnd: restEnd, restTotal: restTotal,
+                        // Only the fields filled for this exercise: never the last one's weight.
+                        draft: fieldsFor == name ? atHand.map { MinimizedGym.Draft(row: $0.row, kg: kg, reps: reps, machineLb: atHandPounds) } : nil,
+                        typed: typed)
         UserDefaults.standard.set(try? JSONEncoder().encode(spot), forKey: Self.spotKey)
     }
 
@@ -2837,6 +2850,11 @@ struct TrainingModeView: View {
               let spot = try? JSONDecoder().decode(Spot.self, from: data), spot.date == date,
               let at = day?.exercises.firstIndex(where: { $0.name == ExerciseName.current(spot.exercise) && $0.sets.contains { !$0.done } }) else { return }
         index = at
+        if let kept = spot.typed { typed = kept }
+        // A weight typed but not ticked came back as the plan's (1.1.2 check).
+        if let draft = spot.draft, draft.row == atHand?.row, draft.machineLb == atHandPounds {
+            kg = draft.kg; reps = draft.reps; fieldsFor = day.flatMap(current)?.name
+        }
         if let end = spot.restEnd, end > Date() { restStart = spot.restStart; restEnd = end; restTotal = spot.restTotal }
     }
 
