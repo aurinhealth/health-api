@@ -3,7 +3,7 @@
 python3 scripts/site-home-pictures.py <unzipped Aurin-localized>
 
 Takes the full light screens with their status bar (originals/<lang>/*.png, 1206 x 2622) into
-public/site/home/app[/cs]: the phones, Today's two cards, the coach's chat without its messages and the rest
+public/site/home/app[/cs]: the phones, the coach's chat without its messages and the rest
 between two sets, whose clock runs on the page. Its figures are cut from the app's own screens, so every digit is
 the app's. A screen missing from the artifact keeps the picture it has. Needs Pillow.
 """
@@ -15,9 +15,6 @@ SIZE = (1206, 2622)
 WIDTH = 900
 BAR = 170                       # the status bar's height
 PHONES = ("today", "sleep", "food-day", "health", "gym-day", "training-set", "training-set-2", "coach")
-# In today-cards.png: the three dials, and the coach's card down to its advice.
-CARDS = {"en": {"signals": (63, 1425, 1145, 1850), "advice": (63, 1892, 1145, 2335)},
-         "cs": {"signals": (63, 1425, 1145, 1889), "advice": (63, 1931, 1145, 2374)}}
 # The rest's clock on the button and on the line between the sets.
 CLOCKS = {"rest-clock": (679, 2349, 897, 2486), "rest-chip": (551, 1253, 655, 1304)}
 CHAT = (340, 2255)              # the coach's messages, between the chat's header and its text field
@@ -105,10 +102,6 @@ def main(root):
                 empty.paste(image.crop((4, CHAT[0], 5, CHAT[1])).resize((SIZE[0], CHAT[1] - CHAT[0])), (0, CHAT[0]))
                 save(empty, target / "coach-empty.webp", WIDTH)
             save(image, target / (name + ".webp"), WIDTH)
-        cards = screen("today-cards")
-        if cards:
-            for name, box in CARDS[lang].items():
-                save(cards.crop(box), target / (name + ".webp"), WIDTH)
         pauses = [screen(f"training-rest-{i}") for i in range(9)]
         if all(pauses):
             rest(pauses, target)
