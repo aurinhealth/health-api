@@ -16,6 +16,8 @@ enum AIConsentText {
 struct AIConsentCard: View {
     /// Gives the consent (APIClient.allowAI).
     let allow: () async throws -> Void
+    /// "Not now" under Allow AI, as big as it, where the consent is asked in passing; nil shows none.
+    var later: (() -> Void)? = nil
     /// After the consent: send the question again, open the coach.
     var allowed: () async -> Void = {}
     @State private var working = false
@@ -57,6 +59,16 @@ struct AIConsentCard: View {
             }
             .buttonStyle(.plain)
             .disabled(working)
+            if let later {
+                Button(action: later) {
+                    Text("Teď ne").font(Typo.body).foregroundStyle(Palette.ink)
+                        .frame(maxWidth: .infinity, minHeight: 46)
+                        .overlay { Capsule().stroke(Palette.ink.opacity(0.18)) }
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .disabled(working)
+            }
         }
     }
 }

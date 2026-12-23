@@ -53,10 +53,14 @@ struct FinishSetupCard: View {
     @State private var editingLift = false
     @State private var savingGoal = false
     @State private var goalError: String?
+    /// The free plan of the main sport, offered under the goal while no plan runs.
+    @State private var freePlan: TrainingPlans.Template?
+    @State private var openingPlan = false
 
     /// lifts: Gym is ticked before the profile loads (the snapshot test).
-    init(today: TodaySnapshot, lifts: Bool = false) {
+    init(today: TodaySnapshot, lifts: Bool = false, freePlan: TrainingPlans.Template? = nil) {
         self.today = today
+        _freePlan = State(initialValue: freePlan)
         _lifts = State(initialValue: lifts)
     }
 
@@ -88,6 +92,7 @@ struct FinishSetupCard: View {
                         row("Nastav svůj cíl", "Kondice, závod nebo hubnutí", done: goal)
                     }
                     .buttonStyle(PressableCardStyle())
+                    if let freePlan { planLink(freePlan) }
                     Divider().overlay(Palette.hairline)
                     Button { editingTime = true } label: {
                         row("Vyber dny na trénink", "Dny a hodiny týdně", done: time)
@@ -118,6 +123,8 @@ struct FinishSetupCard: View {
             }
             .onChange(of: allDone) { _, done in if done { Task { await finish() } } }
             .sheet(isPresented: $editingGoal) { goalSheet }
+            // Started or not, what runs now decides whether the link stays.
+            .sheet(isPresented: $openingPlan, onDismiss: { Task { await loadFreePlan() } }) { planSheet }
             // Its own page, not the whole of Plan settings (audit 30); done on Build my week.
             .sheet(isPresented: $editingTime) { SetupTimePage { time = true } }
             // Done only on Save: closing the sheet leaves the step open.
@@ -167,7 +174,10 @@ struct FinishSetupCard: View {
     /// Whether iOS was asked already, Gym is one of the sports and a goal was set (a start on the web).
     /// The profile first: with Gym ticked the card has four rows, never done at three.
     private func load() async {
-        if !model.demo, let p = try? await model.api.profile() { use(p) }
+        if !model.demo, let p = try? await model.api.profile() {
+            use(p)
+            await loadFreePlan()
+        }
         // Done when they are allowed, not when iOS was asked once: turned off
         // earlier, the row stays open (device test of build 602).
         let status = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
@@ -181,6 +191,56 @@ struct FinishSetupCard: View {
         // Also a goal saved in Nastavení → Cíle in its own words (goalType),
         // as that page shows it chosen (device test of build 602).
         if !focus.goal.isEmpty || !(p["goalType"]?.string ?? "").isEmpty { goal = true }
+    }
+
+    /// The free plan's id of a main sport (FREE_PLANS in src/training-plans.js); none for general fitness.
+    static func freePlanID(_ sports: SportsChoice) -> String? {
+        ["cycling": "ride-base", "running": "run-5k-start", "swimming": "swim-400", "strength": "gym-muscle", "triathlon": "tri-sprint"][sports.mainSport]
+    }
+
+    /// Asked only once a goal is set. Not for a race: its plan follows the race's day and distance.
+    private func loadFreePlan() async {
+        guard goal, !model.demo, focus.goal != "race", let id = Self.freePlanID(focus.sports) else { freePlan = nil; return }
+        guard let plans = try? await model.api.trainingPlans() else { return }
+        let running = plans.active != nil || plans.activeGym != nil
+        freePlan = running ? nil : plans.templates.first { $0.id == id && $0.locked != true }
+    }
+
+    /// "Start with a free plan" and the plan's name: a link, not a step, so it has no tick.
+    private func planLink(_ plan: TrainingPlans.Template) -> some View {
+        Button { openingPlan = true } label: {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Začni plánem zdarma").font(Typo.bodyStrong).foregroundStyle(Palette.ink)
+                    Text(verbatim: plan.name).font(Typo.caption).foregroundStyle(Palette.muted)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .multilineTextAlignment(.leading)
+                Spacer(minLength: 8)
+                Image(systemName: "chevron.right").scaledFont(12, weight: .semibold).foregroundStyle(Palette.faint)
+            }
+            // Under the goal's words, past its tick (24 pt and the gap).
+            .padding(.leading, 36).padding(.bottom, 10)
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+            .accessibilityElement(children: .combine)
+        }
+        .buttonStyle(PressableCardStyle())
+    }
+
+    /// The plan as the list of plans opens it.
+    @ViewBuilder private var planSheet: some View {
+        if let plan = freePlan {
+            NavigationStack {
+                if plan.sport == "gym" {
+                    PlanDetailView(template: plan, active: nil)
+                        .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Zavřít") { openingPlan = false } } }
+                } else {
+                    // Its own back button closes the sheet.
+                    PlanPreviewView(template: plan, done: { openingPlan = false })
+                }
+            }
+        }
     }
 
     private func recheckNotifications() async {
@@ -220,6 +280,7 @@ struct FinishSetupCard: View {
             goalError = nil
             goal = true
             editingGoal = false
+            await loadFreePlan()
         } catch {
             goalError = error.localizedDescription
         }
