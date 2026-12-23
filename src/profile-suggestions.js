@@ -213,6 +213,8 @@ export async function refreshSuggestions(env, { googleToken, fetchImpl = interva
     averageSteps,
     workoutRates,
     workoutRatesAt,
+    // The thresholds set in Intervals.icu (intervals-athlete.js keepSetThresholds).
+    ...(current?.setThresholds ? { setThresholds: current.setThresholds } : {}),
     rhr,
     hrmax,
     birthDate,

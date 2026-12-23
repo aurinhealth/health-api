@@ -362,6 +362,7 @@ export function effectiveProfile(saved, suggested) {
   const history = suggested?.trainingHistory;
   // The athlete's own kcal per hour by sport and effort (workout-kcal.js).
   if (suggested?.workoutRates) profile.workoutRates = suggested.workoutRates;
+  if (suggested?.setThresholds) profile.setThresholds = suggested.setThresholds;
   // The sports done regularly in the last year (training-history.js), so a
   // week without recent sessions keeps to them (adaptive-week.js fallbackSports).
   if (Array.isArray(history?.regularSports) && history.regularSports.length) profile.regularSports = history.regularSports.slice(0, 4);

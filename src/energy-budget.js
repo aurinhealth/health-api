@@ -44,7 +44,7 @@ export function applyEnergyBudget(daily,profile,health){
   // The food version keeps its floor under an own goal too (deficit-guard.js, planFloor).
   if(daily?.nutrition&&own>0){const floor=Number(daily.nutrition.calorieBreakdown?.planFloor)||0;daily.nutrition.autoCalorieTarget=daily.nutrition.calorieTarget??null;daily.nutrition.ownTarget=true;daily.nutrition.ownBelowFloor=own<floor;delete daily.nutrition.energyBudget;
     // Ill, an own goal under maintenance would be a deficit too: the day keeps maintenance until Active.
-    const ill=daily.nutrition.calorieBreakdown?.deficitStop==='sick'?Number(daily.nutrition.autoCalorieTarget)||0:0;setTarget(daily,Math.max(own,floor,ill));}
+    const ill=daily.nutrition.calorieBreakdown?.deficitStop==='sick'?Number(daily.nutrition.autoCalorieTarget)||0:0;daily.nutrition.ownRaisedSick=ill>Math.max(own,floor);setTarget(daily,Math.max(own,floor,ill));}
   return daily;
 }
 

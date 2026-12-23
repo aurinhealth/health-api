@@ -4501,7 +4501,7 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       // Food version: why the plan holds back (W1 to W3, deficit-guard.js) and "Skip this week" for a losing goal.
       if(recipesOn(env)){
         const b=daily?.nutrition?.calorieBreakdown||{},stop=b.deficitStop||null;
-        built.plan={note:planNote(stop==='sick'&&!Number(b.goalDeficit)?null:stop,Boolean((b.floorApplied&&Number(b.goalDeficit)>0)||daily?.nutrition?.ownBelowFloor),L),...(Number(b.goalDeficit)>0&&(!stop||stop==='skip')?{skipWeek:stop==='skip'}:{})};
+        built.plan={note:planNote(stop==='sick'&&!Number(b.goalDeficit)&&!daily?.nutrition?.ownRaisedSick?null:stop,Boolean((b.floorApplied&&Number(b.goalDeficit)>0)||daily?.nutrition?.ownBelowFloor),L),...(Number(b.goalDeficit)>0&&(!stop||stop==='skip')?{skipWeek:stop==='skip'}:{})};
       }
       // Up to three nutrients a Pro account pinned under the macros (micronutrients.js).
       const [pro,favorites]=await Promise.all([isPro(env),nutrientFavorites(env.DB,env.USER_ID??env.DB.userId)]);
@@ -4559,7 +4559,7 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
         }
         built.household=profile?.household||1;
         const stop=b.deficitStop||null;
-        built.plan={note:planNote(stop==='sick'&&!Number(b.goalDeficit)?null:stop,Boolean((b.floorApplied&&Number(b.goalDeficit)>0)||daily?.nutrition?.ownBelowFloor),L),...(Number(b.goalDeficit)>0&&(!stop||stop==='skip')?{skipWeek:stop==='skip'}:{})};
+        built.plan={note:planNote(stop==='sick'&&!Number(b.goalDeficit)&&!daily?.nutrition?.ownRaisedSick?null:stop,Boolean((b.floorApplied&&Number(b.goalDeficit)>0)||daily?.nutrition?.ownBelowFloor),L),...(Number(b.goalDeficit)>0&&(!stop||stop==='skip')?{skipWeek:stop==='skip'}:{})};
         days.push(built);
       }
       await Promise.all([...freshByPeriod.entries()].map(([pStart,picks])=>saveMealPlan(env.DB,env.USER_ID,pStart,picks).catch(error=>console.error('Meal plan save failed',error.message))));

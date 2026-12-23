@@ -14,7 +14,7 @@ import { dayMacros, dietSummary } from "./diet.js";
 import { recipesOn } from "./recipes.js";
 import { fuelDay, keepsFood, dayBefore, eveningsKept, profileRaceSession, carbLoadPlan } from "./fuel-day.js";
 import { deficitStop, planFloor } from "./deficit-guard.js";
-import { plannedKcalPerHour } from "./workout-kcal.js";
+import { plannedKcalPerHour, otherSport } from "./workout-kcal.js";
 import { chosenThresholds } from "./intervals-athlete.js";
 import { effectiveAthleteState } from "./athlete-state.js";
 import { rideCarbsPerHour as rideCarbsPerHourFor, preRideCarbsGrams } from "./nutrition-intelligence.js";
@@ -1796,13 +1796,13 @@ function plannedWorkoutInfo(
   const text =
     `${type} ${name}`.toLowerCase();
 
-  const cycling =
+  const cycling = !otherSport(type) && (
     text.includes("ride") ||
     text.includes("bike") ||
     text.includes("cycling") ||
     text.includes("cycle") ||
     text.includes("gravel") ||
-    text.includes("mountain bike");
+    text.includes("mountain bike"));
 
   return {
     start,
@@ -2036,10 +2036,12 @@ async function savedState(env) {
   try {
     const row = await env.DB.prepare("SELECT state_json FROM athlete_state WHERE user_id=?").bind(env.USER_ID).first();
     return JSON.parse(row?.state_json || "{}") || {};
-  } catch { return {}; }
+  } catch (error) { console.error("Athlete state read failed", error.message); return {}; }
 }
 // Ill (status Nemoc) on the date: from the day it was set until the day it ends.
-const sickOn = (state, date) => state.status === "sick" && !(state.changedAt && date < localDate(state.changedAt)) && effectiveAthleteState(state, date).status === "sick";
+// The last illness counts for its days after the return too, so a past day keeps the target it had.
+const sickOn = (state, date) => state.status === "sick" && !(state.changedAt && date < localDate(state.changedAt)) && effectiveAthleteState(state, date).status === "sick"
+  || Boolean(state.sickFrom && state.recoveredAt) && state.sickFrom <= date && date < state.recoveredAt;
 // The kcal eaten on each of the n days before the date that has food logged;
 // a day with nothing logged is left out (deficit-guard.js counts logged days only).
 // null when they could not be read.
@@ -2268,7 +2270,9 @@ async function energyForDate(env, date) {
   // Ill: no training is planned for, only what was really done counts (the plan itself is paused).
   const sick = stateLoading ? sickOn(await stateLoading, date) : false;
   if (sick) energyPlanned = [];
-  const thresholds = energyPlanned.some(w => w.durationHours && (w.cycling || /ride|run/i.test(w.type || ""))) ? await chosenThresholds(env).catch(() => null) : null;
+  // Sport no source follows is a daily average; an ill athlete does none of it.
+  const sportDaily = sick ? 0 : baseline.sportDaily;
+  const thresholds = energyPlanned.some(w => w.durationHours && (w.cycling || /ride|run/i.test(w.type || ""))) ? await chosenThresholds(env, profile).catch(() => null) : null;
 
   // What each workout of the day burns: a completed one by its own number (or
   // its length), a plan still ahead by its length.  The Food screen shows them
@@ -2294,7 +2298,7 @@ async function energyForDate(env, date) {
   if (isCompleteDay && observed != null && observed > 1000) {
     estimatedTDEE = Math.round(observed);
   } else if (baseline.ready) {
-    estimatedTDEE = Math.round(baseline.baselineRestTDEE + baseline.sportDaily + activityAdjustment);
+    estimatedTDEE = Math.round(baseline.baselineRestTDEE + sportDaily + activityAdjustment);
   }
 
   // Rest-day intake is the personal resting expenditure minus the weekly goal;
@@ -2304,7 +2308,7 @@ async function energyForDate(env, date) {
   // day before a long one, keep no deficit, so training counts in full.
   const around = recipes ? await fuelInputs(env, date, profile) : null;
   const todaySessions = [...completed, ...energyPlanned];
-  if (around && profile?.eventDate === date && !todaySessions.some(w => /\brace\b|\bzavod|race_[abc]/i.test(`${w.name || ""} ${w.type || ""} ${w.category || ""}`))) {
+  if (around && !sick && profile?.eventDate === date && !todaySessions.some(w => /\brace\b|\bzavod|race_[abc]/i.test(`${w.name || ""} ${w.type || ""} ${w.category || ""}`))) {
     const race = profileRaceSession(profile, date);
     if (race) todaySessions.push(race);
   }
@@ -2333,12 +2337,12 @@ async function energyForDate(env, date) {
   // (trendAdjustment). A stopped deficit plans plain maintenance.
   const trend = baseline.ready && !isCompleteDay && !deficitStopped ? trendAdjustment(profile?.goal, weightTrend, weight?.value_numeric, profile?.height, baseline.weeklyHours) : { adjustment: 0, reason: null };
   const restIntakeTarget = baseline.ready ? baseline.baselineRestTDEE - deficit + trend.adjustment : null;
-  const plannedTrainingCalories = baseline.ready && estimatedTDEE != null ? Math.max(0, estimatedTDEE - baseline.baselineRestTDEE - baseline.sportDaily) : 0;
+  const plannedTrainingCalories = baseline.ready && estimatedTDEE != null ? Math.max(0, estimatedTDEE - baseline.baselineRestTDEE - sportDaily) : 0;
   // Maintaining or gaining, training counts in full; losing, 70 % of it, a
   // margin for the watch, which can be 20–30 % off (Shcherbina 2017). The
   // evening budget from the watch's active energy uses the same share.
   const ruleCoverage = deficit > 0 ? 0.70 : 1;
-  const computedTarget = baseline.ready ? Math.min(MAX_CALORIE_TARGET, Math.round(restIntakeTarget + baseline.sportDaily + plannedTrainingCalories * ruleCoverage)) : null;
+  const computedTarget = baseline.ready ? Math.min(MAX_CALORIE_TARGET, Math.round(restIntakeTarget + sportDaily + plannedTrainingCalories * ruleCoverage)) : null;
   // Never below resting metabolism, and on a training day not below resting
   // metabolism plus what the training burns: what is left after training then
   // stays near 30 kcal per kg of lean mass, where low energy availability
@@ -2370,7 +2374,7 @@ async function energyForDate(env, date) {
   // The share of the training the target really carries: more than the rule
   // when the floor holds the day up (100 % when the floor alone decides), so
   // the Food screen's parts and "Tréninky se počítají ze …" stay true.
-  const everydayTarget = baseline.ready ? Math.max(restFloor, restIntakeTarget + baseline.sportDaily) : null;
+  const everydayTarget = baseline.ready ? Math.max(restFloor, restIntakeTarget + sportDaily) : null;
   const trainingCoverage = plannedTrainingCalories > 0 && target != null
     ? Math.round(Math.min(1, Math.max(ruleCoverage, (target - everydayTarget) / plannedTrainingCalories)) * 100) / 100
     : ruleCoverage;
@@ -2404,7 +2408,7 @@ async function energyForDate(env, date) {
       source: baseline.source,
       restingMetabolicRate: baseline.bmr ?? null,
       baselineRestTDEE: baseline.baselineRestTDEE ?? null,
-      sportDailyAverage: baseline.sportDaily ?? 0,
+      sportDailyAverage: sportDaily ?? 0,
       activityAdjustment: Math.max(0, plannedTrainingCalories),
       trainingCoverage,
       restIntakeTarget,

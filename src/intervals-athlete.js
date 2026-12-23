@@ -43,12 +43,21 @@ async function lastSettings(env, store) {
   try { const hit = await store.match(lastSettingsKey(env)); const list = hit ? await hit.json() : null; return Array.isArray(list) ? list : null; } catch { return null; }
 }
 
-// The FTP and running threshold pace the athlete set, in the app or in Intervals.icu (the settings last
-// read, no call out), for a planned workout's kcal: never the last ride's or an estimated one.
-export async function chosenThresholds(env, { store = globalThis.caches?.default } = {}) {
-  const [own, settings] = await Promise.all([getTrainingProfile(env.DB).catch(() => ({})), env.INTERVALS_API_KEY ? lastSettings(env, store) : null]);
-  const of = type => (settings || []).find(s => (s.types || []).includes(type)), v = n(of("Run")?.threshold_pace);
-  return { ftp: n(own.ftp) || n(of("Ride")?.ftp), runPace: n(own.runThresholdPace) || (v == null ? null : v < 20 ? 1000 / v : v) };
+// The FTP and running threshold pace the athlete set, in the app or in Intervals.icu, for a planned
+// workout's kcal: never the last ride's or an estimated one. The Intervals.icu values come from the
+// profile row the day reads anyway (`profile.setThresholds`, kept by athleteThresholds), no call out.
+export async function chosenThresholds(env, profile) {
+  const row = await env.DB.prepare("SELECT profile_json FROM training_profile WHERE user_id=?").bind(env.USER_ID).first().catch(() => null);
+  let own = {}; try { own = JSON.parse(row?.profile_json || "{}") || {}; } catch { /* none of their own */ }
+  const theirs = env.INTERVALS_API_KEY && profile?.setThresholds || {}, typed = own.ftpMethod === "weight" ? null : n(own.ftp);
+  // A manual FTP replaces the Intervals.icu ones, its indoor FTP too.
+  const ride = typed ? { ftp: typed } : { ftp: n(theirs.ftp), indoorFtp: n(theirs.indoorFtp) };
+  return { ftp: ride.ftp, indoorFtp: rideFtpFor(ride, "indoor").ftp, runPace: n(own.runThresholdPace) || n(theirs.runPace) };
+}
+// Kept beside the calibrated values (dashboard_profile row 2), written only when they changed.
+async function keepSetThresholds(env, suggested, set) {
+  if (!suggested || JSON.stringify(suggested.setThresholds || null) === JSON.stringify(set)) return;
+  await env.DB.prepare("UPDATE dashboard_profile SET profile_json=json_set(profile_json,'$.setThresholds',json(?)) WHERE user_id=? AND id=2").bind(JSON.stringify(set), env.USER_ID).run().catch(error => console.error("Thresholds not kept", error.message));
 }
 
 export async function athleteThresholds(env, fetchImpl = intervalsReads(env), { store = globalThis.caches?.default } = {}) {
@@ -57,6 +66,7 @@ export async function athleteThresholds(env, fetchImpl = intervalsReads(env), { 
   // The athlete's own values, read while Intervals.icu answers (a database trip less in a row).
   const ownValues = env.DB ? getTrainingProfile(env.DB).catch(error => { console.error("Training profile unavailable", error.message); return {}; }) : Promise.resolve({});
   const out = { ftp: null, indoorFtp: null, lthr: null, maxHr: null, runThresholdPace: null, runPaceSource: null, intervalsRunPace: null, runLthr: null, runMaxHr: null, swimCss: null, swimCssSource: null, source: null, intervalsFtp: null, latestRideFtp: null };
+  let set = null;
   if (env.INTERVALS_API_KEY) {
     let settings = null, problem = null, thrown = false;
     try {
@@ -92,6 +102,7 @@ export async function athleteThresholds(env, fetchImpl = intervalsReads(env), { 
         if (out.runLthr) sources.runLthr = "intervals-settings";
       }
       if (out.ftp) { out.source = "intervals-settings"; out.intervalsFtp = out.ftp; }
+      set = { ftp: out.ftp, indoorFtp: out.indoorFtp, runPace: out.runThresholdPace };
     }
   }
   if (!out.ftp && env.DB) {
@@ -115,6 +126,7 @@ export async function athleteThresholds(env, fetchImpl = intervalsReads(env), { 
   if (env.DB) {
     if (!out.maxHr || !profile.restHr) { try { await refreshSuggestions(env, { fetchImpl }); } catch (error) { console.error("Profile suggestions not refreshed", error.message); } }
     try { ({ saved: own, suggested, effective: personal } = await loadProfiles(env.DB, env.USER_ID)); } catch (error) { console.error("Profile unavailable", error.message); }
+    if (set) await keepSetThresholds(env, suggested, set);
   }
   if (!profile.maxHr && n(own?.hrmax)) { out.maxHr = n(own.hrmax); out.runMaxHr = null; sources.maxHr = "heart"; }
   if (!out.maxHr && n(personal?.hrmax)) { out.maxHr = n(personal.hrmax); sources.maxHr = suggested?.sources?.hrmax || null; }
