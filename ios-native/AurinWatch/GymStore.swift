@@ -831,6 +831,23 @@ final class GymStore: ObservableObject {
     /// The iPhone signed out: the day's gym of that account goes too.
     func clear() {
         guard !GymWorkout.shared.running else { return }
+        forget()
+    }
+
+    /// Another account signed in on the iPhone: a workout still running here was
+    /// the last one's. It ends and its sheet goes, so no set reaches the new account.
+    func accountChanged() {
+        let workout = GymWorkout.shared, save = (gym?.setsDone ?? 0) > 0
+        forget()
+        guard workout.running else { return }
+        Task {
+            await workout.finish(save: save)
+            // The gym screen closes itself.
+            if screenOpen { endedOnPhone = true }
+        }
+    }
+
+    private func forget() {
         gym = nil
         failed = false
         alone = false
