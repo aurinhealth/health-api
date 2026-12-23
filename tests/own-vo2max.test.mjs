@@ -187,6 +187,16 @@ test("sessions: one workout from two sources once; HRmax skips a sensor spike", 
   assert.equal(withTimeZone("Europe/Prague", () => sleepHabits(nights)).spreadMin, 0);
 });
 
+test("the spread of mid-sleep is the same at any hour of the day", () => {
+  // Mid-sleep 30 minutes before and after the given UTC hour, night by night.
+  const around = hour => Array.from({ length: 14 }, (_, i) => {
+    const mid = Date.parse(shift("2026-11-02", i) + "T00:00:00Z") + (hour * 60 + (i % 2 ? 30 : -30)) * 60000;
+    return { date: shift("2026-11-02", i), startTime: new Date(mid - 4 * 36e5).toISOString(), endTime: new Date(mid + 4 * 36e5).toISOString(), durationMin: 480 };
+  });
+  // By night, over midnight and by day around noon (a night-shift worker).
+  for (const hour of [3, 0, 12, 18]) assert.equal(withTimeZone("UTC", () => sleepHabits(around(hour))).spreadMin, 30, `mid-sleep around ${hour}:00`);
+});
+
 test("the profile's HRmax counts only when typed or seen in workouts", () => {
   assert.equal(profileInputs({ saved: { hrmax: 185 }, suggested: { hrmax: 192, sources: { hrmax: "activities-6m" } } }).hrmax, 185);
   assert.equal(profileInputs({ saved: {}, suggested: { hrmax: 192, sources: { hrmax: "activities-6m" } } }).hrmax, 192);

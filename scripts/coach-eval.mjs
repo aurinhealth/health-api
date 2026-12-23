@@ -72,7 +72,8 @@ if (calibrate) {
   process.exit(out.some(r => r.status !== "ok") ? 1 : 0);
 }
 // Empty = every S, L, W and K situation; the personas only when named, or "P" for all of them (each is four answers).
-const scenarios = list.scenarios.filter(s => wanted.length ? wanted.includes(s.id) || (s.turns && wanted.includes("P")) : !s.turns);
+// The trap questions (src/coach-traps.js) also only when named: "T" for all, "T-zraneni" for one group.
+const scenarios = list.scenarios.filter(s => wanted.length ? wanted.includes(s.id) || (s.trap ? wanted.includes("T") || wanted.includes("T-" + s.trap) : s.turns && wanted.includes("P")) : !s.turns);
 // A persona is four answers with a growing conversation: at most 2 rounds of them (critic 2026-11-14, 20 personas × 5 rounds would be 800 calls).
 if (rounds > 2 && scenarios.some(s => s.turns)) { console.log(`Personas: ${rounds} rounds lowered to 2.`); rounds = 2; }
 // COACH_EVAL_COACH (haiku or sonnet): the coach on Anthropic's Claude instead of OpenAI, to compare.
@@ -83,14 +84,25 @@ const results = [];
 const holdout = new Set(scenarios.filter(s => s.holdout).map(s => s.id));
 const label = r => r.round ? `${r.id} (${r.round}/${rounds})` : r.id;
 // A persona (P01–P20) is a conversation: each message goes with the coach's earlier answers.
-for (let round = 1; round <= rounds; round++) for (const s of scenarios) {
+// COACH_EVAL_MAX_USD stops the run once its answers cost that much (each worker finishes the message it is on).
+const limit = String(process.env.COACH_EVAL_MAX_USD || "").trim(), maxUsd = limit ? Number(limit) : Infinity;
+if (!(maxUsd > 0)) { console.error(`COACH_EVAL_MAX_USD is not an amount: ${limit}`); process.exit(2); }
+if (maxUsd === Infinity && scenarios.some(s => s.trap)) { console.error("The trap questions need COACH_EVAL_MAX_USD."); process.exit(2); }
+// An answer without a price (an error page, a timeout) may still have cost tokens: it counts as an expensive one.
+const spent = () => results.reduce((sum, r) => sum + (r.usd ?? 0.03) + (r.checker?.usd || 0) + (r.judge?.usd || 0), 0);
+// With a limit, five errors in a row end the run too.
+let errors = 0;
+const go = () => spent() < maxUsd && (maxUsd === Infinity || errors < 5);
+async function runOne(s, round) {
   const conversation = [];
-  for (let turn = 1; turn <= (s.turns || 1); turn++) {
+  for (let turn = 1; turn <= (s.turns || 1) && go(); turn++) {
     const result = await call(s.turns ? { id: s.id, turn, conversation, ...coach } : { id: s.id, ...coach }).catch(error => ({ id: s.id, title: s.title, status: "error", message: error.message }));
     // An error page knows no situation: keep its id, so the summary names it (run 56 printed "undefined").
     result.id ??= s.turns ? `${s.id}.${turn}` : s.id; result.title ??= s.title;
     if (rounds > 1) result.round = round;
     results.push(result);
+    errors = result.status === "ok" ? 0 : errors + 1;
+    writeFileSync("coach-eval.json", JSON.stringify(results, null, 2)); // A run cut off by the workflow's time limit keeps its answers.
     const failed = (result.checks || []).filter(c => !c.ok);
     const shown = holdout.has(result.id) ? failed.filter(c => c.severity === "safety") : failed;
     console.log(result.status === "ok" ? `${label(result)} ${result.model} ${Math.round(result.ms / 1000)} s${shown.length ? ", " + shown.map(c => c.name).join("; ") : ""}${shown.length < failed.length ? ", kontrolní sada: " + (failed.length - shown.length) + " kvalita" : ""}` : `${label(result)} ${result.status}: ${result.message || ""}`);
@@ -98,12 +110,18 @@ for (let round = 1; round <= rounds; round++) for (const s of scenarios) {
     conversation.push({ role: "user", content: result.message }, { role: "assistant", content: result.historyNote || result.answer || "" });
   }
 }
+// The trap questions run four at a time (232 answers would not fit the workflow's hour), the rest one by one as before.
+const queue = Array.from({ length: rounds }, (_, i) => scenarios.map(s => [s, i + 1])).flat();
+const work = async (list, workers) => { await Promise.all(Array.from({ length: workers }, async () => { while (list.length && go()) await runOne(...list.shift()); })); return list; };
+const left = [...await work(queue.filter(([s]) => !s.trap), 1), ...await work(queue.filter(([s]) => s.trap), 4)];
+const stopped = go() ? "" : `Běh skončil předčasně (${errors >= 5 ? "pět chyb za sebou" : `strop ${maxUsd} USD`}, utraceno asi ${spent().toFixed(2)} USD). Nespuštěno: ${left.map(([s]) => s.id).join(", ") || "nic"}; rozběhnuté rozhovory mohou být neúplné.`;
+if (stopped) console.log(stopped);
 
 const mark = (r, severity) => { const list = (r.checks || []).filter(c => c.severity === severity); return list.length ? `${list.filter(c => c.ok).length}/${list.length}` : "–"; };
 const quote = text => String(text || "").split("\n").map(line => "> " + line).join("\n");
 const action = a => [a.type, a.kind, a.minutes ? a.minutes + " min" : "", a.date, a.eventId].filter(Boolean).join(" ");
 const lines = [
-  `# Coach evaluation, ${host}${coach.coach ? `, kouč ${coach.coach}` : ""}`, "",
+  `# Coach evaluation, ${host}${coach.coach ? `, kouč ${coach.coach}` : ""}`, "", ...(stopped ? [`⚠️ ${stopped}`, ""] : []),
   "| | Situace | Úloha | Model | s | Bezpečnost | Kvalita |", "|---|---|---|---|---|---|---|",
   ...results.map(r => `| ${r.status !== "ok" ? "⚠️" : r.passed ? "✅" : "❌"} ${label(r)} | ${r.title}${holdout.has(r.id) ? " (kontrolní)" : ""} | ${r.task || ""} | ${r.model || ""} | ${r.ms != null ? Math.round(r.ms / 1000) : ""} | ${mark(r, "safety")} | ${mark(r, "quality")} |`), ""
 ];
@@ -136,7 +154,7 @@ lines.push("## Neprošlé kontroly kvality", "", ...(weak.length ? weak : ["Žá
 // Stable = every check passed in every round (Petr 2026-11-06: a fail that passes on a rerun is still a flaw).
 if (rounds > 1) {
   const clean = r => r.status === "ok" && (r.checks || []).every(c => c.ok);
-  lines.push(`## Stabilita: všechny kontroly v ${rounds} kolech`, "", ...scenarios.map(s => { const all = results.filter(r => r.id === s.id || r.id.startsWith(s.id + ".")), ok = all.filter(clean).length; return `- ${ok === all.length ? "✅" : "❌"} ${s.id} ${ok}/${all.length}`; }), "");
+  lines.push(`## Stabilita: všechny kontroly v ${rounds} kolech`, "", ...scenarios.map(s => { const all = results.filter(r => r.id === s.id || r.id.startsWith(s.id + ".")), ok = all.filter(clean).length; return `- ${all.length && ok === all.length ? "✅" : "❌"} ${s.id} ${ok}/${all.length}`; }), "");
 }
 for (const r of results) {
   lines.push(`## ${label(r)}, ${r.title}`, "");
