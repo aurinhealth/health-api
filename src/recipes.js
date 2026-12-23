@@ -87,6 +87,14 @@ const pick = value => value && typeof value === 'object' && !Array.isArray(value
   : Array.isArray(value) ? value.map(pick)
     : value && typeof value === 'object' ? Object.fromEntries(Object.entries(value).map(([k, v]) => [k, pick(v)])) : value;
 // What a row of the list shows.
+// The names of the foods on the plate: the app composes the dish's picture from them.
+export function plateOf(index, id) {
+  const plate = index.byId.get(id)?.plate;
+  if (!plate?.length) return {};
+  index.names ??= new Map(index.ingredients.map(i => [i.k, i]));
+  const names = plate.map(k => index.names.get(k)).filter(Boolean).map(i => lang() === 'en' ? i.en : i.cs);
+  return names.length ? { plate: names } : {};
+}
 const row = r => ({ id: r.id, title: pick(r.title), slot: r.slot, region: r.region, diet: r.diet, cuisine: r.cuisine, minutes: r.minutes,
   difficulty: r.difficulty, allergens: r.allergens, kcal: r.kcal, protein: r.protein, carbs: r.carbs, fat: r.fat });
 
@@ -259,9 +267,12 @@ export async function handleRecipesApi(request, env, url, session = {}) {
     try {
       found = filterRecipes(index, { slot, diet: p.get('diet'), exclude: p.get('exclude'), q: p.get('q'), keto: p.get('keto') === 'true', lowerCarb: p.get('lowerCarb') === 'true', region: p.get('region') });
     } catch (error) { if (error.status === 400) return json({ message: error.message }, 400); throw error; }
+    // My recipes: these ones only, in the order asked.
+    const ids = p.get('ids') == null ? null : p.get('ids').split(',').slice(0, MAX_PAGE);
+    if (ids) found = ids.map(id => index.byId.get(id)).filter(Boolean);
     const page = found.slice(from, from + limit), avoid = await dietAvoid(env.DB, env.USER_ID);
     // A recipe with something from "I don't eat" says so (it is never suggested, but the library shows it).
-    const shown = r => { const hits = avoidHits(index, r, avoid); return { ...row(r), ...(hits.length ? { avoid: hits } : {}) }; };
+    const shown = r => { const hits = avoidHits(index, r, avoid); return { ...row(r), ...plateOf(index, r.id), ...(hits.length ? { avoid: hits } : {}) }; };
     return json({ status: 'ok', version: index.version, total: found.length, recipes: page.map(shown), next: from + limit < found.length ? String(from + limit) : null });
   }
   // The steps for cooking this many servings (cook-guide.js).

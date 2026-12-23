@@ -230,7 +230,7 @@ import { missedWorkout, missedWorkoutView, missedDecisions } from "./missed-work
 import { handleFoodApi, queueFoodGoogleSafely } from "./routes-food.js";
 import { handleRecipesApi, recipesOn, recipeIndex, recipeMarks, mealPlan, saveMealPlan } from "./recipes.js";
 import { handleHouseholdApi, publicHouseholdInvitePage, getUserHouseholdContext, saveHouseholdMealPlan, avoidOf } from "./household.js";
-import { planCooking, cleanCookDays } from "./cook-plan.js";
+import { planCooking, cleanCookDays, cleanCookMoves } from "./cook-plan.js";
 import { foodWorkouts, workoutHistory } from "./food-workouts.js";
 import { planMeals, cookPeriod } from "./meal-plan.js";
 import { handleCycleApi } from "./routes-cycle.js";
@@ -4469,6 +4469,8 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
 
   // Meals with chosen cook days (cook-plan.js): true when these days were planned that way.
   const cooksByDay=(profile,household)=>Boolean(household?.cookDays||cleanCookDays(profile?.cookDays));
+  // What the app shows of the plan's setup; days: null until the user chose them ("Finish setup").
+  const cookSetup=(profile,household)=>({days:household?.cookDays||cleanCookDays(profile?.cookDays),moves:cleanCookMoves(household?household.cookMoves:profile?.cookMoves),meals:profile?.recipeMeals??null});
   const planByCookDays=async(env,profile,household,index,days)=>planCooking({env,central:env.RAW_DB||env.DB,index,profile,household,avoid:avoidOf(request),days,
     region:profile?.foodRegion||(lang()==='en'?'intl':'cz'),save:saveMealPlan,saveShared:saveHouseholdMealPlan});
   const householdOf=env=>getUserHouseholdContext(env.RAW_DB||env.DB,env.USER_ID).catch(()=>null);
@@ -4528,7 +4530,7 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
         await planByCookDays(env,profile,household,index,[{built,today:localToday(),hard:Boolean(daily?.nutrition?.calorieBreakdown?.hardDay),training:longest,giFriendly:Boolean(carbLoad&&!carbLoad.suppressedByDiet)}]).catch(error=>console.error('Meal plan failed',error.message));
       }else if(recipesOn(env)&&date>=localToday())await suggestRecipes(env,built,profile,date,Boolean(daily?.nutrition?.calorieBreakdown?.hardDay),longest,Boolean(carbLoad&&!carbLoad.suppressedByDiet)).catch(error=>console.error('Meal plan failed',error.message));
       // How many people the user cooks for (Settings → Meals; the recipe's servings).
-      if(recipesOn(env))built.household=profile?.household||1;
+      if(recipesOn(env)){built.household=profile?.household||1;built.cooking=cookSetup(profile,household);}
       // Food version: why the plan holds back (W1 to W3, deficit-guard.js) and "Skip this week" for a losing goal.
       if(recipesOn(env)){
         const b=daily?.nutrition?.calorieBreakdown||{},stop=b.deficitStop||null;
@@ -4600,7 +4602,7 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       }
       if(byCookDays)await planByCookDays(env,profile,household,index,toPlan);
       await Promise.all([...freshByPeriod.entries()].map(([pStart,picks])=>saveMealPlan(env.DB,env.USER_ID,pStart,picks).catch(error=>console.error('Meal plan save failed',error.message))));
-      return Response.json({status:'ok',start,household:profile?.household||1,days},{headers:{'Cache-Control':'no-store'}});
+      return Response.json({status:'ok',start,household:profile?.household||1,cooking:cookSetup(profile,household),days},{headers:{'Cache-Control':'no-store'}});
     }catch(error){return Response.json({message:error.message},{status:500});}
     finally{together();}
   }

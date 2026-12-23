@@ -11,7 +11,7 @@ import { DEFAULT_RECIPE_MEALS, pickRecipe, portion, portionReason } from './meal
 import { COVER_DAYS, batchCovers, cleanCookDays, cleanCookMoves, isCookDay, lunchSource, shift } from './cook-days.js';
 import { lang } from './lang.js';
 export { batchCovers, cleanCookDays, cleanCookMoves, isCookDay, lunchSource } from './cook-days.js';
-import { recipeMarks } from './recipes.js';
+import { plateOf, recipeMarks } from './recipes.js';
 import { dashboardProfile } from './dashboard-shared.js';
 import { localToday } from './user-time.js';
 import { cleanAvoid } from './diet.js';
@@ -51,8 +51,9 @@ export function planCookDay(index, food, { days, moves = {}, meals = null, store
   const row = (meal, picked, plan, extra) => {
     const known = index.byId.get(picked.recipe.id), today = portion(known, meal.suggestion, { hard }), why = portionReason(today, training);
     if (why) today.reason = why;
-    meal.recipe = { ...picked.recipe, plan: plan.date, planMeal: plan.meal, ...extra, ...(today ? { portion: today } : {}) };
-    meal.swaps = picked.swaps.map(s => { const p = portion(index.byId.get(s.id), meal.suggestion, { hard }); return p ? { ...s, portion: p } : s; });
+    // freshSide: the side is cooked on its own, so the boxes of a batch get it fresh each day.
+    meal.recipe = { ...picked.recipe, ...plateOf(index, picked.recipe.id), plan: plan.date, planMeal: plan.meal, ...(known?.carbSide && !known.onePot ? { freshSide: true } : {}), ...extra, ...(today ? { portion: today } : {}) };
+    meal.swaps = picked.swaps.map(s => { const p = portion(index.byId.get(s.id), meal.suggestion, { hard }); return { ...s, ...plateOf(index, s.id), ...(p ? { portion: p } : {}) }; });
   };
   const keep = (key, id) => { if (dishAt(key) !== id) fresh.set(key, id); };
 
@@ -63,7 +64,7 @@ export function planCookDay(index, food, { days, moves = {}, meals = null, store
       const source = meal.type === 'lunch' ? lunchSource(date, days, moves) : null;
       const done = index?.byId.get(chosen ?? (source ? dishAt(`${source}:dinner`) : null));
       const title = done && (done.title?.[lang() === 'en' ? 'en' : 'cs'] ?? done.title);
-      if (done) meal.recipe = { id: done.id, title, minutes: done.minutes, kcal: done.kcal, protein: done.protein, carbs: done.carbs, fat: done.fat, plan: source && chosen == null ? source : date, planMeal: source && chosen == null ? 'dinner' : meal.type, done: true };
+      if (done) meal.recipe = { id: done.id, title, ...plateOf(index, done.id), minutes: done.minutes, kcal: done.kcal, protein: done.protein, carbs: done.carbs, fat: done.fat, plan: source && chosen == null ? source : date, planMeal: source && chosen == null ? 'dinner' : meal.type, done: true };
       continue;
     }
     if (index && !isSimple(chosen)) {

@@ -13,6 +13,7 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { STAPLES } from '../src/staples-data.js';
+import { PANTRY } from '../src/shopping.js';
 
 export const RECIPES_FORMAT = 1;
 export const SLOTS = ['breakfast', 'lunch', 'dinner', 'snack'];
@@ -52,7 +53,7 @@ export function build(recipes, { extra = [] } = {}) {
     if (!DIETS.includes(r.diet?.eating)) problems.push(`${r.id}: diet ${r.diet?.eating}`);
     if (!REGIONS.includes(r.region)) problems.push(`${r.id}: region ${r.region}`);
     for (const a of r.allergens || []) if (!ALLERGENS.includes(a)) problems.push(`${r.id}: allergen ${a}`);
-    const keys = new Set();
+    const keys = new Set(), weights = new Map();
     for (const item of (r.components || []).flatMap(c => c.items || [])) {
       const k = keyOf(item);
       keys.add(k);
@@ -67,6 +68,8 @@ export function build(recipes, { extra = [] } = {}) {
         (seen.tins ??= {})[size] = (seen.tins[size] || 0) + 1;
       }
       ingredients.set(k, seen);
+      // What lies on the plate: the heaviest foods, for the dish's picture.
+      if (Number(item.grams) >= 10 && !PANTRY.test(name.en) && !/^(water\b|garlic\b|.*\b(stock|broth)\b)/i.test(name.en)) weights.set(k, (weights.get(k) || 0) + Number(item.grams));
     }
     const line = JSON.stringify(r), length = Buffer.byteLength(line) + 1;
     lines.push(line);
@@ -80,6 +83,7 @@ export function build(recipes, { extra = [] } = {}) {
       // The carb side (portions by day, meal-plan.js portion) and whether it cooks in one pot with the rest.
       carbSide: carbSide(r), onePot: !!r.one_pot, giFriendly: !!r.gi_friendly,
       kcal: round(n.kcal), protein: round(n.protein), carbs: round(n.carbs), fat: round(n.fat),
+      plate: [...weights].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 4).map(([k]) => k),
       at: [offset, length]
     });
     offset += length;
