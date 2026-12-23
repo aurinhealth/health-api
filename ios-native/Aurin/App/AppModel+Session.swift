@@ -274,6 +274,8 @@ extension AppModel {
             // Writes still waiting (a meal saved offline) go out while the
             // session works; signOut() drops what is left (Astra check of 677).
             await writes.send()
+            // A setting changed just before: it goes out only when leaving the app, and signOut() forgets it.
+            await SettingsBackup.send(api: api)
             // While the session still works: no more pushes to this phone.
             if !(await PushRegistration.unregister(api: api)) { PushRegistration.leavePushService() }
             await api.logout()
