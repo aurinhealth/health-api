@@ -246,5 +246,5 @@ test("an AI text that names an avoided food, or a hidden source of it, is caught
 test("I don't eat: pork and beef are caught as frankfurters, salami and veal", () => {
   for (const text of ["Párek v rohlíku", "dva párky s hořčicí", "chléb se salámem", "a hot dog after the ride", "scrambled eggs with sausage", "pepperoni pizza"]) assert.equal(avoidedIn(text, ["pork"]), "pork", text);
   for (const text of ["párátko", "chicken with rice", "salmon and potatoes"]) assert.equal(avoidedIn(text, ["pork"]), null, text);
-  for (const text of ["telecí řízek", "veal cutlet", "two steaks"]) assert.equal(avoidedIn(text, ["beef"]), "beef", text);
+  for (const text of ["telecí řízek", "veal cutlet", "Wiener schnitzel", "two steaks"]) assert.equal(avoidedIn(text, ["beef"]), "beef", text);
 });

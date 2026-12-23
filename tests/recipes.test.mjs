@@ -345,6 +345,7 @@ test('an ingredient brings what some brands contain, whether or not the recipe s
   // Ham in a recipe without check_label.
   const { index } = build([RECIPES[3]]);
   assert.deepEqual(index.recipes[0].maybe, ['gluten', 'soy', 'milk', 'celery', 'mustard']);
+  assert.deepEqual((await (await call(env(), '/app/api/recipes/a4')).json()).recipe.mayContain, ['gluten', 'soy', 'milk', 'celery', 'mustard']);
 });
 
 test('pork covers shop-bought frankfurters and sausages, spicy the curry paste', async () => {

@@ -47,7 +47,7 @@ export const MAY_CONTAIN = [
   [/^pasta\b/i, ['eggs']],
   [/\b(curry powder|garam masala|five-spice|gingerbread spice|spice mix)\b/i, ['celery', 'mustard', 'gluten']],
   [/\bcurry paste\b/i, ['crustaceans', 'fish', 'soy']],
-  [/\b(tamari|miso|gochujang|douchi|tempeh|tofu, smoked|corn flakes|cornmeal|polenta|corn tortillas|millet|buckwheat|soba|rice wine|garaetteok|baking powder|baked beans)\b/i, ['gluten']],
+  [/\b(tamari|miso|gochujang|douchi|tempeh|tofu, smoked|corn flakes|cornflour|popcorn|cornmeal|polenta|corn tortillas|millet|buckwheat|soba|rice wine|garaetteok|baking powder|baked beans)\b/i, ['gluten']],
   [/\bmiso\b/i, ['fish']],
   [/\b(parmesan|edam|pesto)\b/i, ['eggs']],
   [/^mustard$/i, ['sulphites', 'gluten']],

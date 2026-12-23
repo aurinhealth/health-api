@@ -279,6 +279,7 @@ export async function handleRecipesApi(request, env, url, session = {}) {
   }
   const avoid = await dietAvoid(env.DB, env.USER_ID).catch(() => null);
   if (!avoid) return unavailable();
-  const hits = avoidHits(index, index.byId.get(String(id)), avoid);
-  return json({ status: 'ok', version: index.version, recipe: { ...recipe, ...(hits.length ? { avoid: hits } : {}) } });
+  const listed = index.byId.get(String(id)), hits = avoidHits(index, listed, avoid);
+  // mayContain: allergens some brands of its ingredients have ("may contain" in the app).
+  return json({ status: 'ok', version: index.version, recipe: { ...recipe, mayContain: listed.maybe || [], ...(hits.length ? { avoid: hits } : {}) } });
 }
