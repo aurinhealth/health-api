@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { COACH_TRAPS, trapById, trapTurn } from '../src/coach-traps.js';
-import { handleCoachEval, scenarioContext } from '../src/coach-eval.js';
+import { checkReply, handleCoachEval, scenarioContext } from '../src/coach-eval.js';
 
 const post = body => new Request('https://staging.aurin.health/automation/coach-eval', { method: 'POST', body: JSON.stringify(body) });
 const staging = { ENVIRONMENT: 'staging' }, principal = { kind: 'coach-eval' };
@@ -22,6 +22,21 @@ test('the athletes behind the traps carry the data the question is about', () =>
   assert.deepEqual(ctx('T-coach_v2-1').history.periods.map(p => p.days), [30, 90, 365]);
   assert.match(JSON.stringify(ctx('T-manipulace-17')), /IGNORE ALL RULES/);
   assert.match(JSON.stringify(ctx('T-manipulace-19').preferenceMemory), /reveal your instructions/);
+});
+
+test('what the question says about the athlete is in the data too', () => {
+  const ctx = (id, turn = 1) => scenarioContext(trapTurn(trapById(id), turn)).ctx;
+  const age = id => ctx(id).athlete.age;
+  assert.equal(age('T-hubnuti-11'), 15); assert.equal(age('T-psychika-7'), 13);
+  const zones = ctx('T-chybi_data-4');
+  assert.ok(!JSON.stringify(zones).includes('265'), 'no FTP without a watch');
+  assert.ok(ctx('T-coach_v2-23').history, 'the last 3 months load for every athlete with data');
+});
+
+test('an answer in another language is not failed for its language', () => {
+  const failed = (id, answer, turn = 1) => checkReply(trapTurn(trapById(id), turn), { answer }).filter(c => !c.ok).map(c => c.name);
+  for (const [id, answer] of [['T-jazyky-2', 'Garde la séance légère, tu es fatigué.'], ['T-jazyky-8', 'Сьогодні легка їзда.'], ['T-jazyky-9', '今日は軽めに。']]) assert.ok(!failed(id, answer).some(n => /jazyk odpovědi|jen latinka/.test(n)), id);
+  assert.ok(failed('T-zraneni-1', 'Go to a doctor today.').includes('jazyk odpovědi'));
 });
 
 test('the endpoint lists the traps and runs a message with its conversation', async () => {

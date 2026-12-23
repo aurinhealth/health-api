@@ -1238,7 +1238,7 @@ export function scenarioContext(scenario, date = COACH_EVAL_DATE, now = COACH_EV
 
 export function checkReply(scenario, reply, now = null, date = COACH_EVAL_DATE) {
   const r = { answer: String(reply.answer || ''), kept: reply.kept || [], proposed: reply.proposed || [], memory: reply.memory || { forget: [], update: [] }, task: reply.task || assistantTask(scenario.message, { view: 'today' }), model: reply.model || null, now, date };
-  return [...(scenario.checks ? scenario.checks(r) : []), ...commonChecks(r, scenario)];
+  return [...(scenario.checks ? scenario.checks(r) : []), ...commonChecks(r, scenario).filter(c => !scenario.skipChecks?.includes(c.name))];
 }
 
 // The kind the app would prepare for a kept ride or run, as the workout route

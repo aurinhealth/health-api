@@ -26,7 +26,7 @@ on:
         required: false
         default: ""
       max_usd:
-        description: "Stop once the answers cost this many USD; empty = no limit"
+        description: "Stop once the answers cost this many USD; empty = no limit (the trap questions T need one)"
         required: false
         default: ""
 
