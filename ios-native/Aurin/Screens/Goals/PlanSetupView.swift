@@ -59,7 +59,7 @@ private struct PlanSetupPage: View {
         // Back from Time for training: the preview counts the new time.
         .onAppear { if setup.preview != nil { setup.timeSaved += 1 } }
         .sheet(isPresented: $editingDays) { PlanDaysSheet(setup: setup) }
-        .sheet(isPresented: $addingGym) { AddGymSheet(sport: setup.template.sport) }
+        .sheet(isPresented: $addingGym) { AddGymPlanSheet(sport: setup.template.sport) }
         .sheet(isPresented: $confirming) {
             ChangeGoalSheet { Task { await start() } }
         }
@@ -469,7 +469,7 @@ struct ChangeGoalSheet: View {
 }
 
 /// The gym plan that goes with a sport, beside the main plan.
-struct AddGymSheet: View {
+struct AddGymPlanSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     /// ride, run, swim or triathlon.

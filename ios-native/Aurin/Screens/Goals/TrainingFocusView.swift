@@ -41,7 +41,7 @@ struct TrainingFocusView: View {
         .task { if profile == nil { await load() } }
         // Back from Time for training.
         .onAppear { if profile != nil { Task { await loadWeek() } } }
-        .sheet(isPresented: $addingGym, onDismiss: { dismiss() }) { AddGymSheet(sport: plans?.active?.template.sport ?? "ride") }
+        .sheet(isPresented: $addingGym, onDismiss: { dismiss() }) { AddGymPlanSheet(sport: plans?.active?.template.sport ?? "ride") }
         .confirmationDialog(L10n.tr("Ukončit i plán do posilovny?"), isPresented: $stoppingGym, titleVisibility: .visible) {
             Button(L10n.tr("Ukončit plán"), role: .destructive) { Task { await save(stopGym: true) } }
         } message: {
