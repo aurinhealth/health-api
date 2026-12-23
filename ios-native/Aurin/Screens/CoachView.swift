@@ -42,7 +42,7 @@ struct CoachView: View {
     @State private var needsConsent = false
     /// The coach needs Aurin Pro (402): the offer instead of an error.
     @State private var needsSubscription = false
-    /// The question that asked for the AI consent: sent again once it is given.
+    /// The question that asked for Pro or the AI consent: sent again once it has it.
     @State private var unsent: (bubble: UUID, text: String, photo: UIImage?)?
     /// One photo for the next message, taken or picked next to the field.
     @State private var photo: UIImage?
@@ -205,7 +205,7 @@ struct CoachView: View {
                                 CoachWorking(text: progress, since: askedAt).id("thinking")
                             }
                             if needsConsent { consentCard }
-                            if needsSubscription { AISubscriptionCard { Paywall.present(model) } }
+                            if needsSubscription { AISubscriptionCard { showPro() } }
                             if usedUp {
                                 // The app's voice, not the coach's (D-KOUC-2), and no number (Petr, step 5).
                                 CoachSystemLine(text: L10n.tr(CoachAllowance.tomorrow(allowance?.resetsOn) ? "Zprávy na tento týden jsi vyčerpal. Nové přijdou zítra." : "Zprávy na tento týden jsi vyčerpal. Nové přijdou v pondělí."))
@@ -444,19 +444,48 @@ struct CoachView: View {
     /// The AI consent with the onboarding's full text (AIConsentCard); the
     /// question that ran into it goes out once it is given.
     private var consentCard: some View {
-        AIConsentCard(allow: { try await model.api.allowAI() }) {
+        AIConsentCard(allow: { try await model.api.allowAI() }, later: {
+            // The question goes back to the field; on the opening the questions answered from data return.
+            if let question = unsent {
+                messages.removeAll { $0.id == question.bubble }
+                if !hasText { input = question.text; photo = question.photo }
+            }
+            dropCards()
+        }) {
             model.setAIOff(false)
             needsConsent = false
             error = nil
             // The question that ran into the consent goes out now, no need to type it again.
-            if let question = unsent {
-                unsent = nil
-                messages.removeAll { $0.id == question.bubble }
-                input = question.text
-                photo = question.photo
-                await send()
+            await sendUnsent()
+        }
+    }
+
+    /// The offer; with Pro bought there, the question that ran into it goes out.
+    private func showPro() {
+        Paywall.present(model) {
+            Task {
+                await loadAllowance()
+                guard hasPro == true, needsSubscription, !sending else { return }
+                needsSubscription = false
+                await sendUnsent()
             }
         }
+    }
+
+    /// The question that waited goes out again; a draft typed meanwhile stays in the field.
+    private func sendUnsent() async {
+        guard let question = unsent else { return }
+        unsent = nil
+        messages.removeAll { $0.id == question.bubble }
+        photo = question.photo
+        await send(resend: question.text)
+    }
+
+    /// Another question or another chat: the Pro offer and the consent belong to the one before.
+    private func dropCards() {
+        needsConsent = false
+        needsSubscription = false
+        unsent = nil
     }
 
     /// The answer being prepared has no words yet (nor a food card).
@@ -498,7 +527,7 @@ struct CoachView: View {
                 Text(allowance.counter).font(Typo.small).foregroundStyle(Palette.muted)
             }
             VStack(spacing: 0) {
-                if hasPro == false, !usedUp { CoachProStrip { Paywall.present(model) }.padding(.horizontal, 12) }
+                if hasPro == false, !usedUp { CoachProStrip { showPro() }.padding(.horizontal, 12) }
                 composer
             }
             if !aiNoteSeen, messages.isEmpty {
@@ -605,6 +634,7 @@ struct CoachView: View {
         if resend == nil { input = "" }
         photo = nil
         error = nil
+        dropCards()
         unfinished = nil
         aiNoteSeen = true
         // A message that failed before goes out again as this one (Try again), not twice.
@@ -715,10 +745,14 @@ struct CoachView: View {
             messages.removeAll { $0.id == id && $0.text.isEmpty && $0.food == nil }
         } catch APIError.aiConsentRequired {
             messages.removeAll { $0.id == id }
+            // Without Pro the offer first, also from a server that asks for the consent before it.
+            if hasPro == nil { await loadAllowance() }
             unsent = (mine.id, text, picture)
-            needsConsent = true
+            needsSubscription = hasPro == false
+            needsConsent = !needsSubscription
         } catch APIError.subscriptionRequired {
             messages.removeAll { $0.id == id }
+            unsent = (mine.id, text, picture)
             needsSubscription = true
         } catch APIError.coachAllowanceUsed(_, let a) {
             // The question stays in the field for next week.
@@ -1131,6 +1165,7 @@ struct CoachView: View {
         // Used up: a message the limit refused waits in the field (audit K14).
         if !again, !usedUp { input = "" }
         error = nil
+        dropCards()
         aiNoteSeen = true
         // Only a data question that failed: a message to the coach keeps its Try again.
         messages.removeAll { $0.mine && $0.failed != nil && $0.prompt != nil }
@@ -1172,6 +1207,7 @@ struct CoachView: View {
         messages = []
         chatId = nil
         error = nil
+        dropCards()
         unfinished = nil
         aboutSubject = true
         topic = nil
@@ -1194,6 +1230,7 @@ struct CoachView: View {
     }
 
     private func open(_ id: Int, at message: Int? = nil) async {
+        dropCards()
         // The phone's copy (last 14 days) first, so a chat opens at once and offline too.
         var shownCached = false
         if message == nil, let cached = CoachChatCache.loadChat(id: id) {
