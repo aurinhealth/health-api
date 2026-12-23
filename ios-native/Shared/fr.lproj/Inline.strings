@@ -435,9 +435,9 @@
 "The exercises do not fit this length next to the other sections." = "Les exercices ne tiennent pas dans cette durée avec les autres sections.";
 "Shorten to %@ min" = "Raccourcir à %@ min";
 "Good morning, %@" = "Bonjour, %@";
-"Good afternoon, %@" = "Bon après-midi, %@";
+"Good afternoon, %@" = "Bonjour, %@";
 "Good evening, %@" = "Bonsoir, %@";
-"Hi %@, what do you need?" = "Salut %@, de quoi as-tu besoin202F?";
+"Hi %@, what do you need?" = "Salut %@, de quoi as-tu besoin ?";
 "Your ride is done." = "Ta sortie vélo est faite.";
 "Your run is done." = "Ta course est faite.";
 "Your swim is done." = "Ta séance de natation est faite.";

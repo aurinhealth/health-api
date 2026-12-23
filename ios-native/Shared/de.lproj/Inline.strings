@@ -444,7 +444,7 @@
 "Your gym workout is done." = "Dein Krafttraining ist geschafft.";
 "%1$@ is at %2$@." = "%1$@ ist um %2$@.";
 "%@ is on today’s plan." = "%@ steht heute im Plan.";
-"This chat will not be remembered." = "Dieser Chat wird nicht gemerkt.";
+"This chat will not be remembered." = "Der Coach merkt sich diesen Chat nicht.";
 "The coach still sees your data. The chat is deleted when you leave. Workouts and food you confirm stay." = "Der Coach sieht deine Daten weiterhin. Der Chat wird gelöscht, wenn du ihn verlässt. Bestätigte Trainings und Mahlzeiten bleiben.";
 "Aurin Coach is an AI. It can make mistakes." = "Der Aurin Coach ist eine KI. Er kann Fehler machen.";
 "Take a photo" = "Foto aufnehmen";
