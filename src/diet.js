@@ -45,7 +45,9 @@ export function normalizeDiet(p = {}) {
     nutrientTargets: cleanTargets(p.nutrientTargets),
     // "I don't eat" (recipes.js): EU allergens, groups such as pork or
     // mushrooms and single ingredients; recipes with any of them are not offered.
-    dietAvoid: cleanAvoid(p.dietAvoid)
+    dietAvoid: cleanAvoid(p.dietAvoid),
+    // The list went with paused health data and waits for a check (recipes.js keepAvoid).
+    ...(p.avoidAsk === true ? { avoidAsk: true } : {})
   };
 }
 

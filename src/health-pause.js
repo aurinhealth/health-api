@@ -62,8 +62,9 @@ async function cleanSettings(db, userId) {
     db.prepare('DELETE FROM dashboard_profile WHERE user_id = ? AND id IN (2, 3)').bind(id),
     // Body measurements in the profile (row 1, energy-profile.js); the rest of
     // it is settings (goals, meals, diet, sleep goal). "I don't eat" may tell
-    // of an allergy, so it goes too.
-    db.prepare("UPDATE dashboard_profile SET profile_json = json_remove(profile_json, '$.height', '$.hrmax', '$.rhr', '$.targetWeight', '$.dietAvoid') WHERE user_id = ? AND id = 1 AND json_valid(profile_json)").bind(id),
+    // of an allergy, so it goes too; avoidAsk keeps recipes off until the user
+    // has checked the list again (recipes.js planningProfile).
+    db.prepare("UPDATE dashboard_profile SET profile_json = json_remove(CASE WHEN json_array_length(profile_json, '$.dietAvoid') > 0 THEN json_set(profile_json, '$.avoidAsk', json('true')) ELSE profile_json END, '$.height', '$.hrmax', '$.rhr', '$.targetWeight', '$.dietAvoid') WHERE user_id = ? AND id = 1 AND json_valid(profile_json)").bind(id),
     db.prepare("DELETE FROM sync_status WHERE user_id = ? AND sync_name NOT IN ('read_off', 'apple_health')").bind(id),
     // The journal's own consents (sensitive items for the coach, sexual activity
     // from Apple Health; journal-store.js) go with the health consent.

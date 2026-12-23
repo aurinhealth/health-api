@@ -151,7 +151,8 @@ export function planMeals(index, food, { diet, exclude, keto, lowerCarb, giFrien
     let picked = useBatch ? pickRecipe(index, { ...ask, days: period.days, seed: `${seed}:${period.start}:${meal.type}` }) : null;
     const batch = Boolean(useBatch && picked);
     if (!picked) picked = pickRecipe(index, { ...ask, days: 1, seed: `${seed}:${date}:${meal.type}` });
-    if (!picked) continue;
+    // Nothing fits the diet and "I don't eat": the app says so, the filter is never loosened.
+    if (!picked) { meal.noRecipe = true; continue; }
     taken.add(picked.recipe.id);
     if (picked.recipe.id !== stored[meal.type] && (batch || stored[meal.type])) fresh[meal.type] = picked.recipe.id;
     const today = portion(index.byId.get(picked.recipe.id), meal.suggestion, { hard });

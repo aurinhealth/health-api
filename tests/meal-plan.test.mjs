@@ -251,3 +251,12 @@ test('planMeals filters region and attaches portion to swaps', () => {
   assert.ok(intlFood.meals[0].swaps.every(s => s.id !== 'cz1'));
   assert.ok(intlFood.meals[0].swaps[0].portion?.side > 1);
 });
+
+test('a meal nothing fits says so, and the filter is not loosened', () => {
+  const food = { date: '2026-12-01', meals: [{ type: 'lunch', suggestion: { kcal: 500, carbs: 60 } }, { type: 'dinner', suggestion: { kcal: 600, carbs: 70 } }] };
+  planMeals(indexOf([r('l500', 'lunch', 500), r('dmilk', 'dinner', 600, { maybe: ['milk'] })]), food, { exclude: 'milk', seed: 'x' });
+  assert.equal(food.meals[0].recipe.id, 'l500');
+  assert.equal(food.meals[0].noRecipe, undefined);
+  assert.equal(food.meals[1].noRecipe, true);
+  assert.equal(food.meals[1].recipe, undefined);
+});
