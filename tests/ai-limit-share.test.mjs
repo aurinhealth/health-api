@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { createD1 } from "./helpers/d1.mjs";
 import { scopedDb } from "../src/tenancy.js";
 import { aiLimitShare, aiGroup, inFreeWeek } from "../src/ai-limit-share.js";
-import { aiAllowance, assertAiAllowance, ensureAiUsage } from "../src/ai-usage.js";
+import { aiAllowance, assertAiAllowance, ensureAiUsage, COACH_CHAT_FEATURE } from "../src/ai-usage.js";
 import { coachAllowance } from "../src/coach-allowance.js";
 import { ensureStoreColumns } from "../src/app-store.js";
 import { localToday } from "../src/user-time.js";
@@ -90,4 +90,19 @@ test("the profile's AI allowance of an account without a purchase takes two trip
   await opened(); // the first one of a Worker copy also checks the tables
   const work = await opened();
   assert.ok(work.trips <= 2, `trips: ${work.trips}`);
+});
+
+test("the App Review account keeps its fixed 2 USD cap; a bought pack never raises it (B4)", async () => {
+  const raw = createD1();
+  await ensureStoreColumns(raw);
+  await ensureCoachPacks(raw);
+  await ensureAiUsage(raw);
+  raw.sqlite.prepare("INSERT INTO subscriptions (user_id, plan, valid_until, store_environment, free_trial) VALUES (7, 'ai', ?, 'Production', 0)").run(future);
+  // A counted pack: without the fix its raise would lift even the review cap well past 2 USD.
+  raw.sqlite.prepare("INSERT INTO coach_pack_purchases (transaction_id, user_id, product_id, messages, counted, store_environment, price, currency, purchased_at) VALUES ('t1', 7, 'p', 100, 1, 'Production', 1, 'CZK', ?)").run(new Date().toISOString());
+  raw.sqlite.prepare("INSERT INTO ai_usage (user_id, day, feature, model, cost_usd) VALUES (7, ?, 'assistant', 'gpt-6-sol', 4)").run(localToday());
+  const base = { ...LIMITS, DB: scopedDb(raw, 7), USER_ID: 7 };
+  const review = { ...base, APP_REVIEW_EMAIL: "review@example.com", USER_EMAIL: "review@example.com" };
+  await assert.rejects(assertAiAllowance(review, COACH_CHAT_FEATURE), e => e.status === 429, "the pack does not lift the review account past its 2 USD cap");
+  await assert.doesNotReject(assertAiAllowance(base, COACH_CHAT_FEATURE), "a normal account's pack still raises its cap");
 });
