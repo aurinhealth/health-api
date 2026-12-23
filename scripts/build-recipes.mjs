@@ -33,6 +33,38 @@ export const GROUPS = {
   spicy: /\b(chil(l)?i|chilies|jalape(n|ñ)o|cayenne|sriracha|harissa|gochujang|hot sauce|sambal|hot paprika|curry paste)\b/i
 };
 
+// What some brands of a shop-bought ingredient contain, by its English name.
+// Kept here and not in each recipe, so every recipe with the ingredient gets it;
+// a recipe's own check_label adds to it. Only what a maker puts in, not traces;
+// the exception is gluten in maize, millet and buckwheat, for people with coeliac disease.
+export const MAY_CONTAIN = [
+  [/\b(ham|gammon|bacon|prosciutto|pancetta|chorizo|salami|pepperoni|mortadella|sausages?|frankfurters?|deli)\b/i, ['gluten', 'milk', 'soy', 'celery', 'mustard']],
+  [/\b(sausages?|frankfurters?|salami|chorizo)\b/i, ['sulphites']],
+  [/\b(bread|roll|pita|bagel|tortilla, wheat|breadcrumbs|crispbread|rusks|pretzels)\b/i, ['milk', 'soy', 'sesame', 'lupin']],
+  [/\b(bread roll|bagel|breadcrumbs|rusks|waffle|biscuits)\b/i, ['eggs']],
+  [/\b(waffle|biscuits|sponge fingers|granola)\b/i, ['milk', 'soy', 'tree_nuts', 'lupin']],
+  [/\bgranola\b/i, ['peanuts', 'sesame', 'sulphites']],
+  [/^pasta\b/i, ['eggs']],
+  [/\b(curry powder|garam masala|five-spice|gingerbread spice|spice mix)\b/i, ['celery', 'mustard', 'gluten']],
+  [/\bcurry paste\b/i, ['crustaceans', 'fish', 'soy']],
+  [/\b(tamari|miso|gochujang|douchi|tempeh|tofu, smoked|corn flakes|cornmeal|polenta|corn tortillas|millet|buckwheat|soba|rice wine|garaetteok|baking powder|baked beans)\b/i, ['gluten']],
+  [/\bmiso\b/i, ['fish']],
+  [/\b(parmesan|edam|pesto)\b/i, ['eggs']],
+  [/^mustard$/i, ['sulphites', 'gluten']],
+  [/^pickles$/i, ['mustard', 'sulphites']],
+  [/\bherring, pickled\b/i, ['sulphites', 'mustard', 'celery']],
+  [/\bmayonnaise\b/i, ['mustard']],
+  [/\b(ketchup|baked beans)\b/i, ['celery']],
+  [/\bhorseradish\b/i, ['sulphites']],
+  [/\b(jam|sauerkraut|raisins|prunes|cranberries, dried|dried apricots|coconut, desiccated|coconut milk|shrimp|prawns)\b/i, ['sulphites']],
+  [/\bpotato flakes\b/i, ['milk', 'sulphites']],
+  [/\b(whey protein|vital wheat gluten)\b/i, ['soy']],
+  [/\bmargarine\b/i, ['milk', 'soy']],
+  [/\bchocolate\b/i, ['milk', 'soy', 'tree_nuts']],
+  [/\bpesto\b/i, ['peanuts', 'tree_nuts']]
+];
+export const mayContain = name => [...new Set(MAY_CONTAIN.flatMap(([re, list]) => (re.test(name) ? list : [])))];
+
 const fold = s => String(s || '').normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
 // An ingredient without a catalogue food (herbs, spices) gets a key from its English name.
 export const untrackedKey = item => 'u:' + fold(item.untracked?.en).replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
@@ -53,12 +85,13 @@ export function build(recipes, { extra = [] } = {}) {
     if (!REGIONS.includes(r.region)) problems.push(`${r.id}: region ${r.region}`);
     for (const a of r.allergens || []) if (!ALLERGENS.includes(a)) problems.push(`${r.id}: allergen ${a}`);
     for (const a of r.check_label || []) if (!ALLERGENS.includes(a)) problems.push(`${r.id}: check_label ${a}`);
-    const keys = new Set();
+    const keys = new Set(), maybe = new Set(r.check_label || []);
     for (const item of (r.components || []).flatMap(c => c.items || [])) {
       const k = keyOf(item);
       keys.add(k);
       const name = names.get(k) || (item.untracked ? { cs: item.untracked.cs, en: item.untracked.en } : null);
       if (!name) { problems.push(`${r.id}: no name for ${k}`); continue; }
+      mayContain(name.en).forEach(a => maybe.add(a));
       const seen = ingredients.get(k) || { k, cs: name.cs, en: name.en, n: 0 };
       seen.n++;
       // A tin's size from the display's bracket ("(okapaná, z plechovky 400 g)", "(plechovka 400 ml)"): the shopping list counts tins.
@@ -76,7 +109,7 @@ export function build(recipes, { extra = [] } = {}) {
       id: r.id, region: r.region, slot: r.slot, title: r.title, diet: r.diet.eating, keto: !!r.diet.keto, lowerCarb: !!r.diet.lower_carb,
       allergens: r.allergens || [],
       // Allergens some brands of a shop-bought ingredient contain (recipes.js: such a recipe is not offered to who avoids them).
-      maybe: (r.check_label || []).filter(a => !(r.allergens || []).includes(a)),
+      maybe: ALLERGENS.filter(a => maybe.has(a) && !(r.allergens || []).includes(a)),
       ingredients: [...keys].sort(), cuisine: r.cuisine || null, minutes: r.total_min ?? r.time_min ?? null,
       difficulty: r.difficulty ?? null, role: r.training_role || null,
       // Days it keeps in the fridge, and whether it can be frozen (batch cooking, meal-plan.js).

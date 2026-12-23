@@ -97,12 +97,12 @@ const row = r => ({ id: r.id, title: pick(r.title), slot: r.slot, region: r.regi
 
 // What of the user's "I don't eat" list (profile dietAvoid) a recipe has:
 // allergen and group keys as they are (the app names them), an ingredient by its
-// name. An allergen it only may have counts too.
+// name. An allergen it only may have counts too, when the index knows it.
 export function avoidHits(index, r, avoid = []) {
   index.names ??= new Map(index.ingredients.map(i => [i.k, i]));
   const hits = [];
   for (const t of avoid) {
-    if (ALLERGENS.includes(t)) { if (mayHave(r, t)) hits.push(t); }
+    if (ALLERGENS.includes(t)) { if (r.allergens.includes(t) || r.maybe?.includes(t)) hits.push(t); }
     else if (Object.hasOwn(index.groups || {}, t)) { if (index.groups[t].some(k => r.ingredients.includes(k))) hits.push(t); }
     else if (r.ingredients.includes(t)) { const n = index.names.get(t); hits.push(n ? (lang() === 'en' ? n.en : n.cs) : t); }
   }

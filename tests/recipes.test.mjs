@@ -80,7 +80,9 @@ test('filters: slot, diet, allergen, ingredient key, group and text', async () =
   const ids = o => filterRecipes(index, o).map(r => r.id);
   assert.deepEqual(ids({ slot: 'breakfast' }), ['a2']);
   assert.deepEqual(ids({ diet: 'pescatarian' }), ['a2', 'a3']);
-  assert.deepEqual(ids({ exclude: 'gluten,fish' }), ['a1', 'a4']);
+  // The ham of a4 may have gluten.
+  assert.deepEqual(ids({ exclude: 'gluten,fish' }), ['a1']);
+  assert.deepEqual(ids({ exclude: 'fish' }), ['a1', 'a2', 'a4']);
   assert.deepEqual(ids({ exclude: 'usda_sr_legacy:173864' }), ['a1', 'a2', 'a3']);
   assert.deepEqual(ids({ exclude: 'pork,coriander' }), ['a1', 'a2']);
   assert.deepEqual(ids({ q: 'ovesna' }), ['a2']);
@@ -331,6 +333,18 @@ test('the library marks an allergen the recipe only may contain', async () => {
   const { avoidHits } = await import('../src/recipes.js');
   const { index } = build([recipe('m', { check_label: ['mustard'] })]);
   assert.deepEqual(avoidHits(index, index.recipes[0], ['mustard', 'milk']), ['mustard']);
+});
+
+test('an ingredient brings what some brands contain, whether or not the recipe says so', async () => {
+  const { mayContain, MAY_CONTAIN } = await import('../scripts/build-recipes.mjs');
+  const { ALLERGENS } = await import('../src/recipes.js');
+  for (const [, list] of MAY_CONTAIN) assert.ok(list.every(a => ALLERGENS.includes(a)));
+  for (const [name, a] of [['Ham', 'milk'], ['Frankfurters', 'gluten'], ['grated horseradish', 'sulphites'], ['Bread, white', 'milk'], ['Bagel', 'eggs'], ['Pasta, dry', 'eggs'],
+    ['Pickles', 'mustard'], ['Tamari (soy sauce)', 'gluten'], ['Thai curry paste (red or green)', 'fish'], ['Curry powder', 'celery']]) assert.ok(mayContain(name).includes(a), `${name} ${a}`);
+  for (const name of ['Chicken breast, raw', 'Rice, white, raw', 'mustard seeds', 'Hamburger', 'Onion', 'Egg']) assert.deepEqual(mayContain(name), [], name);
+  // Ham in a recipe without check_label.
+  const { index } = build([RECIPES[3]]);
+  assert.deepEqual(index.recipes[0].maybe, ['gluten', 'soy', 'milk', 'celery', 'mustard']);
 });
 
 test('pork covers shop-bought frankfurters and sausages, spicy the curry paste', async () => {
