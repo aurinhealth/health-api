@@ -67,41 +67,201 @@ function paintDial() {
 }
 paintDial()
 const dial = $('.dial'), score = $('.score'), phone = $('#today .phone'), aura = $('.aura'), intro = $('.intro')
-const lifts = all('.lift'), reading = $('.reading'), hor = $('#today .horizon')
+const reading = $('.reading'), hor = $('#today .horizon')
 let W,H,U,top0 = {}
 function measure() {
   W = document.documentElement.clientWidth; H = $('#today .scene').offsetHeight; U = dial.offsetWidth/42
   for(const id of ['today','muscles']) top0[id] = [$('#'+id).offsetTop,$('#'+id).offsetHeight-H]
-  scroll()
+  drawHero(); scroll()
 }
 let count = still ? 78 : 0, mouse = [0,0]
 const stacked = matchMedia('(max-aspect-ratio:1/1)'), tall = () => stacked.matches
-function drawHero(y) {
-  // with reduced motion the dial stays where it is and the phone follows it
-  const p = clamp(y/top0.today[1]), a = still ? 0 : ease(p/.42), size = dial.offsetWidth, m = tall()
-  const cx = mix(m?W/2:W/2+U*22,W/2,a), cy = mix(m?H*.75:H*.5,H*(m?.38:.5),a), k = mix(m?.95:1,m?1.7:1.75,a)
-  dial.style.transform = `translate(${cx-size/2+mouse[0]*(1-a)*U*.6}px,${cy-size/2+mouse[1]*(1-a)*U*.6}px) scale(${k})`
-  dial.style.opacity = 1-.84*ease((p-.1)/.3)
-  reading.style.opacity = 1-ease(p/.12); $('.reading em').style.opacity = $('.reading small').style.opacity = clamp((count-60)/18)
-  intro.style.opacity = 1-ease(p/.14); intro.style.visibility = p>.15 ? 'hidden' : ''
-  aura.style.opacity = ease(p/.42)
-  hor.style.transform = `translateY(${a*30}svh) rotate(${11-a*8}deg)`
-  // Apple: the iPhone stands still and nothing enters or leaves its screen. It only fades in, the cards light up beside it.
-  phone.style.opacity = ease((p-.14)/.18)
-  lifts.forEach((l,i) => {
-    const e = ease((p-(m?[.3,.62]:[.38,.52])[i])/.16)*(m && !i ? 1-ease((p-.52)/.1) : 1), w = l.offsetWidth, h = l.offsetHeight
-    const x = m ? W/2-w/2 : W/2+(i ? 1 : -1)*(phone.offsetWidth/2+U*6+w/2)-w/2
-    l.style.opacity = e; l.style.transform = `translate(${x}px,${(m ? H*.73 : H*.5-h/2)+(1-e)*U*3}px)`
+// The hours stand beside the phone only where there is room, otherwise under it.
+const narrow = matchMedia('(max-aspect-ratio:157/100)'), under = () => narrow.matches
+const ring = () => under() ? Math.min(W*.4,H*.26) : H*.375
+/* The dial carries its number to the middle and opens like a lens: the phone fades in once the circle
+   is wide enough. Then the circle settles behind the phone and the cards light up. The phone never moves, and nothing
+   enters or leaves its screen (Apple). With reduced motion the dial stays and the phone only fades in.
+   `p` is the place in the film. */
+let film = 0
+function drawHero() {
+  const p = film, size = dial.offsetWidth, m = tall()
+  const settled = ring()/(size*.3512), go = still ? 0 : ease(p/.17), open = still ? 0 : ease((p-.16)/.22), rest = ease((p-.37)/.15)
+  const inner = size*.3512, corner = Math.hypot(phone.offsetWidth,phone.offsetHeight)/2+4
+  const from = m?.95:1, end = m?1.7:1.75, k = mix(mix(from,Math.max(end,corner/inner),open),still?from:settled,rest)
+  const cx = mix(m?W/2:W/2+U*22,W/2,go), cy = mix(m?H*.75:H*.5,H*(under()?.37:.5),go)
+  dial.style.transform = `translate(${cx-size/2+mouse[0]*(1-go)*U*.6}px,${cy-size/2+mouse[1]*(1-go)*U*.6}px) scale(${k})`
+  dial.style.opacity = 1-ease(still ? (p-.1)/.3 : (p-.48)/.1)
+  reading.style.opacity = 1-ease(still ? p/.12 : open/.16); $('.reading em').style.opacity = $('.reading small').style.opacity = clamp((count-60)/18)
+  intro.style.opacity = 1-ease(p/.11); intro.style.visibility = p>.12 ? 'hidden' : ''
+  aura.style.opacity = ease((p-.1)/.3)*(1-.8*ease((p-.44)/.2))
+  hor.style.transform = `translateY(${go*30}svh) rotate(${11-go*8}deg)`
+  phone.style.opacity = still ? ease((p-.14)/.18) : ease((open-.5)/.35)
+  lit = ease((p-.44)/.2)
+}
+
+/* The phone runs the real app the way a person uses it: a finger taps a real button, the next screen opens with the app's
+   own move, something changes. Whole screens of the sample day, with the app's own bars; h = height in points of the 1206
+   wide screen. Every hour of the day is one scene. */
+const WAYS = ['today','readiness','training','week','meals','coach','live','sleep','tonight']
+// the long screens that scroll; in a language without them (words.long) the app's plain screens stand in
+const LONG = words.long ? {readiness:[4642,'info',280],sleep:[5790,'ask',138],tonight:[3413,'info',280]} : {}
+// play = [second, screen, how it opens], taps = [second, x, y], ways = where each screen is scrolled: [second, points]
+const DAY = [
+  {hold:words.long?5.6:4.2,play:[[0,'today'],[1.5,'readiness','push']],taps:[[1.15,205,1065]],ways:{readiness:[[2.7,0],[4.3,1330]]}},
+  {hold:3.9,play:[[0,'training'],[1.75,'week','sheet']],taps:[[1.4,1000,1246]],ways:{}},
+  {hold:7.4,play:[[0,'meals'],[1.55,'coach','sheet']],taps:[[1.2,800,303],[4.1,1080,2341]],ways:{}},
+  {hold:7.4,play:[[0,'live']],taps:[[1,600,2424]],ways:{}},
+  {hold:words.long?5.4:4.6,play:[[0,'sleep'],[2.2,'tonight','push']],taps:[[1.85,600,1503]],ways:{sleep:[[-1,2500],[1.35,3190]],tonight:[[3.5,0],[4.7,791]]}},
+]
+const views = {}
+let touch, scene = null, past = null, since = 0
+function build() {
+  const box = document.createElement('div'); box.className = 'reel'; box.ariaHidden = 'true'
+  const pic = (name,x,y,w) => { const i = new Image(); i.alt = ''; i.src = words.reel+name+'.webp?v='+words.v; i.style.cssText = `left:calc(var(--p)*${x});top:calc(var(--p)*${y});width:calc(var(--p)*${w})`; return i }
+  for(const name of WAYS) {
+    const v = document.createElement('div'), s = views[name] = {el:v}; v.className = 'view'; box.append(v)
+    if(name==='live') { v.append(...all('#training .live .screen > :is(img,.pause)').map(e => e.cloneNode(true))); v.querySelectorAll('img').forEach(i => { i.loading = 'eager'; i.decoding = 'sync'; i.alt = '' }); continue }
+    if(name==='coach') {
+      const c = words.talk, talk = document.createElement('div'); talk.className = 'talk'
+      s.old = pic('coach-old',0,372-c.by,1206); s.q = pic('coach-q',0,c.q,1206); s.a = pic('coach-a',0,c.a,1206); talk.append(s.old,s.q,s.a)
+      s.ph = pic('coach-ph',c.ph[0],2290,c.ph[1]); s.type = pic('coach-type',c.ph[0]+6,2298,c.type); s.type.className = 'ink'
+      v.append(pic('coach',0,0,1206),talk,s.ph,s.type); continue
+    }
+    const long = pic(name,0,0,1206), [h,right,w] = LONG[name]||[]
+    v.append(long)
+    if(name==='today') long.src = $('#today .screen > img').src
+    if(!h) continue
+    long.className = 'long'; s.long = long; s.h = h; s.veil = document.createElement('i'); s.veil.className = 'veil'; s.name = pic('t-'+name,420,225,370)
+    v.append(s.veil,s.name,pic('back',59,203,137),pic(right,1148-w,203,w),pic('status',120,70,1010))
+  }
+  touch = document.createElement('i'); touch.className = 'touch'; box.append(touch)
+  $('#today .screen').append(box)
+}
+const glide = k => k<.5 ? 4*k*k*k : 1-(2-2*k)**3/2
+const along = (way,t) => { if(!way) return 0; if(t<=way[0][0]) return way[0][1]; const n = way.findIndex(k => k[0]>t); if(n<0) return way.at(-1)[1]; const [a,x] = way[n-1], [b,y] = way[n]; return mix(x,y,glide((t-a)/(b-a))) }
+function put(s,y) {
+  if(!s.long) return
+  s.long.style.transform = `translateY(${-y/s.h*100}%)`
+  s.veil.style.opacity = ease(y/220)*.97; s.name.style.opacity = ease((y-200)/160)
+}
+const rest = (e,left) => { e.style.setProperty('--p',1-left/90); e.style.setProperty('--row',left>5 ? Math.max(0,Math.min(8,Math.floor((90-left)/9.5))) : 14-Math.max(1,Math.ceil(left))) }
+// The coach: the question is typed, sent and answered line by line. All of it is cut from the app's own chat.
+function talk(s,t) {
+  const LINES = words.talk.lines
+  const typed = clamp((t-2.35)/1.5), sent = t>4.2, up = glide(clamp((t-4.2)/.5)), say = clamp((t-5.1)/1.9)*LINES.reduce((n,l) => n+l[1],0)
+  s.ph.style.opacity = !sent && typed>0 ? 0 : 1
+  s.type.style.opacity = sent ? 0 : 1; s.type.style.clipPath = `inset(0 ${100-Math.round(typed*28)/28*100}% 0 0)`
+  s.old.style.transform = `translateY(${(1-up)*words.talk.by/words.talk.old*100}%)`
+  s.q.style.opacity = clamp((t-4.25)/.25); s.q.style.transform = `translateY(${(1-up)*300}%)`
+  s.a.style.opacity = t>4.9 ? 1 : 0
+  let n = 0, left = say; while(n<2 && left>LINES[n][1]) left -= LINES[n++][1]
+  const top = (n ? LINES[n-1][0] : 0)*100, low = LINES[n][0]*100, x = (left+40)/1206*100
+  s.a.style.clipPath = t>7 ? '' : say ? `polygon(0 0,100% 0,100% ${top}%,${x}% ${top}%,${x}% ${low}%,0 ${low}%)` : 'inset(0 88% 83% 0)'
+}
+// The set is ticked, the rest winds quickly to its last five seconds and those run in real time.
+function lift(s,t) {
+  const [, pause, next] = s.el.children, left = t<2.5 ? 90-85*ease((t-1.2)/1.3) : Math.max(0,7.5-t)
+  pause.style.opacity = t>1.15 ? 1 : 0; next.style.opacity = t>7.5 ? 1 : 0; rest(pause,left)
+}
+function enact(n,t) {
+  const {play:list,taps,ways} = DAY[n]
+  let i = list.length-1; while(i && list[i][0]>t) i--
+  const [from,name,how] = list[i], k = how ? 1-(1-clamp((t-from)/.62))**4 : 1, out = []
+  if(i && k<1) { const u = list[i-1][1]; out.push(u); views[u].el.style.transform = how==='push' ? `translateX(${-28*k}%)` : `scale(${1-.05*k})`; views[u].el.style.filter = `brightness(${1-.14*k})`; put(views[u],along(ways[u],t)) }
+  const v = views[name]; out.push(name)
+  v.el.style.transform = k<1 ? (how==='push' ? `translateX(${100-100*k}%)` : `translateY(${100-100*k}%)`) : ''; v.el.style.filter = ''
+  put(v,along(ways[name],t)); if(name==='coach') talk(v,t); if(name==='live') lift(v,t)
+  const tap = taps.find(([a]) => t>a-.5 && t<a+.5)
+  if(tap) { const d = t-tap[0], on = d<0 ? ease((d+.5)/.3) : 1-ease(d/.45); touch.style.opacity = on; touch.style.transform = `translate(calc(var(--p)*${tap[1]} - 50%),calc(var(--p)*${tap[2]} - 50%)) scale(${d<0 ? 1.35-.35*ease((d+.5)/.4) : 1+.8*ease(d/.45)})` }
+  else touch.style.opacity = 0
+  return out
+}
+// its pictures are ready before an hour comes
+const soon = n => DAY[n].play.forEach(([,v]) => views[v].el.querySelectorAll('img').forEach(i => i.decode().catch(() => {})))
+// one hour passes softly into the next
+function run(n,t,at) {
+  if(scene!==n) { past = scene===null || still ? null : [scene,at]; scene = n; since = t; soon(n); soon((n+1)%DAY.length) }
+  const k = past ? ease((t-since)/.38) : 1, under = past && k<1 ? enact(past[0],past[1]+t-since) : [], over = enact(n,still ? DAY[n].hold : t-since)
+  if(k>=1) past = null
+  for(const v in views) { const a = over.indexOf(v), b = under.indexOf(v), e = views[v].el; e.style.visibility = a<0 && b<0 ? 'hidden' : 'visible'; e.style.zIndex = a<0 ? 1+b : 5+a; e.style.opacity = a<0 ? 1 : k }
+}
+
+/* One day goes round the dial: midnight at the bottom, noon at the top. The light walks it by itself, and at each hour of
+   the sample day the app opens what it has for that hour. */
+const HOURS = words.hours, WALK = 1.25, ENDS = DAY.reduce((l,d) => [...l,(l.at(-1)||0)+d.hold+WALK],[])
+const clock = $('.clock'), g = clock.getContext('2d'), glow = $('.glow'), signs = all('.hour')
+// the colour of the light through the day
+const SKY = [[0,[92,82,214]],[5.5,[124,96,235]],[7,[255,164,104]],[9.5,[255,206,120]],[12.5,[222,246,140]],[15.5,[84,224,200]],[17.5,[255,128,92]],[20,[214,92,170]],[22.2,[122,104,255]],[24,[92,82,214]]]
+const sky = h => { const n = SKY.findIndex(k => k[0]>h), [a,x] = SKY[n-1], [b,y] = SKY[n], k = (h-a)/(b-a); return x.map((v,i) => Math.round(mix(v,y[i],k))) }
+const turnOf = h => (h/24)*Math.PI*2+Math.PI/2
+let lit = 0, first = null
+function drawDay(t) {
+  if(!touch) return
+  $('.note').style.opacity = lit; halt.style.opacity = still ? 0 : lit; halt.style.visibility = still || lit<=0 ? 'hidden' : 'visible'
+  if(lit<=0) { first = null; scene = null; run(0,t,0); clock.style.opacity = glow.style.opacity = 0; signs.forEach(s => { s.style.visibility = 'hidden' }); return }
+  if(first===null) { first = t; scene = null }
+  const m = under(), n = HOURS.length, one = ENDS.at(-1), time = t-first, lap = Math.floor(time/one), i = ENDS.findIndex(e => e>time%one), HOLD = DAY[i].hold, at = time%one-(ENDS[i-1]||0)
+  const from = HOURS[i], to = HOURS[(i+1)%n]+(i===n-1 ? 24 : 0), go = ease((at-HOLD)/WALK), hour = mix(from,to,go), h = hour%24
+  run(go>.5 ? (i+1)%n : i,t,at)
+  const cx = W/2, cy = H*(m?.37:.5), inner = ring(), size = m ? inner*.21 : H*.09, c = sky(h), a = turnOf(h)
+  glow.style.opacity = lit*.95; glow.style.setProperty('--c',`rgb(${c})`)
+  glow.style.transform = `translate(${cx+Math.cos(a)*inner*.8-glow.offsetWidth/2}px,${cy+Math.sin(a)*inner*.8-glow.offsetHeight/2}px)`
+  clock.style.opacity = lit
+  const d = Math.min(devicePixelRatio||1,2,2600/W), w = Math.round(W*d), hh = Math.round(H*d)
+  if(clock.width!==w || clock.height!==hh) { clock.width = w; clock.height = hh }
+  g.setTransform(d,0,0,d,0,0); g.clearRect(0,0,W,H); g.lineCap = 'round'
+  // 288 rays, five minutes each; the night just slept stays lit
+  for(let k=0;k<288;k++) {
+    const q = k/12, r = turnOf(q), gap = Math.min(Math.abs(q-h),24-Math.abs(q-h)), near = Math.exp(-gap*gap/1.1), past = q<=h, slept = q<7.03 || q>23.55
+    const mark = HOURS.some(x => Math.abs(x-q)<.043), l = size*(.62+.38*near)+(mark ? size*.22 : 0), lum = Math.max(near,past ? .72 : .2,slept ? .6 : 0,mark ? .9 : 0)
+    g.globalAlpha = lum; g.strokeStyle = `rgb(${sky(q)})`; g.lineWidth = (mark ? 1.7 : 1)*inner*.0105+near*inner*.004
+    const x = Math.cos(r), y = Math.sin(r); g.beginPath(); g.moveTo(cx+x*inner,cy+y*inner); g.lineTo(cx+x*(inner+l),cy+y*(inner+l)); g.stroke()
+  }
+  // the light itself
+  g.globalAlpha = 1; const lx = cx+Math.cos(a)*(inner+size*1.08), ly = cy+Math.sin(a)*(inner+size*1.08), s = size*.17
+  const halo = g.createRadialGradient(lx,ly,0,lx,ly,s*5); halo.addColorStop(0,'#fff'); halo.addColorStop(.2,`rgba(${c},.95)`); halo.addColorStop(1,`rgba(${c},0)`)
+  g.fillStyle = halo; g.beginPath(); g.arc(lx,ly,s*5,0,7); g.fill(); g.fillStyle = '#fffdf2'; g.beginPath(); g.arc(lx,ly,s,0,7); g.fill()
+  // each hour is written where it lies on the dial
+  signs.forEach((e,k) => {
+    const o = lit*(k===i ? (1-ease((at-HOLD)/.4)) : k===(i+1)%n ? ease((at-HOLD-.65)/.6) : 0)
+    e.style.opacity = o; e.style.visibility = o ? 'visible' : 'hidden'
+    if(!o) return
+    const r = turnOf(HOURS[k]), left = Math.cos(r)<0, out2 = inner+size*1.65, y = [-.03,-.26,-.36,-.02,.3][k]*H, close = Math.max(0,Math.abs(y)-e.offsetHeight/2), reach = Math.max(inner*.62,Math.sqrt(Math.max(0,out2*out2-close*close)))+U*1.6
+    e.style.maxWidth = m ? '' : W/2-reach-24+'px'; const ew = e.offsetWidth, eh = e.offsetHeight
+    e.classList.toggle('l',left); e.style.setProperty('--c',`rgb(${sky(HOURS[k])})`)
+    e.style.transform = m ? `translate(${cx-ew/2}px,${H*.705}px)` : `translate(${left ? cx-reach-ew : cx+reach}px,${clamp(cy+y-eh/2,H*.06,H*.94-eh)}px)`
   })
 }
+// The screens wait for the page itself; until they come, the phone shows the plain Today.
+const ready = () => { build(); scroll() }
+if(document.readyState==='complete') setTimeout(ready); else addEventListener('load',ready)
+// The day can be stopped. With reduced motion nothing plays: scrolling turns the hours one by one.
+const halt = $('.halt'); let halted = false, dayTime = 0, ticked = 0, drawn = ''
+halt.onclick = () => { halted = !halted; halt.ariaPressed = halted; halt.classList.toggle('off',halted) }
+if(!still) always.push(t => { const dt = Math.min(.1,t-ticked); ticked = t; if(!halted) dayTime += dt
+  const now = [halted,film,W,H].join(); if(scrollY<top0.today[1]+H && !(halted && now===drawn)) { drawn = now; drawDay(dayTime) } })
+
+
+// The first turn of the wheel starts the film and it plays by itself, in the same tempo for everyone. Back at the top it runs back.
+let play = false, filmed = 0
+function hero(y) {
+  play = y>(play ? .01 : .02)*H
+  if(still) { film = clamp(y/H*.9); drawHero(); first = lit>0 ? 0 : null; drawDay(lit>0 ? ENDS[Math.floor(clamp((y/H-.6)/1)*4.99)]-WALK-.01 : 0) }
+}
+if(!still) always.push(t => {
+  const dt = Math.min(.05,t-filmed), a = clamp(film+(play ? dt/4.6 : -dt/2.6),0,.72)
+  filmed = t
+  if(a!==film) { film = a; drawHero() }
+})
 if(!still) {
   const t0 = now()
   always.push(() => {
     if(count===78) return
     const k = out((now()-t0-250)/1500); count = Math.round(78*k); score.textContent = count
-    $('.lit').style.setProperty('--a',(-4+290*k)+'deg'); drawHero(scrollY)
+    $('.lit').style.setProperty('--a',(-4+290*k)+'deg'); drawHero()
   })
-  addEventListener('pointermove',e => { mouse = [e.clientX/W-.5,e.clientY/H-.5]; if(scrollY<H) queue() },{passive:true})
+  addEventListener('pointermove',e => { mouse = [e.clientX/W-.5,e.clientY/H-.5]; if(scrollY<H) drawHero() },{passive:true})
 }
 
 /* 2. The week. */
@@ -168,13 +328,10 @@ when.forEach((b,i) => b.onclick = () => scrollTo({top:top0.muscles[0]+top0.muscl
 /* 5. The real training mode: tap Set done, the rest winds quickly to its last five seconds, those run in real time, then set 3.
    The figures are cut from the app's own screens (scripts/site-home-pictures.py), rows 0 to 8 = 1:29 to 0:09, rows 9 to 13 = 0:05 to 0:01. */
 {
-  const wind = 1.5, pause = $('.pause'), next = $('#training .live .screen > img:last-child'), btn = $('.done'), cue = $('.cue'), again = $('.again')
+  const wind = 1.5, pause = $('#training .pause'), next = $('#training .live .screen > img:last-child'), btn = $('.done'), cue = $('.cue'), again = $('.again')
   let from = null, keys = false
   const layer = n => { pause.style.opacity = n>0 ? 1 : 0; next.style.opacity = n>1 ? 1 : 0 }
-  const draw = left => {
-    const p = 1-left/90, row = left>5 ? Math.max(0,Math.min(8,Math.floor((90-left)/9.5))) : 14-Math.max(1,Math.ceil(left))
-    pause.style.setProperty('--p',p); pause.style.setProperty('--row',row)
-  }
+  const draw = left => rest(pause,left)
   const reset = () => { from = null; layer(0); btn.hidden = false; again.style.visibility = 'hidden'; cue.textContent = words.gym[0] }
   btn.onclick = () => { keys = btn.matches(':focus-visible'); cue.ariaLive = 'polite'; from = now(); draw(90); layer(1); btn.hidden = true; again.style.visibility = 'hidden'; cue.textContent = words.gym[1] }
   again.onclick = () => { reset(); btn.focus({preventScroll:true}) }
@@ -244,11 +401,12 @@ const queue = () => { if(!queued) { queued = true; requestAnimationFrame(scroll)
 function scroll() {
   queued = false
   const y = Math.max(0,scrollY)
-  if(y<=top0.today[1]+H) drawHero(y)
+  hero(y)
   if(Math.abs(y-top0.muscles[0]-top0.muscles[1]/2)<top0.muscles[1]/2+H) drawBody(y)
   bar.classList.toggle('light',lights.some(e => { const r = e.getBoundingClientRect(); return r.top<50 && r.bottom>50 }))
-  bar.classList.toggle('away',y>last && y>H*.3); last = y
+  if(y!==last) bar.classList.toggle('away',y>last && y>H*.02); last = y
 }
-measure(); addEventListener('scroll',queue,{passive:true}); addEventListener('resize',measure); addEventListener('load',measure); document.fonts.ready.then(measure)
+measure(); if(scrollY>H*.5) film = .72
+drawHero(); addEventListener('scroll',queue,{passive:true}); addEventListener('resize',measure); addEventListener('load',measure); document.fonts.ready.then(measure)
 requestAnimationFrame(tick)
 })()
