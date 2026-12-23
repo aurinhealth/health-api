@@ -210,6 +210,8 @@ struct FinishSetupCard: View {
     private func planLink(_ plan: TrainingPlans.Template) -> some View {
         Button { openingPlan = true } label: {
             HStack(spacing: 12) {
+                // As wide as the rows' tick, so the words line up with the goal's at any text size.
+                Image(systemName: "circle").scaledFont(24, weight: .regular).hidden()
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Začni plánem zdarma").font(Typo.bodyStrong).foregroundStyle(Palette.ink)
                     Text(verbatim: plan.name).font(Typo.caption).foregroundStyle(Palette.muted)
@@ -219,8 +221,7 @@ struct FinishSetupCard: View {
                 Spacer(minLength: 8)
                 Image(systemName: "chevron.right").scaledFont(12, weight: .semibold).foregroundStyle(Palette.faint)
             }
-            // Under the goal's words, past its tick (24 pt and the gap).
-            .padding(.leading, 36).padding(.bottom, 10)
+            .padding(.bottom, 10)
             .frame(minHeight: 44)
             .contentShape(Rectangle())
             .accessibilityElement(children: .combine)
