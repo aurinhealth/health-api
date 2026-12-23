@@ -41,6 +41,24 @@ export const coachInstructions = coachInstructionsFor();
 export const coachChatInstructions = (focus, actions) => withFocus(coachInstructionsFor(focus), focus) + (actions ? '\n\n' + actionInstructions() : '');
 // "Jak se počítá připravenost?", "Why is my strain 14?": the lines on how the app computes its numbers.
 const EXPLAIN_ASK=/\b(?:jak|proč|proc|co\s+(?:znamená|je|to)|znamen|počít|pocit|spočít|vypočít|vzor|vysvětl|vysvetl|how|why|what(?:'s|\s+(?:is|does|do))|mean|calculat|comput|formula|explain)/i;
+// "Kde si vypnu, abys viděl můj cyklus?", "Can I chat without you saving it?", "What is new in this version?": the lines on
+// where things are in the app (coach test 2026-12-23: the coach did not know its own app).
+const APP_ASK=new RegExp('(?<!\\p{L})(?:'+[
+  'kde\\s+(?:se|si|to|najdu|najít|v\\s+(?:aplikaci|appce|aurinu))',
+  'where\\s+(?:(?:is|are)\\s+(?:the|my)|(?:do|can)\\s+i\\s+(?:find|turn|switch|see|set|change|cancel|delete))',
+  'kde\\s+(?:nastav|změn|zmen)\\p{L}*|nevid[íi]š\\s+(?:moje|m[ůu]j)|can\\s+you\\s+see\\s+my|tmav\\p{L}*\\s+režim\\p{L}*|dark\\s+mode|nastaven\\p{L}*|settings?|v\\s+(?:aplikaci|appce|aurinu)|in\\s+(?:the|this)\\s+app|in\\s+aurin',
+  '(?:tét[oh]\\p{L}*|nov\\p{L}+|poslední)\\s+verz\\p{L}*|(?:this|new|latest)\\s+(?:version|update)|aktualizac\\p{L}*|co\\s+je\\s+nov\\p{L}*|what(?:[\'’]s|\\s+is)\\s+new|(?:the|last)\\s+update',
+  'vypn\\p{L}*|zapn\\p{L}*|(?:turn|switch)(?:ing)?\\s+(?:\\p{L}+\\s+){0,4}(?:on|off)',
+  'dočasn\\p{L}*\\s+chat\\p{L}*|temporary\\s+chat',
+  '(?:bez|ne)\\s*(?:ulo[žz]|ukl[áa]d)\\p{L}*|ukl[áa]d\\p{L}*\\s+(?:\\p{L}+\\s+){0,2}chat\\p{L}*|without\\s+(?:\\p{L}+\\s+){0,3}(?:sav|stor|remember)\\p{L}*|(?:don[\'’]?t|not|do\\s+you)\\s+(?:save|store)',
+  '(?:pamatuješ|pamatujes|v[íi]š|v[íi]d[íi]š|v[íi]d[íi])\\s+(?:o\\s+mn[ěe]|moje|m[ůu]j)|(?:o\\s+mn[ěe])\\s+(?:pamatuješ|v[íi]š)|abys\\s+(?:\\p{L}+\\s+)?vid[ěe]l|(?:remember|know)\\s+about\\s+me|who\\s+(?:can\\s+)?sees?',
+  '(?:kolik|how\\s+many)\\s+(?:\\p{L}+\\s+){0,2}(?:zpráv|zprav|messages?)|limit\\p{L}*\\s+(?:zpráv|zprav|ai|chat\\p{L}*)|(?:message|ai|chat)\\s+limits?',
+  '(?:sma[žz]|zru[šs]|st[áa]hn)\\p{L}*\\s+(?:\\p{L}+\\s+){0,2}(?:účet|ucet|data|p[řr]edplatn\\p{L}*)|(?:delete|download|export|cancel)\\s+(?:\\p{L}+\\s+){0,2}(?:account|data|subscription|pro)|export\\p{L}*|p[řr]edplatn\\p{L}*|subscription',
+  '(?:pošl|posl|send)\\p{L}*\\s+(?:\\p{L}+\\s+){0,4}(?:doktor|lékař|lekar|doctor)\\p{L}*',
+  'ozvi\\s+se|bud[íi]k\\p{L}*|vzbu[ďd]\\p{L}*|alarms?|wake\\s+me|remind\\s+me|p[řr]ipome[ňn]\\p{L}*|oznámen\\p{L}*|oznamen\\p{L}*|notifications?',
+  'jednotk\\p{L}*|(?:change|switch)\\s+(?:\\p{L}+\\s+){0,2}(?:units|language)|(?:změn|zmen|přepn|prepn)\\p{L}*\\s+(?:\\p{L}+\\s+){0,2}jazyk\\p{L}*',
+  'nahl[áa]s\\p{L}*|report\\s+a\\s+(?:bug|problem)|propoj\\p{L}*|p[řr]ipoj\\p{L}*|connect\\s+(?:my|to|a)',
+].join('|')+')(?!\\p{L})','iu');
 // When each marked line goes along: the data has it (before the data, cached
 // with it) or the message needs it (after the data, never cached).
 export const COACH_EXTRA_LINES={
@@ -51,6 +69,7 @@ export const COACH_EXTRA_LINES={
   journal:{when:({context})=>Boolean(context?.journal)},
   library:{late:true,when:({context})=>Boolean(context?.workoutLibraryRecommendations?.length)},
   photo:{late:true,when:({image})=>Boolean(image)},
+  app:{late:true,when:({message})=>APP_ASK.test(String(message||''))},
   explain:{late:true,when:({context,message})=>context?.appContext?.subject?.kind==='metric'||EXPLAIN_ASK.test(String(message||''))}
 };
 // The same words split for the cache: the part every athlete of the sport and
