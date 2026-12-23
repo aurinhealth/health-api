@@ -3881,6 +3881,7 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
         onProgress(L('Připravuji náhled tréninku…', 'Preparing the workout preview…'));
         if(gymCards.length>1&&gymCards.includes(a))a.block={gymDays:gymCards.filter(x=>x!==a).map(x=>x.date),weekSessions:gymCards.filter(x=>x!==a&&x.preview?.plan?.rows).map(x=>({date:x.date,rows:x.preview.plan.rows}))};
         a.preview=await workoutPreview(env,ctx,a).catch(error=>{console.error('Workout preview failed',error.message);return null;});
+        if(a.preview)a.preview.strain=proposalStrain(a,a.preview.workout);
         delete a.block;
       }
       // A proposed plan carries what its card shows: the weeks with their time,
@@ -5357,6 +5358,7 @@ async function adjustCoachDraft(env,ctx,row,draft,body){
     if(next.sport==='gym'&&!next.trim&&['easier','harder'].includes(chip))next.preview=await scaledGymPreview(env,a.preview,next.loadStep-(a.loadStep||0));
     else{
       next.preview=await workoutPreview(env,ctx,next);
+      next.preview.strain=proposalStrain(next,next.preview.workout);
       if(next.sport==='gym'&&!next.trim&&next.loadStep)next.preview=await scaledGymPreview(env,next.preview,next.loadStep);
       if(!previewFollows(chip,a,next))throw new Error(chip==='harder'?L('Těžší trénink pro tenhle den generátor nepřipravil.', 'The generator didn\'t prepare a harder session for this day.'):L('Lehčí trénink se nepodařilo připravit.', 'Could not prepare an easier session.'));
     }
@@ -5391,12 +5393,7 @@ async function scaledGymPreview(env,preview,step){
   const ins=await env.DB.prepare('INSERT INTO coach_inbox(user_id,channel,message,draft_json) VALUES(?,?,?,?)').bind(env.USER_ID,'gym',L('Úprava návrhu kouče','Coach proposal changed'),JSON.stringify({...gym,plan:{...gym.plan,rows}})).run();
   return {...preview,draftId:ins.meta?.last_row_id,plan:{...preview.plan,rows:scaleGymRows(preview.plan.rows,step)}};
 }
-// A proposed workout as its card shows it, with its own strain (0 to 21) beside it.
 async function workoutPreview(env,ctx,a){
-  const preview=await buildWorkoutPreview(env,ctx,a),strain=proposalStrain(a,preview.workout);
-  return strain?{...preview,strain}:preview;
-}
-async function buildWorkoutPreview(env,ctx,a){
   // The day's own plan shortened (coach-actions.js): its rows as they will be saved.
   if(a.sport==='gym'&&a.trim){
     const rows=a.trim.values.slice(a.trim.values.findIndex(r=>r?.[0]==='Typ'&&r?.[1]==='Cvik')+1).filter(r=>r?.[1]);

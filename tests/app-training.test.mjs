@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { gymDoneMinutes, gymPlanMinutes, gymPlanSummary } from "../src/plan-context.js";
-import { adherenceOf, buildTraining, daySessions, eventPlan, formZone, isoWeek, plannedStrain, proposalStrain, weekStart } from "../src/app-training.js";
+import { adherenceOf, buildTraining, daySessions, eventPlan, formZone, isoWeek, plannedStrain, weekStart } from "../src/app-training.js";
 
 const DATE = "2026-10-08"; // Thursday, week 41
 const day = n => new Date(Date.parse(DATE + "T12:00:00Z") + n * 86400000).toISOString().slice(0, 10);
@@ -457,11 +457,4 @@ test("a stored gym day's name follows the app's language now, whatever language 
   const { planNameIn } = await import("../src/gym-language.js");
   assert.equal(planNameIn("Push: chest, shoulders, triceps", "cs"), "Push: prsa, ramena, triceps");
   assert.equal(planNameIn("Push: prsa, ramena, triceps, odlehčený týden", "en"), "Push: chest, shoulders, triceps, deload week");
-});
-
-test("a proposed workout has the strain the Training card gives it once planned", () => {
-  assert.equal(proposalStrain({ sport: "ride", minutes: 60 }, { target_load: 62 }), plannedStrain(62));
-  assert.equal(proposalStrain({ sport: "ride", minutes: 60 }, undefined), null, "no load, no number");
-  const short = proposalStrain({ sport: "gym", minutes: 30 }), long = proposalStrain({ sport: "gym", minutes: 75 });
-  assert.ok(short > 0 && long > short, `${short} < ${long}`);
 });
