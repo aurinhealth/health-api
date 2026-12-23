@@ -13,7 +13,12 @@ enum SettingsBackup {
         "appearance", Units.key, L10n.key,
         "restSets", "restExercises", GymSignals.vibrationKey, GymSignals.soundKey, GymSignals.countdownKey,
         GymDayParts.storageKey,
-        "libraryIndoor", "libraryPresetsRide", "libraryPresetsRun", "libraryToleranceRide", "libraryToleranceRun",
+        // The gym's machines, set by hand for each exercise: pounds, the bar and its pegs,
+        // stack or plates, the stack's steps, both sides, "Not sure" about the cable.
+        LiftUnits.key, "plateBars", "platePegs", "machineUses", "weightStacks", "sidesBoth", "cableNotSure",
+        "gym.keepScreenOn",
+        "libraryIndoor", "libraryPresetsRide", "libraryPresetsRun", "libraryPresetsSwim", "libraryPresetsGym",
+        "libraryToleranceRide", "libraryToleranceRun", "libraryToleranceSwim", "libraryHiddenSports",
         "writeIntervals", "writeWahoo", "weekPlan.mode", "calendarMode", "favoriteActivityTypes",
         "plusMenu.layout", PlusItem.storageKey, QuickAction.storageKey,
         "foodListOrder", DrinkPrefs.favoritesKey, DrinkPrefs.shelfKey, DrinkPrefs.glassKey,

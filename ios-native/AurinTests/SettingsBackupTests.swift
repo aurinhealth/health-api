@@ -45,6 +45,35 @@ final class SettingsBackupTests: XCTestCase {
         XCTAssertNil(to.string(forKey: "push.sentToken"))
     }
 
+    /// The machines set by hand in the gym come back on a new iPhone, and the
+    /// next account on this phone does not get them (iCloud review 2026-12-23).
+    func testTheGymsMachinesAreKept() throws {
+        let from = try XCTUnwrap(UserDefaults(suiteName: "SettingsBackupTests.gymFrom"))
+        let to = try XCTUnwrap(UserDefaults(suiteName: "SettingsBackupTests.gymTo"))
+        for (suite, defaults) in [("SettingsBackupTests.gymFrom", from), ("SettingsBackupTests.gymTo", to)] {
+            defaults.removePersistentDomain(forName: suite)
+            addTeardownBlock { defaults.removePersistentDomain(forName: suite) }
+        }
+        from.set(["gym1|Seated Cable Row|lb": [15.0, 2.5, 10, 2]], forKey: "weightStacks")
+        from.set(["gym1|Seated Cable Row": true], forKey: "machineUses")
+        from.set(["Leg Press": "machine"], forKey: "plateBars")
+        from.set(["T-Bar Row": 1], forKey: "platePegs")
+        from.set(["Seated Cable Row"], forKey: LiftUnits.key)
+        from.set(["Single-Arm Cable Row"], forKey: "sidesBoth")
+        let data = try PropertyListSerialization.data(fromPropertyList: SettingsBackup.current(from), format: .binary, options: 0)
+        let back = try XCTUnwrap(PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any])
+        SettingsBackup.apply(back, to: to)
+        XCTAssertEqual(to.dictionary(forKey: "weightStacks") as? [String: [Double]], ["gym1|Seated Cable Row|lb": [15, 2.5, 10, 2]])
+        XCTAssertEqual(to.dictionary(forKey: "machineUses") as? [String: Bool], ["gym1|Seated Cable Row": true])
+        XCTAssertEqual(to.dictionary(forKey: "plateBars") as? [String: String], ["Leg Press": "machine"])
+        XCTAssertEqual(to.dictionary(forKey: "platePegs") as? [String: Int], ["T-Bar Row": 1])
+        XCTAssertEqual(to.stringArray(forKey: LiftUnits.key), ["Seated Cable Row"])
+        XCTAssertEqual(to.stringArray(forKey: "sidesBoth"), ["Single-Arm Cable Row"])
+        SettingsBackup.forget(to)
+        XCTAssertNil(to.object(forKey: "weightStacks"))
+        XCTAssertNil(to.object(forKey: LiftUnits.key))
+    }
+
     /// Signing out: the next account on this phone starts without them (app review 2026-12-18, N6).
     func testSigningOutForgetsTheSettings() throws {
         let suite = "SettingsBackupTests.forget"
