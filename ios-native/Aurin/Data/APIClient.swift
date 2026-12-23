@@ -146,8 +146,7 @@ final class APIClient: @unchecked Sendable {
     /// doesn't remember (src/assistant-chats.js). `reply`: the coach message whose
     /// question chip `message` is (src/coach-questions.js), a free answer.
     func askCoach(_ message: String, chatId: Int?, view: String, date: String? = nil, image: String? = nil, appContext: JSONObject? = nil, ghost: Bool = false, reply: Int? = nil) -> AsyncThrowingStream<AssistantEvent, Error> {
-        FirstDays.mark(FirstDays.coachKey)
-        return AsyncThrowingStream { continuation in
+        AsyncThrowingStream { continuation in
             let task = Task {
                 do {
                     var request = makeRequest("/app/api/assistant", method: "POST")
@@ -169,7 +168,9 @@ final class APIClient: @unchecked Sendable {
                         var data = Data()
                         for try await byte in bytes { data.append(byte) }
                         try check(response, data)
-                        continuation.yield(.done(try decoder.decode(AssistantResult.self, from: data)))
+                        let result = try decoder.decode(AssistantResult.self, from: data)
+                        FirstDays.mark(FirstDays.coachKey)
+                        continuation.yield(.done(result))
                         continuation.finish()
                         return
                     }
@@ -186,8 +187,10 @@ final class APIClient: @unchecked Sendable {
                                let decoded = try? decoder.decode(CoachStep.self, from: data) { continuation.yield(.step(decoded)) }
                         case "error": throw APIError.message(object["message"] as? String ?? L10n.tr("Kouč teď neodpověděl."))
                         case "done":
-                            let result = try JSONSerialization.data(withJSONObject: object["result"] ?? [:])
-                            continuation.yield(.done(try decoder.decode(AssistantResult.self, from: result)))
+                            let data = try JSONSerialization.data(withJSONObject: object["result"] ?? [:])
+                            let result = try decoder.decode(AssistantResult.self, from: data)
+                            FirstDays.mark(FirstDays.coachKey)
+                            continuation.yield(.done(result))
                             finished = true
                         default: break
                         }
@@ -272,7 +275,9 @@ final class APIClient: @unchecked Sendable {
         var body: JSONObject = ["intent": .string(intent), "ghost": .bool(ghost)]
         if let range { body["range"] = .string(range) }
         if let chatId { body["chatId"] = .number(Double(chatId)) }
-        return try await send("/app/api/assistant/data-answer", method: "POST", body: body)
+        let answer: DataAnswer = try await send("/app/api/assistant/data-answer", method: "POST", body: body)
+        if answer.card != nil { FirstDays.mark(FirstDays.coachKey) }
+        return answer
     }
 
     func deleteChat(id: Int) async throws {
