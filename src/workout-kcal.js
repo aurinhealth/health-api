@@ -81,11 +81,34 @@ export function personalRates(sessions = []) {
 // kcal per hour for a planned workout: { type, name, cycling, tags, trainer,
 // durationHours, tss, intensityFactor }. Own effort median, else the own median of
 // the kind shifted by the effort's share, else the body-weight estimate.
-export function plannedKcalPerHour(workout = {}, rates = null, weightKg = null) {
+//
+// Before all that, for a workout still ahead (`thresholds`: { ftp, runPace } the athlete set, never an
+// estimate): a ride by its planned power, IF x FTP x 3.6 (1 kJ of work costs about 1 kcal), a run by its
+// weight and pace, 1 kcal per kg per km (Margaria 1963). Petr 2026-12-23.
+const RIDE_IF = { easy: .65, moderate: .75, hard: .8 }, RUN_IF = { easy: .78, moderate: .85, hard: .9 };
+function plannedIntensity({ intensityFactor, tss, durationHours } = {}) {
+  let f = Number(intensityFactor);
+  if (f > 3) f /= 100;
+  if (!(f > .3 && f < 1.3) && Number(tss) > 0 && Number(durationHours) > 0) f = Math.sqrt(Number(tss) / (100 * Number(durationHours)));
+  return f > .3 && f < 1.3 ? f : null;
+}
+function byThresholds(workout, kind, effort, own, kg, { ftp = null, runPace = null } = {}) {
+  const f = plannedIntensity(workout);
+  if (baseKind(kind) === "ride" && Number(ftp) >= 50 && Number(ftp) <= 600 && (f || !own)) return (f || RIDE_IF[effort]) * Number(ftp) * 3.6;
+  if (kind === "run" && kg > 0) {
+    const planned = Number(workout.distanceKm) / Number(workout.durationHours), pace = Number(runPace) >= 150 && Number(runPace) <= 600 ? 3600 / Number(runPace) * (f || RUN_IF[effort]) : null;
+    const kmh = planned >= 4 && planned <= 22 ? planned : pace;
+    if (kmh) return kg * kmh;
+  }
+  return null;
+}
+export function plannedKcalPerHour(workout = {}, rates = null, weightKg = null, thresholds = null) {
   const kind = kindOf({ ...workout, type: workout.cycling && !/ride/i.test(workout.type || "") ? "Ride" : workout.type });
   const effort = effortOf({ intensity: workout.intensityFactor, tss: workout.tss, hours: workout.durationHours, name: workout.name });
   const base = BASELINE[baseKind(kind)] || BASELINE.other;
   const own = rates?.[kind] || (kind === "ride_indoor" ? rates?.ride : kind === "ride" ? rates?.ride_indoor : null);
+  const set = thresholds ? byThresholds(workout, kind, effort, own?.[effort] || own?.all, Number(weightKg), thresholds) : null;
+  if (set) return Math.round(set);
   if (own?.[effort]?.kcalPerHour > 0) return own[effort].kcalPerHour;
   if (own?.all?.kcalPerHour > 0) return Math.round(own.all.kcalPerHour * base[effort] / base.moderate);
   const kg = Number(weightKg) > 0 ? Number(weightKg) : 75;

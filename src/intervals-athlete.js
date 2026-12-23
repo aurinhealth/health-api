@@ -43,6 +43,14 @@ async function lastSettings(env, store) {
   try { const hit = await store.match(lastSettingsKey(env)); const list = hit ? await hit.json() : null; return Array.isArray(list) ? list : null; } catch { return null; }
 }
 
+// The FTP and running threshold pace the athlete set, in the app or in Intervals.icu (the settings last
+// read, no call out), for a planned workout's kcal: never the last ride's or an estimated one.
+export async function chosenThresholds(env, { store = globalThis.caches?.default } = {}) {
+  const [own, settings] = await Promise.all([getTrainingProfile(env.DB).catch(() => ({})), env.INTERVALS_API_KEY ? lastSettings(env, store) : null]);
+  const of = type => (settings || []).find(s => (s.types || []).includes(type)), v = n(of("Run")?.threshold_pace);
+  return { ftp: n(own.ftp) || n(of("Ride")?.ftp), runPace: n(own.runThresholdPace) || (v == null ? null : v < 20 ? 1000 / v : v) };
+}
+
 export async function athleteThresholds(env, fetchImpl = intervalsReads(env), { store = globalThis.caches?.default } = {}) {
   // Where each threshold came from, for Nastavení → Zóny (thresholdNotes).
   const sources = {};

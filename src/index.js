@@ -15,6 +15,8 @@ import { recipesOn } from "./recipes.js";
 import { fuelDay, keepsFood, dayBefore, eveningsKept, profileRaceSession, carbLoadPlan } from "./fuel-day.js";
 import { deficitStop, planFloor } from "./deficit-guard.js";
 import { plannedKcalPerHour } from "./workout-kcal.js";
+import { chosenThresholds } from "./intervals-athlete.js";
+import { effectiveAthleteState } from "./athlete-state.js";
 import { rideCarbsPerHour as rideCarbsPerHourFor, preRideCarbsGrams } from "./nutrition-intelligence.js";
 import { d1WeightTrend } from "./strength-context.js";
 import { loadEffectiveProfile } from "./profile-suggestions.js";
@@ -1818,6 +1820,7 @@ function plannedWorkoutInfo(
     tags: Array.isArray(payload.tags) ? payload.tags : null,
     trainer: payload.trainer ?? null,
     intensityFactor: payload.icu_intensity ?? null,
+    distanceKm: Number(payload.distance) > 0 ? Number(payload.distance) / 1000 : null,
     cycling
   };
 }
@@ -2028,11 +2031,15 @@ export async function daysKeepingFood(env, dates, profile = null) {
   return new Set(dates.filter(date => keepsFood(on(date, 0), on(date, 1), { later: on(date, 2), yesterday: on(date, -1) })));
 }
 
-// The coach's memories, for a pregnancy (deficit-guard.js); none when unread.
-async function coachMemories(env) {
-  const row = await env.DB.prepare("SELECT json_extract(state_json,'$.memories') AS m FROM athlete_state WHERE user_id=?").bind(env.USER_ID).first().catch(() => null);
-  try { const m = JSON.parse(row?.m || "[]"); return Array.isArray(m) ? m : []; } catch { return []; }
+// The athlete's state as saved, for the day's target: ill or not, and the coach's memories; {} when unread.
+async function savedState(env) {
+  try {
+    const row = await env.DB.prepare("SELECT state_json FROM athlete_state WHERE user_id=?").bind(env.USER_ID).first();
+    return JSON.parse(row?.state_json || "{}") || {};
+  } catch { return {}; }
 }
+// Ill (status Nemoc) on the date: from the day it was set until the day it ends.
+const sickOn = (state, date) => state.status === "sick" && !(state.changedAt && date < localDate(state.changedAt)) && effectiveAthleteState(state, date).status === "sick";
 // The kcal eaten on each of the n days before the date that has food logged;
 // a day with nothing logged is left out (deficit-guard.js counts logged days only).
 // null when they could not be read.
@@ -2044,9 +2051,10 @@ export async function loggedKcalRead(env, date, n) {
 const loggedKcalBefore = async (env, date, n) => await loggedKcalRead(env, date, n) || [];
 
 // The two reads the deficit stops need, side by side.
-async function stopInputs(env, date) {
-  const [memories, loggedKcal] = await Promise.all([coachMemories(env), loggedKcalBefore(env, date, 7)]);
-  return { memories, loggedKcal };
+async function stopInputs(env, date, stateLoading) {
+  const [state, loggedKcal] = await Promise.all([stateLoading, loggedKcalBefore(env, date, 7)]);
+  // A pregnancy in the coach's memories stops the deficit (deficit-guard.js).
+  return { memories: Array.isArray(state.memories) ? state.memories : [], loggedKcal };
 }
 
 async function nearbyRideContext(env, date) {
@@ -2119,7 +2127,8 @@ async function energyForDate(env, date) {
   // only the ride ahead can fail, and not before it is awaited.
   const ahead = date >= localToday(), recipes = recipesOn(env);
   const weightTrendLoading = baseline.ready && ahead ? d1WeightTrend(env, date) : null;
-  const stopLoading = baseline.ready && baseline.deficit > 0 && !(baseline.young && weeklyGoalKg(profile?.goal) < 0) ? stopInputs(env, date) : null;
+  const stateLoading = baseline.ready ? savedState(env) : null;
+  const stopLoading = baseline.ready && baseline.deficit > 0 && !(baseline.young && weeklyGoalKg(profile?.goal) < 0) ? stopInputs(env, date, stateLoading) : null;
   const gymLoading = ahead ? appGymPlanWorkout(env.DB, env.USER_ID, date).catch(error => { console.error("Gym plan read failed", error.message); return null; }) : null;
   const nearbyLoading = recipes ? null : nearbyRideContext(env, date);
   nearbyLoading?.catch(() => {});
@@ -2256,6 +2265,11 @@ async function energyForDate(env, date) {
   const isCompleteDay = date < nowDate;
   const observed = google?.value_numeric != null ? Number(google.value_numeric) : null;
 
+  // Ill: no training is planned for, only what was really done counts (the plan itself is paused).
+  const sick = stateLoading ? sickOn(await stateLoading, date) : false;
+  if (sick) energyPlanned = [];
+  const thresholds = energyPlanned.some(w => w.durationHours && (w.cycling || /ride|run/i.test(w.type || ""))) ? await chosenThresholds(env).catch(() => null) : null;
+
   // What each workout of the day burns: a completed one by its own number (or
   // its length), a plan still ahead by its length.  The Food screen shows them
   // as the parts of the target (targetParts in app-food.js).
@@ -2271,7 +2285,7 @@ async function energyForDate(env, date) {
     if (!w.durationHours) continue;
     const type = w.type === "Ride" || w.cycling ? "Ride" : w.type;
     // The athlete's own kcal per hour for this kind and effort (workout-kcal.js).
-    const rate = plannedKcalPerHour(w, profile?.workoutRates, weight?.value_numeric);
+    const rate = plannedKcalPerHour(w, profile?.workoutRates, weight?.value_numeric, thresholds);
     activityAdjustment += w.durationHours * rate;
     workoutCalories.push({ kind: "planned", id: w.id ?? null, type: type || null, name: w.name || null, minutes: Math.round(w.durationHours * 60), kcal: Math.round(w.durationHours * rate) });
   }
@@ -2294,6 +2308,8 @@ async function energyForDate(env, date) {
     const race = profileRaceSession(profile, date);
     if (race) todaySessions.push(race);
   }
+  // No carbohydrate stocked up for a workout an ill athlete will not do.
+  if (around && sick) Object.assign(around, { tomorrow: [], later: [], eveningKept: false, nearbyRide: { preRide: false, nextRideName: null, nextRideDate: null } });
   const fuel = around ? fuelDay(todaySessions, around.tomorrow, around) : null;
   const weightTrend = await weightTrendLoading;
   const proteinKg = proteinReferenceKg(weight ? Number(weight.value_numeric) : null, profile?.height);
@@ -2306,7 +2322,8 @@ async function energyForDate(env, date) {
   // near maintenance and cancel the deficit (sports-nutritionist review).
   const leanFloor = fuel || (Number(baseline.weeklyHours) >= 1 && !(weight && profile?.height && Number(weight.value_numeric) / (profile.height / 100) ** 2 >= 30));
   const restFloor = baseline.ready && leanFloor ? planFloor(baseline.floor, weight ? Number(weight.value_numeric) : null, profile?.sex, profile?.height, ageFrom(profile?.birthDate) ?? profile?.age) : baseline.floor;
-  const deficitStopped = baseline.ready && baseline.young && weeklyGoalKg(profile?.goal) < 0 ? 'young' : baseline.ready && baseline.deficit > 0 ? deficitStop({
+  // Ill: maintenance, neither a deficit nor a surplus nor the weight correction, whatever the goal; it returns with Active.
+  const deficitStopped = sick ? "sick" : baseline.ready && baseline.young && weeklyGoalKg(profile?.goal) < 0 ? 'young' : baseline.ready && baseline.deficit > 0 ? deficitStop({
     date, age: profile?.age, ...await stopLoading, skipWeek: profile?.deficitSkipWeek, eventDate: profile?.eventDate,
     weeklyRateKg: weightTrend?.weeklyRateKg, samples: weightTrend?.samples, weightKg: weight?.value_numeric, floor: restFloor
   }) : null;
@@ -2335,7 +2352,7 @@ async function energyForDate(env, date) {
   let target = baseline.ready ? Math.max(floorTarget, computedTarget) : null;
   const context = {
     ...nutritionContext({ completedActivities: completed, unmatchedPlannedWorkouts: energyPlanned }),
-    ...(around ? around.nearbyRide : await nearbyLoading)
+    ...(around ? around.nearbyRide : sick ? { preRide: false, nextRideName: null, nextRideDate: null } : await nearbyLoading)
   };
   // Raised before the coverage below, so the breakdown describes the raised target.
   let fuelRaiseKcal = 0;
@@ -2377,9 +2394,9 @@ async function energyForDate(env, date) {
     plannedWorkouts,
     unmatchedPlannedWorkouts: unmatchedPlanned,
     matchedPlannedWorkouts,
-    estimatedPlannedActivityCalories: Math.round(unmatchedPlanned.reduce((sum, w) => {
+    estimatedPlannedActivityCalories: Math.round((sick ? [] : unmatchedPlanned).reduce((sum, w) => {
       if (!w.durationHours) return sum;
-      return sum + w.durationHours * plannedKcalPerHour(w, profile?.workoutRates, weight?.value_numeric);
+      return sum + w.durationHours * plannedKcalPerHour(w, profile?.workoutRates, weight?.value_numeric, thresholds);
     }, 0)),
     actualActivityCalories: Math.round(completed.reduce((sum, a) => sum + Number(a.calories || 0), 0)),
     suppressedPlannedWorkouts: plannedWorkouts.length - unmatchedPlanned.length,

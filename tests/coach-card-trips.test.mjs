@@ -43,5 +43,5 @@ test("the week's targets and the day's energy start their reads before they wait
   for (const read of ["FROM health_datapoints", "FROM strength_sets", "planningHistory(", "planForWeek(", "googleHealthFor(", "weekForecast("]) assert.ok(started.includes(read), read);
   const index = readFileSync(new URL("../src/index.js", import.meta.url), "utf8");
   const energy = index.slice(index.indexOf("async function energyForDate"), index.indexOf("const plannedRaw = planned.results"));
-  for (const read of ["d1WeightTrend(env, date)", "stopInputs(env, date)", "appGymPlanWorkout(env.DB", "nearbyRideContext(env, date)"]) assert.ok(energy.includes(read), read);
+  for (const read of ["d1WeightTrend(env, date)", "savedState(env)", "stopInputs(env, date, stateLoading)", "appGymPlanWorkout(env.DB", "nearbyRideContext(env, date)"]) assert.ok(energy.includes(read), read);
 });
