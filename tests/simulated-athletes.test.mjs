@@ -1,12 +1,16 @@
 // Faults found by scripts/simulate-athletes.mjs (100 invented athletes, twelve weeks of plans, 2026-12-23).
 import test from "node:test";
 import assert from "node:assert/strict";
-import { applyPlan, planChoice, planSessionFor, planWeek } from "../src/training-plans.js";
+import { DatabaseSync } from "node:sqlite";
+import { applyPlan, planChoice, planRacesNear, planSessionFor, planWeek, startPlan, stopPlan } from "../src/training-plans.js";
 import { buildCyclingCoachV2 } from "../src/cycling-coach-v2.js";
-import { recoveryWeek } from "../src/week-planner.js";
+import { planWeekRoles, recoveryWeek, rolesAfterRace } from "../src/week-planner.js";
 import { generateStrengthPlan } from "../src/strength-generator.js";
 import { SWIMMING_WORKOUTS } from "../src/swimming-workouts.js";
-import { cohort } from "../scripts/athlete-sim/cohort.mjs";
+import { easyDaysAfterRace, pastRaces, withPlanRaces } from "../src/athlete-focus.js";
+import { deficitStop } from "../src/deficit-guard.js";
+import { weekProposal } from "../src/adaptive-week.js";
+import { cohort, situations } from "../scripts/athlete-sim/cohort.mjs";
 import { simulate } from "../scripts/athlete-sim/simulate.mjs";
 
 test("a swim plan's technique day comes as planned on an easy day, its threshold day needs a hard one", () => {
@@ -119,6 +123,83 @@ test("simulated athletes go through four weeks without an error or a network cal
       assert.deepEqual(sim.errors, []);
       assert.ok(sim.days.some(d => d.sessions.length));
     }
+    assert.equal(calls, 0);
+  } finally { globalThis.fetch = real; }
+});
+
+// D1 as the code uses it, over node:sqlite.
+function planDb() {
+  const sql = new DatabaseSync(":memory:");
+  const statement = (text, args = []) => ({ bind: (...values) => statement(text, values), first: async () => sql.prepare(text).get(...args) ?? null, all: async () => ({ results: sql.prepare(text).all(...args) }), run: async () => sql.prepare(text).run(...args) });
+  return { userId: 7, sql, prepare: text => statement(text), batch: async list => { for (const x of list) await x.run(); } };
+}
+
+test("the races of the plans are known around them, also after a new plan; not when the plan ended before the race", async () => {
+  const db = planDb(), half = daysAgo => ({ date: "2027-03-28", daysAgo, sport: "run", km: 21.1 });
+  await startPlan(db, { templateId: "run-half", startDate: "2027-01-04", raceDate: "2027-03-28" });
+  assert.deepEqual(await planRacesNear(db, "2027-03-30"), [half(2)]);
+  assert.deepEqual(await planRacesNear(db, "2027-03-14"), [half(-14)]);
+  assert.deepEqual(await planRacesNear(db, "2027-03-13"), []);
+  assert.deepEqual(await planRacesNear(db, "2027-04-19"), []);
+  assert.deepEqual(await planRacesNear({ ...db, userId: 8 }, "2027-03-30"), [], "another user's plan");
+  await startPlan(db, { templateId: "run-10k", startDate: "2027-03-29", raceDate: "2027-04-11" });
+  db.sql.exec("UPDATE training_plans SET updated_at='2027-03-29 08:00:00' WHERE status='stopped'");
+  assert.deepEqual((await planRacesNear(db, "2027-04-05")).map(r => [r.date, r.daysAgo]), [["2027-03-28", 8], ["2027-04-11", -6]], "the one behind and the one ahead");
+  db.sql.exec("UPDATE training_plans SET updated_at='2027-03-20 08:00:00' WHERE status='stopped'");
+  assert.deepEqual((await planRacesNear(db, "2027-04-05")).map(r => r.date), ["2027-04-11"], "stopped before the race");
+});
+
+test("the plan's race stands next to the main one; each distance has its easy days", () => {
+  const main = { date: "2027-03-20", daysAgo: 10, sport: "run", km: 42.2 }, ten = { date: "2027-03-28", daysAgo: 2, sport: "run", km: 10 };
+  assert.deepEqual(pastRaces(withPlanRaces({ pastRace: main }, [ten, { ...ten, daysAgo: -5 }])), [main, ten]);
+  assert.deepEqual(pastRaces(withPlanRaces({}, [])), []);
+  assert.deepEqual([10, 21.1, 42.2, 50].map(km => easyDaysAfterRace({ sport: "run", km })), [0, 5, 14, 21]);
+});
+
+test("the week after a half marathon has no hard run until the easy days end", () => {
+  const roles = planWeekRoles([[], ["run"], [], ["run"], [], [], ["run"]]);
+  const week = focus => rolesAfterRace(roles, "2027-03-29", focus).map(d => d.items?.[0]?.role);
+  const half = { date: "2027-03-28", sport: "run", km: 21.1 }, plain = week({});
+  assert.ok([plain[1], plain[3]].includes("quality"));
+  for (const focus of [{ pastRace: half }, { planRaces: [half] }, { event: half }, { pastRace: { ...half, km: 10 }, planRaces: [half] }]) assert.deepEqual([week(focus)[1], week(focus)[3], week(focus)[6]], ["endurance", "endurance", plain[6]]);
+  assert.deepEqual(week({ pastRace: { ...half, km: 10 } }), plain);
+  const tested = rolesAfterRace(planWeekRoles([[], ["run"], [], ["run"], [], [], ["run"]]).map(d => ({ ...d, items: d.items.map(x => x.role === "quality" ? { ...x, test: { on: true } } : x) })), "2027-03-29", { planRaces: [half] });
+  assert.ok(!tested.some(d => d.items.some(x => x.test)), "no test in the easy days");
+  assert.deepEqual(week({ pastRace: { ...half, sport: "ride", km: 40 } }), plain);
+});
+
+test("the day coach keeps the run easy two days after a plan's marathon", () => {
+  const day = (date, h = .8) => ({ date, daily: { training: { planned: [], completed: [{ type: "Run", name: "Run", date, durationHours: h, tss: h * 60 }] } } });
+  const kind = focus => buildCyclingCoachV2({ date: "2027-03-30", today: "2027-03-30", daily: {}, week: { days: ["2027-03-16", "2027-03-18", "2027-03-21", "2027-03-23"].map(d => day(d)).concat(day("2027-03-28", 3.8)) }, fitness: { wellness: Array.from({ length: 28 }, (_, i) => ({ id: "2027-03-" + String(i + 1).padStart(2, "0"), ctl: 55, atl: 45, hrv: 60, restingHR: 50, sleepSecs: 28000 })) }, health: {}, availabilityMinutes: 75, experience: "experienced", sport: "run", goal: { focus: "threshold" }, focus }).recommendation;
+  const marathon = { date: "2027-03-28", daysAgo: 2, sport: "run", km: 42.2 };
+  assert.equal(kind({ sport: "running" }).session.kind, "threshold");
+  const ten = { ...marathon, date: "2027-03-29", daysAgo: 1, km: 10 };
+  for (const focus of [withPlanRaces({}, [marathon]), withPlanRaces({ pastRace: marathon }, [ten]), withPlanRaces({ pastRace: ten }, [marathon])]) assert.equal(kind(focus).session.kind, "endurance");
+  assert.equal(kind(withPlanRaces({}, [ten])).session.kind, "threshold");
+});
+
+test("a weight-loss deficit stops around a plan's race as around the main one", () => {
+  const stop = (date, extra) => deficitStop({ date, age: 35, ...extra });
+  assert.equal(stop("2027-03-14", { planRaceDates: ["2027-03-28"] }), "race");
+  assert.equal(stop("2027-04-04", { planRaceDates: ["2027-03-28"] }), "race");
+  assert.equal(stop("2027-04-06", { planRaceDates: ["2027-03-28", "2027-04-15"] }), "race", "the next one is near");
+  assert.equal(stop("2027-03-13", { planRaceDates: ["2027-03-28"] }), stop("2027-03-13"));
+  assert.equal(stop("2027-04-01", { eventDate: "2027-09-01", planRaceDates: ["2027-03-28"] }), "race");
+});
+
+test("an athlete with days of their own is not told the week holds three activities at most", () => {
+  const short = days => weekProposal({ prefs: { days, availability: Array.from({ length: 7 }, () => ({ minutes: 60, preferredSports: [] })), weeklyActivities: null }, start: "2027-03-29", today: "2027-03-29", focus: { sport: "running", mains: ["run"] }, history: [] }).warnings.some(w => /3 (activities|aktivity)/.test(w.text));
+  assert.equal(short([[], ["run"], [], ["run"], [], ["run"], ["run"]]), false);
+  assert.equal(short([[], [], [], [], [], [], []]), true);
+});
+
+test("illness, injury and two races in a row go through without an error", async () => {
+  const real = globalThis.fetch; let calls = 0;
+  globalThis.fetch = async () => { calls++; throw new Error("no network"); };
+  try {
+    const all = situations(1), pick = [/^half, then a marathon/, /^injury 10 days, half/].map(r => all.find(a => r.test(a.situation || a.label)));
+    const [races, injury] = await Promise.all(pick.map((a, i) => simulate(a, { weeks: [10, 8][i] })));
+    for (const sim of [races, injury]) assert.deepEqual(sim.errors, []);
     assert.equal(calls, 0);
   } finally { globalThis.fetch = real; }
 });

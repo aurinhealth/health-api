@@ -7,6 +7,7 @@ import { strengthSetOptions } from './gym-set-options.js';
 import { MAX_MINUTES } from './workout-model.js';
 import { isOtherSport, typeName } from './activity-type.js';
 import { otherSportKind } from './strength-balance.js';
+import { easyDaysAfterRace } from './athlete-focus.js';
 // Weekly planner: which sports the athlete wants on which weekdays, the
 // weather location, and the role of each training day (long, quality, easy,
 // recovery, gym upper/full body) so the load is spread sensibly over the week.
@@ -516,6 +517,21 @@ export function raceDayRole(x, date, eventDate) {
   if (left === 0 || (left === 1 && x.sport === "gym")) return null;
   const role = left === 1 ? "recovery" : x.sport === "gym" ? "gym_upper" : (x.role === "long" || x.role === "quality") ? "endurance" : x.role;
   return role === x.role ? x : { ...x, role, label: ROLE_LABELS[role], share: x.share != null && SHARE[x.role] ? x.share * SHARE[role] / SHARE[x.role] : SHARE[role], ...(x.sport === "gym" ? {} : { focus: ROLE_FOCUS[role] }) };
+}
+// The easy days after a race (athlete-focus.js easyDaysAfterRace): no key and no long session of its sport, as the day
+// coach keeps them, so the week does not show one the day will not give.
+export function rolesAfterRace(roles, weekStart, focus) {
+  return [focus?.pastRace, focus?.event, ...(focus?.planRaces || [])].reduce((all, race) => race?.date ? easierAfter(all, weekStart, race) : all, roles);
+}
+function easierAfter(roles, weekStart, race) {
+  const easy = easyDaysAfterRace(race), role = "endurance";
+  if (!easy) return roles;
+  return roles.map((day, i) => {
+    const after = Math.round((Date.parse(weekStart + "T12:00:00Z") - Date.parse(race.date + "T12:00:00Z")) / 86400000) + i;
+    if (after < 1 || after > easy) return day;
+    return { ...day, items: (day.items || []).map(x => x.sport !== race.sport || !["long", "quality"].includes(x.role) ? x
+      : { ...x, role, label: ROLE_LABELS[role], share: x.share != null && SHARE[x.role] ? x.share * SHARE[role] / SHARE[x.role] : SHARE[role], focus: ROLE_FOCUS[role], test: undefined }) };
+  });
 }
 export function weekTargets({ roles = [], ctl = null, lastWeekLoad = 0, weekLoads = null, days = [], today, weekStart, hrvDown = false, rampRate = null, plan = null, eventDate = null, taperDays = 7, strained = false } = {}) {
   const fitness = Number(ctl) > 0 ? Number(ctl) : null;

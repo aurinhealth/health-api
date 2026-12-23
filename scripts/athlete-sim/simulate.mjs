@@ -3,15 +3,18 @@
 // (entrypoint.js coach/week and workouts/generate, strength-gateway.js, index.js analysis/daily), without the network.
 import { createD1 } from "../../tests/helpers/d1.mjs";
 import legacy from "../../src/index.js";
+import { availabilityOn } from "../../src/training-availability.js";
+import { sportReturns } from "../../src/coach-pick.js";
+import { injuryTrial } from "../../src/coach-gap-checkin.js";
 import { weekProposal, holdWeek, recentlyIll, RESTED_TSB } from "../../src/adaptive-week.js";
-import { NOVICE_CTL, hardLegSets, weeklyRideCap, weeklyRunCap, planRoleOptions, recoveryWeek, weekLoadsBefore, hrvWeekTrendDown } from "../../src/week-planner.js";
-import { getTemplate, holdProposal, planStart, planDays, planWeek, planQuality, planTest, planLoad, planSports, applyPlan, planPause, planChoice, planWorkoutsFit, planSessionFor, gymPhaseFor, systemOf, levelShift, planEase, raceProposal } from "../../src/training-plans.js";
+import { NOVICE_CTL, usualFor, hardLegSets, weeklyRideCap, weeklyRunCap, planWeekRoles, roleTime, planRoleOptions, recoveryWeek, weekLoadsBefore, hrvWeekTrendDown } from "../../src/week-planner.js";
+import { getTemplate, holdProposal, planStart, planDays, planWeek, planQuality, planTest, planLoad, planSports, applyPlan, planPause, planReview, planChoice, planWorkoutsFit, planSessionFor, gymPhaseFor, systemOf, levelShift, planEase, raceProposal, planRacesNear, startPlan } from "../../src/training-plans.js";
 import { buildCyclingCoachV2 } from "../../src/cycling-coach-v2.js";
 import { generateWorkout, getWorkout, defaultCapabilities, calculateCapabilityUpdate } from "../../src/workout-library.js";
 import { generateStrengthPlan, weeklyGymDays, EXERCISES } from "../../src/strength-generator.js";
 import { buildAdaptiveDecision } from "../../src/adaptive-engine.js";
 import { isHardKind } from "../../src/session-intensity.js";
-import { athleteFocus } from "../../src/athlete-focus.js";
+import { athleteFocus, withPlanRaces } from "../../src/athlete-focus.js";
 import { athleteMinutes } from "../../src/workout-explanation.js";
 import { summarizeWeeks, experienceFromWeeks } from "../../src/training-history.js";
 import { random } from "./cohort.mjs";
@@ -43,8 +46,8 @@ export async function simulate(a, { weeks = 12, calories = true, start: first = 
   const base = await database(), db = Object.assign(Object.create(base), { userId: a.id }), rnd = random(a.seed), noise = s => (rnd() + rnd() + rnd() - 1.5) * s;
   const errors = [], days = [], weekRows = [];
   const attempt = async (where, date, f) => { try { return await f(); } catch (e) { if (process.env.SIM_STACK) console.error(e.stack); errors.push({ where, date, message: String(e?.message || e) }); return null; } };
-  const main = a.who.includes("+") ? (a.plan ? getTemplate(a.plan).sport : a.kinds[0]) : a.who;
-  const profile = { sex: a.sex, age: a.age, height: a.height, activity: "light", goal: a.goal, sportHours: a.level === "beginner" ? "1-3" : a.level === "regular" ? "3-6" : "6-10", mainSport: MAIN[main], ...(a.who.includes("+") ? { mainSports: a.who.split("+").map(k => MAIN[k]) } : {}) };
+  let main = a.who.includes("+") ? (a.plan ? getTemplate(a.plan).sport : a.kinds[0]) : a.who;
+  let profile = { sex: a.sex, age: a.age, height: a.height, activity: "light", goal: a.goal, sportHours: a.level === "beginner" ? "1-3" : a.level === "regular" ? "3-6" : "6-10", mainSport: MAIN[main], ...(a.who.includes("+") ? { mainSports: a.who.split("+").map(k => MAIN[k]) } : {}) };
   await db.prepare("INSERT INTO dashboard_profile VALUES (?,1,?)").bind(a.id, JSON.stringify(profile)).run();
   await db.prepare("INSERT INTO health_datapoints (user_id,source_family,data_type,external_id,sample_time,value_numeric,payload_json) VALUES (?,'manual','weight','w',?,?,'{}')").bind(a.id, shift(FIRST_DAY, -3) + "T07:00:00Z", a.weight).run();
   const thresholds = { ftp: Math.round(a.ftpPerKg * a.weight), runThresholdPace: a.pace, swimCss: a.css, poolLength: 25 };
@@ -60,18 +63,28 @@ export async function simulate(a, { weeks = 12, calories = true, start: first = 
     if (gymTemplate) sportDays = planDays(gymTemplate, { days: sportDays, availability }, a.gymDays).days;
     else [[0, 3], [0, 2, 4], [0, 1, 3, 4], [0, 1, 2, 4, 5]][a.gymDays - 2].forEach(d => sportDays[d].push("gym"));
   }
-  const prefs = { days: sportDays, availability, weeklyActivities: null };
+  // Shift work: week B has other free time, every second week from the second one (week-planner.js availabilityB).
+  const prefs = { days: sportDays, availability, weeklyActivities: null, ...(a.minutesB ? { alternate: FIRST_DAY, availabilityB: a.minutesB.map(minutes => ({ minutes })) } : {}) };
+  const prefsOn = date => usualFor(prefs, date), freeOn = date => availabilityOn(prefsOn(date), date).minutes;
   // A race plan is taken so that race day falls into the twelve weeks (its end when the plan is longer).
   const make = (t, extra = {}) => {
     if (!t) return null;
+    // The athlete's own start: a day in the middle of the week, or a race so near that the plan is joined late.
+    if (a.starts) { const s = planStart(t, { today: FIRST_DAY, startDate: a.starts.day == null ? null : shift(FIRST_DAY, a.starts.day), raceDate: a.starts.raceIn ? shift(FIRST_DAY, 7 * a.starts.raceIn - 1) : null }); return { templateId: t.id, sport: t.sport, startDate: s.startDate, raceDate: s.raceDate || null, raceKm: t.race?.km ?? null, firstDay: s.firstDay || null, status: "active", ...extra }; }
     const race = t.race ? shift(FIRST_DAY, 7 * Math.min(weeks, t.weeks.length) - 1) : null;
     const s = t.race && t.weeks.length <= weeks ? planStart(t, { today: FIRST_DAY, raceDate: race }) : t.race ? { startDate: shift(FIRST_DAY, -7 * Math.max(0, Math.min(t.weeks.length - weeks, Math.floor(t.weeks.length * .4)))), raceDate: shift(FIRST_DAY, 7 * (t.weeks.length - Math.max(0, Math.min(t.weeks.length - weeks, Math.floor(t.weeks.length * .4)))) - 1) } : planStart(t, { today: FIRST_DAY });
     return { templateId: t.id, sport: t.sport, startDate: s.startDate, raceDate: s.raceDate || null, raceKm: t.race?.km ?? null, status: "active", ...extra };
   };
   let plan = make(template, template?.choose ? { sports: ["ride", "run"] } : {}), gymPlan = make(gymTemplate, { perWeek: a.gymDays });
 
+  // The plans' races as the server reads them (planRacesNear): the easy days after a race, no deficit around it.
+  const savePlan = async (p, on = FIRST_DAY) => { if (p?.raceDate) { await startPlan(db, p); await db.prepare("UPDATE training_plans SET updated_at=? WHERE user_id=? AND status='stopped'").bind(on, a.id).run(); } else if (p) await db.prepare("UPDATE training_plans SET status='done' WHERE user_id=?").bind(a.id).run().catch(() => null); };
+  const focusOn = async date => withPlanRaces(athleteFocus(profile, date), await planRacesNear(db, date));
+  await savePlan(plan);
+
   // Eight weeks before the start, at the athlete's fitness.
   const history = [], wellness = [], sets = [], capabilities = {};
+  const activity = (date, time, type, name, minutes, tss) => db.prepare("INSERT INTO health_datapoints (user_id,source_family,data_type,external_id,start_time,payload_json) VALUES (?,'intervals','activity',?,?,?)").bind(a.id, `${date}-${type}-${time}`, `${date}T${time}`, JSON.stringify({ type, name, moving_time: Math.round(minutes * 60), ...(tss == null ? {} : { icu_training_load: tss }), start_date_local: `${date}T${time}` })).run();
   // The usual week the athlete comes with: the free time their fitness fills, at most 90 % of it. Fitness starts level with it.
   const usual = sportDays.map((list, i) => [...new Set(list)].filter(s => s !== "gym").map(sport => ({ sport, minutes: Math.min(.9 * a.minutes[i], Math.max(20, a.ctl * 7 / Math.max(1, sportDays.flat().filter(s => s !== "gym").length) / 48 * 60 * (i >= 5 ? 1.3 : .85))) })));
   const usualLoad = usual.flat().reduce((n, x) => n + Math.round(x.minutes / 60 * 48), 0);
@@ -85,9 +98,10 @@ export async function simulate(a, { weeks = 12, calories = true, start: first = 
   };
   for (let k = 56; k >= 1; k--) {
     const date = shift(FIRST_DAY, -k), weekday = (7 - (k % 7)) % 7, completed = [];
-    if (a.level !== "beginner" || k <= 21) for (const { sport, minutes } of usual[weekday]) completed.push({ type: TYPE[sport], name: "Easy", date, durationHours: minutes / 60, tss: Math.round(minutes / 60 * 48) });
+    if (!a.zero && (a.level !== "beginner" || k <= 21)) for (const { sport, minutes } of usual[weekday]) completed.push({ type: TYPE[sport], name: "Easy", date, durationHours: minutes / 60, tss: Math.round(minutes / 60 * 48) });
     history.push({ date, daily: { training: { completed, planned: [] } } });
-    record(date, completed.length || a.kinds.length ? completed : [{ tss: a.ctl }]);
+    for (const x of completed) await activity(date, "07:00:00", x.type, x.name, x.durationHours * 60, x.tss);
+    record(date, completed.length || a.kinds.length || a.zero ? completed : [{ tss: a.ctl }]);
   }
   const startCtl = +ctl.toFixed(1);
   const caps = sport => capabilities[sport] ||= Object.fromEntries(Object.entries(defaultCapabilities(sport)).map(([k, v]) => [k, { ...v, level: { beginner: 1, regular: 3, experienced: 4 }[a.level] }]));
@@ -108,8 +122,9 @@ export async function simulate(a, { weeks = 12, calories = true, start: first = 
   // What the athlete can really lift: the exercise's usual load by level and sex, a little stronger each week.
   const lifted = (name, week) => (EXERCISES[name]?.baseKg || 0) * { beginner: .8, regular: 1.35, experienced: 1.9 }[a.level] * (a.sex === "female" ? .65 : 1) * (1 + .008 * week);
 
-  const [event, eventWeek, eventDays] = a.event || [], eventFrom = event ? shift(FIRST_DAY, eventWeek * 7 + 1) : null, eventTo = event ? shift(eventFrom, eventDays) : null;
-  const during = date => event && date >= eventFrom && date < eventTo;
+  // Everything that happens to the athlete, in order: [event, week, days]; one at a time.
+  const events = (a.events || (a.event ? [a.event] : [])).map(([event, week, length]) => ({ event, from: shift(FIRST_DAY, week * 7 + 1), to: shift(FIRST_DAY, week * 7 + 1 + length) }));
+  const STATUS = { ill: "sick", injured: "injured", break: "on_break" }, during = date => events.find(e => date >= e.from && date < e.to);
   let state = { status: "active" };
   // Profile → Experience on Auto: a level the last weeks of the sport earn, never below the one the athlete started with.
   const ORDER = ["beginner", "regular", "experienced"], levels = { ride: a.level, run: a.level, swim: a.level, gym: a.level };
@@ -119,28 +134,49 @@ export async function simulate(a, { weeks = 12, calories = true, start: first = 
     const own = experienceFromWeeks(summarizeWeeks({ activities, strengthSets }, Array.from({ length: Math.round(history.length / 7) }, (_, i) => shift(start, -7 * (i + 1))).reverse()), { weightKg: a.weight, crossOver: false }) || {};
     for (const [key, kind] of [["ride", "ride"], ["run", "run"], ["swim", "swim"], ["gym", "strength"]]) { const now = own[kind]?.level || own[kind]; if (ORDER.indexOf(now) > ORDER.indexOf(levels[key])) levels[key] = now; }
   };
-  const offers = [], holds = [];
+  const offers = [], holds = [], reviews = [];
   for (let w = 0; w < weeks; w++) {
     const start = shift(FIRST_DAY, 7 * w);
+    // A new plan, race or goal from this Monday (the app's Start plan, Change goal).
+    for (const c of (a.changes || []).filter(c => c.week === w)) {
+      if (c.goal) { profile = { ...profile, goal: c.goal }; await db.prepare("UPDATE dashboard_profile SET profile_json=? WHERE user_id=? AND id=1").bind(JSON.stringify(profile), a.id).run(); }
+      if (c.minutes) prefs.availability = c.minutes.map(minutes => ({ minutes }));
+      if (c.plan !== undefined) await attempt("change", start, async () => {
+        const t = c.plan && getTemplate(c.plan); plan = null; if (!t) return;
+        const at = planStart(t, { today: start, raceDate: c.raceIn ? shift(start, 7 * c.raceIn - 1) : null });
+        const sports = planSports({ template: t }); if (t.sport !== main) { for (const d of sportDays) for (const s of ["ride", "run", "swim"]) if (d.includes(s) && !sports.includes(s)) d.splice(d.indexOf(s), 1); main = t.sport; profile = { ...profile, mainSport: MAIN[main] }; }
+        const days = planDays(t, { days: sportDays, availability: prefs.availability }, c.sportDays || a.sportDays).days; sportDays.forEach((_, i) => { sportDays[i] = days[i]; });
+        plan = { templateId: t.id, sport: t.sport, startDate: at.startDate, raceDate: at.raceDate || null, raceKm: t.race?.km ?? null, status: "active" };
+        await savePlan(plan, start);
+      });
+    }
     let week = null, items = [];
     raiseLevels(start);
     const propose = async today => {
+      // Monday: last week's key sessions not done (plan-context.js planForWeek reviewPlan), the athlete's usual answer.
+      if (plan && !plan.pauseFrom && today === start) {
+        const last = shift(start, -7), pw = planWeek(plan, last), roles = pw ? planWeekRoles(prefs.days, { ...planRoleOptions(plan, planQuality(pw), planSports(plan), planTest(pw, plan)), ...roleTime(prefsOn(last), last) }) : [];
+        const keyDates = roles.map((d, i) => d.items.some(x => planSports(plan).includes(x.sport) && ["quality", "long"].includes(x.role)) ? shift(last, i) : null).filter(Boolean);
+        const doneDates = history.filter(d => d.date >= last && d.date < start && d.daily.training.completed.some(x => planSports(plan).some(s => TYPE[s] === x.type))).map(d => d.date);
+        const seen = planReview(plan, start, { keyDates, doneDates }); plan = seen.plan;
+        if (seen.proposed) { const choice = a.review || "continue"; reviews.push({ date: start, done: plan.proposal.done, total: plan.proposal.total, choice }); plan = planChoice(plan, plan.proposal, choice, { today }); }
+      }
       for (const which of ["plan", "gym"]) {
         const current = which === "gym" ? gymPlan : plan; if (!current) continue;
         let next = planPause(current, state, today).plan;
-        if (next.proposal) next = planChoice(next, next.proposal, next.proposal.options.includes("light") ? "light" : "continue", { today });
+        if (next.proposal) next = planChoice(next, next.proposal, next.proposal.options.includes(a.returns) ? a.returns : next.proposal.options.includes("light") ? "light" : "continue", { today });
         if (which === "gym") gymPlan = next; else plan = next;
       }
       // Monday: a race too far for the preparation, the athlete takes the shorter one (planTrendCheck).
       if (plan && !plan.pauseFrom && today === start) {
-        const seen = history.slice(-84), ride = weeklyRideCap(seen, start, { ctl }), offer = raceProposal(plan, start, { longest: plan.sport === "run" ? weeklyRunCap(seen, start).longest || weeklyRunCap(seen, start).single : ride?.longest || ride?.single, novice: ride?.novice, freeMinutes: Math.max(...a.minutes), thresholdPace: a.pace, ftp: thresholds.ftp, weight: a.weight });
+        const seen = history.slice(-84), ride = weeklyRideCap(seen, start, { ctl }), offer = raceProposal(plan, start, { longest: plan.sport === "run" ? weeklyRunCap(seen, start).longest || weeklyRunCap(seen, start).single : ride?.longest || ride?.single, novice: ride?.novice, freeMinutes: Math.max(...[0, 1, 2, 3, 4, 5, 6].map(k => freeOn(shift(start, k)))), thresholdPace: a.pace, ftp: thresholds.ftp, weight: a.weight });
         if (offer) { offers.push({ date: start, km: offer.km, to: offer.to, longest: offer.longest, minutes: offer.minutes }); plan = planChoice({ ...plan, raceAsked: { km: offer.km, at: start, once: !offer.to } }, offer, "ok", { today }); }
       }
       const pw = plan && !plan.pauseFrom ? planWeek(plan, start) : null, tri = plan?.sport === "triathlon";
       const shifts = tri ? Object.fromEntries(planSports(plan).map(s => [s, caps(s)])) : plan ? caps(plan.sport) : {};
-      const planFor = pw ? { plan, pw, thresholdPace: a.pace, roles: planRoleOptions(plan, planQuality(pw), planSports(plan), planTest(pw, plan)), load: planLoad(pw), apply: (t, extra) => applyPlan(t, plan, start, { ...extra, thresholdPace: a.pace, hasPower: true, shifts, ftp: thresholds.ftp, weight: a.weight, swimCss: a.css, freeOn: date => a.minutes[(new Date(date + "T12:00:00Z").getUTCDay() + 6) % 7] }) }
+      const planFor = pw ? { plan, pw, thresholdPace: a.pace, roles: planRoleOptions(plan, planQuality(pw), planSports(plan), planTest(pw, plan)), load: planLoad(pw), apply: (t, extra) => applyPlan(t, plan, start, { ...extra, thresholdPace: a.pace, hasPower: true, shifts, ftp: thresholds.ftp, weight: a.weight, swimCss: a.css, freeOn }) }
         : { plan: null, pw: null, roles: a.who.includes("+") ? { mainSport: a.who.split("+") } : FOCUS[main] || main === "gym" ? { mainSport: main } : {}, load: null, apply: t => t };
-      const p = weekProposal({ prefs, start, today, week: { days: history.filter(d => d.date >= shift(start, -7)) }, fitness: { wellness: a.data ? wellness : [] }, health: {}, state, focus: athleteFocus(profile, today), history: history.slice(-84), plan: { ...planFor, beginner: { run: levels.run === "beginner", swim: levels.swim === "beginner" } } });
+      const p = weekProposal({ prefs: prefsOn(start), start, today, week: { days: history.filter(d => d.date >= shift(start, -7)) }, fitness: { wellness: a.data ? wellness : [] }, health: {}, state, focus: await focusOn(today), history: history.slice(-84), plan: { ...planFor, beginner: { run: levels.run === "beginner", swim: levels.swim === "beginner" } } });
       // Monday: the plan offers a week that keeps the fitness, the athlete takes it (planTrendCheck).
       if (plan && !plan.pauseFrom && today === start && !plan.holds?.[start] && !recentlyIll(state, start) && ctl - atl >= RESTED_TSB) {
         const hold = holdProposal(plan, start, holdWeek(p.targets, p.prefs));
@@ -153,25 +189,27 @@ export async function simulate(a, { weeks = 12, calories = true, start: first = 
     const row = { week: w + 1, start, phase: week?.pw?.spec.phase || null, items: items.map(x => ({ date: x.date, sport: x.sport, role: x.role, minutes: x.minutes, tss: x.tss, kind: x.plan?.kind || null, label: x.label || null })), levels: { ...levels }, warnings: (week?.proposal.warnings || []).map(x => x.text) };
     weekRows.push(row);
     for (let i = 0; i < 7; i++) {
-      const date = shift(start, i), completed = [], out = { date, weekday: i, free: a.minutes[i], sessions: [] };
-      if (event === "ill" || event === "break") {
-        if (date === eventFrom) state = { status: event === "ill" ? "sick" : "break", sickFrom: event === "ill" ? date : null, statusUntil: null };
-        if (date === eventTo) { state = { status: "active", ...(event === "ill" ? { sickFrom: eventFrom, recoveredAt: date } : {}) }; const again = await attempt("week", date, () => propose(date)); if (again) { items = [...items.filter(x => x.date < date), ...again.items.filter(x => x.date >= date)]; row.replanned = date; } }
-      }
-      if (event === "ill" && (date === eventFrom || date === eventTo)) await db.prepare("INSERT INTO athlete_state VALUES (?,?) ON CONFLICT(user_id) DO UPDATE SET state_json=excluded.state_json").bind(a.id, JSON.stringify({ ...state, changedAt: date + "T06:00:00Z" })).run();
+      const date = shift(start, i), completed = [], out = { date, weekday: i, free: freeOn(date), sessions: [] };
+      const begins = events.find(e => STATUS[e.event] && e.from === date), ends = events.find(e => STATUS[e.event] && e.to === date), now = during(date), event = now?.event;
+      if (begins) state = { ...state, status: STATUS[begins.event], sickFrom: begins.event === "ill" ? date : null, statusUntil: null, injuryBack: null, trial: null };
+      if (ends) { state = { status: "active", ...(ends.event === "ill" ? { sickFrom: ends.from, recoveredAt: date } : ends.event === "injured" ? { injuryBack: date, trial: null } : {}) }; const again = await attempt("week", date, () => propose(date)); if (again) { items = [...items.filter(x => x.date < date), ...again.items.filter(x => x.date >= date)]; row.replanned = date; row.again = again.items.filter(x => x.date >= date).map(x => ({ date: x.date, sport: x.sport, role: x.role, minutes: x.minutes })); } }
+      if (begins || ends) await db.prepare("INSERT INTO athlete_state VALUES (?,?) ON CONFLICT(user_id) DO UPDATE SET state_json=excluded.state_json").bind(a.id, JSON.stringify({ ...state, changedAt: date + "T06:00:00Z" })).run();
       if (state.status !== "active") { if (plan) plan = planPause(plan, state, date).plan; if (gymPlan) gymPlan = planPause(gymPlan, state, date).plan; }
-      const away = state.status !== "active", low = during(date) && ["ill", "tired"].includes(event) ? 1 : 0;
-      out.state = away ? state.status : during(date) ? event : null;
+      const away = state.status !== "active", low = ["ill", "tired"].includes(event) ? 1 : 0;
+      out.state = away ? state.status : event || null;
       const todays = away ? [] : items.filter(x => x.date === date), ahead = items.filter(x => x.date > date).map(x => ({ ...x }));
       const daysSeen = [...history.slice(-21), { date, daily: { training: { completed: [], planned: [] } } }, ...[1, 2, 3, 4, 5, 6].map(k => ({ date: shift(date, k), daily: { training: { completed: [], planned: ahead.filter(x => x.date === shift(date, k)).map(x => ({ type: TYPE[x.sport], name: x.label || "", date: x.date, durationHours: x.minutes / 60, tss: x.tss })) } } }))];
       // Heavy legs before a key session: the plan's card offers a lighter one (counted; the athlete keeps the plan).
       if (plan && !away) { const legSets = hardLegSets(sets.filter(x => x.workout_date >= shift(date, -2) && x.workout_date < date)), ease = planEase(plan, { items: todays }, date, "green", { legSets }); if (ease) out.ease = { option: ease.option, legSets }; }
+      // The card after the trial session (coach-gap-checkin.js trialQuestion): Build up slowly, unless the athlete never answers it.
+      if (!a.noAnswer && injuryTrial(state, [...new Set(history.filter(d => d.daily.training.completed.some(x => x.type !== TYPE.gym)).map(d => d.date))], date)?.mode === "ask") state = { ...state, trial: { choice: "slow", on: date } };
+      const back = await sportReturns(db, a.id, date, date), focus = await focusOn(date);
       for (const item of todays.filter(x => x.sport !== "gym")) {
         const sport = item.sport, planned = item.plan || null, environment = sport === "swim" ? "indoor" : "outdoor";
         const got = await attempt("workout", date, async () => {
           const planFocus = planned ? ({ quality: systemOf(sport, planned.family), test: "threshold", long: "long_endurance", easy: "endurance", recovery: "recovery" })[planned.kind] || null : null;
           const focus = planFocus || ({ quality: "threshold", long: "long_endurance", easy: "endurance", endurance: "endurance", recovery: "recovery" })[item.role] || null;
-          const coach = buildCyclingCoachV2({ date, today: date, daily: {}, week: { days: daysSeen }, fitness: { wellness: a.data ? wellness : [] }, health: {}, gym: { history: sets.slice(-120) }, focus: athleteFocus(profile, date), profile, athleteState: state, availabilityMinutes: item.minutes, capabilities: caps(sport), experience: levels[sport], sport, inPlan: Boolean(plan && !plan.pauseFrom && planWeek(plan, start)), goal: focus ? { focus, ...(planned ? { plan: true } : {}) } : null, returns: { sportDays: Object.fromEntries(["ride", "run", "swim"].map(k => [k, history.filter(d => (d.daily?.training?.completed || []).some(x => new RegExp(k, "i").test(x.type))).map(d => d.date)])), rides: history.slice(-90).flatMap(d => (d.daily?.training?.completed || []).filter(x => /ride/i.test(x.type)).map(x => ({ day: d.date, minutes: (x.durationHours || 0) * 60 }))) } });
+          const coach = buildCyclingCoachV2({ date, today: date, daily: {}, week: { days: daysSeen }, fitness: { wellness: a.data ? wellness : [] }, health: {}, gym: { history: sets.slice(-120) }, focus, profile, athleteState: state, availabilityMinutes: item.minutes, capabilities: caps(sport), experience: levels[sport], sport, inPlan: Boolean(plan && !plan.pauseFrom && planWeek(plan, start)), goal: focus ? { focus, ...(planned ? { plan: true } : {}) } : null, returns: back, injuryTrial: injuryTrial(state, back.days, date) });
           const session = coach.recommendation?.session || {}, minutes = Math.min(item.minutes, Number(session.durationMinutes) || item.minutes);
           const kept = planSessionFor(sport, planned, { coachKind: session.kind, minutes, shiftBy: planned ? levelShift(caps(sport)[systemOf(sport, planned.family)]) : 0, swimCss: a.css });
           let workout = null, own = false;
@@ -188,20 +226,20 @@ export async function simulate(a, { weeks = 12, calories = true, start: first = 
         });
         const wk = got?.workout, kind = item.role === "race" ? "race" : wk?.primary_system || got?.session?.kind || null;
         const s = { sport, role: item.role, planKind: planned?.kind || null, chip: item.minutes, minutes: wk ? Math.round(athleteMinutes(wk, JSON.parse(wk.structure_json || "[]"), sport, thresholds)) : 0, kind, name: wk?.name || null, family: wk?.family || null, difficulty: wk?.difficulty ?? null, tss: Math.round(wk?.target_load || item.tss || 0), why: [...(got?.coach?.recommendation?.adaptations || got?.coach?.adaptations || []), ...(got?.coach?.rationale || [])].join(" | ").slice(0, 700), coachKind: got?.session?.kind || null, zone: got?.coach?.readiness?.status || null, own: got?.own || false, hard: HARD.has(kind) || kind === "race" };
-        const skip = during(date) && event === "missed" || during(date) && event === "skips" && rnd() < .3 || rnd() < .04;
+        const skip = event === "missed" || event === "skips" && rnd() < .3 || rnd() < .04;
         s.done = Boolean(wk) && !skip;
         if (s.done) {
           const minutes = s.minutes * (1 + noise(.06)), rpe = Math.round(Math.max(2, Math.min(10, (s.hard ? 7.5 : s.role === "long" ? 5.5 : 3) + noise(1.5) + low * 1.5)));
           completed.push({ type: TYPE[sport], name: wk.name, date, durationHours: minutes / 60, tss: s.tss, rpe });
           if (s.hard && caps(sport)[wk.primary_system]) caps(sport)[wk.primary_system] = { ...caps(sport)[wk.primary_system], ...calculateCapabilityUpdate(caps(sport)[wk.primary_system], wk, { completedPercent: 100, rpe, survey: "completed" }) };
-          await db.prepare("INSERT INTO health_datapoints (user_id,source_family,data_type,external_id,start_time,payload_json) VALUES (?,'intervals','activity',?,?,?)").bind(a.id, `${date}-${sport}-${completed.length}`, date + "T07:00:00", JSON.stringify({ type: TYPE[sport], name: wk.name, moving_time: Math.round(minutes * 60), icu_training_load: s.tss, start_date_local: date + "T07:00:00" })).run();
+          await activity(date, `0${Math.min(9, 6 + completed.length)}:00:00`, TYPE[sport], wk.name, minutes, s.tss);
         }
         // What the calendar keeps of a planned workout: the choice of the next one looks at the families of the last two weeks.
         if (wk) await db.prepare("INSERT OR IGNORE INTO workout_schedule_links (user_id,sport,workout_id,family,scheduled_date,environment,intervals_external_id) VALUES (?,?,?,?,?,?,?)").bind(a.id, sport, wk.id, wk.family || null, date, environment, `sim-${a.id}-${date}-${sport}-${out.sessions.length}`).run();
         out.sessions.push(s);
       }
       if (sportDays[i].includes("gym") && !away) {
-        const chip = items.find(x => x.date === date && x.sport === "gym"), others = out.sessions.reduce((n, s) => n + s.minutes, 0), free = Math.max(0, a.minutes[i] - others);
+        const chip = items.find(x => x.date === date && x.sport === "gym"), others = out.sessions.reduce((n, s) => n + s.minutes, 0), free = Math.max(0, freeOn(date) - others);
         const phase = gymPlan && !gymPlan.pauseFrom ? gymPhaseFor(gymPlan, date, sportDays) : null, duration = Math.min(90, free, phase ? 90 : 60);
         if (duration >= 30) {
           const blockDates = [0, 1, 2, 3, 4, 5, 6].filter(k => k > i && sportDays[k].includes("gym")).map(k => shift(start, k));
@@ -213,7 +251,7 @@ export async function simulate(a, { weeks = 12, calories = true, start: first = 
             const s = { sport: "gym", role: "gym", chip: chip?.minutes ?? null, asked: duration, minutes: g.timing.sessionMinutes, name: g.planName, deload: Boolean(g.deload), equipment: context.trainingSetup.equipment, zone: context.adaptive.recovery?.zone || null,
               phase: phase ? { name: phase.phaseName, sets: phase.sets, wanted: phase.exercises.length, slots: phase.exercises.map(x => [].concat(x)), test: Boolean(phase.test) } : null,
               exercises: names.map(n => { const r = work.filter(x => x[1] === n); return { name: n, muscle: EXERCISES[n]?.muscle || null, sets: r.length, reps: r[0][4], kg: kgOf(r[0][3]), first: /první trénink|first session|first workout/i.test(String(r[0][9])) }; }) };
-            s.done = !(during(date) && event === "missed" || during(date) && event === "skips" && rnd() < .3 || rnd() < .04);
+            s.done = !(event === "missed" || event === "skips" && rnd() < .3 || rnd() < .04);
             if (s.done) {
               for (const r of work) {
                 // A first session's load is a careful estimate the app asks to adjust: the athlete takes what feels like RPE 7.
@@ -221,7 +259,7 @@ export async function simulate(a, { weeks = 12, calories = true, start: first = 
                 sets.push({ workout_date: date, type: "WORK", exercise: r[1], actual_kg: kg, actual_reps: reps, planned_reps: String(r[4]), set_no: Number(r[2]) || 1, rpe: can && kg > can * 1.15 ? 10 : Math.max(6, Math.min(9, Math.round(7.5 + noise(1.5) + low))), completed: 1, note: String(r[9] || "") });
               }
               completed.push({ type: TYPE.gym, name: "Gym", date, durationHours: s.minutes / 60, tss: 35 });
-              await db.prepare("INSERT INTO health_datapoints (user_id,source_family,data_type,external_id,start_time,payload_json) VALUES (?,'intervals','activity',?,?,?)").bind(a.id, date + "-gym", date + "T17:00:00", JSON.stringify({ type: TYPE.gym, name: "Gym", moving_time: Math.round(s.minutes * 60), start_date_local: date + "T17:00:00" })).run();
+              await activity(date, "17:00:00", TYPE.gym, "Gym", s.minutes, null);
             }
             out.sessions.push(s);
           }
@@ -239,5 +277,5 @@ export async function simulate(a, { weeks = 12, calories = true, start: first = 
       days.push(out);
     }
   }
-  return { athlete: a, prefs, startCtl, weeks: weekRows, days, errors, offers, holds, before: history.slice(0, 56).map(d => ({ date: d.date, sports: d.daily.training.completed.map(x => String(x.type).toLowerCase()), run: d.daily.training.completed.filter(x => x.type === "Run").reduce((n, x) => n + x.durationHours * 60, 0) })) };
+  return { athlete: a, prefs, startCtl, weeks: weekRows, days, errors, offers, holds, reviews, before: history.slice(0, 56).map(d => ({ date: d.date, sports: d.daily.training.completed.map(x => String(x.type).toLowerCase()), run: d.daily.training.completed.filter(x => x.type === "Run").reduce((n, x) => n + x.durationHours * 60, 0) })) };
 }

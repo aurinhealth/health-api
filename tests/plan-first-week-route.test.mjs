@@ -6,9 +6,10 @@ import { createD1 } from "./helpers/d1.mjs";
 import { ensureTenancy, signInEmailUser } from "../src/tenancy.js";
 import { userSessionCookie } from "../src/dashboard-auth.js";
 import worker from "../src/entrypoint.js";
+import { localToday } from '../src/user-time.js';
 
 const iso = (date, days) => new Date(Date.parse(date + "T12:00:00Z") + days * 86400000).toISOString().slice(0, 10);
-const today = new Date().toISOString().slice(0, 10);
+const today = localToday();
 const monday = iso(today, 14 - (new Date(today + "T12:00:00Z").getUTCDay() + 6) % 7);
 
 globalThis.fetch = async () => new Response("{}", { status: 503 });
