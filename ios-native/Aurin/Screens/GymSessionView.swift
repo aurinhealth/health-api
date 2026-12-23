@@ -42,6 +42,12 @@ struct GymSessionView: View {
     /// The planned detail's sheets: Why this workout, Reorder (Edit exercises), Add exercise.
     @State private var whyOpen = false
     @State private var reordering = false
+    /// Shortened in Edit exercises: the day before it (Undo shortening) and the
+    /// new whole length, until Training loads it.
+    @State private var whole: GymDay?
+    @State private var newMinutes: Int?
+    /// The planned minutes before the first shortening (0: none written).
+    @State private var uncut: Int?
     @State private var adding = false
     @State private var catalog: [GymCatalogExercise] = []
     /// The exercise just swapped, for Undo (Petr 15 Nov: Undo after swap outside the live workout too).
@@ -138,8 +144,9 @@ struct GymSessionView: View {
 
     var body: some View {
         DetailScreen(glow: planned || showsDone ? Palette.Glow.gym : Palette.Glow.training,
-                     title: planned || showsDone ? L10n.tr("Posilovna").uppercased(with: Fmt.locale) : day?.planName ?? "Posilovna",
-                     pinTitle: planned || showsDone) {
+                     title: overview ? (proposal ? L10n.pick("Návrh trenéra", "Coach proposal") : L10n.pick("Před startem", "Before the start"))
+                         : planned || showsDone ? L10n.tr("Posilovna").uppercased(with: Fmt.locale) : day?.planName ?? "Posilovna",
+                     pinTitle: planned || showsDone, training: overview) {
             content
         }
         // Start workout pinned at the bottom as an ink pill (concept K04/017).
@@ -171,9 +178,14 @@ struct GymSessionView: View {
         .sheet(isPresented: $whyOpen) { GymWhySheet(reasons: GymWhy.reasons(day?.note)) }
         .sheet(isPresented: $reordering) {
             if let day {
-                EditExercisesSheet(day: day, catalog: catalog, current: nil,
+                EditExercisesSheet(day: day, catalog: catalog, current: nil, load: load, before: beforeStart(day),
                                    kgFor: { name in GymCoach.suggest(name, history: history, before: date, catalog: catalog.first { c in c.name == name }).work.first?.kg }) { edited, original in
                     self.day = self.day.map { edited.carryingProgress(from: $0, since: original) } ?? edited
+                    if edited.plannedMinutes != original.plannedMinutes {
+                        // Undo shortening: Training's own length again.
+                        if uncut == nil { uncut = original.plannedMinutes ?? 0 }
+                        newMinutes = (edited.plannedMinutes ?? 0) == uncut ? nil : edited.plannedMinutes.map { $0 + otherMinutes(edited) }
+                    }
                     Task { await save() }
                 }
             }
@@ -277,6 +289,8 @@ struct GymSessionView: View {
                     }
                 }
                 if !model.demo { doneActions.padding(.top, 18) }
+            } else if let day, !day.exercises.isEmpty, overview {
+                overviewPage(day)
             } else if let day, !day.exercises.isEmpty {
                 plannedDetail(day)
             } else {
@@ -316,7 +330,73 @@ struct GymSessionView: View {
         }
     }
 
-    // MARK: The planned workout (concept K04/017)
+    // MARK: The workout before its start (approved screen training-overview)
+
+    /// Not started and not a past day (that one is logged afterwards in the cards under it).
+    private var overview: Bool {
+        guard planned, let day else { return false }
+        return proposal || (!Self.started(day) && date >= AppModel.localDate(Date()))
+    }
+
+    private func overviewPage(_ day: GymDay) -> some View {
+        let editable = !proposal && (!model.demo || previewing)
+        let reasons = GymWhy.reasons(day.note)
+        return GymOverviewPage(day: day, date: date, minutes: wholeMinutes(day), when: overviewDay,
+                               load: load, history: history,
+                               onEdit: editable ? { Task { await loadCatalog(); reordering = true } } : nil,
+                               onReplace: editable ? { alternativesFor = $0 } : nil,
+                               onPlan: editable ? { row, kg, reps in
+                                   self.day?.plan(row: row, kg: kg, reps: reps)
+                                   whole = nil
+                                   Task { await save() }
+                               } : nil,
+                               onTechnique: { technique = $0 }) {
+            VStack(spacing: 10) {
+                VStack(spacing: 0) {
+                    if !reasons.isEmpty { GymOverviewLink(title: L10n.tr("Proč tenhle trénink")) { whyOpen = true } }
+                    if !reasons.isEmpty, !model.demo { Rectangle().fill(TrainingLook.hairline).frame(height: 1).padding(.horizontal, 18) }
+                    // Move or cancel the day's session (GymPlanActions.swift).
+                    if !model.demo { GymOverviewLink(title: L10n.tr("Změnit trénink")) { changing = true } }
+                }
+                .background(TrainingLook.card, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+                // The day's workout without weights: kept in Moje tréninky or sent to a friend.
+                let kept = WorkoutTemplate.from(day, minutes: nil)
+                SaveWorkoutButton(template: kept)
+                ShareWorkoutButton(template: kept, date: date, groups: WorkoutSharing.groups(muscles, template: kept))
+                // Room for the pinned Start workout.
+                Color.clear.frame(height: 84)
+            }
+        }
+    }
+
+    /// The warm-up's, stretching's and cardio's minutes that are on today.
+    private func otherMinutes(_ day: GymDay) -> Int {
+        let parts = GymDayParts.resolved(day, stored: dayParts, date: date)
+        return (parts.before(day) + parts.after(day)).reduce(0) { $0 + parts.minutes($1, day: day) }
+    }
+
+    /// The length the Training card shows; the parts' sum without one.
+    private func wholeMinutes(_ day: GymDay) -> Int? {
+        newMinutes ?? planEntry.minutes ?? day.plannedMinutes.map { $0 + otherMinutes(day) }
+    }
+
+    /// Shorten workout and Sections: only for a workout not started.
+    private func beforeStart(_ day: GymDay) -> EditExercisesSheet.BeforeStart? {
+        guard !Self.started(day) else { return nil }
+        return .init(date: date, minutes: wholeMinutes(day), other: otherMinutes(day), whole: $whole)
+    }
+
+    /// Another day than today: "Tomorrow at 17:30"; today the page says when it would end.
+    private var overviewDay: String? {
+        let today = AppModel.localDate(Date())
+        guard date != today else { return nil }
+        let day = Fmt.capitalized(Fmt.relativeDay(date, today: today))
+        // A plan without its own hour comes at midnight ("00:00"): only the day then.
+        guard let time = planEntry.time, time != "00:00", let clock = ClockText.format(optional: time) else { return day }
+        return L10n.f("%@ v %@", day, clock)
+    }
+
+    // MARK: The planned workout under way or logged afterwards (concept K04/017)
 
     @ViewBuilder
     private func plannedDetail(_ day: GymDay) -> some View {
@@ -394,6 +474,9 @@ struct GymSessionView: View {
     }
 
     private static let exercisesID = "gym-exercises"
+
+    /// What the page fades into under the pinned button.
+    private var pinned: Color { overview ? TrainingLook.paper : Palette.background }
 
     /// A set ticked: the workout is under way.
     static func started(_ day: GymDay) -> Bool { day.exercises.contains { $0.sets.contains(where: \.done) } }
@@ -584,17 +667,14 @@ struct GymSessionView: View {
 
     private func confirmPill(_ confirm: @escaping () -> Void) -> some View {
         Button { confirm(); dismiss() } label: {
-            Text("Potvrdit").font(Typo.bodyStrong).foregroundStyle(Palette.onButton)
-                .frame(maxWidth: .infinity).frame(height: 52)
-                .background(Palette.button, in: Capsule())
-                .shadow(color: .black.opacity(0.22), radius: 10, y: 6)
+            Text(verbatim: L10n.pick("Potvrdit trénink", "Confirm workout"))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(TrainingMainButton())
         .accessibilityIdentifier("gym.proposal-confirm")
         .padding(.horizontal, 16)
         .padding(.top, 28)
         .padding(.bottom, 12)
-        .background(LinearGradient(colors: [Palette.background.opacity(0), Palette.background], startPoint: .top, endPoint: .init(x: 0.5, y: 0.45)))
+        .background(LinearGradient(colors: [pinned.opacity(0), pinned], startPoint: .top, endPoint: .init(x: 0.5, y: 0.45)))
     }
 
     /// Start workout (today) or Resume workout (the live workout still running), pinned.
@@ -613,17 +693,14 @@ struct GymSessionView: View {
             .padding(.horizontal, 16)
             .padding(.top, 28)
             .padding(.bottom, 12)
-            .background(LinearGradient(colors: [Palette.background.opacity(0), Palette.background], startPoint: .top, endPoint: .init(x: 0.5, y: 0.45)))
+            .background(LinearGradient(colors: [pinned.opacity(0), pinned], startPoint: .top, endPoint: .init(x: 0.5, y: 0.45)))
         } else if date == AppModel.localDate(Date()) {
             // Resume only while the live workout runs (paused or not), never after it is finished.
             let resume = LiveWorkout.shared.running
             NavigationLink(value: AppRoute.trainingMode(date)) {
-                Text(verbatim: L10n.tr(resume ? "Pokračovat v tréninku" : "Začít trénink")).font(Typo.bodyStrong).foregroundStyle(Palette.onButton)
-                    .frame(maxWidth: .infinity).frame(height: 52)
-                    .background(Palette.button, in: Capsule())
-                    .shadow(color: .black.opacity(0.22), radius: 10, y: 6)
+                Text(verbatim: L10n.tr(resume ? "Pokračovat v tréninku" : "Začít trénink"))
             }
-            .buttonStyle(.plain)
+            .buttonStyle(TrainingMainButton())
             // Start workout opens with 3, 2, 1 and starts (concept 08); a started one goes on.
             .simultaneousGesture(TapGesture().onEnded {
                 if resume { TrainingModeView.resumeOnOpen = date } else { TrainingModeView.startOnOpen = date }
@@ -633,7 +710,7 @@ struct GymSessionView: View {
             .padding(.top, 28)
             .padding(.bottom, 12)
             // The page fades out under the pill, so the last row never sits behind it unreadable.
-            .background(LinearGradient(colors: [Palette.background.opacity(0), Palette.background], startPoint: .top, endPoint: .init(x: 0.5, y: 0.45)))
+            .background(LinearGradient(colors: [pinned.opacity(0), pinned], startPoint: .top, endPoint: .init(x: 0.5, y: 0.45)))
         }
     }
 
@@ -745,6 +822,7 @@ struct GymSessionView: View {
 
     private func replace(_ exercise: String, with alt: GymAlternative) async {
         let before = day
+        whole = nil
         day?.replace(exercise: exercise, with: alt.name, kg: alt.kg.flatMap { $0 > 0 ? GymCoach.kgText($0) : nil }, note: alt.note ?? "", reps: alt.reps?.string,
             isolation: alt.isolation, warmup: alt.warmup)
         await save()
@@ -843,13 +921,15 @@ struct GymExerciseCards<Card: View>: View {
 /// outlined. The planned detail and the builder's proposal share it.
 struct GymWorkedCard: View {
     let load: [String: Double]
+    /// Off in its own sheet, which has the title.
+    var titled = true
 
     var body: some View {
         let primary = GymSessionView.names(load.filter { $0.value >= BodyMap.primary })
         // A group already primary (one of its muscles) is not secondary again.
         let secondary = GymSessionView.names(load.filter { $0.value >= BodyMap.secondary && $0.value < BodyMap.primary }).filter { !primary.contains($0) }
         VStack(alignment: .leading, spacing: 8) {
-            SectionLabel(text: "Co procvičíš")
+            if titled { SectionLabel(text: "Co procvičíš") }
             VStack(alignment: .leading, spacing: 12) {
                 BodyMap(load: load, height: 200)
                 if !primary.isEmpty { muscleTags("Hlavně", primary, filled: true) }
