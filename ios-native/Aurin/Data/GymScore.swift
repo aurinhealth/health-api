@@ -64,9 +64,9 @@ struct GymScore: Equatable {
         return numbers.map { number in work.filter { $0.number == number } }.filter { $0.allSatisfy(\.done) }
     }
 
-    /// The working sets planned to failure.
+    /// The working sets planned to failure; by sides L and P are one.
     static func toFailure(_ exercises: [GymExercise]) -> Int {
-        exercises.flatMap(\.sets).filter { $0.work && GymIntensity.letter($0.intensity) == "F" }.count
+        exercises.flatMap(\.sets).filter { $0.work && $0.side != "P" && GymIntensity.letter($0.intensity) == "F" }.count
     }
 
     /// How much of its plan a set reached, at most 1.

@@ -1019,6 +1019,50 @@ final class SnapshotTests: XCTestCase {
         }
     }
 
+    /// The set's table, its rest and the exercise row (approved screen training-set).
+    func testLiveSetParts() throws {
+        let row = { (number: String, phase: GymSetRow.Phase, rir: Int?) in
+            GymSetRow(label: number, lastTime: "62.5 × 8", kg: "65", reps: "8", state: phase, kgText: .constant("65"), repsText: .constant("8"),
+                      onIntensity: {}, rir: rir, onRIR: phase == .next ? nil : { _ in }, onKgTap: {}, large: true)
+        }
+        let exercises = LiveExerciseRow(items: [
+            .init(id: 0, name: "Goblet squat", sets: 3, weight: "24", phase: .done), .init(id: 1, name: "Bench press", sets: 4, weight: "65", phase: .now),
+            .init(id: 2, name: "Seated row", sets: 3, weight: "45", phase: .ahead, superset: "A"), .init(id: 3, name: "Shoulder press", sets: 3, weight: "16", phase: .ahead, superset: "A"),
+            .init(id: 4, name: "Lat pulldown", sets: 5, weight: "40", phase: .ahead)]) { _ in } menu: { _ in EmptyView() }
+        func screen(resting: Bool) -> some View {
+            VStack(spacing: 9) {
+                LiveTitle(text: "Bench press").frame(maxWidth: .infinity, alignment: .leading)
+                LiveSetCard(onHistory: {}, onTechnique: {}, help: resting ? nil : "RIR 2: 2 more reps.", onAddSet: {}) {
+                    VStack(spacing: 0) {
+                        GymSetTableHeader(exercise: "Bench press", effort: true)
+                        row("1", .done, 2)
+                        if resting {
+                            row("2", .done, 4)
+                            LiveRestCell(end: Date().addingTimeInterval(107), total: 150, label: "Next set 3", kg: .constant("65"), reps: .constant("8"), unit: "kg",
+                                         advice: LiveAdvice(row: 2, rir: 4, weight: "67.5 kg", delta: "+2.5 kg"), onWeight: {})
+                                .padding(4)
+                        } else {
+                            row("2", .current, 2)
+                            row("3", .next, 2)
+                        }
+                        row("4", .next, 2)
+                    }
+                    .padding(.horizontal, 4)
+                }
+                exercises
+            }
+            .padding(16)
+            .background { TrainingBackground() }
+        }
+        try render("training-set", height: 620, window: true) { screen(resting: false) }
+        try render("training-set-rest", height: 660, window: true) { screen(resting: true) }
+        // The longest values typed by hand (no weight sheet), on the narrow iPhone and in the largest text.
+        let long = LiveRestCell(end: Date().addingTimeInterval(107), total: 150, label: "Next set 3", kg: .constant("102.5"), reps: .constant(""), unit: "kg", repsHint: "8–12",
+                                advice: LiveAdvice(row: 2, rir: 4, weight: "105 kg", delta: "+2.5 kg"))
+        try render("training-rest-narrow", height: 240, width: 375, window: true) { long.padding(24) }
+        try render("training-rest-large-text", height: 700, width: 375, typeSize: .accessibility3, window: true) { long.padding(24) }
+    }
+
     /// Start workout's 3, 2, 1 over the first part (concept 08).
     func testStartCountdown() throws {
         try render("start-countdown", glow: Palette.Glow.gym, height: 844, window: true) {
