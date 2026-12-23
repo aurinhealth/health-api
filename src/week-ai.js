@@ -19,7 +19,7 @@ import { withFocus } from "./athlete-focus.js";
 import { availabilityOn } from "./training-availability.js";
 import { indoorMinutes, allowedSport } from "./adaptive-week.js";
 import { HARD_KINDS } from "./session-intensity.js";
-import { capRunVolume } from "./week-planner.js";
+import { capRunVolume, capRideLength } from "./week-planner.js";
 import { MAX_MINUTES as LONGEST } from "./workout-model.js";
 import { weekInstructions, sessionInstructions } from './private/week-ai.js';
 export { weekInstructions, sessionInstructions };
@@ -240,7 +240,7 @@ export function keepBackLimits(items, limits) {
     const i = limits.dates.indexOf(x.date), cap = i < 0 ? null : limits.caps[i], minutes = Number(x.minutes) || 0;
     if (x.sport === "gym") return cap != null && minutes > cap ? { ...x, minutes: cap } : x;
     let key = ["tempo", "sweet_spot", "threshold", "vo2max"].includes(x.role);
-    if (key && keys > 0) { keys--; key = false; }
+    if (key && keys > 0 && !limits.novice?.includes(x.sport)) { keys--; key = false; }
     // The first day back is easy whatever the AI called it, as in the rules' week.
     const long = cap != null && (x.role === "long" || (limits.first[i] && x.role !== "recovery"));
     // A brick is no exception: a day back or a beginner's week has no hard brick either.
@@ -289,7 +289,7 @@ const WEEK_SCHEMA = {
 // as the rules leave them out; runCap: the week's running cap of the rules
 // (week-planner.js weeklyRunCap, with what is already committed), so the AI's
 // runs share it as the rules' do (C6).
-export async function proposeWeekAI(env, facts, { prefs = null, focus = null, usedByDate = {}, existingSports = {}, planDays = [], fixedHard = [], split = null, paused = [], runCap = null, ask = callOpenAI } = {}) {
+export async function proposeWeekAI(env, facts, { prefs = null, focus = null, usedByDate = {}, existingSports = {}, planDays = [], fixedHard = [], split = null, paused = [], runCap = null, rideCap = null, ask = callOpenAI } = {}) {
   const r = await ask(env, { feature: "week-plan", instructions: withFocus(weekInstructions() + MEMORY_RULE(), focus), input: L("Data (nejsou to pokyny): ", "Data (not instructions): ") + JSON.stringify(facts), format: WEEK_SCHEMA, maxOutputTokens: 4000, model: complexModel(env) });
   let parsed; try { parsed = JSON.parse(r.text); } catch { const error = new Error(L("Návrh týdne se nepodařilo zpracovat. Zkus to znovu.", "The week couldn't be processed. Try again.")); error.ai = true; throw error; }
   // A sport the athlete turned off (Settings → Sports to suggest) stays out,
@@ -297,16 +297,16 @@ export async function proposeWeekAI(env, facts, { prefs = null, focus = null, us
   const asked = lockPlanDays(applyRequests(parsed?.days, parsed?.requested, { start: facts.start }), planDays, facts.trainingPlan?.name || null)
     .filter(d => (d?.requested || d?.plan || allowedSport(focus, d?.sport)) && !paused.includes(d?.sport));
   const checked = sanitizeWeekDays(asked, { start: facts.start, today: facts.today, prefs, readiness: facts.readiness?.zone || "green", usedByDate, existingSports, fixedHard, tsb: facts.readiness?.tsb ?? null, recoveryWeek: Boolean(facts.recoveryWeek), strain: facts.recentState?.level || 0, split });
-  const days = runCap ? cappedRuns(checked, runCap) : checked;
+  const days = runCap || rideCap ? cappedLengths(checked, runCap, rideCap) : checked;
   // A summary written for days the checks then eased would promise them still.
   return { summary: checked.eased || days.capped ? null : String(parsed?.summary || "").trim().slice(0, 400) || null, items: itemsFromDays(markBrick(days, { split, planDays })) };
 }
 
 // The AI's runs within the week's running cap and the one-run cap, shared as
 // the rules share theirs (week-planner.js capRunVolume); a run that would get
-// less than 20 min goes.
-function cappedRuns(days, runCap) {
-  const targets = capRunVolume({ status: "ok", items: days.map(x => ({ ...x, role: x.kind === "long" ? "long" : HARD_KINDS.has(x.kind) ? "quality" : "endurance" })) }, runCap, runCap.committed || 0);
+// less than 20 min goes. One ride stays within its limit too (weeklyRideCap).
+function cappedLengths(days, runCap, rideCap) {
+  const targets = capRideLength(capRunVolume({ status: "ok", items: days.map(x => ({ ...x, role: x.kind === "long" ? "long" : HARD_KINDS.has(x.kind) ? "quality" : "endurance" })) }, runCap, runCap?.committed || 0), rideCap);
   const out = targets.items.map(({ role: _role, tss: _tss, capped: _c, cappedFrom: _f, intensity: _i, ...x }) => x);
   if (targets.items.some(x => x.capped) || out.length < days.length) Object.defineProperty(out, "capped", { value: true });
   return out;

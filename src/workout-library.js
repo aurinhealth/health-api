@@ -89,6 +89,8 @@ export async function getCapabilities(db, sport = "ride") {
 // The capabilities and the athlete's own level in the sport from the same
 // reads, for the coach engine's "new to this sport": the level chosen by hand
 // (Profile → Experience), else Auto without the lift from the other sports.
+// The sport's own level: chosen by hand, else by Auto without the lift from the other sports.
+export const ownLevel = (training, kind) => { const chosen = training?.experienceBySport?.[kind]; return chosen?.mode === 'manual' ? chosen.level : training?.history?.sportExperienceOwn?.[kind] || chosen?.level || null; };
 export async function capabilitiesWithLevel(db, sport = "ride") {
   await ensureTrainingTables(db);
   const rows = await db.prepare("SELECT * FROM training_capabilities WHERE user_id=? AND sport=?").bind(db.userId, sport).all();
@@ -96,8 +98,7 @@ export async function capabilitiesWithLevel(db, sport = "ride") {
   // Cycling level for rides, running level for runs (Profile → Experience).
   const experience=training.experienceBySport?.[sport==='run'||sport==='swim'?sport:'ride']?.level||training.experience;
   if(experience)for(const value of Object.values(defaults))value.level=experience==='beginner'?1:experience==='experienced'?4:3;
-  const kind = sport === 'run' || sport === 'swim' ? sport : 'ride', chosen = training.experienceBySport?.[kind];
-  const own = chosen?.mode === 'manual' ? chosen.level : training.history?.sportExperienceOwn?.[kind] || chosen?.level || null;
+  const own = ownLevel(training, sport === 'run' || sport === 'swim' ? sport : 'ride');
   // `levels`: every sport's level as Profile shows it, for the coach's way of explaining.
   const levels = Object.fromEntries(['ride', 'run', 'swim', 'strength'].map(s => [s === 'strength' ? 'gym' : s, training.experienceBySport?.[s]?.level || null]).filter(([, l]) => l));
   return { capabilities: { ...defaults, ...Object.fromEntries((rows.results || []).map(x => [x.system, x])) }, level: own, levels, runBase: training.history?.runBase || null };
@@ -413,6 +414,8 @@ export function resizeWorkout(base, minutes, { maxDifficulty = null, easyOnly = 
   if (sport === "swim") {
     const target = Math.round(clamp(n(minutes, n(base.duration_minutes, 40)), 15, 120));
     const lengths = new Map(), at = w => { if (!(Number(swimCss) > 0)) return n(w.duration_minutes, 0); if (!lengths.has(w)) { let m; try { m = swimMinutesAt(JSON.parse(w.structure_json || "[]"), swimCss); } catch { m = n(w.duration_minutes, 0); } lengths.set(w, m); } return lengths.get(w); };
+    // Its own length (a first swim takes 14 min, under the 15 above): the same swim.
+    if (Math.abs(at(base) - n(minutes, target)) < 1) return base;
     const off = w => Math.abs(at(w) - target);
     const best = (builtIn().swim || []).filter(w => w.family === base.family && (!Number.isFinite(Number(maxDifficulty)) || n(w.difficulty, 0) <= Number(maxDifficulty) || w.id === base.id)).sort((a, b) => off(a) - off(b))[0];
     return !best || best.id === base.id ? base : { ...best, resized_from: base.id, resize_notes: [L("stejný typ plavání v délce ", "the same kind of swim at ") + Math.round(at(best)) + L(" min z knihovny", " min from the library")] };

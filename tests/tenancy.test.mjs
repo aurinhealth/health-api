@@ -237,3 +237,20 @@ test("every table created with user_id is a personal table", () => {
   assert.deepEqual(PERSONAL_TABLES.manual_activity_pairs, { pk: ["user_id", "planned_id"] });
   assert.deepEqual(PERSONAL_TABLES.activity_energy_choices, { pk: ["user_id", "activity_id"] });
 });
+
+test("the first read of a new Worker copy rides out an overloaded database and writes nothing", async () => {
+  _resetTenancyForTest();
+  const db = createD1();
+  await ensureTenancy(db, env);
+  _resetTenancyForTest();
+  const asked = [];
+  let refusals = 2;
+  const busy = { batch: statements => db.batch(statements), prepare: sql => {
+    const statement = db.prepare(sql);
+    const call = kind => async () => { asked.push(sql); if (refusals-- > 0) throw new Error("D1_ERROR: D1 DB is overloaded. Requests queued for too long."); return statement[kind](); };
+    return { first: call("first"), run: call("run") };
+  } };
+  await ensureTenancy(busy, env);
+  assert.equal(asked.length, 3);
+  assert.ok(asked.every(sql => /^SELECT value FROM schema_meta/.test(sql)));
+});

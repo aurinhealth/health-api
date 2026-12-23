@@ -2,28 +2,20 @@
 import {readFileSync, mkdirSync, writeFileSync} from 'node:fs';
 import {dirname, join} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {REST_SCREENS} from '../src/site-home.js';
 import {overviewCopy} from '../src/site-overview-copy.js';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const dir = process.argv[2];
 if (!dir) throw Error('Pass the unzipped Aurin-localized directory');
 const locales = readFileSync(join(root, 'scripts/site-locales/locales.txt'), 'utf8').trim().split(/\s+/);
-// The overview's screens, and the new homepage's own (src/site-home.js): each page keeps its pictures, so
-// one can change without the other.
-const folders = {
-  'public/site/app': ['training', 'gym-day', 'food-day', 'sleep-need', 'health', 'readiness-parts'],
-  'public/site/home/app': ['today', 'sleep', 'week-plan', 'food-day', 'gym-day', 'training-set', ...REST_SCREENS,
-    'training-set-2', 'bedtime']
-};
-// `node scripts/site-import-locales.mjs <dir> home` imports only the new homepage's.
-const chosen = Object.entries(folders).filter(([folder]) => process.argv[3] !== 'home' || folder.endsWith('home/app'));
+// Today's overview. The new homepage takes its own from the same artifact: scripts/site-home-pictures.py.
+const folder = 'public/site/app', names = ['training', 'gym-day', 'food-day', 'sleep-need', 'health', 'readiness-parts'];
 const outputs = new Map();
 for (const locale of locales) {
   const lang = locale.split('_')[0];
   if (!/^[a-z]{2}_[A-Z]{2}$/.test(locale) || !Object.hasOwn(overviewCopy, lang))
     throw Error('No matching website language for ' + locale);
-  for (const [folder, names] of chosen) for (const screen of names) for (const theme of ['', '-dark']) {
+  for (const screen of names) for (const theme of ['', '-dark']) {
     const file = screen + theme + '.webp';
     const src = join(dir, 'web', lang, file);
     const dst = join(root, folder, lang === 'en' ? '' : lang, file);

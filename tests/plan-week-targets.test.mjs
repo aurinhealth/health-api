@@ -25,13 +25,13 @@ test('week targets without prefs use the saved week plan', async () => {
     weekForecast: async (env, ctx, location) => { seen.location = location; return {}; },
     // A slow database: the forecast's own time limit starts only once the version is read.
     cacheVersion: async () => { await new Promise(resolve => setTimeout(resolve, 20)); assert.ok(!('location' in seen)); seen.version = true; },
-    weeklyRunCap: () => null, planningHistory: async () => [],
+    weeklyRunCap: () => null, weeklyRideCap: () => null, capRideLength: t => t, noviceSports: () => ({}), easeNovice: t => t, planningHistory: async () => [],
     planForWeek: async () => ({ plan: { id: 1 }, roles: {}, load: null, apply: t => ({ ...t, items: [{ date: '2026-10-19', sport: 'ride', slot: 0, plan: { workoutId: 'z2-60' } }] }) }),
     planWeekRoles: days => { seen.days = days; return {}; }, freeMinutes: () => [], roleTime: () => ({}),
     weekTargets: () => ({ status: 'ok', items: [] }), estimatedTargets: () => ({ status: 'ok', items: [] }),
     weekLoadsBefore: () => [], hrvWeekTrendDown: () => false,
     hrvSourceRows: rows => rows, googleHealthFor: async () => null,
-    capRunVolume: t => t, committedRunMinutes, planWholeWeek, capWeekTargets: (t, prefs) => { seen.prefs = prefs; return t; }, planWorkoutsFit: t => t
+    capRunVolume: t => t, committedRunMinutes, planWholeWeek, capWeekTargets: (t, prefs) => { seen.prefs = prefs; return t; }, planWorkoutsFit: t => t, withHeld: t => t
   });
   vm.runInContext(slice(source, 'async function computeWeekTargets(', '\n// What the active plan asks'), context);
   const env = { DB: { prepare: () => ({ bind: () => empty }) }, USER_ID: 1 };
@@ -56,12 +56,12 @@ test('week targets count today\'s planned run once against the running cap', asy
       getWeekPlan: async () => ({ days: [[], [], [], [], [], [], []], location: null, availability: [] }),
       cacheVersion: async () => {},
       sportOfType: type => /run/i.test(type) ? 'run' : null, activityFromRow: r => ({ minutes: JSON.parse(r.payload_json).minutes }),
-      weekForecast: async () => ({}), weeklyRunCap: () => ({ cap: 120 }), planningHistory: async () => [],
+      weekForecast: async () => ({}), weeklyRunCap: () => ({ cap: 120 }), weeklyRideCap: () => null, capRideLength: t => t, noviceSports: () => ({}), easeNovice: t => t, planningHistory: async () => [],
       planForWeek: async () => ({ plan: null, roles: {}, load: null, apply: t => t }),
       planWeekRoles: () => ({}), freeMinutes: () => [], roleTime: () => ({}), weekTargets: () => ({ status: 'ok', items: [] }), estimatedTargets: () => ({ status: 'ok', items: [] }),
       weekLoadsBefore: () => [], hrvWeekTrendDown: () => false, hrvSourceRows: x => x, googleHealthFor: async () => null,
       athleteFocus: () => ({}), dashboardProfile: async () => null,
-      capRunVolume: (t, _cap, c) => { committed = c; return t; }, committedRunMinutes, capWeekTargets: t => t, planWorkoutsFit: t => t
+      capRunVolume: (t, _cap, c) => { committed = c; return t; }, committedRunMinutes, capWeekTargets: t => t, planWorkoutsFit: t => t, withHeld: t => t
     });
     vm.runInContext(slice(source, 'async function computeWeekTargets(', '\n// What the active plan asks'), context);
     const results = rows.map(([data_type, start_time, payload]) => ({ data_type, source_family: 'intervals', start_time, payload_json: JSON.stringify({ type: 'Run', ...payload }) }));

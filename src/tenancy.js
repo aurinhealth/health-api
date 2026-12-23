@@ -461,8 +461,15 @@ export function mayUpgradeFrom(request, env = {}) {
 
 export async function ensureTenancy(db, env, { budgetMs = UPGRADE_BUDGET_MS, chunkRows = COPY_CHUNK_ROWS, request = null } = {}) {
   if (tenancyReady || !db) return;
-  await db.prepare("CREATE TABLE IF NOT EXISTS schema_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)").run();
-  const version = await db.prepare("SELECT value FROM schema_meta WHERE key='tenancy_version'").first();
+  // The first trips of every new copy of the Worker, before any page: a busy database is
+  // asked again, and the table is made only where it is missing (load test 2026-12-23).
+  const core = retryingDb(db);
+  const versionRow = () => core.prepare("SELECT value FROM schema_meta WHERE key='tenancy_version'").first();
+  const version = await versionRow().catch(async error => {
+    if (!/no such table/i.test(String(error?.message || error))) throw error;
+    await core.prepare("CREATE TABLE IF NOT EXISTS schema_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)").run();
+    return versionRow();
+  });
   if (version?.value === TENANCY_VERSION) { tenancyReady = true; return; }
 
   const owner = ownerEmail(env);
@@ -696,8 +703,9 @@ export const openSignup = env => String(env?.OPEN_SIGNUP || "").trim() === "true
 
 // New accounts one caller (an IPv4 address or an IPv6 /64, ip-rate-limit.js) may open by open sign-up, so
 // one machine cannot make free accounts in bulk to use up the AI (ai-total.js).
-// Invited addresses and the owner are not counted.
-export const NEW_ACCOUNT_LIMITS = { hour: 3, day: 5 };
+// Invited addresses and the owner are not counted. Mobile operators and offices put many people
+// behind one address, so the limit leaves them room on a launch day (Petr 2026-12-23, before 3 and 5).
+export const NEW_ACCOUNT_LIMITS = { hour: 10, day: 20 };
 // And a whole IPv6 /48 (callerSite): a free tunnel /48 is 65,536 /64s, while a mobile operator gives
 // each phone its own /64 from a shared block, so the site's cap is looser than one caller's.
 export const SITE_ACCOUNT_LIMITS = { hour: 20, day: 40 };

@@ -94,14 +94,14 @@ test("a triathlon plan week has one brick after the long ride, with or without t
 // ride's or run's long day only when the athlete's days leave no other choice.
 test("triathlon key sessions of ride and run are spread out", () => {
   const apart = (a, b) => Math.min(Math.abs(a - b), 7 - Math.abs(a - b));
-  for (const [id, n, both, clear] of [["tri-olympic", 9, true, true], ["tri-half", 9, true, true], ["du-standard", 5, true, false], ["multi-base", 5, true, false], ["tri-sprint", 1, false, false], ["tri-sprint", 2, false, false]]) {
+  for (const [id, n, both, clear] of [["tri-olympic", 9, true, true], ["tri-half", 9, true, true], ["du-standard", 5, false, false], ["multi-base", 5, false, false], ["tri-sprint", 1, false, false], ["tri-sprint", 2, false, false]]) {
     const items = triWeek(id, n), of = kind => items.filter(x => ["ride", "run"].includes(x.sport) && x.plan?.kind === kind).map(dayOf);
     const keys = of("quality"), longs = of("long");
     assert.equal(keys.length, both ? 2 : 1, id + " " + n);
     // Both keys kept: never three hard leg days in a row (the week repeats); apart where the week allows (B13).
     const hard = new Set([...keys, ...longs]);
     if (both) assert.ok(![0, 1, 2, 3, 4, 5, 6].some(i => hard.has(i) && hard.has((i + 1) % 7) && hard.has((i + 2) % 7)), id + ": " + keys + " / " + longs);
-    if (keys.length === 2 && clear) assert.ok(apart(keys[0], keys[1]) >= 2, id + ": " + keys);
+    if (keys.length === 2) assert.ok(apart(keys[0], keys[1]) >= 2, id + ": " + keys);
     if (clear) for (const k of keys) for (const l of longs) assert.ok(apart(k, l) >= 2, id + ": " + keys + " / " + longs);
   }
   // Ride and run on neighbouring days only: their key sessions take turns by week.

@@ -49,3 +49,9 @@ test("a pull request's run never counts as a build or check from main", () => {
   const base = notes.slice(notes.indexOf("--workflow ios-testflight.yml --branch main")).split("\n").slice(0, 2).join("\n");
   assert.match(base, /select\(\.event != "pull_request"\)/);
 });
+
+test("two merges to main reach the test server in their order, and production waits for neither", () => {
+  // 2026-12-23: the older merge's tests ended later, so its deploy went out last and replaced the newer code.
+  const top = read("deploy-worker.yml").split("\njobs:\n")[0];
+  assert.match(top, /\nconcurrency:\n {2}group: deploy-\$\{\{ inputs\.target == 'production' && github\.run_id \|\| 'staging' \}\}\n {2}cancel-in-progress: false\n/);
+});

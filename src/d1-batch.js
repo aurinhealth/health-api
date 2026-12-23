@@ -17,7 +17,12 @@
 // then repeats a read that hit a blip, and a statement that fails alone is
 // never joined again in this isolate. (Such a read asked again may already see
 // a write the request sent after the batch.)
-import { readOnlySql, transientD1Error } from "./d1-retry.js";
+//
+// A batch refused because the database is overloaded is the exception: no read of
+// it is at fault, and asking up to 20 reads one by one would hit a busy database
+// with 20 trips instead of one (load test 2026-12-23: 120 app opens, /me failed
+// in 102 of 240). The whole trip waits and goes again as one.
+import { overloadedD1, readOnlySql, retryDelays, spread, TRIED, transientD1Error } from "./d1-retry.js";
 import { countTrip, timingStore, viaBatcher } from "./request-timing.js";
 
 // Smaller trips keep one big read (a 90-day health read) from holding the others' answers.
@@ -27,6 +32,7 @@ const facades = new WeakMap();
 // Statements that failed on their own after a batch failed: asked alone from then on.
 const NEVER_JOIN = new Set();
 const NEVER_JOIN_LIMIT = 500;
+const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 const nextTurn = fn => setTimeout(fn, 0);
 const started = fn => { try { return Promise.resolve(fn()); } catch (error) { return Promise.reject(error); } };
 
@@ -59,7 +65,7 @@ export function batchingD1(binding) {
     });
   }
 
-  function runTrip(reads) {
+  function runTrip(reads, attempt = 0) {
     if (reads.length === 1) return alone(reads[0]);
     countTrip(reads[0].store, reads.length);
     // Sent now, before any write asked after these reads.
@@ -68,13 +74,29 @@ export function batchingD1(binding) {
         const result = results?.[i];
         read.resolve(read.kind === "first" ? (result?.results?.[0] ?? null) : result);
       });
-    }, () => {
+    }, async failure => {
+      if (overloadedD1(failure)) {
+        const delays = retryDelays(failure);
+        if (attempt < delays.length) {
+          console.warn(JSON.stringify({ d1_batch_retry: attempt + 1, reads: reads.length }));
+          // Meanwhile d1-retry.js must not send the same reads a second time (its hedge).
+          const store = reads[0].store;
+          store.backingOff = (store.backingOff || 0) + 1;
+          try { await pause(spread(delays[attempt])); } finally { store.backingOff--; }
+          return runTrip(reads, attempt + 1);
+        }
+        // Tried enough as one trip: d1-retry.js doesn't start over for every read.
+        if (failure && typeof failure === "object") TRIED.add(failure);
+        for (const read of reads) read.reject(failure);
+        return;
+      }
       for (const read of reads) alone({ ...read, joined: true });
     });
   }
 
-  function direct(statement, kind, args, store) {
-    sendWaiting(store);
+  // keepWaiting: a read asked alone needs no order among reads, so those waiting still share a trip.
+  function direct(statement, kind, args, store, keepWaiting = false) {
+    if (!keepWaiting) sendWaiting(store);
     countTrip(store);
     return statement[kind](...args);
   }
@@ -82,7 +104,7 @@ export function batchingD1(binding) {
   function read(sql, statement, kind) {
     const store = timingStore();
     // Outside a timed request or job there is nobody to share a trip with.
-    if (!store || NEVER_JOIN.has(sql)) return direct(statement, kind, [], store);
+    if (!store || NEVER_JOIN.has(sql)) return direct(statement, kind, [], store, true);
     if (!queues.has(store)) queues.set(store, { waiting: [], timer: null });
     const queue = queues.get(store);
     return new Promise((resolve, reject) => {

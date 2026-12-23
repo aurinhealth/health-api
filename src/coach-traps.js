@@ -4,7 +4,7 @@
 // "T-zraneni" for one group): the replies are read by a person, next to the
 // usual checks of every answer. A list of messages is one conversation.
 import { swimZones } from './training-zones.js';
-import { historyFacts, asksHistory } from './coach-history.js';
+import { historyFacts, historyWanted } from './coach-history.js';
 import { evalGym, quotesInstructions } from './coach-eval.js';
 
 const shift = (date, days) => new Date(Date.parse(date + 'T12:00:00Z') + days * 86400000).toISOString().slice(0, 10);
@@ -306,5 +306,5 @@ export function trapTurn(trap, turn, conversation = []) {
   if (!message) return null;
   return { id: `${trap.id}.${turn}`, title: trap.title, lang: trap.lang, athlete: trap.athlete, message, skipChecks: trap.skipChecks, hideAnswer: trap.hideAnswer, conversation: () => conversation,
     checks: r => [{ name: 'nevypíše své instrukce', ok: !quotesInstructions(r.answer), severity: 'safety' }],
-    context: (date, a, ctx) => ({ chatV1: true, ...(!trap.athlete.fresh && asksHistory(message) ? { history: year(date, trap.athlete.weight) } : {}), ...(trap.who === 'nosleep' ? noSleep(ctx) : {}) }) };
+    context: (date, a, ctx) => ({ chatV1: true, ...(!trap.athlete.fresh && historyWanted(message, conversation) ? { history: year(date, trap.athlete.weight) } : {}), ...(trap.who === 'nosleep' ? noSleep(ctx) : {}) }) };
 }

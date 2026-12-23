@@ -273,7 +273,7 @@ test("one network opens a few new accounts a day; invited addresses, the owner a
   // The /64s of one /48 share the site's looser cap, so stepping through them stops there.
   let made = 0;
   for (let i = 0; i < SITE_ACCOUNT_LIMITS.hour + 5; i++) made += await mayCreateAccount(db, open, `s${i}@example.com`, { request: from(`2001:db8:1:${(i + 10).toString(16)}::1`) }).then(() => 1, error => { assert.ok(error instanceof SignupLimited); return 0; });
-  assert.equal(made, SITE_ACCOUNT_LIMITS.hour - NEW_ACCOUNT_LIMITS.hour, "the /48's hour, the first /64's three included");
+  assert.equal(made, SITE_ACCOUNT_LIMITS.hour - NEW_ACCOUNT_LIMITS.hour, "the /48's hour, the first /64's accounts included");
   assert.equal(await mayCreateAccount(db, open, "w@example.com", { request: from("2001:db8:2:1::1") }), true, "another /48");
 });
 

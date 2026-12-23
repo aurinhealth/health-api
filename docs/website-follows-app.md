@@ -21,24 +21,35 @@ as guidance, applying judgment in each language.
    dates, workouts, sleep need, food total, units, truncation, popups and missing content. The originals
    directory keeps full 1206 × 2622 PNGs for App Store artwork. Only demo data belongs here.
 3. Run `node scripts/site-import-locales.mjs <unzipped-directory>` to check and copy all WebP pairs.
-   English stays in public/site/app and each other locale gets a language subdirectory. The new homepage keeps its
-   own pictures in public/site/home/app; `node scripts/site-import-locales.mjs <dir> home` imports only those. Run scripts/render-overview.mjs
+   English stays in public/site/app and each other locale gets a language subdirectory. The new homepage takes its
+   own pictures from the same artifact (below). Run scripts/render-overview.mjs
    to regenerate og-en.jpg and og-cs.jpg, copy these to public/site and bump the share image version.
    Include localized Apple artwork when available. Run tests/site-pages.test.mjs before merging.
 4. Check the deployed staging links and images in both appearances. A capture never publishes anything.
 
 ## The new homepage (`src/site-home.js`)
 
-One day with Aurin, approved on 2026-12-22 (`web-home` in aurin-domov `design/schvalene.md`). Staging shows it;
+The app shown as a product, approved on 2026-12-23 (`web-home` in aurin-domov `design/schvalene.md`). Staging shows it;
 aurin.health keeps today's overview until `NEW_HOME` in `src/site-pages.js` is on. Words are in
-`src/site-home-copy.js`, look and motion in `public/site/home/`.
+`src/site-home-copy.js`, look and motion in `public/site/home/`. It has one look for light and dark mode.
 
 - It tells the app's sample Thursday in numbers (sleep, the run, the calorie target, sets, bedtime). When
-  `DemoData.swift` changes, change the words, the drawn night and line in `home.js`, and take the screens again.
-- The same localized simulator workflow takes its screens (`testDay`): Today, sleep, Week plan, bedtime, and a real set of
-  squats with the whole rest, one picture every ten seconds. Never write a number over the workout's screens.
-- The muscle figure's 72 frames are in `public/site/home/muscles/`, the map of taps in `public/site/muscles/ids.png`.
-- After a change of `home.css` or `home.js` raise `VERSION` in `src/site-home.js`.
+  `DemoData.swift` changes, change the words and take the screens again. It shows the app people can download now.
+- Its pictures are the app's own screens from the localized simulator workflow. `python3 scripts/site-home-pictures.py
+  <unzipped-directory>` puts them into `public/site/home/app`. The coach's chat comes from
+  `WebsiteViews.swift`; run the workflow with "views" to take only those. After a new coach screen check where its
+  messages and buttons are (`CHAT` in `src/site-home.js`).
+- After the opening the dial becomes the clock of the day and the phone shows the app in use, one scene an hour (`DAY` in
+  `public/site/home/home.js`: what is tapped, what opens, how far it scrolls). `python3 scripts/site-home-reel.py
+  <Aurin-localized> <Aurin-screens>` makes its pictures in `public/site/home/reel`; it prints the measures for `TALK` in
+  `src/site-home.js`. Readiness, Sleep and Tonight scroll only in English, Czech has no scrolled captures yet. The day can
+  be paused, and with reduced motion the hours change by scrolling.
+- The phone stands still and nothing enters or leaves its screen (Apple's marketing guidelines); the hours are written beside it.
+  The rest between two sets runs on the app's own picture with the app's own figures, the last five seconds in real time.
+- The muscle figure's 72 frames are in `public/site/home/muscles/`: `f` is the whole figure on Thursday, `fri` and `sat`
+  are only its legs in the colours of the next two days.
+- After a change of `home.css`, `home.js`, `still.css` (the page without JavaScript) or a picture raise `VERSION` in
+  `src/site-home.js`.
 
 ## Overview sections and phones
 

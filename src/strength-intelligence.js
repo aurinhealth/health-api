@@ -645,7 +645,7 @@ export function progressionDecision(rows, exercise, targetReps, loadFactor = 1, 
   // in the workout without more reps; a hold for fatigue is no stagnation.
   const previous = similar.slice(0, 2).map(d => sessions.get(d));
   const stalled = decision === "hold" && !fatigueHold && previous.length === 2 && previous.every(p => best(...p.map(s => s.kg)) === topKg && Math.min(...p.filter(s => s.kg === topKg).map(s => s.reps)) >= minReps);
-  return { kg, decision, step, stalled, topKg, minReps, maxRpe, sets: new Set(atTop.map((s, i) => s.set ?? "i" + i)).size, date: dates[0], sessions: dates.length, range, fatigue, fatigueHold: decision === "hold" && fatigueHold, similarDate: similar[0] || null };
+  return { kg, decision, step, stalled, topKg, minReps, maxRpe, sets: new Set(atTop.map((s, i) => s.set ?? "i" + i)).size, date: dates[0], deload: !full.length, sessions: dates.length, range, fatigue, fatigueHold: decision === "hold" && fatigueHold, similarDate: similar[0] || null };
 }
 
 // Fatigue carried into an exercise on each day it was done: the work sets for
@@ -681,7 +681,7 @@ function estimateFromOwnHistory(own, exercise, targetReps, loadFactor, today = n
     kg: result.kg, source: "own-history", confidence,
     referenceExercise: exercise, referenceKg: result.topKg,
     referenceReps: result.minReps, referenceRpe: result.maxRpe,
-    referenceDate: result.date, performanceCount: Math.min(result.sessions, 5),
+    referenceDate: result.date, ...(result.deload ? { referenceDeload: true } : {}), performanceCount: Math.min(result.sessions, 5),
     progression: result.decision, step: result.step, stalled: result.stalled, referenceSets: result.sets,
     fatigueHold: result.fatigueHold, priorSets: result.fatigue,
     deltaPct: result.topKg ? Math.round((result.kg / result.topKg - 1) * 1000) / 10 : 0

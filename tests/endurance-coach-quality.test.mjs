@@ -110,7 +110,8 @@ test("the week plan is a recovery week only after a heavy week or three solid we
   assert.equal(week41.recovery, false);
   assert.equal(week41.target, Math.round(468 * 1.05));
   assert.equal(weekTargets({ roles, ctl: 66.8, lastWeekLoad: 600, days, today: "2026-10-05", weekStart: "2026-10-05" }).recoveryReason, "heavy_last_week");
-  assert.equal(weekTargets({ roles, ctl: 66.8, lastWeekLoad: 480, weekLoads: [480, 470, 500], days, today: "2026-10-05", weekStart: "2026-10-05" }).recoveryReason, "three_weeks");
+  assert.equal(weekTargets({ roles, ctl: 66.8, lastWeekLoad: 480, weekLoads: [520, 515, 530], days, today: "2026-10-05", weekStart: "2026-10-05" }).recoveryReason, "three_weeks");
+  assert.equal(recoveryWeek({ base: 468, weekLoads: [480, 470, 500] }).recovery, false, "holding the fitness is not three solid weeks (Petr 2026-12-23)");
   // After the recovery week the series starts again.
   assert.equal(recoveryWeek({ base: 468, weekLoads: [330, 480, 500] }).recovery, false);
   // Loads per week from the wellness, last week first.

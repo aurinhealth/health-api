@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { handleGoogleLogin, verifyGoogleIdToken, _finishLoginForTest, _resetJwksCacheForTest } from "../src/google-login.js";
 import { resolvePrincipal, isPublicPath } from "../src/dashboard-auth.js";
 import { createD1 } from "./helpers/d1.mjs";
-import { _resetTenancyForTest, bumpSessionEpoch } from "../src/tenancy.js";
+import { _resetTenancyForTest, bumpSessionEpoch, NEW_ACCOUNT_LIMITS } from "../src/tenancy.js";
 import { readFileSync } from "node:fs";
 
 const baseEnv = { GOOGLE_CLIENT_ID: "client-123", GOOGLE_CLIENT_SECRET: "secret", SESSION_SECRET: "test-session-secret", OWNER_EMAIL: "Owner@Example.com" };
@@ -132,8 +132,8 @@ test("a network that opened too many accounts today hears so, not that Google is
   _resetJwksCacheForTest();
   const e = { ...freshEnv(), OPEN_SIGNUP: "true" };
   const signIn = async n => _finishLoginForTest(new Request(callback("code=c1&state=s1"), { headers: { Cookie: appCookie, "CF-Connecting-IP": "203.0.113.5" } }), e, googleFetch(await idToken({ sub: "g" + n, email: `new${n}@example.com` })));
-  for (let n = 0; n < 3; n++) assert.match((await signIn(n)).headers.get("Location"), /\/auth\/app\/return\?token=/);
-  assert.equal((await signIn(9)).headers.get("Location"), "https://aurin.health/auth/app/return?error=too_many");
+  for (let n = 0; n < NEW_ACCOUNT_LIMITS.hour; n++) assert.match((await signIn(n)).headers.get("Location"), /\/auth\/app\/return\?token=/);
+  assert.equal((await signIn(NEW_ACCOUNT_LIMITS.hour)).headers.get("Location"), "https://aurin.health/auth/app/return?error=too_many");
 });
 
 test("state mismatch is rejected before contacting Google", async () => {

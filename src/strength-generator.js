@@ -6,8 +6,9 @@
 export function fitsEquipment(name,setup){const equipment=typeof setup==='string'?setup:setup?.equipment;if(!equipment||equipment==='gym')return availableInGym(name);const allowed=(equipment==='custom'||equipment==='home')&&Array.isArray(setup?.stations)&&setup.stations.length?[...setup.stations,'floor_mats']:equipment==='dumbbells'?['dumbbells','adjustable_bench','floor_mats']:['floor_mats'];return stationsFit(name,id=>allowed.includes(id));}
 import { assignIntensities } from './gym-intensity.js';
 import { L, isImperial, kgToLb } from './lang.js';
-import { HELD_NAME } from './gym-words.js';
+import { DELOAD, HELD_NAME } from './gym-words.js';
 import { estimateStartingLoad, resolveLoad, progressionDecision, priorMuscleSets, EXERCISE_INTELLIGENCE } from "./strength-intelligence.js";
+import { HARD_LEG_SETS } from "./week-planner.js";
 import { normalizeExerciseName, exerciseAliases } from "./strength-normalization.js";
 import { painAreas } from './pain-words.js';
 import { withoutDisliked } from './exercise-feedback.js';
@@ -984,14 +985,16 @@ function aheadOnly(sport, date) {
 }
 function legProtection(context) {
   const date = context.date, rideAhead = aheadOnly(context?.cycling, date), runAhead = aheadOnly(context?.running, date);
-  const next = rideAhead(context?.cycling?.nextRide) ? context.cycling.nextRide : (context?.cycling?.plannedWorkouts || []).find(rideAhead) || null;
+  // Every session of today and tomorrow, not only the first: an easy run today does not hide tomorrow's long one.
+  const soon = (sport, first, ahead, hard) => [first, ...(sport?.plannedWorkouts || [])].find(x => ahead(x) && within(x, date, 0, 1) && hard(x)) || null;
+  const next = soon(context?.cycling, context?.cycling?.nextRide, rideAhead, hardRide);
   const fmt = x => x?.name ? " (" + x.name + ")" : "";
-  if (next && within(next, date, 0, 1) && hardRide(next)) {
+  if (next) {
     const d = daysFrom(next, date);
     return { protect: true, reason: L((d === 0 ? "Dnes" : d === 1 ? "Zítra" : "Brzy") + " je v plánu " + (isIntensity(next) ? "náročná jízda" : "dlouhá jízda"), (isIntensity(next) ? "A hard ride" : "A long ride") + " is planned " + (d === 0 ? "today" : d === 1 ? "tomorrow" : "soon")) + fmt(next) + "." };
   }
-  const run = runAhead(context?.running?.nextRun) ? context.running.nextRun : (context?.running?.plannedWorkouts || []).find(runAhead) || null;
-  if (run && within(run, date, 0, 1) && hardRun(run)) {
+  const run = soon(context?.running, context?.running?.nextRun, runAhead, hardRun);
+  if (run) {
     const d = daysFrom(run, date);
     return { protect: true, reason: L((d === 0 ? "Dnes" : d === 1 ? "Zítra" : "Brzy") + " je v plánu " + (isIntensity(run) ? "náročný běh" : "dlouhý běh"), (isIntensity(run) ? "A hard run" : "A long run") + " is planned " + (d === 0 ? "today" : d === 1 ? "tomorrow" : "soon")) + fmt(run) + "." };
   }
@@ -1873,10 +1876,18 @@ function afterIllness(context) {
 // (afterIllness), a return after a break (gymReturn), the shared recovery week
 // or the gym's own deload. A generated plan and a saved workout alike
 // (prověrka tréninků 2026-12-18, bod 25).
+// A steady load stays at or above CTL × 7 for weeks, so the load rule can
+// call one recovery week after another: in the gym three full weeks come
+// between two lighter ones. A falling HRV or a sudden heavy week lightens it whenever it comes.
+function lighterLately(history, date) {
+  const monday = Date.parse(date + "T12:00:00Z") - ((new Date(date + "T12:00:00Z").getUTCDay() + 6) % 7) * 86400000, day = n => new Date(monday - n * 86400000).toISOString().slice(0, 10);
+  return (history || []).some(r => dateKey(r.workout_date) >= day(21) && dateKey(r.workout_date) < day(0) && DELOAD.test(String(r.note || "")));
+}
 function gymDeload(context) {
-  const shared = context?.recoveryWeek;
+  let shared = context?.recoveryWeek;
+  if (shared?.recovery && ["three_weeks", "five_weeks"].includes(shared.reason) && lighterLately(context?.strength?.recentCompletedSets, dateKey(context.date))) shared = { ...shared, recovery: false, reason: null };
   const back = gymReturn(context?.strength?.recentCompletedSets, context?.date);
-  return afterIllness(context) || (back ? { gapReturn: true, reason: L("Návrat do posilovny po " + back.gap + " dnech: série je o jednu méně a 3 opakování v rezervě" + (back.gap > 56 ? " první 4 tréninky." : " první 2 tréninky."), "Back in the gym after " + back.gap + " days: one set less and 3 reps in reserve" + (back.gap > 56 ? " for the first 4 sessions." : " for the first 2 sessions.")) } : null) || (shared?.recovery ? { shared: true, reason: L("Regenerační týden pro celý trénink (" + (shared.reason === "three_weeks" ? "po třech týdnech nad udržovací zátěží" : shared.reason === "hrv_trend" ? "HRV za poslední týden pod tvým běžným pásmem" : "po náročném týdnu") + "): posilovna je odlehčená – méně sérií, lehčí váha, RPE do 7.", "Recovery week for all training (" + (shared.reason === "three_weeks" ? "after three weeks above maintenance load" : shared.reason === "hrv_trend" ? "HRV over the last week below your usual range" : "after a hard week") + "): the gym is lighter – fewer sets, lighter weights, RPE up to 7.") } : shared?.known ? null : strengthDeload(context?.strength?.recentCompletedSets, context.date, context.trainingSetup?.experience));
+  return afterIllness(context) || (back ? { gapReturn: true, reason: L("Návrat do posilovny po " + back.gap + " dnech: série je o jednu méně a 3 opakování v rezervě" + (back.gap > 56 ? " první 4 tréninky." : " první 2 tréninky."), "Back in the gym after " + back.gap + " days: one set less and 3 reps in reserve" + (back.gap > 56 ? " for the first 4 sessions." : " for the first 2 sessions.")) } : null) || (shared?.recovery ? { shared: true, reason: L("Regenerační týden pro celý trénink (" + (shared.reason === "three_weeks" ? "po třech týdnech aspoň 10 % nad udržovací zátěží" : shared.reason === "five_weeks" ? "po pěti týdnech bez lehčího" : shared.reason === "hrv_trend" ? "HRV za poslední týden pod tvým běžným pásmem" : "po náročném týdnu") + "): posilovna je odlehčená – méně sérií, lehčí váha, RPE do 7.", "Recovery week for all training (" + (shared.reason === "three_weeks" ? "after three weeks at least 10 % above maintenance load" : shared.reason === "five_weeks" ? "after five weeks without a lighter one" : shared.reason === "hrv_trend" ? "HRV over the last week below your usual range" : "after a hard week") + "): the gym is lighter – fewer sets, lighter weights, RPE up to 7.") } : shared?.known ? null : strengthDeload(context?.strength?.recentCompletedSets, context.date, context.trainingSetup?.experience));
 }
 
 // A deload week's weight and reps for one exercise (generated and saved workouts alike), in place;
@@ -1884,8 +1895,10 @@ function gymDeload(context) {
 function deloadWork(work, exercise, deload, context) {
   const est=work.estimate,assisted=EXERCISE_INTELLIGENCE[exercise]?.loadUnit==='assistance_kg';
   let lighter=false;
+  // Last time's set was already an easy one of a lighter week; a hard set logged there still goes down.
+  const easedLast=est?.referenceDeload&&(est.referenceRpe??8)<=8;
   if(deload&&!deload.illness&&!deload.gapReturn&&est?.source==='own-history'&&est.referenceReps>0){
-    if(est.referenceKg>0&&!assisted){
+    if(est.referenceKg>0&&!assisted&&!easedLast){
       let kg=resolveLoad(exercise,est.referenceKg*.9,est.step);
       if(kg>=est.referenceKg)kg=resolveLoad(exercise,est.referenceKg-(est.step||2.5),est.step);
       // With the athlete's own dumbbells: the one nearest 90 % that is lighter.
@@ -1901,7 +1914,9 @@ function deloadWork(work, exercise, deload, context) {
     // weight, an assisted machine, nothing lighter) the reps alone make the
     // 3 in reserve: one fewer per RPE point over 7 (RPE 9 × 8 → 6).
     const rpe=est.referenceRpe??8,range=String(work.rows[0]?.[4]??'').split(/[–-]/).map(x=>parseInt(x,10)),lo=range[0],hi=range.at(-1);
-    let reps=lighter?est.referenceReps-(rpe>=9?1:0):est.referenceReps-Math.max(1,Math.round(rpe-7));
+    // With only lighter sessions behind it, last time's reps already hold the reserve: taking more off
+    // each time ended at one squat (simulated athletes, 2026-12-23).
+    let reps=easedLast?est.referenceReps:lighter?est.referenceReps-(rpe>=9?1:0):est.referenceReps-Math.max(1,Math.round(rpe-7));
     if(Number.isFinite(hi))reps=Math.min(reps,hi);
     // Not up to a range far above last time's reps (a saved 12–15 after a
     // set of 5): 90 % of that weight is no deload for 12 reps.
@@ -2154,6 +2169,8 @@ function buildStrengthPlan(context, options = {}) {
   const fits = name => availableAt(name) && fitsEquipment(name, context.trainingSetup) && !excluded.has(name) && !disliked.has(name);
   const isGripFamily = ex => Boolean(EXERCISES[ex]?.grip || variantsOf(ex).some(v => EXERCISES[v].grip));
   const variantOf = ex => {
+    // A strength test lifts the plan's own exercises each time: another variant would not compare.
+    if (planPhase?.test) return ex;
     if (coachSession && isGripFamily(ex)) return ex;
     const pred = name => fits(name) && (!isStandIn(name) || isStandIn(ex));
     return isGripFamily(ex) ? gripForSession(ex, context.date, history, pred) : variantFor(ex, context.date, pred);
@@ -2216,6 +2233,11 @@ function buildStrengthPlan(context, options = {}) {
   // 90 minutes are not cut to an hour of 2 sets each (audit 2026-11-06, 6.4).
   const maxSets = Math.min(chosen.lighterDay ? 3 : 4, sessionLength > 0 && sessionLength <= 45 ? 2 : sessionLength > 0 && sessionLength <= 60 ? 3 : 4, experience === 'beginner' ? 3 : 4, goal === 'fitness' ? 3 : 4);
   let warmedUp = false;
+  // Before a key ride or run the big leg muscles get five sets at most in all, under the six hard sets that
+  // spoil it (week-planner.js HARD_LEG_SETS, Petr 2026-12-23); every exercise stays.
+  const BIG_LEGS = new Set(['quads', 'hamstrings', 'glutes']), weekKey = options.focusSource === 'week' && options.focus === 'upper';
+  const keyAhead = chosen.protectedLegs && !explicitLegs && (weekKey || nearRide.protect && !nearRide.past), bigLeg = ex => BIG_LEGS.has(EXERCISES[ex]?.muscle);
+  let legsLeft = keyAhead ? HARD_LEG_SETS - 1 : Infinity, legExercisesLeft = exercises.filter(bigLeg).length;
   for (const exercise of exercises) {
     const muscle=EXERCISES[exercise].muscle;
     // A big session of another sport in the last day (a 2-hour run, a 3-hour
@@ -2225,12 +2247,13 @@ function buildStrengthPlan(context, options = {}) {
     const sport=sportLoad.get(muscle)||0, leg=LEG_MUSCLES.has(muscle);
     const moderated=leg&&(explicitLegs?nearRide.protect:!chosen.protectedLegs&&sport>=1&&sport<1.5);
     const reducedDose=!moderated&&(leg?!explicitLegs&&(chosen.protectedLegs||sport>=1.5):sport>=1);
-    const cap=Math.min(reducedDose?Math.min(2,maxSets):moderated?Math.min(3,maxSets):maxSets,planPhase?.sets||4,coachSets.get(exercise)>=1?coachSets.get(exercise):4);
+    const cap=Math.min(reducedDose?Math.min(2,maxSets):moderated?Math.min(3,maxSets):maxSets,planPhase?.sets||4,coachSets.get(exercise)>=1?coachSets.get(exercise):4,bigLeg(exercise)?Math.max(1,legsLeft-(--legExercisesLeft)):4);
     // Legs next to hard endurance days keep their weight and its progression,
     // only with fewer sets (audit 2026-11-06, 6.2); other muscles go lighter.
     const work = workRows(exercise, historyMap, (reducedDose||moderated)&&!leg?factor*.9:factor, chosen.protectedLegs&&!explicitLegs, muscleLoad, volumeModifier, cap, athleteSex(context, options), context.date, firstSession, planPhase?.reps||null, goal, experience, context?.trainingSetup?.dumbbellWeights, afterBreak, parseFloat(String(planPhase?.rpe ?? '').replace(',', '.')) || null,
       // Fast lifting only on a day that would also allow jumps: no deload, spared or tired legs, lighter day or poor recovery.
       deload || chosen.protectedLegs || chosen.lighterDay || tiredLegs || recoveryScore < 55 ? '' : mainSport);
+    if (bigLeg(exercise)) legsLeft -= work.rows.length;
     // The third gym day in a row: about 30 % fewer sets, never under two.
     if (chosen.lighterDay && work.rows.length > 2) { work.rows.splice(Math.max(2, Math.round(work.rows.length * 0.7))); work.sets = work.rows.length; }
     const earlier = earlierLoad.get(exercise);

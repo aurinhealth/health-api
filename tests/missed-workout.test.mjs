@@ -62,6 +62,7 @@ test("a Sunday miss is offered on Monday, and an interval swim is key (an easy s
   const swim = (title, status) => ({ ...ride("2026-11-19", title, 50, status), sport: "swim" });
   assert.equal(missedWorkout({ days: [day("2026-11-19", swim("10x100 threshold", "missed")), day("2026-11-20")], today }).suggest, today);
   assert.equal(missedWorkout({ days: [day("2026-11-19", swim("Easy technique swim", "missed"))], today }), null);
+  for (const title of ["Technika 8×50 drily", "Vytrvalost 5×600 m", "Sighting 6×100 m"]) assert.equal(missedWorkout({ days: [day("2026-11-19", swim(title, "missed"))], today }), null, title);
   // A planned interval swim is not an easy session to replace.
   const hardSwim = [day("2026-11-19", ride("2026-11-19", "VO2max 5x4 min", 75, "missed")), day("2026-11-20", { ...ride("2026-11-20", "10x100 threshold", 50), sport: "swim" }), day("2026-11-21"), day("2026-11-22")];
   assert.notEqual(missedWorkout({ days: hardSwim, today }).suggest, today);

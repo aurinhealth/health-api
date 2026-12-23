@@ -44,6 +44,14 @@ on:
       - "scripts/verify-user-shards.mjs"
       - ".github/workflows/deploy-worker.yml"
 
+# Deploys to staging run whole, tests included, one after another. With only the
+# deploy job in a queue, an older merge whose tests ended later went out last and
+# replaced the newer code (2026-12-23). A newer run takes the place of a waiting
+# one, never of a running one. Each production run is a group of its own.
+concurrency:
+  group: deploy-${{ inputs.target == 'production' && github.run_id || 'staging' }}
+  cancel-in-progress: false
+
 permissions:
   contents: read
   deployments: write

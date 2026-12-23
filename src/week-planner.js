@@ -3,6 +3,7 @@ import { personalBaseline } from "./recovery-model.js";
 import { normalizeAvailability, ensureWeekOverrides, weekStartOf, validDay } from './training-availability.js';
 import {trainingHistory,starterPlan,experienceChoices} from './training-history.js';
 import { weekFree, withCalendarFree, ensureCalendarFree } from './calendar-free.js';
+import { strengthSetOptions } from './gym-set-options.js';
 import { MAX_MINUTES } from './workout-model.js';
 import { isOtherSport, typeName } from './activity-type.js';
 import { otherSportKind } from './strength-balance.js';
@@ -101,7 +102,7 @@ export function sanitizeEvents(raw) {
 export function sanitizeBricks(raw, days) {
   return [...new Set(Array.isArray(raw) ? raw : [])].filter(i => Number.isInteger(i) && i >= 0 && i <= 6 && days[i].includes("ride") && days[i].includes("run")).sort((a, b) => a - b);
 }
-const mondayOfWeek = date => { const d = new Date(date + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() - (d.getUTCDay() + 6) % 7); return d.toISOString().slice(0, 10); };
+export const mondayOfWeek = date => { const d = new Date(date + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() - (d.getUTCDay() + 6) % 7); return d.toISOString().slice(0, 10); };
 // With two weeks in turn: true when the week of `date` is a week B.
 export function isWeekB(prefs, date) {
   if (!prefs?.alternate || !prefs.availabilityB || !validDay(date)) return false;
@@ -246,7 +247,7 @@ export async function resetWeekPlan(db, date) {
 // the quality days' sport takes turns by week, so the weekday order never decides it.
 // Other sports that load the legs (riding, climbing and paddling spare them).
 const LEG_KINDS = new Set(["team", "racket", "skate", "ski", "combat", "fitness"]);
-export function planWeekRoles(days = [], { readiness = "green", quality = null, prefer = null, minutes = null, avoid = null, longDay = null, mainSport = null, week = null, events = null } = {}) {
+export function planWeekRoles(days = [], { readiness = "green", quality = null, prefer = null, minutes = null, avoid = null, longDay = null, mainSport = null, week = null, events = null, test = null } = {}) {
   const has = (i, s) => (days[i] || []).includes(s);
   // The athlete's other sports (sanitizeEvents): a match is the week's hard day for the
   // legs, so the day before, the day itself and the day after get no long or quality
@@ -313,7 +314,37 @@ export function planWeekRoles(days = [], { readiness = "green", quality = null, 
       if (far) { qualityDays.push(i); role[i] = "quality"; }
     }
   }
+  // A plan's threshold test (`test`, training-plans.js planTest: the minutes it needs and the weekday the plan starts
+  // on that week) takes the first quality day with that much time; else another day that has it, not next to the
+  // other key session, the long one's last. A day that also holds its other sessions goes first, so the test does
+  // not push the gym out. With no such day there is no test this week, and its day is an easy one.
+  const roomOn = i => !(Number(minutes?.[i] ?? test?.minutes) < test.minutes);
+  const roomForAll = i => !(Number(minutes?.[i] ?? Infinity) < test.minutes + 30 * ((days[i] || []).length - 1));
+  let testDay = null;
+  if (test && qualityDays.length) {
+    const from = test.from || 0, mine = keyDays.filter(i => i >= from && (!prefer || main(i) === prefer) && !avoided(i) && !(own && i === before(long)));
+    // A plan started mid-week: the key days before its start go to the days left, not next to each other.
+    const lost = qualityDays.filter(i => i < from);
+    for (const i of lost) delete role[i];
+    const kept = qualityDays.filter(i => i >= from);
+    const refill = list => { for (const i of mine) if (list.length < qualityDays.length && !role[i] && list.every(q => apart(q, i) >= 2)) { list.push(i); role[i] = "quality"; } };
+    refill(kept);
+    kept.sort((a, b) => a - b);
+    const rest = kept.slice(1), other = mine.filter(i => rest.every(q => apart(q, i) >= 2));
+    testDay = kept.find(roomForAll) ?? other.find(i => i !== long && roomForAll(i)) ?? kept.find(roomOn) ?? other.filter(roomOn).sort((a, b) => Number(a === long) - Number(b === long) || a - b)[0] ?? null;
+    if (!kept.includes(testDay)) {
+      if (kept.length) delete role[kept[0]];
+      if (testDay != null) { role[testDay] = "quality"; if (from) refill([...rest, testDay]); }
+    }
+  }
   for (const i of endurance) if (!role[i]) role[i] = ["quality", "long"].includes(role[before(i)]) || match(i) || match(i - 1) ? "recovery" : "endurance";
+  // Legs stay fresh for ride/run intervals and long sessions, the day before too (not swim, which loads shoulders).
+  const legDay = i => (days[(i + 7) % 7] || []).some(s => s === "ride" || s === "run"), keyLegs = i => ["quality", "long"].includes(role[(i + 7) % 7]) && legDay(i);
+  const hardSoon = i => keyLegs(i) || keyLegs(i + 1) || matchNear(i) || practice(i) || practice(i + 1) || matches >= 2;
+  // Heavy legs go on an easy day after a key session, not in the two days before one (Petr 2026-12-23):
+  // heavy sets take about 48 h to recover. When no gym day has that room, one still gets them, the best placed.
+  const heavy = [0, 1, 2, 3, 4, 5, 6].filter(i => has(i, "gym") && !hardSoon(i));
+  const roomy = heavy.filter(i => !keyLegs(i + 2)), full = new Set(roomy.length ? roomy : heavy.sort((a, b) => Number(keyLegs(b - 1)) - Number(keyLegs(a - 1)) || a - b).slice(0, 1));
   return Array.from({ length: 7 }, (_, i) => {
     const items = [];
     const sports = sportsOf(i);
@@ -321,13 +352,10 @@ export function planWeekRoles(days = [], { readiness = "green", quality = null, 
     sports.forEach((sport, k) => {
       // A second endurance session on the same day stays easy.
       const r = k === 0 ? role[i] : "recovery";
-      items.push({ sport, slot: slot(sport), role: r, label: ROLE_LABELS[r], share: shareOf(r, supporting(sport)), focus: ROLE_FOCUS[r] });
+      items.push({ sport, slot: slot(sport), role: r, label: ROLE_LABELS[r], share: shareOf(r, supporting(sport)), focus: ROLE_FOCUS[r], ...(test && k === 0 ? { test: { on: i === testDay } } : {}) });
     });
     for (const _ of (days[i] || []).filter(s => s === "gym")) {
-      // Legs stay fresh for ride/run intervals and long sessions, the day before too (not swim, which loads shoulders).
-      const legDay = idx => (days[idx] || []).some(s => s === "ride" || s === "run");
-      const hardSoon = (["quality", "long"].includes(role[i]) && legDay(i)) || (["quality", "long"].includes(role[(i + 1) % 7]) && legDay((i + 1) % 7)) || matchNear(i) || practice(i) || practice(i + 1) || matches >= 2;
-      const r = hardSoon ? "gym_upper" : "gym_full";
+      const r = full.has(i) ? "gym_full" : "gym_upper";
       items.push({ sport: "gym", slot: slot("gym"), role: r, label: ROLE_LABELS[r], share: SHARE[r], focus: null });
     }
     return { weekday: i, items };
@@ -344,11 +372,11 @@ export const roleTime = (prefs, week = null) => ({ minutes: freeMinutes(prefs), 
 // its sport first and as main sport (a triathlon plan keeps its own split).
 // `sports`: a multisport plan's sports; the others (an athlete's own swim next
 // to a duathlon) get no key session.
-export function planRoleOptions(plan, quality = null, sports = null) {
+export function planRoleOptions(plan, quality = null, sports = null, test = null) {
   if (!plan?.sport) return {};
   const tri = plan.sport === "triathlon", list = tri && sports?.length ? sports : ["ride", "run", "swim"];
   const avoid = tri ? ["ride", "run", "swim"].filter(s => !list.includes(s)) : [];
-  return { ...(quality != null ? { quality } : {}), prefer: tri ? (list.includes("ride") ? "ride" : list[0]) : plan.sport, ...(tri ? {} : { mainSport: plan.sport }), ...(avoid.length ? { avoid } : {}) };
+  return { ...(quality != null ? { quality } : {}), ...(test ? { test } : {}), prefer: tri ? (list.includes("ride") ? "ride" : list[0]) : plan.sport, ...(tri ? {} : { mainSport: plan.sport }), ...(avoid.length ? { avoid } : {}) };
 }
 
 // Role of one sport on one date, for the generator.
@@ -371,12 +399,27 @@ export function roleFor(prefs, date, sport, options = {}) {
 // change (hrvDown, see hrvWeekTrendDown), as in HRV-guided training (Plews
 // 2012; Javaloyes 2019). Deloads are otherwise coaches' consensus, usually
 // every 4–6 weeks (Bell 2022, 2023).
-export function recoveryWeek({ base, weekLoads = [], hrvDown = false }) {
+// A beginner's load is always above a CTL still catching up (under 15): the
+// load rules would make every week a recovery week, the gym's too (training
+// review 2026-12-18, point 13). A falling HRV still counts: it is the body, not the load.
+export const NOVICE_CTL = 15;
+// Hard leg sets: work sets of the big leg exercises, not calves or hips, and not one rated 6 or less.
+export const HARD_LEG_SETS = 6;
+const HARD_LEGS = /squat|dřep|drep|leg press|leg extension|leg curl|hip thrust|deadlift|mrtv|pendulum|lunge|výpad|vypad|step.?up|good morning/i;
+// One side of a one-sided exercise (gym-sides.js, a row for L and one for P) is half a set.
+export const hardLegSets = sets => Math.round((sets || []).filter(x => HARD_LEGS.test(String(x?.exercise || x?.name || "")) && !(Number(x?.rpe) > 0 && Number(x.rpe) <= 6)).reduce((n, x) => n + (strengthSetOptions(x).side ? .5 : 1), 0));
+export function recoveryWeek({ base, weekLoads = [], hrvDown = false, plan = false }) {
   const loads = (weekLoads || []).map(Number).filter(Number.isFinite);
   if (hrvDown) return { recovery: true, reason: "hrv_trend" };
-  if (!(Number(base) > 0) || !loads.length) return { recovery: false, reason: null };
+  if (!(Number(base) >= NOVICE_CTL * 7) || !loads.length) return { recovery: false, reason: null };
   if (loads[0] >= base * 1.25) return { recovery: true, reason: "heavy_last_week" };
-  if (loads.length >= 3 && loads.slice(0, 3).every(w => w >= base)) return { recovery: true, reason: "three_weeks" };
+  // Three weeks that built fitness, or five without a lighter one: holding it is no reason to rest sooner (Petr 2026-12-23).
+  if (loads.length >= 3 && loads.slice(0, 3).every(w => w >= Math.round(base * 1.1))) return { recovery: true, reason: "three_weeks" };
+  // A lighter week is under 85 % of maintenance, or a little under it and under 85 % of the week before: with many sessions at their
+  // shortest it can stay near maintenance, and the next week was called a recovery week again. A training plan
+  // (`plan`) has lighter weeks of its own, and its taper and race need no other.
+  const lighter = (w, i) => w < base * .85 || i < 4 && w < base * .95 && w < loads[i + 1] * .85;
+  if (!plan && loads.length >= 5 && !loads.slice(0, 5).some(lighter)) return { recovery: true, reason: "five_weeks" };
   return { recovery: false, reason: null };
 }
 // Is the 7-day lnRMSSD average before `weekStart` below the 60-day baseline
@@ -430,7 +473,7 @@ export function weekLoadsBefore(wellness, weekStart) {
   const shift = (d, n) => new Date(Date.parse(d + "T12:00:00Z") + n * 86400000).toISOString().slice(0, 10);
   const rows = (wellness || []).filter(r => r?.id && r.id < weekStart);
   const loads = [];
-  for (let k = 1; k <= 3; k++) {
+  for (let k = 1; k <= 5; k++) {
     const from = shift(weekStart, -7 * k), to = shift(weekStart, -7 * k + 7), week = rows.filter(r => r.id >= from && r.id < to);
     if (week.length < 5) break;
     loads.push(Math.round(week.reduce((sum, r) => sum + (Number(r.ctlLoad ?? r.atlLoad ?? r.load) || 0), 0)));
@@ -478,11 +521,7 @@ export function weekTargets({ roles = [], ctl = null, lastWeekLoad = 0, weekLoad
   const fitness = Number(ctl) > 0 ? Number(ctl) : null;
   if (!fitness) return { status: "no_fitness", items: [] };
   const base = Math.round(fitness * 7);
-  // A beginner's load is always well above a CTL still catching up: the load rule would make every week a
-  // recovery week, so it does not count under CTL 15, as in the daily coach (training review 2026-12-18, point 13).
-  // A falling HRV still counts: it is the body, not the load.
-  const raw = recoveryWeek({ base, weekLoads: weekLoads?.length ? weekLoads : [Number(lastWeekLoad) || 0], hrvDown });
-  const rule = raw.recovery && (fitness >= 15 || raw.reason === "hrv_trend") ? raw : { recovery: false, reason: null }, recovery = rule.recovery || Boolean(plan?.light);
+  const rule = recoveryWeek({ base, weekLoads: weekLoads?.length ? weekLoads : [Number(lastWeekLoad) || 0], hrvDown, plan: Boolean(plan) }), recovery = rule.recovery || Boolean(plan?.light);
   // +5 % raises CTL by about CTL/120 a week, well under the 5–8 a week Friel
   // (TrainingPeaks) calls sustainable; a ramp already above 8 only holds, and
   // so does a strained athlete (week-check.js strainOf).
@@ -515,7 +554,7 @@ export function weekTargets({ roles = [], ctl = null, lastWeekLoad = 0, weekLoad
     const [min, sportMax] = SPORT_MINUTES[x.sport] || [30, 300], max = Math.min(sportMax, ROLE_MAX[x.sport]?.[x.role] ?? sportMax);
     const intensity = (x.sport === "run" ? RUN_IF : x.sport === "swim" ? SWIM_IF : ROLE_IF)[x.role] || .68;
     const minutes = Math.max(min, Math.min(max, round5(tss / (intensity * intensity * 100) * 60)));
-    return { date: x.date, sport: x.sport, slot: x.slot || 0, role: x.role, label: x.label, tss: Math.round(minutes / 60 * intensity * intensity * 100), minutes, intensity };
+    return { date: x.date, sport: x.sport, slot: x.slot || 0, role: x.role, label: x.label, ...(x.test ? { test: x.test } : {}), tss: Math.round(minutes / 60 * intensity * intensity * 100), minutes, intensity };
   });
   const assigned = items.reduce((s, x) => s + x.tss, 0), shortfall = Math.max(0, target - committed - assigned);
   return { status: "ok", ctl: Math.round(fitness), base, target, recovery, rampHold: hold, recoveryReason: rule.reason ?? (plan?.light ? "plan" : null), weekLoads: weekLoads || null, lastWeekLoad: Math.round(lastWeekLoad), committed: Math.round(committed), items, shortfall: !recovery && shortfall > target * .15 ? Math.round(shortfall) : 0 };
@@ -546,6 +585,55 @@ export function weeklyRunCap(history = [], weekStart) {
   const recent = (history || []).some(d => d.date >= dayShift(weekStart, -14) && d.date < weekStart && runMinutes(d.daily?.training?.completed) > 0);
   const ladder = runReturnLadder(history, weekStart);
   return { cap: ladder ? ladder.cap : recent ? null : Math.max(RUN_FLOOR_MINUTES, round5(base * 1.1)), base: Math.round(base), weeks, longest, single: longest ? Math.max(longest + 5, Math.floor(longest * 1.1 / 5) * 5) : FIRST_RUN_MINUTES, ...(ladder ? { ladder } : {}) };
+}
+// One ride grows step by step too (Petr 2026-12-23): at most 30 % or 30 min, whichever is more, over the
+// longest ride of the last 30 days; a beginner's at most 10 %, an hour always allowed. Coach practice: no
+// study gives a limit for cycling. The week and the day coach (cycling-coach-v2.js) share it.
+export const rideLimit = (longest, novice = false) => novice ? Math.max(60, round5(longest * 1.1)) : Math.floor(Math.max(longest + 30, longest * 1.3) / 5) * 5;
+const isRideActivity = a => /ride|cycl|bike|biking/i.test(String(a?.type || a?.sport || ""));
+// The limit from the rides known ([{ day, minutes }]), the one answer for the week and the day coach:
+// { longest, single, novice }, or null when nothing is known of an athlete who is no beginner. With no ride in
+// 30 days half of the longest one before (as the running ladder after 4 weeks), at least an hour. A week still
+// ahead of `today` grows one step for each week between, as the athlete will.
+export function rideCapOf(rides = [], from, { ctl = null, today = null } = {}) {
+  const now = today && today < from ? mondayOfWeek(today) : from;
+  const ahead = Math.floor(Math.round((Date.parse(from) - Date.parse(now)) / 86400000) / 7), base = ahead > 0 ? now : from;
+  const before = rides.filter(r => r.day < from), longestOf = list => Math.round(Math.max(0, ...list.map(r => Number(r.minutes) || 0)));
+  const novice = Number(ctl) > 0 ? Number(ctl) < NOVICE_CTL : before.filter(r => r.day >= dayShift(base, -28)).length < 4;
+  const longest = longestOf(before.filter(r => r.day >= dayShift(base, -30))), older = longest ? 0 : longestOf(before);
+  let single = longest ? rideLimit(longest, novice) : novice ? 60 : older ? Math.max(60, round5(older / 2)) : null;
+  if (single == null) return null;
+  for (let k = 0; k < ahead; k++) single = rideLimit(single, novice);
+  return { longest, single, novice };
+}
+export const weeklyRideCap = (history = [], weekStart, options = {}) => rideCapOf((history || []).flatMap(d => (d.daily?.training?.completed || []).filter(isRideActivity).map(a => ({ day: d.date, minutes: (Number(a.durationHours) || 0) * 60 }))), weekStart, options);
+// When a beginner's intervals start, one rule for the week and the day (Petr 2026-12-23): after three weeks with
+// at least two sessions of the sport, one weaker week among the last four allowed. `days`: the dates of the
+// sport's sessions. { ready, from }: from is the Monday they can start at the earliest.
+export function intervalStart(days = [], monday, today = null) {
+  const now = today && today < monday ? mondayOfWeek(today) : monday, set = [...new Set(days)];
+  const weeks = [1, 2, 3, 4].filter(k => set.filter(d => d >= dayShift(now, -7 * k) && d < dayShift(now, -7 * (k - 1))).length >= 2).length;
+  const from = dayShift(now, 7 * Math.max(0, 3 - weeks));
+  return { ready: from <= monday, from };
+}
+// Is the athlete new to the sport and still without intervals in the week of `monday`? null, or { from }.
+// Riding and running: fitness under 15 or unknown; running and swimming: the level Beginner (Profile), since a
+// fit cyclist is new to running and swimming is a skill; a swimmer also with fewer than 4 swims in 4 weeks.
+export function noviceIn(sport, { ctl = null, beginner = false, days = [], monday, today = null } = {}) {
+  const start = intervalStart(days, monday, today);
+  if (start.ready) return null;
+  const now = today && today < monday ? mondayOfWeek(today) : monday, few = new Set(days.filter(d => d < now && d >= dayShift(now, -28))).size < 4;
+  const fresh = sport === "swim" ? beginner || few : (sport === "run" && beginner) || !(Number(ctl) >= NOVICE_CTL);
+  return fresh ? { from: start.from } : null;
+}
+// The week's novice sports: { ride: { from }, … }. `history`: days with their done activities, `beginner`: { run, swim }.
+export function noviceSports(history = [], monday, { ctl = null, beginner = {}, today = null } = {}) {
+  const dates = re => (history || []).filter(d => (d.daily?.training?.completed || []).some(a => re.test(String(a?.type || a?.sport || "")))).map(d => d.date), RE = { ride: /ride|cycl|bike|biking/i, run: /run/i, swim: /swim/i };
+  return Object.fromEntries(Object.entries(RE).map(([s, re]) => [s, noviceIn(s, { ctl, beginner: Boolean(beginner?.[s]), days: dates(re), monday, today })]).filter(([, v]) => v));
+}
+export function capRideLength(targets, rideCap) {
+  if (!rideCap || !targets?.items) return targets;
+  return { ...targets, items: targets.items.map(x => x.sport !== "ride" || x.role === "race" || x.plan?.kind === "test" || x.minutes <= rideCap.single ? x : { ...x, minutes: rideCap.single, tss: Math.round((Number(x.tss) || 0) * rideCap.single / x.minutes), capped: true, cappedFrom: x.cappedFrom ?? x.minutes }), rideCap };
 }
 // R3 (Petr 2026-11-26): the week's running after a break comes back in steps
 // of the average week of the 4 weeks before it: after 14 to 27 days 70, 85,

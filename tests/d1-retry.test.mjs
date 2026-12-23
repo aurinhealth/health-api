@@ -102,3 +102,14 @@ test("a read the database holds too long is asked once more and the first answer
   assert.equal(await withD1Retry(async () => { calls++; return slowWrite(); }, { read: false, target: "user", hedgeMs: 5 }), "written");
   assert.equal(calls, 1);
 });
+
+test("a full 10 second window gets one more, longer wait for reads only", async () => {
+  const full = () => new Error("D1_ERROR: D1 DB is overloaded. Too many resources consumed within a 10 second window.");
+  const tries = async read => { let calls = 0; const waits = [];
+    await assert.rejects(withD1Retry(async () => { calls++; throw full(); }, { read, sleep: async ms => { waits.push(ms); } }), /10 second window/);
+    return { calls, last: waits.at(-1) }; };
+  const read = await tries(true), write = await tries(false);
+  assert.equal(read.calls, 5);
+  assert.ok(read.last >= 2000 && read.last <= 6000);
+  assert.equal(write.calls, 4);
+});

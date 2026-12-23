@@ -150,8 +150,9 @@ export async function aiSpentThisWeek(env, { exceptId = 0, since = null } = {}) 
 }
 
 export async function aiAllowance(env) {
-  const [share, plan] = await Promise.all([aiLimitShare(env), aiPlan(env)]);
-  const [spentUsd, monthSpentUsd] = await Promise.all([aiSpentToday(env), aiSpentThisMonth(env, { since: plan.since })]);
+  // Today's spending doesn't wait for the plan; the month's does (since).
+  const [share, plan, spentUsd, monthSpentUsd] = await Promise.all([aiLimitShare(env), aiPlan(env), aiSpentToday(env),
+    aiPlan(env).then(({ since }) => aiSpentThisMonth(env, { since }))]);
   return { spentUsd, limitUsd: aiDailyLimitUsd(env, share), monthSpentUsd, monthLimitUsd: aiMonthlyLimitUsd(env, share, plan.plan) };
 }
 

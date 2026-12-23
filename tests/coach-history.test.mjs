@@ -2,7 +2,7 @@
 // "A za poslední rok?" gets the real numbers and how far back the data reach.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { asksHistory, historyFacts } from "../src/coach-history.js";
+import { asksHistory, historyFacts, historyWanted } from "../src/coach-history.js";
 import { historyStep } from "../src/coach-steps.js";
 import { coachAnswerText } from "../src/coach-assistant.js";
 import { withLang } from "../src/lang.js";
@@ -15,6 +15,17 @@ test("asks about a longer stretch in Czech and English, not about today", () => 
     assert.equal(asksHistory(m), true, m);
   for (const m of ["Co mám dnes trénovat?", "Jak jsem spal?", "Should I ride today?", "Naplánuj mi další 3 dny", "Make me a 4 weeks plan", "Plán na měsíc do závodu", "how was my last week", "Jak se mi dařilo minulý týden?"])
     assert.equal(asksHistory(m), false, m);
+});
+
+test("asks about last season, two years or a year ago, and a follow-up keeps the year", () => {
+  for (const m of ["Compare this autumn with last autumn.", "Kdy jsem byl za poslední dva roky v nejlepší formě?", "How has my resting heart rate changed over two years?", "Jaká byla moje váha před rokem?", "Spím v zimě hůř než v létě?", "Jak jsem na tom byl před 2 lety?", "Srovnej to s loňským podzimem", "Jak jsem trénoval minulou zimu?", "Vloni jsem spal líp?"])
+    assert.equal(asksHistory(m), true, m);
+  for (const m of ["I am 40 years old", "Mám 38 let", "Trénuju čtyři roky", "Chci za dva roky závodit", "I want to run a marathon in two years", "I have 2 years of experience", "Můj syn má dva roky", "V zimě trénuju na trenažéru, v létě venku"]) assert.equal(asksHistory(m), false, m);
+  const turns = [{ role: "user", content: "Jak jsem spal za poslední rok?" }, { role: "assistant", content: "7 h 23 min." }];
+  assert.equal(historyWanted("A klidový tep?", turns), true);
+  assert.equal(historyWanted("A váha?", [...turns, { role: "user", content: "A klidový tep?" }, { role: "assistant", content: "52." }]), true);
+  assert.equal(historyWanted("A klidový tep?", []), false);
+  assert.equal(historyWanted("Co dnes?", [...turns, { role: "user", content: "Dík." }, { role: "assistant", content: "Není zač." }]), false);
 });
 
 test("averages per period with the nights and days they cover, and where the data start", () => {

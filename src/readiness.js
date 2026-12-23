@@ -39,6 +39,26 @@ export function primaryNights(sessions) {
   return byDay;
 }
 
+// Shift work (Petr 2026-12-23): a main sleep begun between 5:00 and 18:00 is
+// the sleep after a night shift. It counts as any night, but no bedtime is
+// planned from it (app-today.js, app-health.js) nor on its day (noBedtime).
+export function isDaySleep(night) {
+  const hour = night?.startTime ? localDateTime(night.startTime).slice(11, 13) : "";
+  return hour >= "05" && hour < "18";
+}
+
+// No bedtime on the evening of `evening`: a night shift in the Journal for it
+// or, until a sleep begun at night follows, for the night before (`signs`,
+// morning-checkin.js bedtimeSigns), or the last sleep (of `date` or the day
+// before) began in the day. The user's own choice for that one night
+// (energy-profile.js sleepSettings.tonight) wins.
+export function noBedtime({ nights, date, evening, signs, tonight }) {
+  if (tonight?.date === evening) return false;
+  const before = d => new Date(Date.parse(d + "T12:00:00Z") - 864e5).toISOString().slice(0, 10);
+  const shifts = signs?.shifts || [], night = nights.get(date), day = n => !signs?.moved && isDaySleep(n);
+  return shifts.includes(evening) || (shifts.includes(before(evening)) && (!night || day(night))) || day(night || nights.get(before(date)));
+}
+
 // A night under 3 hours (primaryNights leaves it out): the day's longest sleep
 // of 30 minutes or more that is not a nap and ended before 13:00 local time
 // (or has no times, an Intervals.icu copy). It counts, so a sleepless night

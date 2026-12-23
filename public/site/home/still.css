@@ -1,0 +1,17 @@
+/* The homepage without JavaScript: every chapter complete and still, nothing that waits for a script. */
+.pin{height:auto}.scene{position:relative}
+#today .dial,#today .aura,#today .clock,#today .glow,.halt,.tabs,.when,.again,.done,.cursor,.alarm input,.blob canvas,#coach .phone button,.answer,.cue,.legs{display:none!important}
+#today .phone{left:auto;right:max(8vw,calc(50vw - var(--u)*36));transform:none}
+.blob{border-radius:50%;scale:.72;background:radial-gradient(circle at 50% 96%,#3fae8d,#05070a 42%)}
+@media(max-aspect-ratio:1/1){
+ #today .scene{height:auto;padding:88px 6vw 56px}
+ .intro,#today .phone{position:relative;left:auto;right:auto;top:auto;width:auto;margin:auto}
+ #today .phone{height:auto;width:min(74vw,320px);margin-top:36px}
+}
+.intro{top:50svh}
+.note{position:static;grid-column:1/-1;opacity:1}
+.hour{position:static;opacity:1;visibility:visible;width:auto;text-align:left}
+#today .scene{height:auto;display:grid;grid-template-columns:repeat(5,1fr);gap:32px;padding:calc(100svh + 24px) 6vw 64px}
+@media(max-aspect-ratio:1/1){#today .scene{display:block;padding:88px 6vw 56px}.hour{margin-top:40px}.note{margin-top:32px;width:auto;text-align:left}.intro{top:auto}}
+/* The bar's colour follows the chapter under it with a script only. */
+.bar{position:absolute}

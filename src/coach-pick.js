@@ -8,8 +8,10 @@ import { L, paceText, isImperial } from "./lang.js";
 import { parsePace } from "./training-zones.js";
 import { isHardKind } from "./session-intensity.js";
 import { activityKindOf, sessionOf } from "./activity-match.js";
+import { activityFromRow, dedupeActivities } from "./coach-reflection.js";
 import { addRecovery, ensureRecoveryTable } from "./recovery-plan.js";
 import { returnAfterBreak, activityBefore } from "./threshold-check.js";
+import { localToday } from "./user-time.js";
 
 const TABLE = "CREATE TABLE IF NOT EXISTS coach_picks (user_id INTEGER NOT NULL, date TEXT NOT NULL, kind TEXT NOT NULL, top TEXT, created_at TEXT NOT NULL, PRIMARY KEY (user_id, date))";
 const KINDS = ["ride", "run", "swim", "gym", "sauna", "rest"];
@@ -130,9 +132,11 @@ export function rankOptions({ ride, run, swim = null, mainSport = "general", mai
 // How late it is against tonight's bedtime (Today's tonight.bedtime, "HH:MM"),
 // both the athlete's local time: "wind-down" in the last hour before it, "bed"
 // once it has passed (until 4:00), else null. Without a bedtime 23:00 stands
-// in; a bedtime between noon and 18:00 (a day sleeper) is left alone.
+// in; a bedtime between noon and 18:00 (a day sleeper) is left alone, and so is
+// the evening of a night shift (false, readiness.js noBedtime).
 export const DEFAULT_BEDTIME = "23:00";
 export function eveningPhase(now, bedtime = null) {
+  if (bedtime === false) return null;
   const minutes = t => { const m = /^(\d{1,2}):(\d{2})$/.exec(String(t || "")); return m ? Number(m[1]) * 60 + Number(m[2]) : null; };
   let at = minutes(now), bed = minutes(bedtime) ?? minutes(DEFAULT_BEDTIME);
   if (at == null || (bed >= 12 * 60 && bed < 18 * 60)) return null;
@@ -256,26 +260,33 @@ export async function recentKinds(db, userId, today) {
 // (the day coach's own weeks reach back only 7 to 13 days, so a longer break
 // was not seen before its first session; load ramp-back review 2026-11-25, C7).
 const RETURNS_DAYS = 90;
-export async function sportReturns(db, userId, today) {
-  const from = new Date(Date.parse(today + "T00:00:00Z") - RETURNS_DAYS * 86400000).toISOString().slice(0, 10);
+// `today` is the coach's day, `now` the athlete's: for a day further ahead the days read reach back from now.
+export async function sportReturns(db, userId, today, now = localToday()) {
+  const base = today > now ? now : today;
+  const from = new Date(Date.parse(base + "T00:00:00Z") - RETURNS_DAYS * 86400000).toISOString().slice(0, 10);
   const [found, older] = await Promise.all([db.prepare("SELECT start_time, end_time, payload_json FROM health_datapoints WHERE user_id=? AND data_type IN ('activity','exercise') AND start_time>=? AND (record_role IS NULL OR record_role!='duplicate')")
     .bind(userId, from).all().catch(() => ({ results: [] })), activityBefore(db, userId, from)]);
   const rows = found.results || [];
-  const dates = { ride: [], run: [], swim: [] }, month = new Date(Date.parse(today + "T00:00:00Z") - 30 * 86400000).toISOString().slice(0, 10);
+  const dates = { ride: [], run: [], swim: [] }, month = new Date(Date.parse(base + "T00:00:00Z") - 30 * 86400000).toISOString().slice(0, 10);
   let longestRun = 0;
-  const runs = [];
+  const runs = [], rides = [];
   for (const r of rows) {
     let p = {}; try { p = JSON.parse(r.payload_json || "{}"); } catch { /* no type */ }
     const kind = activityKindOf(p.type || p.exercise?.exerciseType || p.name), day = String(p.start_date_local || r.start_time || "").slice(0, 10);
     if (dates[kind] && day) dates[kind].push(day);
-    // The longest run of the 30 days before today, for the one-run cap (R9).
-    const minutes = (Date.parse(r.end_time) - Date.parse(r.start_time)) / 60000;
-    if (kind === "run" && day >= month && day < today && minutes > 0 && minutes < 600) { longestRun = Math.max(longestRun, Math.round(minutes)); runs.push({ day, minutes: Math.round(minutes) }); }
+  }
+  // The longest run of the 30 days before today, for the one-run cap (R9), and every ride read, for the
+  // one-ride limit (week-planner.js rideCapOf): moving time and one record of each session, as the week
+  // counts them (plan-context.js planningHistory).
+  for (const a of dedupeActivities(rows.map(activityFromRow))) {
+    if (!(a.date < today) || !(a.minutes > 0)) continue;
+    if (a.kind === "run" && a.date >= month && a.minutes < 600) { longestRun = Math.max(longestRun, Math.round(a.minutes)); runs.push({ day: a.date, minutes: Math.round(a.minutes) }); }
+    if (a.kind === "ride" && a.minutes < 900) rides.push({ day: a.date, minutes: Math.round(a.minutes) });
   }
   const before = list => list.filter(d => d < today).sort().at(-1) || null;
   // R2 (Petr 2026-11-26): the break's length before the return and the
   // sessions done since it, so intensity comes back after 2 (or 3) sessions.
-  const backs = Object.fromEntries(Object.entries(dates).map(([kind, list]) => [kind, returnAfterBreak(list, today, { window: RETURNS_DAYS, start: older ? from : null })]));
+  const backs = Object.fromEntries(Object.entries(dates).map(([kind, list]) => [kind, returnAfterBreak(list, base, { window: RETURNS_DAYS, start: older ? from : null })]));
   const gap = {}, since = {};
   for (const [kind, back] of Object.entries(backs)) {
     if (!back) continue;
@@ -286,7 +297,7 @@ export async function sportReturns(db, userId, today) {
     if (prev) gap[kind] = between(prev); else if (older) gap[kind] = Math.max(28, between(from));
     since[kind] = days.filter(d => d >= back && d < today).length;
   }
-  return { ...backs, gap, since, days: [...new Set(Object.values(dates).flat())].filter(d => d < today).sort(), last: Object.fromEntries(Object.entries(dates).map(([kind, list]) => [kind, before(list)])), longestRun, runs };
+  return { ...backs, gap, since, days: [...new Set(Object.values(dates).flat())].filter(d => d < today).sort(), last: Object.fromEntries(Object.entries(dates).map(([kind, list]) => [kind, before(list)])), longestRun, runs, rides, sportDays: Object.fromEntries(Object.entries(dates).map(([kind, list]) => [kind, [...new Set(list)].filter(d => d < today).sort()])) };
 }
 
 export async function pickState(db, userId, date) {
