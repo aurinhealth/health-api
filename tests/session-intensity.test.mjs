@@ -1,7 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { isHardSession, isHardKind, intensityClass, HARD_KINDS, qualityDomain } from "../src/session-intensity.js";
-import { SYSTEMS } from "../src/workout-library.js";
+import { SYSTEMS, catalog, ensureTrainingTables } from "../src/workout-library.js";
+import { workoutNameEn } from "../src/workout-i18n.js";
+import { createD1 } from "./helpers/d1.mjs";
 import { KINDS, kindOfSystem } from "../src/week-ai.js";
 import { buildCyclingCoachV2 } from "../src/cycling-coach-v2.js";
 import { validateCoachActions } from "../src/coach-actions.js";
@@ -109,4 +111,23 @@ test("openers before a race are easy, not a race or a hard day", () => {
   }
   // The race itself and race pace stay hard.
   for (const name of ["Závod", "Race day", "Race pace 3×10", "Předzávodní tempo 3x10", "Pre-race VO2 openers 5x3", "Race simulation, no openers"]) assert.ok(isHardSession(name, "ride"), name);
+});
+
+test("every workout of our own library is as hard by its name as by its system, in Czech and in English", async () => {
+  // "Endurance se silovými úseky" and "Technika 4×50 drily" took a quality day from the week's plan (simulated athletes, 2026-12-23).
+  const d = createD1(); d.userId = 1;
+  await ensureTrainingTables(d);
+  const wrong = [];
+  for (const [sport, type] of [["ride", "Ride"], ["run", "Run"], ["swim", "Swim"]]) for (const w of await catalog(d, sport))
+    for (const name of [w.name, workoutNameEn(w.name)]) if ((qualityDomain(name, sport) != null) !== isHardKind(w.primary_system)) wrong.push(type + ": " + name);
+  assert.deepEqual(wrong, []);
+});
+
+test("our own easy names do not make other people's intervals easy", () => {
+  for (const name of ["Rychlostní vytrvalost 6x800", "Tempová vytrvalost 3x15", "Speciální vytrvalost 5x1000", "Vytrvalost 4x8 min Z4", "Dlouhý běh s úseky v MP", "Technique + 10x100 CSS",
+    "Dlouhé úseky 4x8", "Drills and 5x1km", "Technika 10x100 ostře", "Speed endurance 6x400"]) assert.equal(qualityDomain(name, "run"), "moderate", name);
+  for (const name of ["Vytrvalost 5x1000 m", "Vytrvalost 8x400 m", "Vytrvalost 6x1000 m v tempu"]) assert.equal(qualityDomain(name, "run"), "moderate", name);
+  for (const name of ["Vytrvalost 10x100 m Z4", "Vytrvalost 10x100 m ostře", "Technique 8x50 drills hard", "Sighting 6x100 m fast"]) assert.ok(isHardSession({ type: "Swim", name }), name);
+  assert.equal(isHardSession({ type: "Swim", name: "Technika 4×50 drily" }), false);
+  for (const name of ["Orientační běh", "Technical trail run", "Drills"]) assert.equal(qualityDomain(name, "run"), null, name);
 });

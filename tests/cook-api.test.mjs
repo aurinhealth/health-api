@@ -138,6 +138,9 @@ test('cooking steps: amounts for these servings, the side for tonight, timers an
   // An allergen the brand decides about is named, once.
   const milky = (await call(env(10), 'GET', '/app/api/recipes/milky/cook?servings=1')).body.guide;
   assert.deepEqual([milky.allergens, milky.mayContain, body.guide.mayContain], [['milk'], ['celery'], []]);
+  // Without the profile the swaps would not know what the user can't eat.
+  const broken = { ...env(10), DB: { ...env(10).DB, prepare: sql => { if (/dashboard_profile/.test(sql)) throw new Error('down'); return env(10).DB.prepare(sql); } } };
+  assert.equal((await call(broken, 'GET', '/app/api/recipes/d1/cook?servings=1')).status, 503);
   const vegan = await call({ ...env(20) }, 'GET', '/app/api/recipes/d1/cook?servings=1', null, { headers: { 'X-Food-Avoid': 'soy' } });
   assert.ok(vegan.body.guide.ingredients[0].instead.every(x => !/tofu/i.test(x.name)));
   const cs = await call(env(10), 'GET', '/app/api/recipes/d1/cook?servings=2', null, { lang: 'cs' });

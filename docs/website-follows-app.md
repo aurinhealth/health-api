@@ -36,10 +36,15 @@ aurin.health keeps today's overview until `NEW_HOME` in `src/site-pages.js` is o
 - It tells the app's sample Thursday in numbers (sleep, the run, the calorie target, sets, bedtime). When
   `DemoData.swift` changes, change the words and take the screens again. It shows the app people can download now.
 - Its pictures are the app's own screens from the localized simulator workflow. `python3 scripts/site-home-pictures.py
-  <unzipped-directory>` puts them into `public/site/home/app`. The coach's chat and Today's cards come from
+  <unzipped-directory>` puts them into `public/site/home/app`. The coach's chat comes from
   `WebsiteViews.swift`; run the workflow with "views" to take only those. After a new coach screen check where its
   messages and buttons are (`CHAT` in `src/site-home.js`).
-- The phone stands still and nothing enters or leaves its screen (Apple's marketing guidelines); cards appear beside it.
+- After the opening the dial becomes the clock of the day and the phone shows the app in use, one scene an hour (`DAY` in
+  `public/site/home/home.js`: what is tapped, what opens, how far it scrolls). `python3 scripts/site-home-reel.py
+  <Aurin-localized> <Aurin-screens>` makes its pictures in `public/site/home/reel`; it prints the measures for `TALK` in
+  `src/site-home.js`. Readiness, Sleep and Tonight scroll only in English, Czech has no scrolled captures yet. The day can
+  be paused, and with reduced motion the hours change by scrolling.
+- The phone stands still and nothing enters or leaves its screen (Apple's marketing guidelines); the hours are written beside it.
   The rest between two sets runs on the app's own picture with the app's own figures, the last five seconds in real time.
 - The muscle figure's 72 frames are in `public/site/home/muscles/`: `f` is the whole figure on Thursday, `fri` and `sat`
   are only its legs in the colours of the next two days.

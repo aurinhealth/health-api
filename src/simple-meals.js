@@ -8,11 +8,11 @@ import { L, lang } from './lang.js';
 import { DIETS } from './recipes.js';
 
 const S = 'usda_sr_legacy:';
-// [key, allergens, groups of "I don't eat", strictest diet that eats it]
+// [key, allergens, groups of "I don't eat", strictest diet that eats it, name without a key, allergens of some brands (MAY_CONTAIN in build-recipes.mjs)]
 const FOODS = {
   oats: [S + 173904, ['gluten'], [], 'vegan'], milk: [S + 170870, ['milk'], [], 'vegetarian'], banana: [S + 173944, [], [], 'vegan'],
   yogurt: [S + 170894, ['milk'], [], 'vegetarian'], rice: [S + 168877, [], [], 'vegan'], egg: [S + 171287, ['eggs'], [], 'vegetarian'],
-  spinach: [S + 168462, [], [], 'vegan'], bread: [S + 172688, ['gluten'], [], 'vegan'], cheese: [S + 172182, ['milk'], [], 'vegetarian'],
+  spinach: [S + 168462, [], [], 'vegan'], bread: [S + 172688, ['gluten'], [], 'vegan', null, ['milk', 'soy', 'sesame', 'lupin']], cheese: [S + 172182, ['milk'], [], 'vegetarian'],
   apple: [S + 171688, [], [], 'vegan'], nuts: [S + 172470, ['peanuts'], [], 'vegan'], oil: [S + 171413, [], [], 'vegan'],
   peas: [S + 173801, [], [], 'vegan'], potato: [S + 170026, [], [], 'vegan'], edamame: [S + 168411, ['soy'], [], 'vegan'],
   raspberry: [S + 167755, [], [], 'vegan'], pumpkin: [S + 170556, [], [], 'vegan'], lentil: [S + 172421, [], [], 'vegan'],
@@ -73,8 +73,8 @@ const placeOf = type => type === 'breakfast' ? BREAKFAST : type === 'lunch' || t
 export function allowedSimple(type, { diet = null, exclude = '' } = {}) {
   const no = new Set(String(exclude || '').split(',').filter(Boolean)), level = Math.max(0, DIETS.indexOf(diet || 'everything'));
   return Object.keys(SIMPLE).filter(id => SIMPLE[id][0] === placeOf(type) && Object.keys(SIMPLE[id][3]).every(f => {
-    const [key, allergens, groups, eats] = FOODS[f];
-    return DIETS.indexOf(eats) >= level && !no.has(key || foodOf(f).k) && ![...allergens, ...groups].some(a => no.has(a));
+    const [key, allergens, groups, eats, , maybe = []] = FOODS[f];
+    return DIETS.indexOf(eats) >= level && !no.has(key || foodOf(f).k) && ![...allergens, ...maybe, ...groups].some(a => no.has(a));
   }));
 }
 
@@ -93,5 +93,6 @@ export function simpleMeal(id, kcal) {
       kcal: Math.round(m.kcal), carbs: Math.round(m.carbs), protein: Math.round(m.protein), fat: Math.round(m.fat) };
   });
   const sum = key => Math.round(Object.entries(grams).reduce((total, [f, g]) => total + macros(foodOf(f), round(f, g * by))[key], 0));
-  return { id: 's:' + id, title: L(cs, en), minutes, steps: L(stepsCs, stepsEn), foods, kcal: sum('kcal'), carbs: sum('carbs'), protein: sum('protein'), fat: sum('fat') };
+  const of = Object.keys(grams).map(f => FOODS[f]), allergens = [...new Set(of.flatMap(f => f[1]))], mayContain = [...new Set(of.flatMap(f => f[5] || []))].filter(a => !allergens.includes(a));
+  return { id: 's:' + id, title: L(cs, en), minutes, steps: L(stepsCs, stepsEn), foods, ...(allergens.length ? { allergens } : {}), ...(mayContain.length ? { mayContain } : {}), kcal: sum('kcal'), carbs: sum('carbs'), protein: sum('protein'), fat: sum('fat') };
 }

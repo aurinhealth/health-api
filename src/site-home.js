@@ -7,7 +7,7 @@ import {homeCopy} from './site-home-copy.js';
 import {overviewCopy} from './site-overview-copy.js';
 
 // Goes up with every change of home.css, home.js or a picture, so a browser never mixes an old one with a new page.
-const VERSION = 6;
+const VERSION = 8;
 export const HOME_SCRIPT = `/site/home/home.js?v=${VERSION}`;
 export const HOME_STYLES = `/site/home/home.css?v=${VERSION}`;
 
@@ -19,6 +19,10 @@ const NIGHT = [[150, 156, 577, 590, 812, 823, 906, 912], [126, 150, 321, 362, 53
   [0, 24, 81, 126, 156, 203, 264, 321, 362, 427, 463, 532, 589, 670, 685, 752, 823, 886], [24, 81, 203, 264, 427, 463, 670, 685]];
 // The coach's chat, message by message: where each starts and ends on the screen, in per cent of its height.
 const CHAT = [[14.2, 22.2], [23.6, 27.8], [28.4, 43.4], [44.3, 49.9], [51.4, 59.8], [60, 76.8], [76.8, 86]];
+
+// Where the coach's question and answer lie in the app's chat, in points of its 1206 wide screen (scripts/site-home-reel.py).
+const TALK = {en: {by: 508, old: 1703, q: 1565, a: 1740, ph: [212, 443], type: 669, lines: [[.362, 1136], [.529, 929], [.686, 281]]},
+  cs: {by: 508, old: 1703, q: 1565, a: 1736, ph: [212, 272], type: 442, lines: [[.366, 924], [.529, 1147], [.671, 394]]}};
 
 const icon = sport => `<i class="ico ${sport}"></i>`;
 
@@ -58,15 +62,18 @@ ${head}
 <div><a href="${cs ? '/' : '/cs/'}" lang="${cs ? 'en' : 'cs'}" hreflang="${cs ? 'en' : 'cs'}">${cs ? 'English' : 'Česky'}</a>${store ? `<a class="pill" href="#get">${t.get}</a>` : ''}</div>
 </header>
 <main id="main" tabindex="-1">
-<section id="today" class="pin" style="--len:300"><div class="scene">
+<section id="today" class="pin" style="--len:260"><div class="scene">
 <div class="aura"></div><div class="horizon"></div>
 <div class="intro"><h1>${t.heading}</h1>
 <p>${t.lead}</p>
 <div class="first">${store ? `${qr}${cs ? `<a class="pill" href="${storeUrl}">Stáhnout v&nbsp;App Storu</a>` : `<a href="${storeUrl}"><img width="168" height="56" src="/site/badges/app-store-black.svg" alt="Download on the App Store"></a>`}` : soon}</div></div>
 <div class="dial"><canvas class="base" width="1600" height="1600" aria-hidden="true"></canvas><canvas class="lit" width="1600" height="1600" aria-hidden="true"></canvas>
 <div class="reading"><span>${t.readiness[0]}</span><b class="score">${t.readiness[1]}</b><em>${t.readiness[2]}</em><small>${t.readiness[3]}</small></div></div>
+<div class="glow" aria-hidden="true"></div><canvas class="clock" aria-hidden="true"></canvas>
 ${phone('', image('today', t.phones.today, 'fetchpriority="high"'))}
-${[['left', 'signals', cs ? 464 : 425], ['right', 'advice', 443]].map(([side, name, height]) => `<figure class="lift ${side}"><img src="${shot(name)}" alt="" width="1082" height="${height}"><figcaption><b>${t[name][0]}</b>${t[name][1]}</figcaption></figure>`).join('\n')}
+${t.hours.map(([, time, half, title, text]) => `<div class="hour"><b>${time}<small>${half}</small></b><h2>${title}</h2><p>${text}</p></div>`).join('\n')}
+<button type="button" class="halt" aria-pressed="false" aria-label="${t.halt}"></button>
+<p class="note"><span>${t.note} ${t.coach.pro}</span></p>
 </div></section>
 
 <section id="week"><div class="head">${head2(t.week)}</div>
@@ -122,7 +129,7 @@ ${faq.map(([q, a]) => `<details><summary>${q}</summary><p>${a}</p></details>`).j
 ${store ? `<div class="store">${qr}<div><p>${t.end.scan}</p><a class="pill" href="${storeUrl}">${t.end.open}</a></div></div>` : soon}</section>
 </main>
 ${footer}
-<script type="application/json" id="words">${JSON.stringify({...t.words, chat: CHAT, empty: shot('coach-empty'), full: shot('coach'), ride: t.sports.ride}).replace(/</g, '\\u003c')}</script>
+<script type="application/json" id="words">${JSON.stringify({...t.words, chat: CHAT, empty: shot('coach-empty'), full: shot('coach'), ride: t.sports.ride, reel: `/site/home/reel/${cs ? 'cs/' : ''}`, long: !cs, talk: TALK[lang], v: VERSION, hours: t.hours.map(h => h[0])}).replace(/</g, '\\u003c')}</script>
 <script src="${HOME_SCRIPT}"></script>
 </body></html>`;
 }

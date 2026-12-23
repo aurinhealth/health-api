@@ -499,8 +499,16 @@ test('the new homepage is on staging only, has its chapters in order and loads o
     for(const file of files)assert.ok(existsSync(new URL('../public/site/'+file,import.meta.url)),file);
     // The phones show the app in the page's language.
     const shots=[...files].filter(f=>f.startsWith('home/app/'));
-    assert.ok(shots.length>=14,'screens: '+shots.length);
+    assert.ok(shots.length>=12,'screens: '+shots.length);
     for(const shot of shots)assert.equal(shot.startsWith('home/app/cs/'),lang==='cs',shot);
+    // The day on the dial: five hours, and every screen home.js opens in them, in the page's language.
+    const words=JSON.parse(html.match(/id="words">(.*?)<\/script>/)[1]);
+    assert.equal(words.hours.length,5);
+    assert.equal((html.match(/class="hour"/g)||[]).length,5);
+    assert.equal(words.reel,lang==='cs'?'/site/home/reel/cs/':'/site/home/reel/');
+    const reel=['readiness','training','week','meals','sleep','tonight','coach','coach-ph','coach-old','coach-q','coach-a','coach-type'];
+    if(words.long)reel.push('t-readiness','t-sleep','t-tonight','back','info','ask','status');
+    for(const name of reel)assert.ok(existsSync(new URL('../public'+words.reel+name+'.webp',import.meta.url)),lang+' '+name);
     assert.doesNotMatch(html,/undefined|\[object/);
     assert.doesNotMatch(html.replace(/<style[\s\S]*?<\/style>/g,''),/·/);
     assert.doesNotMatch(html,/unlimited|neomezen|waitlist|TestFlight|[$€]\s?\d|\d\s?Kč/i);

@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { isCookDay, lunchSource, batchCovers, planCookDay, cleanCookDays, cleanCookMoves } from '../src/cook-plan.js';
 import { allowedSimple, simpleMeal, SIMPLE } from '../src/simple-meals.js';
+import { mayContain } from '../scripts/build-recipes.mjs';
 
 const r = (id, slot, kcal, o = {}) => ({ id, slot, kcal, carbs: Math.round(kcal / 9), protein: 40, fat: 20, minutes: 40, diet: 'everything', region: 'intl', fridgeDays: 3, freezer: false,
   allergens: [], ingredients: [], keto: false, lowerCarb: false, title: { cs: id, en: id }, ...o });
@@ -117,4 +118,17 @@ test('cook days and moves are cleaned: days 0 to 6, moves only within one week',
   assert.deepEqual(cleanCookDays([6, 3, 3, 9, 'x', '1']), [1, 3, 6]);
   assert.equal(cleanCookDays(null), null);
   assert.deepEqual(cleanCookMoves({ '2026-10-11': '2026-10-10', '2026-10-08': '2026-10-15', bad: '2026-10-08', '2026-13-40': '2026-10-08' }), { '2026-10-11': '2026-10-10' });
+});
+
+test('a simple meal names the allergens some brands add, and is not offered to who avoids them', () => {
+  for (const [id, meal] of Object.entries(SIMPLE)) {
+    const type = { breakfast: 'breakfast', main: 'lunch', snack: 'snack_am' }[meal[0]], shown = simpleMeal(id, 400);
+    for (const allergen of new Set(shown.foods.flatMap(f => mayContain(f.en)))) {
+      assert.equal(allowedSimple(type, { exclude: allergen }).includes(id), false, `${id}: ${allergen}`);
+    }
+    for (const allergen of shown.mayContain || []) assert.equal(allowedSimple(type, { exclude: allergen }).includes(id), false, `${id}: ${allergen}`);
+  }
+  assert.deepEqual(simpleMeal('toast', 400).allergens.sort(), ['eggs', 'gluten']);
+  assert.deepEqual(simpleMeal('toast', 400).mayContain, ['milk', 'soy', 'sesame', 'lupin']);
+  assert.equal(simpleMeal('oats', 400).mayContain, undefined);
 });

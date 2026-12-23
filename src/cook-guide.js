@@ -134,8 +134,8 @@ export function cookGuide(recipe, index, { servings = 1, carb = servings, diet =
     steps.push({ phase: phase.type, title: named, minutes: i === 0 ? phase.min ?? null : null,
       lines: line.split(/(?<=[.!?])\s+(?=[A-ZÁ-Ž0-9])/).map(s => s.trim()).filter(Boolean), ingredients: used.map(x => x.id), timers, ...(heat ? { heat } : {}) });
   });
-  // mayContain: allergens some brands of a shop-bought ingredient have (check_label in the recipe).
-  const allergens = recipe.allergens || [], mayContain = (recipe.check_label || []).filter(a => !allergens.includes(a));
+  // mayContain: allergens some brands of its ingredients have (build-recipes.mjs).
+  const allergens = recipe.allergens || [], mayContain = index.byId?.get(recipe.id)?.maybe || [];
   // About what one serving weighs on the plate, from the recipe's own cooking yields: the boxes and who gets what.
   const cooked = roles => Math.round((recipe.components || []).filter(c => (c.role === 'carb') === roles).flatMap(c => c.items || [])
     .reduce((sum, item) => sum + (/^water\b/i.test(index.names.get(item.k)?.en || '') ? 0 : (Number(item.grams) || 0) * (Number(item.cooked_yield) || 1)), 0) / base / 5) * 5;

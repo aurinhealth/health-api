@@ -2169,6 +2169,8 @@ function buildStrengthPlan(context, options = {}) {
   const fits = name => availableAt(name) && fitsEquipment(name, context.trainingSetup) && !excluded.has(name) && !disliked.has(name);
   const isGripFamily = ex => Boolean(EXERCISES[ex]?.grip || variantsOf(ex).some(v => EXERCISES[v].grip));
   const variantOf = ex => {
+    // A strength test lifts the plan's own exercises each time: another variant would not compare.
+    if (planPhase?.test) return ex;
     if (coachSession && isGripFamily(ex)) return ex;
     const pred = name => fits(name) && (!isStandIn(name) || isStandIn(ex));
     return isGripFamily(ex) ? gripForSession(ex, context.date, history, pred) : variantFor(ex, context.date, pred);

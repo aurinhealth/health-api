@@ -247,7 +247,7 @@ export async function resetWeekPlan(db, date) {
 // the quality days' sport takes turns by week, so the weekday order never decides it.
 // Other sports that load the legs (riding, climbing and paddling spare them).
 const LEG_KINDS = new Set(["team", "racket", "skate", "ski", "combat", "fitness"]);
-export function planWeekRoles(days = [], { readiness = "green", quality = null, prefer = null, minutes = null, avoid = null, longDay = null, mainSport = null, week = null, events = null } = {}) {
+export function planWeekRoles(days = [], { readiness = "green", quality = null, prefer = null, minutes = null, avoid = null, longDay = null, mainSport = null, week = null, events = null, test = null } = {}) {
   const has = (i, s) => (days[i] || []).includes(s);
   // The athlete's other sports (sanitizeEvents): a match is the week's hard day for the
   // legs, so the day before, the day itself and the day after get no long or quality
@@ -314,6 +314,29 @@ export function planWeekRoles(days = [], { readiness = "green", quality = null, 
       if (far) { qualityDays.push(i); role[i] = "quality"; }
     }
   }
+  // A plan's threshold test (`test`, training-plans.js planTest: the minutes it needs and the weekday the plan starts
+  // on that week) takes the first quality day with that much time; else another day that has it, not next to the
+  // other key session, the long one's last. A day that also holds its other sessions goes first, so the test does
+  // not push the gym out. With no such day there is no test this week, and its day is an easy one.
+  const roomOn = i => !(Number(minutes?.[i] ?? test?.minutes) < test.minutes);
+  const roomForAll = i => !(Number(minutes?.[i] ?? Infinity) < test.minutes + 30 * ((days[i] || []).length - 1));
+  let testDay = null;
+  if (test && qualityDays.length) {
+    const from = test.from || 0, mine = keyDays.filter(i => i >= from && (!prefer || main(i) === prefer) && !avoided(i) && !(own && i === before(long)));
+    // A plan started mid-week: the key days before its start go to the days left, not next to each other.
+    const lost = qualityDays.filter(i => i < from);
+    for (const i of lost) delete role[i];
+    const kept = qualityDays.filter(i => i >= from);
+    const refill = list => { for (const i of mine) if (list.length < qualityDays.length && !role[i] && list.every(q => apart(q, i) >= 2)) { list.push(i); role[i] = "quality"; } };
+    refill(kept);
+    kept.sort((a, b) => a - b);
+    const rest = kept.slice(1), other = mine.filter(i => rest.every(q => apart(q, i) >= 2));
+    testDay = kept.find(roomForAll) ?? other.find(i => i !== long && roomForAll(i)) ?? kept.find(roomOn) ?? other.filter(roomOn).sort((a, b) => Number(a === long) - Number(b === long) || a - b)[0] ?? null;
+    if (!kept.includes(testDay)) {
+      if (kept.length) delete role[kept[0]];
+      if (testDay != null) { role[testDay] = "quality"; if (from) refill([...rest, testDay]); }
+    }
+  }
   for (const i of endurance) if (!role[i]) role[i] = ["quality", "long"].includes(role[before(i)]) || match(i) || match(i - 1) ? "recovery" : "endurance";
   // Legs stay fresh for ride/run intervals and long sessions, the day before too (not swim, which loads shoulders).
   const legDay = i => (days[(i + 7) % 7] || []).some(s => s === "ride" || s === "run"), keyLegs = i => ["quality", "long"].includes(role[(i + 7) % 7]) && legDay(i);
@@ -329,7 +352,7 @@ export function planWeekRoles(days = [], { readiness = "green", quality = null, 
     sports.forEach((sport, k) => {
       // A second endurance session on the same day stays easy.
       const r = k === 0 ? role[i] : "recovery";
-      items.push({ sport, slot: slot(sport), role: r, label: ROLE_LABELS[r], share: shareOf(r, supporting(sport)), focus: ROLE_FOCUS[r] });
+      items.push({ sport, slot: slot(sport), role: r, label: ROLE_LABELS[r], share: shareOf(r, supporting(sport)), focus: ROLE_FOCUS[r], ...(test && k === 0 ? { test: { on: i === testDay } } : {}) });
     });
     for (const _ of (days[i] || []).filter(s => s === "gym")) {
       const r = full.has(i) ? "gym_full" : "gym_upper";
@@ -349,11 +372,11 @@ export const roleTime = (prefs, week = null) => ({ minutes: freeMinutes(prefs), 
 // its sport first and as main sport (a triathlon plan keeps its own split).
 // `sports`: a multisport plan's sports; the others (an athlete's own swim next
 // to a duathlon) get no key session.
-export function planRoleOptions(plan, quality = null, sports = null) {
+export function planRoleOptions(plan, quality = null, sports = null, test = null) {
   if (!plan?.sport) return {};
   const tri = plan.sport === "triathlon", list = tri && sports?.length ? sports : ["ride", "run", "swim"];
   const avoid = tri ? ["ride", "run", "swim"].filter(s => !list.includes(s)) : [];
-  return { ...(quality != null ? { quality } : {}), prefer: tri ? (list.includes("ride") ? "ride" : list[0]) : plan.sport, ...(tri ? {} : { mainSport: plan.sport }), ...(avoid.length ? { avoid } : {}) };
+  return { ...(quality != null ? { quality } : {}), ...(test ? { test } : {}), prefer: tri ? (list.includes("ride") ? "ride" : list[0]) : plan.sport, ...(tri ? {} : { mainSport: plan.sport }), ...(avoid.length ? { avoid } : {}) };
 }
 
 // Role of one sport on one date, for the generator.
@@ -385,14 +408,18 @@ export const HARD_LEG_SETS = 6;
 const HARD_LEGS = /squat|dřep|drep|leg press|leg extension|leg curl|hip thrust|deadlift|mrtv|pendulum|lunge|výpad|vypad|step.?up|good morning/i;
 // One side of a one-sided exercise (gym-sides.js, a row for L and one for P) is half a set.
 export const hardLegSets = sets => Math.round((sets || []).filter(x => HARD_LEGS.test(String(x?.exercise || x?.name || "")) && !(Number(x?.rpe) > 0 && Number(x.rpe) <= 6)).reduce((n, x) => n + (strengthSetOptions(x).side ? .5 : 1), 0));
-export function recoveryWeek({ base, weekLoads = [], hrvDown = false }) {
+export function recoveryWeek({ base, weekLoads = [], hrvDown = false, plan = false }) {
   const loads = (weekLoads || []).map(Number).filter(Number.isFinite);
   if (hrvDown) return { recovery: true, reason: "hrv_trend" };
   if (!(Number(base) >= NOVICE_CTL * 7) || !loads.length) return { recovery: false, reason: null };
   if (loads[0] >= base * 1.25) return { recovery: true, reason: "heavy_last_week" };
   // Three weeks that built fitness, or five without a lighter one: holding it is no reason to rest sooner (Petr 2026-12-23).
   if (loads.length >= 3 && loads.slice(0, 3).every(w => w >= Math.round(base * 1.1))) return { recovery: true, reason: "three_weeks" };
-  if (loads.length >= 5 && loads.slice(0, 5).every(w => w >= base * .85)) return { recovery: true, reason: "five_weeks" };
+  // A lighter week is under 85 % of maintenance, or a little under it and under 85 % of the week before: with many sessions at their
+  // shortest it can stay near maintenance, and the next week was called a recovery week again. A training plan
+  // (`plan`) has lighter weeks of its own, and its taper and race need no other.
+  const lighter = (w, i) => w < base * .85 || i < 4 && w < base * .95 && w < loads[i + 1] * .85;
+  if (!plan && loads.length >= 5 && !loads.slice(0, 5).some(lighter)) return { recovery: true, reason: "five_weeks" };
   return { recovery: false, reason: null };
 }
 // Is the 7-day lnRMSSD average before `weekStart` below the 60-day baseline
@@ -494,7 +521,7 @@ export function weekTargets({ roles = [], ctl = null, lastWeekLoad = 0, weekLoad
   const fitness = Number(ctl) > 0 ? Number(ctl) : null;
   if (!fitness) return { status: "no_fitness", items: [] };
   const base = Math.round(fitness * 7);
-  const rule = recoveryWeek({ base, weekLoads: weekLoads?.length ? weekLoads : [Number(lastWeekLoad) || 0], hrvDown }), recovery = rule.recovery || Boolean(plan?.light);
+  const rule = recoveryWeek({ base, weekLoads: weekLoads?.length ? weekLoads : [Number(lastWeekLoad) || 0], hrvDown, plan: Boolean(plan) }), recovery = rule.recovery || Boolean(plan?.light);
   // +5 % raises CTL by about CTL/120 a week, well under the 5–8 a week Friel
   // (TrainingPeaks) calls sustainable; a ramp already above 8 only holds, and
   // so does a strained athlete (week-check.js strainOf).
@@ -527,7 +554,7 @@ export function weekTargets({ roles = [], ctl = null, lastWeekLoad = 0, weekLoad
     const [min, sportMax] = SPORT_MINUTES[x.sport] || [30, 300], max = Math.min(sportMax, ROLE_MAX[x.sport]?.[x.role] ?? sportMax);
     const intensity = (x.sport === "run" ? RUN_IF : x.sport === "swim" ? SWIM_IF : ROLE_IF)[x.role] || .68;
     const minutes = Math.max(min, Math.min(max, round5(tss / (intensity * intensity * 100) * 60)));
-    return { date: x.date, sport: x.sport, slot: x.slot || 0, role: x.role, label: x.label, tss: Math.round(minutes / 60 * intensity * intensity * 100), minutes, intensity };
+    return { date: x.date, sport: x.sport, slot: x.slot || 0, role: x.role, label: x.label, ...(x.test ? { test: x.test } : {}), tss: Math.round(minutes / 60 * intensity * intensity * 100), minutes, intensity };
   });
   const assigned = items.reduce((s, x) => s + x.tss, 0), shortfall = Math.max(0, target - committed - assigned);
   return { status: "ok", ctl: Math.round(fitness), base, target, recovery, rampHold: hold, recoveryReason: rule.reason ?? (plan?.light ? "plan" : null), weekLoads: weekLoads || null, lastWeekLoad: Math.round(lastWeekLoad), committed: Math.round(committed), items, shortfall: !recovery && shortfall > target * .15 ? Math.round(shortfall) : 0 };
@@ -606,7 +633,7 @@ export function noviceSports(history = [], monday, { ctl = null, beginner = {}, 
 }
 export function capRideLength(targets, rideCap) {
   if (!rideCap || !targets?.items) return targets;
-  return { ...targets, items: targets.items.map(x => x.sport !== "ride" || x.role === "race" || x.minutes <= rideCap.single ? x : { ...x, minutes: rideCap.single, tss: Math.round((Number(x.tss) || 0) * rideCap.single / x.minutes), capped: true, cappedFrom: x.cappedFrom ?? x.minutes }), rideCap };
+  return { ...targets, items: targets.items.map(x => x.sport !== "ride" || x.role === "race" || x.plan?.kind === "test" || x.minutes <= rideCap.single ? x : { ...x, minutes: rideCap.single, tss: Math.round((Number(x.tss) || 0) * rideCap.single / x.minutes), capped: true, cappedFrom: x.cappedFrom ?? x.minutes }), rideCap };
 }
 // R3 (Petr 2026-11-26): the week's running after a break comes back in steps
 // of the average week of the 4 weeks before it: after 14 to 27 days 70, 85,

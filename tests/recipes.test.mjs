@@ -80,7 +80,9 @@ test('filters: slot, diet, allergen, ingredient key, group and text', async () =
   const ids = o => filterRecipes(index, o).map(r => r.id);
   assert.deepEqual(ids({ slot: 'breakfast' }), ['a2']);
   assert.deepEqual(ids({ diet: 'pescatarian' }), ['a2', 'a3']);
-  assert.deepEqual(ids({ exclude: 'gluten,fish' }), ['a1', 'a4']);
+  // The ham of a4 may have gluten.
+  assert.deepEqual(ids({ exclude: 'gluten,fish' }), ['a1']);
+  assert.deepEqual(ids({ exclude: 'fish' }), ['a1', 'a2', 'a4']);
   assert.deepEqual(ids({ exclude: 'usda_sr_legacy:173864' }), ['a1', 'a2', 'a3']);
   assert.deepEqual(ids({ exclude: 'pork,coriander' }), ['a1', 'a2']);
   assert.deepEqual(ids({ q: 'ovesna' }), ['a2']);
@@ -235,7 +237,7 @@ test('shopping list: tins by the recipes\' usual size, a drained tin at 60 % of 
 test('the library and a recipe say what of "I don\'t eat" they have', async () => {
   const e = env();
   e.USER_ID = 7;
-  e.DB = { prepare: () => ({ bind: () => ({ first: async () => ({ avoid: JSON.stringify(['fish', 'pork', 'u:coriander_leaves']) }) }) }) };
+  e.DB = { prepare: () => ({ bind: () => ({ first: async () => ({ profile_json: JSON.stringify({ dietAvoid: ['fish', 'pork', 'u:coriander_leaves'] }) }) }) }) };
   const list = await (await call(e, '/app/api/recipes?limit=10')).json();
   const by = id => list.recipes.find(r => r.id === id);
   assert.deepEqual(by('a3').avoid, ['fish', 'coriander leaves']);
@@ -340,4 +342,70 @@ test('shopping list includes piece metadata for eggs and garlic and structured t
   assert.deepEqual({ count: garlic.count, unitKey: garlic.unitKey, gramPerUnit: garlic.gramPerUnit }, { count: 6, unitKey: 'clove', gramPerUnit: 5 });
   const chickpeas = all.find(i => i.k === 'usda_sr_legacy:173801');
   assert.deepEqual(chickpeas.tin, { size: 400, unit: 'g', drained: true });
+});
+
+test('an allergen a recipe only may contain (check_label) keeps it out, for each of the 14', async () => {
+  const { ALLERGENS } = await import('../src/recipes.js');
+  for (const a of ALLERGENS) {
+    const other = ALLERGENS.find(x => x !== a);
+    const { index } = build([recipe('sure', { allergens: [a] }), recipe('maybe', { check_label: [a] }), recipe('both', { allergens: [a], check_label: [a] }), recipe('free', { check_label: [other] })]);
+    index.searchText = new Map(index.recipes.map(r => [r.id, '']));
+    assert.deepEqual(filterRecipes(index, { exclude: a }).map(r => r.id), ['free'], a);
+    assert.equal(filterRecipes(index, {}).length, 4);
+    assert.deepEqual(index.recipes.find(r => r.id === 'both').maybe, []);
+  }
+  assert.deepEqual(build([recipe('x', { check_label: ['nuts'] })]).problems, ['x: check_label nuts']);
+});
+
+test('an index built before "maybe" offers nothing to who avoids an allergen', async () => {
+  const { index } = build(RECIPES);
+  for (const r of index.recipes) delete r.maybe;
+  index.searchText = new Map(index.recipes.map(r => [r.id, '']));
+  assert.equal(filterRecipes(index, { exclude: 'gluten' }).length, 0);
+  assert.equal(filterRecipes(index, { exclude: 'pork' }).length, 3);
+});
+
+test('the library marks an allergen the recipe only may contain', async () => {
+  const { avoidHits } = await import('../src/recipes.js');
+  const { index } = build([recipe('m', { check_label: ['mustard'] })]);
+  assert.deepEqual(avoidHits(index, index.recipes[0], ['mustard', 'milk']), ['mustard']);
+});
+
+test('an ingredient brings what some brands contain, whether or not the recipe says so', async () => {
+  const { mayContain, MAY_CONTAIN } = await import('../scripts/build-recipes.mjs');
+  const { ALLERGENS } = await import('../src/recipes.js');
+  for (const [, list] of MAY_CONTAIN) assert.ok(list.every(a => ALLERGENS.includes(a)));
+  for (const [name, a] of [['Ham', 'milk'], ['Frankfurters', 'gluten'], ['grated horseradish', 'sulphites'], ['Bread, white', 'milk'], ['Bagel', 'eggs'], ['Pasta, dry', 'eggs'],
+    ['Pickles', 'mustard'], ['Tamari (soy sauce)', 'gluten'], ['Thai curry paste (red or green)', 'fish'], ['Curry powder', 'celery']]) assert.ok(mayContain(name).includes(a), `${name} ${a}`);
+  for (const name of ['Chicken breast, raw', 'Rice, white, raw', 'mustard seeds', 'Hamburger', 'Onion', 'Egg']) assert.deepEqual(mayContain(name), [], name);
+  // Ham in a recipe without check_label.
+  const { index } = build([RECIPES[3]]);
+  assert.deepEqual(index.recipes[0].maybe, ['gluten', 'soy', 'milk', 'celery', 'mustard']);
+  assert.deepEqual((await (await call(env(), '/app/api/recipes/a4')).json()).recipe.mayContain, ['gluten', 'soy', 'milk', 'celery', 'mustard']);
+});
+
+test('pork covers shop-bought frankfurters and sausages, spicy the curry paste', async () => {
+  const { GROUPS } = await import('../scripts/build-recipes.mjs');
+  for (const name of ['Frankfurters', 'Sausage', 'pork sausages', 'Salami', 'Pepperoni', 'Mortadella', 'Bacon']) assert.ok(GROUPS.pork.test(name), name);
+  for (const name of ['Chicken breast, raw', 'Champignons', 'Hamburger bun']) assert.ok(!GROUPS.pork.test(name), name);
+  assert.ok(GROUPS.spicy.test('Thai curry paste (red or green)'));
+  assert.ok(!GROUPS.spicy.test('Curry powder'));
+});
+
+test('a profile that cannot be read: no planning, and the library answers 503 instead of an unmarked recipe', async () => {
+  const { planningProfile } = await import('../src/recipes.js');
+  const dbOf = first => ({ prepare: () => ({ bind: () => ({ first }) }) });
+  const broken = dbOf(async () => { throw new Error('D1 down'); });
+  const saved = { dietEating: 'vegan', dietAvoid: ['milk'] };
+  await assert.rejects(planningProfile(broken, 7, null));
+  await assert.rejects(planningProfile(broken, 7, saved));
+  // The day's own read failed (null), but there is a saved profile.
+  await assert.rejects(planningProfile(dbOf(async () => ({ profile_json: JSON.stringify(saved) })), 7, null));
+  await assert.rejects(planningProfile(dbOf(async () => ({ profile_json: '{broken' })), 7, {}));
+  // A new user has no profile: recipes without a filter are right.
+  assert.equal(await planningProfile(dbOf(async () => null), 7, null), null);
+  assert.deepEqual(await planningProfile(dbOf(async () => ({ profile_json: JSON.stringify(saved) })), 7, { cookOften: 'daily' }), { cookOften: 'daily', ...saved });
+  const e = { ...env(), DB: broken, USER_ID: 7 };
+  assert.equal((await call(e, '/app/api/recipes')).status, 503);
+  assert.equal((await call(e, '/app/api/recipes/a1')).status, 503);
 });
