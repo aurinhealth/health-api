@@ -28,17 +28,17 @@ test("a fresh beginner gets an aerobic ride, not intervals; a fit athlete with t
   assert.equal(coachAt(10, { goal: { phase: "build" } }).recommendation.session.kind, "endurance");
 });
 
-test("a beginner's ride grows at most 10 % over the longest ride of the last two weeks", () => {
+test("a beginner's ride grows at most 10 % over the longest ride of the last 30 days", () => {
   const free = coachAt(10, { availabilityMinutes: 180 });
   assert.equal(free.constraints.availableMinutes, 60);
-  assert.ok(free.rationale.some(r => /začátečník: nejdelší jízda za 2 týdny měla 45 min/.test(r)));
+  assert.ok(free.rationale.some(r => /začátečník: nejdelší jízda za 30 dní měla 45 min/.test(r)));
   const longer = buildCyclingCoachV2({ date, week: week([...history, ride("2026-09-30", 90)]), fitness: { wellness: [{ id: date, ctl: 12, atl: 10 }] }, health: rested(date), availabilityMinutes: 180 });
   assert.equal(longer.constraints.availableMinutes, 100);
   // Without fitness data and with two short rides: the length line says why.
   const few = buildCyclingCoachV2({ date, week: week([ride("2026-09-27", 40), ride("2026-09-29", 40)]), health: rested(date), manualReadiness: 80 });
   assert.equal(few.constraints.novice, true);
   assert.equal(few.constraints.availableMinutes, 60);
-  assert.match(few.rationale.at(-1), /^Délka 60 min: .*začátečník: nejdelší jízda za 2 týdny měla 40 min, nejvýš 60 min/);
+  assert.match(few.rationale.at(-1), /^Délka 60 min: .*začátečník: nejdelší jízda za 30 dní měla 40 min, nejvýš 60 min/);
   // A beginner is not sent into a recovery week by the load rule.
   assert.equal(coachAt(12).week.recoveryWeek, false);
 });

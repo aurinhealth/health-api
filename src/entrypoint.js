@@ -96,7 +96,7 @@ import { athleteThresholds, rideFtpFor } from "./intervals-athlete.js";
 import { grantedExtras } from "./google-scopes.js";
 import { renderForEnvironment, MAX_MINUTES } from "./workout-model.js";
 import { plannedEventWorkout } from "./planned-detail.js";
-import { getWeekPlan, saveWeekPlan, addWeekSport, addWeekEvent, resetWeekPlan, planWeekRoles, freeMinutes, roleTime, usualFor, roleFor, ROLE_FOCUS, weekTargets, targetFor, weekLoadsBefore, hrvWeekTrendDown, hrvTrend, hrvSourceRows, weeklyRunCap, capRunVolume, committedRunMinutes, playedCheck } from "./week-planner.js";
+import { getWeekPlan, saveWeekPlan, addWeekSport, addWeekEvent, resetWeekPlan, planWeekRoles, freeMinutes, roleTime, usualFor, roleFor, ROLE_FOCUS, weekTargets, targetFor, weekLoadsBefore, hrvWeekTrendDown, hrvTrend, hrvSourceRows, weeklyRunCap, weeklyRideCap, capRideLength, capRunVolume, committedRunMinutes, playedCheck } from "./week-planner.js";
 import { availabilityOn, trainingBudget, parseTimeWindow, validDay as validTrainingDay } from './training-availability.js';
 import { saveCalendarFree, clearCalendarFree, pruneCalendarFree } from './calendar-free.js';
 import { getCheckin, readinessCheckin, saveCheckin, feelingOf, journalSickReturn } from './morning-checkin.js';
@@ -1538,7 +1538,7 @@ async function computeWeekTargets(env,ctx,start,prefs,{original=false,calendar=f
   const runCommitted=days.reduce((n,d)=>n+committedRunMinutes(d.date,today,runOn[d.date]?.planned,runOn[d.date]?.done),0);
   // The forecast decides outdoor or indoor (and so the length) unless the athlete chose.
   const weather=await weatherLoading;
-  const history=await historyLoading,runCap=weeklyRunCap(history,start);
+  const history=await historyLoading,runCap=weeklyRunCap(history,start),rideCap=weeklyRideCap(history,start,{ctl});
   const plan=await planLoading;
   const hrvDown=hrvWeekTrendDown(hrvSourceRows(wellness,(await healthLoading)?.wellness,start),start),event=plan.plan?null:athleteFocus(await dashboardProfile(env).catch(()=>null),today).event,eventDate=event?.date||null,taperDays=event?.taperDays??7;
   const build=p=>{
@@ -1552,13 +1552,13 @@ async function computeWeekTargets(env,ctx,start,prefs,{original=false,calendar=f
       return plan.plan&&t.status!=='ok'?estimatedTargets(roles,start,asOf,of,history):t;
     };
     const {targets,past}=plan.plan?planWholeWeek(make,p.apply,start,today):{targets:p.apply(make(today)),past:[]};
-    const out=planWorkoutsFit(capWeekTargets(capRunVolume(targets,runCap,runCommitted),prefs,[],weather));
+    const out=planWorkoutsFit(capWeekTargets(capRideLength(capRunVolume(targets,runCap,runCommitted),rideCap),prefs,[],weather));
     return past.length?{...out,past}:out;
   };
   // Monday: the plan follows the trend of the week before (planTrendCheck); changed, the week is built again.
   if(plan.plan&&start===mondayOfDate(today)&&!(plan.plan.trendChecked>=start)){
     const rows=hrvSourceRows(wellness,(await healthLoading)?.wellness,start);
-    const changed=await planTrendCheck(env,plan.plan,start,{hrvDown,hrv:hrvDown?hrvTrend(rows,start,wellness):null,thresholdPace:plan.thresholdPace}).catch(()=>null);
+    const changed=await planTrendCheck(env,plan.plan,start,{hrvDown,hrv:hrvDown?hrvTrend(rows,start,wellness):null,thresholdPace:plan.thresholdPace,race:{longest:plan.plan.sport==='run'?runCap.longest:rideCap?.longest,novice:Boolean(rideCap?.novice),freeMinutes:Math.max(0,...(prefs.availability||[]).map(d=>Number(d?.minutes)||0))||null,ftp:plan.ftp,weight:plan.weight}}).catch(()=>null);
     if(changed)return computeWeekTargets(env,ctx,start,prefs,{original,calendar});
   }
   const targets=build(plan);
@@ -2434,7 +2434,7 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
             const facts={start,today:start,correction:text,previousProposal:draft.items.map(x=>({date:x.date,sport:x.sport,minutes:x.minutes,environment:x.environment||'outdoor',kind:KINDS.includes(x.role)?x.role:'endurance'})),weekDays:dates.map((d,i)=>({date:d,weekday:weekdayNames[i]})),availabilityByDate:Object.fromEntries(dates.map(d=>[d,availabilityOn(prefs,d).minutes??null])),existingSessions:[],rulesProposal:draft.items,readiness:{score:null,zone:null,tsb:null},recoveryWeek:false,weather:Object.fromEntries(Object.entries(weather||{}).map(([d,w])=>[d,{max:w.max,rain:w.rain,wind:w.wind}])),trainingPlan:draft.planMeta,coach,preferenceMemory:usedMemories(state).length?usedMemories(state):undefined};
             const paused=pausedSports(state).flatMap(s=>s==='gym'?['gym','strength']:[s]);
             const runCap=weeklyRunCap(history||[],start);
-            const r=await proposeWeekAI(env,facts,{prefs,focus:inputs.focus,usedByDate:{},existingSports:{},planDays:[],fixedHard:[],paused,runCap});
+            const r=await proposeWeekAI(env,facts,{prefs,focus:inputs.focus,usedByDate:{},existingSports:{},planDays:[],fixedHard:[],paused,runCap,rideCap:weeklyRideCap(history||[],start,{ctl:inputs.fitness?.wellness?.filter(w=>Number(w.ctl)>0).at(-1)?.ctl})});
             aiOut={items:(r.items||[]).map(x=>({date:x.date,sport:x.sport==='strength'?'gym':x.sport,minutes:x.minutes,environment:x.sport==='gym'?null:(x.environment||'outdoor'),role:x.role||x.kind||'endurance',focus:x.sport==='gym'?null:(x.focus||ROLE_FOCUS[x.role]||null),label:x.label||null})),reply:r.summary||L('Upravil jsem týden podle tvého přání.','Updated next week as requested.')};
           }catch{aiOut=null;}
           result=aiOut||{items:draft.items,reply:L('Zkus použít jednu z voleb pod kartou, nebo napiš který trénink a na jaký den přesunout.','Try one of the quick options below the card, or tell me which workout to move to which day.')};
@@ -2595,7 +2595,7 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
         const fixedHard=inputs.week.days.filter(d=>d.date>=shiftDate(start,-1)&&d.date<=shiftDate(start,7)).flatMap(d=>[...(d.daily?.training?.planned||[]),...(d.daily?.training?.completed||[])].filter(a=>['ride','run'].includes(sportOf(a))&&isHardSession(a,sportOf(a))).map(()=>d.date));
         // A sport resting for a pain and the rules' running cap hold for the AI's week too (C6).
         const paused=pausedSports(state).flatMap(s=>s==='gym'?['gym','strength']:[s]),runCap=rules.targets?.runCap||(await computeWeekTargets(env,ctx,start,null).catch(()=>null))?.runCap||weeklyRunCap(history||[],start);
-        const r=await proposeWeekAI(env,facts,{prefs,focus:inputs.focus,usedByDate,existingSports,planDays:rules.items.filter(x=>x.plan),fixedHard,split:rules.split||null,paused,runCap});
+        const r=await proposeWeekAI(env,facts,{prefs,focus:inputs.focus,usedByDate,existingSports,planDays:rules.items.filter(x=>x.plan),fixedHard,split:rules.split||null,paused,runCap,rideCap:rules.targets?.rideCap||null});
         return Response.json({status:'ok',start,ai:true,summary:r.summary,items:keepBackLimits(r.items,rules.limits),warnings:rules.warnings},{headers:{'Cache-Control':'no-store'}});
       }catch(error){
         if(!error?.ai&&!/AI|souhlas|consent/i.test(String(error?.message||'')))console.error('Week AI failed',error?.message||error);
@@ -3479,7 +3479,7 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       const {active,gym}=await syncedPlans(env,today);
       let summary=active?planSummary(active,today):null,gymSummary=gym?planSummary(gym,today):null,finished=null,finishedGym=null;
       // The plan's own proposal (a lighter week sooner, a level up): its card on the plan's screen too.
-      if(summary&&['lighter','harder','back'].includes(active.proposal?.type))summary.proposal=proposalView(active.proposal,active,today);
+      if(summary&&['lighter','harder','back','race'].includes(active.proposal?.type))summary.proposal=proposalView(active.proposal,active,today);
       if(summary?.started){
         const prefs=await getWeekPlan(env.DB).catch(()=>({}));
         summary.completion=planCompletion(active,{days:sportDays(prefs.days,active),doneDates:await planSportDates(env,active,active.startDate,mondayOfDate(today)).catch(()=>[]),today});

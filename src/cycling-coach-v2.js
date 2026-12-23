@@ -2,7 +2,7 @@ import { classifyPlannedWorkout } from "./planned-workout.js";
 import { returnDay, FIRST_DAY_MINUTES, EASY_DAY_MINUTES } from "./illness-return.js";
 import { trainingStatus } from './training-status.js';
 import { intensityClass, isHardSession, isHardKind } from './session-intensity.js';
-import { recoveryWeek as recoveryWeek_, weekLoadsBefore, hrvWeekTrendDown, hrvSourceRows } from './week-planner.js';
+import { recoveryWeek as recoveryWeek_, rideLimit, weekLoadsBefore, hrvWeekTrendDown, hrvSourceRows } from './week-planner.js';
 import { localToday, localDateTime, halfDay } from "./user-time.js";
 // "regenerace po posledních trénincích potrvá zhruba do 16. 10. odpoledne": half a
 // day, an estimate, never a clock time (Today audit 15).
@@ -657,13 +657,16 @@ export function buildCyclingCoachV2({date,daily,week,fitness,health,gym,preferen
     adaptations.push(sinceIll===0?L("první den po nemoci: jen lehce a krátce","first day after being ill: just short and easy"):L("návrat po nemoci: "+(sinceIll===1?"druhý":sinceIll===2?"třetí":(sinceIll+1)+".")+" den bez intenzity","back after being ill: day "+(sinceIll+1)+" without intensity"));
     adaptations.push(L("když se potíže během tréninku vrátí, přestaň a odpočívej","if the symptoms come back during the session, stop and rest"));
   }
-  // A beginner's ride grows like a run: at most 10 % over the longest ride of
-  // the last two weeks, never below an hour.
-  const noviceRideLimit=(()=>{
-    if(run||!novice||["race","openers"].includes(kind)||plannedInfo?.minutes)return null;
-    const longest=Math.max(0,...completedAll.filter(a=>{const d=diffDays(targetDate,a.date);return d!=null&&d>=1&&d<=14;}).map(a=>n(a.durationHours,0)*60));
-    const minutes=Math.max(60,Math.round(longest*1.1/5)*5);
-    return {minutes,reason:longest?L("začátečník: nejdelší jízda za 2 týdny měla "+Math.round(longest)+" min, nejvýš "+minutes+" min (+10 %)","beginner: your longest ride in 2 weeks was "+Math.round(longest)+" min, so at most "+minutes+" min (+10 %)"):L("začátečník: začínám na "+minutes+" min","beginner: starting at "+minutes+" min")};
+  // One ride grows step by step, the same limit as in the week (week-planner.js rideLimit): a beginner's at
+  // most 10 % over the longest ride of the last 30 days, never below an hour; anyone else's 30 % or 30 min.
+  // The coach's week reaches back 7 to 13 days, the 30 days come from sportReturns (coach-pick.js, rides).
+  const rideCap=(()=>{
+    if(run||["race","openers"].includes(kind)||plannedInfo?.minutes||(!novice&&(swim||insisted||!Array.isArray(returns?.rides))))return null;
+    const longest=Math.max(0,...(swim?[]:returns?.rides||[]).map(r=>n(r.minutes,0)),...completedAll.filter(a=>{const d=diffDays(targetDate,a.date);return d!=null&&d>=1&&d<=30;}).map(a=>n(a.durationHours,0)*60));
+    if(!longest&&!novice)return null;
+    const minutes=rideLimit(longest,novice),from=Math.round(longest);
+    return {minutes,reason:!longest?L("začátečník: začínám na "+minutes+" min","beginner: starting at "+minutes+" min"):novice?L("začátečník: "+(swim?"nejdelší plavání za 30 dní mělo ":"nejdelší jízda za 30 dní měla ")+from+" min, nejvýš "+minutes+" min (+10 %)","beginner: your longest "+(swim?"swim":"ride")+" in 30 days was "+from+" min, so at most "+minutes+" min (+10 %)")
+      :L("nejdelší jízda za 30 dní měla "+from+" min, dnes nejvýš "+minutes+" min","your longest ride in 30 days was "+from+" min, so at most "+minutes+" min today")};
   })();
   let capacity=null;
   if(autoLength){
@@ -672,7 +675,7 @@ export function buildCyclingCoachV2({date,daily,week,fitness,health,gym,preferen
     if(kind==="endurance"&&capacity.minutes>=longMinutes&&!novice){kind="long_endurance";rationale.push(sport==="run"?L("Máš kapacitu na dlouhý běh – staví vytrvalost bez intenzity.","You have capacity for a long run – it builds endurance without intensity."):L("Máš kapacitu na dlouhou aerobní jízdu – staví vytrvalost bez intenzity.","You have capacity for a long aerobic ride – it builds endurance without intensity."));}
     const len=sessionMinutesFor(kind,capacity,sport);
     requestedMinutes=clamp(len.minutes,minLen,maxLen);
-    if(noviceRideLimit&&requestedMinutes>noviceRideLimit.minutes){requestedMinutes=noviceRideLimit.minutes;len.reasons.push(noviceRideLimit.reason);}
+    if(rideCap&&requestedMinutes>rideCap.minutes){requestedMinutes=rideCap.minutes;len.reasons.push(rideCap.reason);}
     rationale.push(L("Délka "+requestedMinutes+" min: "+len.reasons.join("; ")+". Pokud chceš jinou, zadej čas na trénink.","Duration "+requestedMinutes+" min: "+len.reasons.join("; ")+". If you want a different one, enter your training time."));
   }
   else if(!plannedInfo?.minutes){
@@ -682,9 +685,9 @@ export function buildCyclingCoachV2({date,daily,week,fitness,health,gym,preferen
     if(phase==="taper"&&kind!=="openers"&&kind!=="race")requestedMinutes=Math.max(minLen,Math.round(requestedMinutes*.65/5)*5);
     if(cap!=null)requestedMinutes=Math.min(requestedMinutes,cap);
     if(requestedMinutes<before)rationale.push(L("Délka "+requestedMinutes+" min z dostupných "+before+" min: ","Duration "+requestedMinutes+" of the available "+before+" min: ")+(phase==="taper"?L("ladění formy zkracuje objem","tapering cuts the volume"):kind==="recovery"?L("regenerace má být krátká","recovery should be short"):L("kvalita nepotřebuje víc času","quality doesn't need more time"))+".");
-    if(noviceRideLimit&&requestedMinutes>noviceRideLimit.minutes){rationale.push(L("Délka "+noviceRideLimit.minutes+" min z dostupných "+requestedMinutes+" min: ","Duration "+noviceRideLimit.minutes+" of the available "+requestedMinutes+" min: ")+noviceRideLimit.reason+".");requestedMinutes=noviceRideLimit.minutes;}
+    if(rideCap&&requestedMinutes>rideCap.minutes){rationale.push(L("Délka "+rideCap.minutes+" min z dostupných "+requestedMinutes+" min: ","Duration "+rideCap.minutes+" of the available "+requestedMinutes+" min: ")+rideCap.reason+".");requestedMinutes=rideCap.minutes;}
   }
-  if(noviceRideLimit&&kind==="long_endurance"&&requestedMinutes<longMinutes)kind="endurance";
+  if(novice&&rideCap&&kind==="long_endurance"&&requestedMinutes<longMinutes)kind="endurance";
   if(cap&&requestedMinutes>cap.minutes){rationale.push(L("Délka "+cap.minutes+" min z "+requestedMinutes+" min: "+cap.text+".","Duration "+cap.minutes+" of "+requestedMinutes+" min: "+cap.text+"."));requestedMinutes=cap.minutes;}
   // Running load grows slowly: tendons and joints adapt later than the heart
   // and lungs. Without a race, no run is more than 10 % longer than the

@@ -547,6 +547,27 @@ export function weeklyRunCap(history = [], weekStart) {
   const ladder = runReturnLadder(history, weekStart);
   return { cap: ladder ? ladder.cap : recent ? null : Math.max(RUN_FLOOR_MINUTES, round5(base * 1.1)), base: Math.round(base), weeks, longest, single: longest ? Math.max(longest + 5, Math.floor(longest * 1.1 / 5) * 5) : FIRST_RUN_MINUTES, ...(ladder ? { ladder } : {}) };
 }
+// One ride grows step by step too (Petr 2026-12-23): at most 30 % or 30 min, whichever is more, over the
+// longest ride of the last 30 days; a beginner's at most 10 %, an hour always allowed. Coach practice: no
+// study gives a limit for cycling. The week and the day coach (cycling-coach-v2.js) share it.
+export const rideLimit = (longest, novice = false) => novice ? Math.max(60, round5(longest * 1.1)) : Math.floor(Math.max(longest + 30, longest * 1.3) / 5) * 5;
+const isRideActivity = a => /ride|cycl|bike|biking/i.test(String(a?.type || a?.sport || ""));
+// The week's limit: { longest, single }, or null when nothing is known of an athlete who is no beginner. With
+// no ride in 30 days half of the longest one before (as the running ladder after 4 weeks), at least an hour.
+export function weeklyRideCap(history = [], weekStart, { ctl = null } = {}) {
+  const before = (history || []).filter(d => d.date < weekStart), month = before.filter(d => d.date >= dayShift(weekStart, -30));
+  const count = before.filter(d => d.date >= dayShift(weekStart, -28)).reduce((n, d) => n + (d.daily?.training?.completed || []).length, 0);
+  const novice = Number(ctl) > 0 ? Number(ctl) < NOVICE_CTL : count < 4;
+  const longestIn = list => Math.round(Math.max(0, ...list.flatMap(d => (d.daily?.training?.completed || []).filter(isRideActivity).map(a => (Number(a.durationHours) || 0) * 60))));
+  const longest = longestIn(month), older = longest ? 0 : longestIn(before);
+  if (longest) return { longest, single: rideLimit(longest, novice), novice };
+  if (novice) return { longest: 0, single: 60, novice };
+  return older ? { longest: 0, single: Math.max(60, round5(older / 2)), novice } : null;
+}
+export function capRideLength(targets, rideCap) {
+  if (!rideCap || !targets?.items) return targets;
+  return { ...targets, items: targets.items.map(x => x.sport !== "ride" || x.role === "race" || x.minutes <= rideCap.single ? x : { ...x, minutes: rideCap.single, tss: Math.round((Number(x.tss) || 0) * rideCap.single / x.minutes), capped: true, cappedFrom: x.cappedFrom ?? x.minutes }), rideCap };
+}
 // R3 (Petr 2026-11-26): the week's running after a break comes back in steps
 // of the average week of the 4 weeks before it: after 14 to 27 days 70, 85,
 // 100 %, after 28 to 56 days 50, 70, 85, 100 % (coach practice, an estimate).
