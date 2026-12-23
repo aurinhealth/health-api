@@ -476,16 +476,16 @@ final class SnapshotTests: XCTestCase {
         // The approved states of the Today and This week cards (food-today, week-card).
         try render("food-today-states", glow: Palette.Glow.food) {
             VStack(spacing: 16) {
-                FoodHero(food: try! Self.day(2639, done: 550), linked: false)
+                FoodHero(food: try! Self.day(2639, done: 550, macros: [345, 143, 76]), linked: false)
                 FoodHero(food: try! Self.day(420, planned: 550), linked: false, next: DemoData.food.meals[3])
-                FoodHero(food: try! Self.day(3066, done: 550), linked: false)
+                FoodHero(food: try! Self.day(3066, done: 550, macros: [385, 158, 99]), linked: false)
                 FoodHero(food: try! Self.day(420), linked: false, next: DemoData.food.meals[3])
                 FoodActions(start: { _ in }, scan: {})
             }
             .padding(20).padding(.top, 30)
         }
         try render("food-week-states", glow: Palette.Glow.food) {
-            VStack(spacing: 16) { ForEach([[2500, 2510, 2490, 2639], [2500, 2510, 2490, 420], [2500, 2510, 2900, 3066], [0, 0, 0, 0]], id: \.self) { FoodWeekCard(sum: Self.week($0)) } }
+            VStack(spacing: 16) { ForEach([[2500, 2510, 2490, 2639], [2500, 2510, 2490, 420], [2490, 2490, 2488, 3066], [0, 0, 0, 0]], id: \.self) { FoodWeekCard(sum: Self.week($0)) } }
                 .padding(20).padding(.top, 30)
         }
         try render("nutrients-vitamins", glow: Palette.Glow.food) { NutrientsContent(page: DemoData.nutrients, week: .constant(false), date: "2026-10-08", section: 2).padding(20).padding(.top, 30).environment(AppModel(demo: true)) }
@@ -502,15 +502,15 @@ final class SnapshotTests: XCTestCase {
     }
 
     /// Today with a base of 2,100 kcal and one ride.
-    private static func day(_ kcal: Double, done: Double = 0, planned: Double = 0) throws -> FoodSnapshot {
+    private static func day(_ kcal: Double, done: Double = 0, planned: Double = 0, macros: [Int] = [66, 18, 9]) throws -> FoodSnapshot {
         let items = [("done", done), ("planned", planned)].filter { $0.1 > 0 }.map { #"{"kind":"\#($0.0)","type":"Ride","kcal":\#($0.1),"counted":\#($0.1)}"# }.joined(separator: ",")
-        return try JSONDecoder().decode(FoodSnapshot.self, from: Data(#"{"date":"\#(AppModel.localDate(Date()))","kcal":\#(kcal),"target":\#(2100 + done + planned),"trainingBonus":0,"sentence":null,"macros":{"carbs":{"eaten":66,"target":333},"protein":{"eaten":18,"target":150},"fat":{"eaten":9,"target":80}},"meals":[],"water":{"ml":0,"target":2600,"entries":0},"targetParts":{"base":2100,"workouts":\#(done),"planned":\#(planned),"items":[\#(items)]}}"#.utf8))
+        return try JSONDecoder().decode(FoodSnapshot.self, from: Data(#"{"date":"\#(AppModel.localDate(Date()))","kcal":\#(kcal),"target":\#(2100 + done + planned),"trainingBonus":0,"sentence":null,"macros":{"carbs":{"eaten":\#(macros[0]),"target":\#(done + planned > 0 ? 333 : 195)},"protein":{"eaten":\#(macros[1]),"target":150},"fat":{"eaten":\#(macros[2]),"target":80}},"meals":[],"water":{"ml":0,"target":2600,"entries":0},"targetParts":{"base":2100,"workouts":\#(done),"planned":\#(planned),"items":[\#(items)]}}"#.utf8))
     }
 
     /// Monday to Thursday as eaten, Thursday is today.
     private static func week(_ eaten: [Double]) -> FoodWeekSum {
         let days = (0..<7).map { i in FoodWeek.Day(date: String(format: "2026-10-%02d", 5 + i),
-                                                   target: i == 3 ? 2650 : 2500, eaten: i < eaten.count && eaten[i] > 0 ? eaten[i] : i == 3 ? 0 : nil) }
+                                                   target: i == 3 ? 2650 : 2500, eaten: i < eaten.count && eaten[i] > 0 ? eaten[i] : i == 3 ? 0 : nil, minimum: 1900) }
         return FoodWeekSum(WeekPage(FoodWeek(start: "2026-10-05", end: "2026-10-11", today: "2026-10-08", target: 17650, base: 17500, exercise: 150, eaten: eaten.reduce(0, +), days: days))!)
     }
 

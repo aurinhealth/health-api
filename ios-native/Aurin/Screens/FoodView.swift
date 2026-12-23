@@ -5,6 +5,8 @@ struct FoodView: View {
     @Environment(\.tabActions) private var actions
     @State private var adding: AddFoodTarget?
     @State private var scanning = false
+    /// The meal a scan goes to, from the Today card; nil: by the clock.
+    @State private var scanMeal: String?
 
     var body: some View {
         NavigationStack(path: model.path(.food)) {
@@ -16,8 +18,8 @@ struct FoodView: View {
         .task { await model.refreshIfStale(.food) }
         .sheet(item: $adding) { target in AddFoodSheet(meal: target.meal, start: target.start) }
         .fullScreenCover(isPresented: $scanning) {
-            BarcodeScanSheet(meal: MealSlot.now(slots: model.food?.mealSlots))
-                .onDisappear { model.addDay = nil }
+            BarcodeScanSheet(meal: scanMeal ?? MealSlot.now(slots: model.food?.mealSlots))
+                .onDisappear { model.addDay = nil; scanMeal = nil }
         }
     }
 
@@ -26,7 +28,7 @@ struct FoodView: View {
             ScreenBackground(glow: Palette.Glow.food)
             if let food = model.food {
                 PageScroll {
-                    FoodContent(food: food, add: { adding = AddFoodTarget(meal: $0) }, start: { adding = AddFoodTarget(meal: $0, start: $1) }, scan: { scanning = true })
+                    FoodContent(food: food, add: { adding = AddFoodTarget(meal: $0) }, start: { adding = AddFoodTarget(meal: $0, start: $1) }, scan: { scanMeal = $0; scanning = true })
                         .padding(.bottom, PageGrid.tabBottom)
                 }
                 .refreshable { await model.refreshFood() }
@@ -109,7 +111,7 @@ struct FoodContent: View {
     private var nextMeal: FoodSnapshot.Meal? {
         food.meals.first { $0.entries.isEmpty && ($0.suggestion?.kcal ?? 0) > 0 }
     }
-    var scan: () -> Void = {}
+    var scan: (String?) -> Void = { _ in }
     @Environment(\.tabActions) private var actions
     @State private var editing = false
     /// The month with a ring a day (redesign J, a-jidlo/001).
@@ -151,7 +153,7 @@ struct FoodContent: View {
             if page == nil && !editing {
                 VStack(alignment: .leading, spacing: 0) {
                     TabHeader(date: model.headerDay(food.date), month: { showMonth = true }, coach: actions.coach, settings: actions.settings) {
-                        HeaderIcon(systemImage: "barcode.viewfinder", label: "Skenovat čárový kód", action: scan)
+                        HeaderIcon(systemImage: "barcode.viewfinder", label: "Skenovat čárový kód") { scan(nil) }
                     }
                     WeekStrip(date: model.headerDay(food.date), ahead: true).padding(.top, 14)
                 }
@@ -192,7 +194,7 @@ struct FoodContent: View {
         case .foodDay:
             VStack(spacing: 12) {
                 FoodHero(food: food, next: nextMeal, add: { add($0.type) }, setTarget: actions.settings)
-                FoodActions(start: { start(quickMeal, $0) }, scan: scan)
+                FoodActions(start: { start(quickMeal, $0) }, scan: { scan(quickMeal) })
             }
             .padding(.top, 10)
         case .foodMacros:
@@ -210,7 +212,7 @@ struct FoodContent: View {
                             Image(systemName: "chevron.right").scaledFont(12, weight: .semibold, cap: .denseCap)
                         }
                         .foregroundStyle(Palette.green)
-                        .frame(minHeight: 44)
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
@@ -990,7 +992,7 @@ struct NextMealRow: View {
 
     private var detail: String {
         let kcal = ((meal.suggestion?.kcal ?? 0) / 10).rounded() * 10
-        return [(MealTimes.chosen(meal.type) ?? meal.time).nilIfBlank, L10n.f("kolem %@ kcal", Fmt.int(kcal))].compactMap { $0 }.joined(separator: ", ")
+        return [(MealTimes.chosen(meal.type) ?? meal.time).nilIfBlank.map(ClockText.format), L10n.f("kolem %@ kcal", Fmt.int(kcal))].compactMap { $0 }.joined(separator: ", ")
     }
 
     var body: some View {
