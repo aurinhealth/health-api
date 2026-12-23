@@ -32,6 +32,8 @@ final class MealPlanSettings {
     var recipes: Set<String> = MealPlanSettings.usualRecipes
     var days: [Int] = MealPlanSettings.usualDays
     var avoid: [String] = []
+    /// Pausing the health data cleared the list: nothing of it is saved until Done on "I don't eat".
+    private(set) var asks = false
     var pausesLoss = false
     private(set) var losing = false
     private(set) var ready = false
@@ -50,6 +52,7 @@ final class MealPlanSettings {
         if case .array? = profile["recipeMeals"] { recipes = Set(Self.list(profile["recipeMeals"])) }
         if let chosen = store.week?.cooking?.days ?? store.household?.cookDays { days = chosen }
         avoid = Self.list(profile["dietAvoid"])
+        asks = profile["avoidAsk"] == .bool(true)
         losing = profile["goal"]?.string?.hasPrefix("lose") == true
         pausesLoss = profile["deficitSkipWeek"]?.string == AppModel.monday(of: AppModel.localDate(Date()))
         settings = fresh
@@ -131,15 +134,19 @@ final class MealPlanSettings {
         } catch { problem = error.localizedDescription }
     }
 
+    /// The whole list as the user sees it. Without avoidChecked the server only adds
+    /// foods, so an old copy of the profile can't clear them; nothing else sends it.
+    private var checkedAvoid: JSONObject { ["dietAvoid": Self.json(avoid), "avoidChecked": .bool(true)] }
+
     func saveAvoid(_ model: AppModel, _ store: MealPlanStore) async {
-        guard !draft else { return }
-        _ = await save(model, store, ["dietAvoid": Self.json(avoid)])
+        guard !draft, !asks else { return }
+        _ = await save(model, store, checkedAvoid)
     }
 
-    /// Done on "I don't eat" after a pause of the health data cleared the list: only this plans recipes again.
+    /// Done on "I don't eat" while the list waits for a check: only this plans recipes again.
     func confirmAvoid(_ model: AppModel, _ store: MealPlanStore) async {
-        guard store.week?.avoidCheck == true else { return }
-        _ = await save(model, store, ["dietAvoid": Self.json(avoid), "avoidChecked": .bool(true)])
+        guard !draft, asks else { return }
+        if await save(model, store, checkedAvoid) { asks = false }
     }
 
     /// Only this week: the target holds the weight, the goal stays.
@@ -150,7 +157,7 @@ final class MealPlanSettings {
     /// The end of the setup, or Skip: from now on the plan cooks by days. `checked`: the user went through "I don't eat".
     func finish(_ model: AppModel, _ store: MealPlanStore, checked: Bool) async -> Bool {
         var changes: JSONObject = ["meals": orderedMeals, "recipeMeals": orderedRecipes, "cookDays": dayList, "dietAvoid": Self.json(avoid)]
-        if checked, store.week?.avoidCheck == true { changes["avoidChecked"] = .bool(true) }
+        if checked { changes.merge(checkedAvoid) { $1 } }
         let ok = await save(model, store, changes)
         if ok, store.household != nil { _ = try? await model.api.saveHousehold(["cookDays": dayList]) }
         if ok { draft = false }
