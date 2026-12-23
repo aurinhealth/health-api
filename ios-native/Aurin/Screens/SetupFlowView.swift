@@ -1094,8 +1094,8 @@ struct SetupFlowView: View {
 /// when Today is ready after the animation (part O, decision B), only when Pro
 /// is on sale (not in the pilot, where everyone has it), the account has no Pro
 /// and this Apple ID can still have the free week. With the AI features left
-/// off it shows too, and its button allows them (release 1.0.1 point 2, Petr
-/// 10 Nov 2026). The cross goes to Today.
+/// off it shows too; their consent is asked on its own after the purchase
+/// (Petr 2026-12-23). The cross goes to Today.
 @MainActor
 enum SetupProOffer {
     static let shownKey = "aurin.setupProOfferShown"

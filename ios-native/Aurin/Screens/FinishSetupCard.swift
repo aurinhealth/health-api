@@ -124,7 +124,12 @@ struct FinishSetupCard: View {
             .onChange(of: allDone) { _, done in if done { Task { await finish() } } }
             .sheet(isPresented: $editingGoal) { goalSheet }
             // Started or not, what runs now decides whether the link stays.
-            .sheet(isPresented: $openingPlan, onDismiss: { Task { await loadFreePlan() } }) { planSheet }
+            .sheet(isPresented: $openingPlan, onDismiss: {
+                Task {
+                    await loadFreePlan()
+                    if allDone { await finish() }
+                }
+            }) { planSheet }
             // Its own page, not the whole of Plan settings (audit 30); done on Build my week.
             .sheet(isPresented: $editingTime) { SetupTimePage { time = true } }
             // Done only on Save: closing the sheet leaves the step open.
@@ -176,12 +181,12 @@ struct FinishSetupCard: View {
     private func load() async {
         if !model.demo, let p = try? await model.api.profile() {
             use(p)
-            await loadFreePlan()
         }
         // Done when they are allowed, not when iOS was asked once: turned off
         // earlier, the row stays open (device test of build 602).
         let status = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
         notifications = [.authorized, .provisional, .ephemeral].contains(status)
+        await loadFreePlan()
     }
 
     private func use(_ p: JSONObject) {
@@ -200,7 +205,9 @@ struct FinishSetupCard: View {
 
     /// Asked only once a goal is set. Not for a race: its plan follows the race's day and distance.
     private func loadFreePlan() async {
-        guard goal, !model.demo, focus.goal != "race", let id = Self.freePlanID(focus.sports) else { freePlan = nil; return }
+        // A race set in Settings → Goals in its own words is only in goalType.
+        let race = focus.goal == "race" || profile?["goalType"]?.string == "race"
+        guard goal, !model.demo, !race, let id = Self.freePlanID(focus.sports) else { freePlan = nil; return }
         guard let plans = try? await model.api.trainingPlans() else { return }
         let running = plans.active != nil || plans.activeGym != nil
         freePlan = running ? nil : plans.templates.first { $0.id == id && $0.locked != true }
@@ -287,9 +294,13 @@ struct FinishSetupCard: View {
         }
     }
 
-    /// The last tick stays a moment, then the card goes and VoiceOver says so.
+    /// The last tick stays a moment, then the card goes and VoiceOver says so. With the
+    /// goal saved last the free plan is still on its way, and while it is offered the
+    /// card stays (its ✕ and the week still end it).
     private func finish() async {
         try? await Task.sleep(for: .milliseconds(800))
+        while savingGoal, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(100)) }
+        guard freePlan == nil, !openingPlan else { return }
         AccessibilityNotification.Announcement(L10n.tr("Nastavení dokončeno")).post()
         hide()
     }

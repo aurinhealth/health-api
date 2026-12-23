@@ -149,7 +149,8 @@ struct AIConsentPage: View {
         ScrollView {
             AIConsentCard(allow: allow, later: notNow, allowed: allowed).padding(24)
         }
-        .presentationDetents([.medium, .large])
+        // High enough for "Not now" under "Allow AI" on the smallest iPhone too.
+        .presentationDetents([.fraction(0.7), .large])
         .presentationBackground(Palette.sheet)
     }
 }

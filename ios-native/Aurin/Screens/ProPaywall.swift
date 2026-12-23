@@ -379,7 +379,7 @@ struct PaywallView: View {
     private var aiNote: some View {
         VStack(alignment: .leading, spacing: 3) {
             Text("AI je volitelná").font(.footnote.weight(.semibold)).foregroundStyle(Palette.ink)
-            Text("Kouč, jídlo z fotky a hodnocení fungují, jen když povolíš posílání údajů společnosti OpenAI. Zeptáme se zvlášť po nákupu. Tréninkové plány, Aurin Age, vitaminy a vlastní makra fungují i bez toho.")
+            Text("Kouč, úpravy plánu vlastními slovy, hodnocení, jídlo z fotky, slov nebo webu a hledání vybavení posilovny fungují, jen když povolíš posílání údajů společnosti OpenAI. Zeptáme se zvlášť. Tréninkové plány, Aurin Age, vitaminy a vlastní makra fungují i bez toho.")
                 .font(.caption).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
