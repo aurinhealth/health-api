@@ -133,3 +133,74 @@ test("product news e-mails: not asked, then yes or no, and health pause leaves t
   assert.equal((await saveConsent(env, { productEmails: true })).consent.productEmails, true);
   await assert.rejects(saveConsent(env, { productEmails: "yes" }));
 });
+
+// The history of consents (security test 2026-12-23, P1 and P2).
+const history = readFileSync(new URL("../migrations/0043_consent_events.sql", import.meta.url), "utf8");
+const events = raw => raw.sqlite.prepare("SELECT kind, action, version, source FROM consent_events WHERE user_id=2 ORDER BY id").all().map(e => ({ ...e }));
+const pause = async () => new Promise(resolve => setTimeout(resolve, 3));
+
+test("every consent given, taken back and given again stays in the history", async () => {
+  const { raw, env } = setup();
+  raw.sqlite.exec(history);
+  await saveConsent(env, { health: true, ai: true }); await pause();
+  await saveConsent(env, { ai: false }); await pause();
+  await saveConsent(env, { ai: false }); await pause();
+  await saveConsent(env, { ai: true, aiText: "2026-12-23" });
+  assert.deepEqual(events(raw).map(e => `${e.kind} ${e.action} ${e.version}`), [
+    `health given ${CONSENT_VERSION}`, `ai given ${AI_CONSENT_VERSION}`, `ai withdrawn ${AI_CONSENT_VERSION}`, "ai given 2026-12-23"
+  ]);
+  await saveConsent(env, { ai: true, aiText: "2026-12-23" });
+  assert.equal(events(raw).length, 4, "the same choice again adds nothing");
+  assert.ok(events(raw).every(e => e.source === "change"));
+  assert.throws(() => raw.sqlite.exec("UPDATE consent_events SET at='2020-01-01'"), /never changed/);
+});
+
+test("a consent refused from the start is no consent given", async () => {
+  const { raw, env } = setup();
+  raw.sqlite.exec(history);
+  await saveConsent(env, { health: true, ai: false, productEmails: false });
+  assert.deepEqual(events(raw).map(e => `${e.kind} ${e.action}`), ["health given", "ai withdrawn", "product_emails withdrawn"]);
+});
+
+test("the history starts from the state kept so far, once", () => {
+  const { raw } = setup();
+  raw.sqlite.exec(`INSERT INTO user_consents VALUES (2,'health','2026-10-11','2026-10-12T08:00:00Z',NULL),
+    (2,'ai','2026-10-11','2026-10-12T08:00:00Z','2026-11-01T08:00:00Z'), (2,'product_emails','2026-11-25','2026-11-26T08:00:00Z','2026-11-26T08:00:00Z')`);
+  raw.sqlite.exec(history);
+  raw.sqlite.exec(history);
+  assert.deepEqual(events(raw).map(e => `${e.kind} ${e.action} ${e.source}`), ["health given before", "ai given before_unsure", "ai withdrawn before", "product_emails withdrawn before"]);
+});
+
+test("the AI consent is kept under the text the app showed", async () => {
+  const { env } = setup();
+  assert.equal((await saveConsent(env, { health: true, ai: true })).consent.ai.version, "2026-11-10", "builds that say nothing show the older text");
+  assert.equal((await saveConsent(env, { ai: true, aiText: "2026-12-23" })).consent.ai.version, "2026-12-23");
+  assert.equal((await saveConsent(env, { ai: true, aiText: "2099-01-01" })).consent.ai.version, "2026-11-10");
+});
+
+test("the history is exported, kept while health data is paused and deleted with the account", async () => {
+  const { PAUSE_DELETE_ORDER } = await import("../src/health-pause.js");
+  const { purgeUserData } = await import("../src/account-data.js");
+  assert.ok("consent_events" in PERSONAL_TABLES);
+  assert.ok(!PAUSE_DELETE_ORDER.includes("consent_events"));
+  const { raw, env } = setup();
+  raw.sqlite.exec(history);
+  await saveConsent(env, { health: true });
+  await purgeUserData(env.DB, 2);
+  assert.deepEqual(events(raw), []);
+});
+
+test("the health consent is kept under the text the app showed, and either text holds", async () => {
+  const { env } = setup();
+  const older = (await saveConsent(env, { health: true })).consent;
+  assert.deepEqual([older.health.version, older.needed], [CONSENT_VERSION, false]);
+  const newer = (await saveConsent(env, { health: true, healthText: "2026-12-23" })).consent;
+  assert.deepEqual([newer.health.version, newer.needed], ["2026-12-23", false]);
+});
+
+test("an AI consent refused twice before the history began is never shown as surely given", () => {
+  const { raw } = setup();
+  raw.sqlite.exec("INSERT INTO user_consents VALUES (2,'ai','2026-11-10','2026-12-01T08:00:00Z','2026-12-05T08:00:00Z')");
+  raw.sqlite.exec(history);
+  assert.ok(!events(raw).some(e => e.action === "given" && e.source !== "before_unsure"));
+});

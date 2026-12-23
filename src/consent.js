@@ -1,8 +1,9 @@
 // Consents under GDPR: health data (Art. 9) needs the user's explicit consent,
 // and it covers sending data to OpenAI for the AI features (stored as a second
 // kind, 'ai', given together with it). Each is stored with the version of the text the user agreed to and when
-// (user_consents, migration 0013), so the consent can be shown later. A new
-// version of the health text asks everyone again.
+// (user_consents, migration 0013), so the consent can be shown later; every change
+// also adds a row to consent_events (triggers of migration 0043), which keeps the
+// history. A new version of the health text asks everyone again.
 import { usageStatements } from './usage-stats.js';
 import { L } from './lang.js';
 
@@ -10,6 +11,12 @@ import { L } from './lang.js';
 // blood oxygen, temperature, steps and the journal named (legal review
 // 2026-11-05, point 4).
 export const CONSENT_VERSION = '2026-11-06';
+// 2026-12-23: "food and drinks" says "including allergies and foods you don't eat"
+// (recipes review 2026-12-23). The app says which text it showed (healthText); builds
+// before 1.1.3 show the older one and send nothing. The new words name data the older
+// text covered as food, so a consent to either holds and nobody is asked again.
+export const HEALTH_TEXT_VERSIONS = [CONSENT_VERSION, '2026-12-23'];
+const healthTextShown = input => HEALTH_TEXT_VERSIONS.includes(input.healthText) ? input.healthText : CONSENT_VERSION;
 // The AI text has its own version, stored with each AI consent, so it shows
 // which text was agreed to (art. 7(1) GDPR). 2026-11-04: the coach's daily
 // summary on Today, Training and Food named in the text (Today audit point 11).
@@ -29,6 +36,13 @@ export const CONSENT_VERSION = '2026-11-06';
 // sends the AI box as ticked, so an AI consent to an older text ends there
 // unless it is ticked again.
 export const AI_CONSENT_VERSION = '2026-11-10';
+// 2026-12-23: the ride or run the coach prepares on its own for the activity of the
+// day named in the text (security test 2026-12-23, P2). The app says which text it
+// showed (aiText), because builds before 1.1.3 still show the one of 2026-11-10 and
+// send nothing: their consent stays recorded under that text, never under a newer one.
+// People who agreed to the older text are not asked again (Petr 2026-12-23).
+export const AI_TEXT_VERSIONS = [AI_CONSENT_VERSION, '2026-12-23'];
+const aiTextShown = input => AI_TEXT_VERSIONS.includes(input.aiText) ? input.aiText : AI_CONSENT_VERSION;
 // E-mails about new Aurin features (audit of restrictions 2026-11-25, point 1):
 // customers' soft opt-in (§ 7(3) of Czech Act 480/2004 Coll.), kept as a third
 // kind. Given = may be sent, withdrawn = refused, no row = never asked (accounts
@@ -69,7 +83,7 @@ export async function consentStatus(env) {
     // Health data paused in Settings (health-pause.js): the app shows the paused
     // screen instead of asking as for a new account.
     paused: !health && rows.some(r => r.kind === 'health' && r.withdrawn_at),
-    needed: env.USER_IS_OWNER !== true && health?.version !== CONSENT_VERSION,
+    needed: env.USER_IS_OWNER !== true && !HEALTH_TEXT_VERSIONS.includes(health?.version),
     aiAllowed: Boolean(ai) || (env.USER_IS_OWNER === true && !aiWithdrawn),
     productEmails: productEmailsChoice(rows),
     // "Share usage data": true while counted, false once turned off, null when the app has not told it yet.
@@ -88,7 +102,7 @@ function productEmailsChoice(rows) {
   return row ? !row.withdrawn_at : null;
 }
 
-// {health:true}, {ai:true|false} and/or {productEmails:true|false}. Health consent can only be given here;
+// {health:true, healthText: the version of the health text shown}, {ai:true|false, aiText: the version of the AI text shown} and/or {productEmails:true|false}. Health consent can only be given here;
 // it is taken back by pausing health data (health-pause.js) or deleting the account.
 export async function saveConsent(env, input = {}) {
   const userId = env.USER_ID ?? env.DB?.userId;
@@ -100,11 +114,11 @@ export async function saveConsent(env, input = {}) {
   if (input.health === undefined && input.ai === undefined && input.productEmails === undefined && input.usage === undefined) throw new Error(L('Chybí volba souhlasu.', 'No consent choice given.'));
   if (input.ai !== undefined && !input.health && !(await consentStatus(env)).health) throw new Error(L('Nejdřív je potřeba souhlas se zpracováním údajů o zdraví.', 'Consent to process health data comes first.'));
   const now = new Date().toISOString();
-  const grant = kind => env.DB.prepare('INSERT INTO user_consents (user_id, kind, version, granted_at, withdrawn_at) VALUES (?, ?, ?, ?, NULL) ON CONFLICT(user_id, kind) DO UPDATE SET version = excluded.version, granted_at = excluded.granted_at, withdrawn_at = NULL').bind(userId, kind, kind === 'ai' ? AI_CONSENT_VERSION : CONSENT_VERSION, now);
+  const grant = kind => env.DB.prepare('INSERT INTO user_consents (user_id, kind, version, granted_at, withdrawn_at) VALUES (?, ?, ?, ?, NULL) ON CONFLICT(user_id, kind) DO UPDATE SET version = excluded.version, granted_at = excluded.granted_at, withdrawn_at = NULL').bind(userId, kind, kind === 'ai' ? aiTextShown(input) : healthTextShown(input), now);
   const statements = [];
   if (input.health === true) statements.push(grant('health'));
   if (input.ai === true) statements.push(grant('ai'));
-  if (input.ai === false) statements.push(env.DB.prepare("INSERT INTO user_consents (user_id, kind, version, granted_at, withdrawn_at) VALUES (?, 'ai', ?, ?, ?) ON CONFLICT(user_id, kind) DO UPDATE SET withdrawn_at = excluded.withdrawn_at").bind(userId, AI_CONSENT_VERSION, now, now));
+  if (input.ai === false) statements.push(env.DB.prepare("INSERT INTO user_consents (user_id, kind, version, granted_at, withdrawn_at) VALUES (?, 'ai', ?, ?, ?) ON CONFLICT(user_id, kind) DO UPDATE SET withdrawn_at = excluded.withdrawn_at").bind(userId, aiTextShown(input), now, now));
   if (input.productEmails !== undefined) statements.push(productEmailsStatement(env.DB, userId, input.productEmails, now));
   if (input.usage !== undefined) statements.push(...usageStatements(env.DB, userId, input.usage, now));
   await env.DB.batch(statements);
