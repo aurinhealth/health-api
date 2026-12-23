@@ -131,9 +131,11 @@ export function rankOptions({ ride, run, swim = null, mainSport = "general", mai
 // How late it is against tonight's bedtime (Today's tonight.bedtime, "HH:MM"),
 // both the athlete's local time: "wind-down" in the last hour before it, "bed"
 // once it has passed (until 4:00), else null. Without a bedtime 23:00 stands
-// in; a bedtime between noon and 18:00 (a day sleeper) is left alone.
+// in; a bedtime between noon and 18:00 (a day sleeper) is left alone, and so is
+// the evening of a night shift (false, readiness.js noBedtime).
 export const DEFAULT_BEDTIME = "23:00";
 export function eveningPhase(now, bedtime = null) {
+  if (bedtime === false) return null;
   const minutes = t => { const m = /^(\d{1,2}):(\d{2})$/.exec(String(t || "")); return m ? Number(m[1]) * 60 + Number(m[2]) : null; };
   let at = minutes(now), bed = minutes(bedtime) ?? minutes(DEFAULT_BEDTIME);
   if (at == null || (bed >= 12 * 60 && bed < 18 * 60)) return null;
