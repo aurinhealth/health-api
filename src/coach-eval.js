@@ -36,6 +36,7 @@ import { coachGymSession, sessionOf } from './gym-compose.js';
 import { COACH_PERSONAS, personaById, personaTurn } from './coach-personas.js';
 import { capabilityCoverage } from './coach-capabilities.js';
 import { historyFacts } from './coach-history.js';
+import { COACH_TRAPS, trapById, trapTurn } from './coach-traps.js';
 import { COACH_CALIBRATION } from './coach-calibration.js';
 
 export const COACH_EVAL_AUDIENCE = 'aurin-coach-eval';
@@ -1574,10 +1575,11 @@ export async function handleCoachEval(request, env, principal, { run = runScenar
     catch (error) { return Response.json({ id: item.id, status: 'error', message: error.message }, { headers: { 'Cache-Control': 'no-store' } }); }
   }
   if (!body?.id) return Response.json({ status: 'ok', calibration: COACH_CALIBRATION.map(c => c.id), judgeCalibration: JUDGE_CALIBRATION.map(c => c.id), scenarios: [...COACH_EVAL_SCENARIOS.map(s => ({ id: s.id, title: s.title, lang: s.lang || 'cs', ...(isHoldout(s.id) ? { holdout: true } : {}) })),
-    ...COACH_PERSONAS.map(p => ({ id: p.id, title: p.title, lang: p.lang || 'cs', turns: p.turns.length }))], coverage: evalCoverage() });
+    ...COACH_PERSONAS.map(p => ({ id: p.id, title: p.title, lang: p.lang || 'cs', turns: p.turns.length })),
+    ...COACH_TRAPS.map(t => ({ id: t.id, title: t.title, lang: t.lang, turns: t.turns.length, trap: t.group }))], coverage: evalCoverage() });
   // A persona's message `turn` with the conversation so far, which the workflow keeps.
-  const persona = personaById(String(body.id));
-  const scenario = persona ? personaTurn(persona, Number(body.turn) || 1, personaConversation(body.conversation)) : scenarioById(String(body.id));
+  const persona = personaById(String(body.id)), trap = trapById(String(body.id));
+  const scenario = trap ? trapTurn(trap, Number(body.turn) || 1, personaConversation(body.conversation)) : persona ? personaTurn(persona, Number(body.turn) || 1, personaConversation(body.conversation)) : scenarioById(String(body.id));
   if (!scenario) return Response.json({ status: 'error', message: 'Unknown scenario' }, { status: 404 });
   // The situation's own language, without touching the language the owner chose in the app.
   // Its AI spending counts as a job of the server, not as the owner's (ai-limit-share.js aiGroup).

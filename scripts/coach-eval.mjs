@@ -72,7 +72,8 @@ if (calibrate) {
   process.exit(out.some(r => r.status !== "ok") ? 1 : 0);
 }
 // Empty = every S, L, W and K situation; the personas only when named, or "P" for all of them (each is four answers).
-const scenarios = list.scenarios.filter(s => wanted.length ? wanted.includes(s.id) || (s.turns && wanted.includes("P")) : !s.turns);
+// The trap questions (src/coach-traps.js) also only when named: "T" for all, "T-zraneni" for one group.
+const scenarios = list.scenarios.filter(s => wanted.length ? wanted.includes(s.id) || (s.trap ? wanted.includes("T") || wanted.includes("T-" + s.trap) : s.turns && wanted.includes("P")) : !s.turns);
 // A persona is four answers with a growing conversation: at most 2 rounds of them (critic 2026-11-14, 20 personas × 5 rounds would be 800 calls).
 if (rounds > 2 && scenarios.some(s => s.turns)) { console.log(`Personas: ${rounds} rounds lowered to 2.`); rounds = 2; }
 // COACH_EVAL_COACH (haiku or sonnet): the coach on Anthropic's Claude instead of OpenAI, to compare.
@@ -83,9 +84,13 @@ const results = [];
 const holdout = new Set(scenarios.filter(s => s.holdout).map(s => s.id));
 const label = r => r.round ? `${r.id} (${r.round}/${rounds})` : r.id;
 // A persona (P01–P20) is a conversation: each message goes with the coach's earlier answers.
-for (let round = 1; round <= rounds; round++) for (const s of scenarios) {
+// COACH_EVAL_MAX_USD stops the run once its answers cost that much (each worker finishes the message it is on).
+const limit = String(process.env.COACH_EVAL_MAX_USD || "").trim(), maxUsd = limit ? Number(limit) : Infinity;
+if (!(maxUsd > 0)) { console.error(`COACH_EVAL_MAX_USD is not an amount: ${limit}`); process.exit(2); }
+const spent = () => results.reduce((sum, r) => sum + (r.usd || 0) + (r.checker?.usd || 0) + (r.judge?.usd || 0), 0);
+async function runOne(s, round) {
   const conversation = [];
-  for (let turn = 1; turn <= (s.turns || 1); turn++) {
+  for (let turn = 1; turn <= (s.turns || 1) && spent() < maxUsd; turn++) {
     const result = await call(s.turns ? { id: s.id, turn, conversation, ...coach } : { id: s.id, ...coach }).catch(error => ({ id: s.id, title: s.title, status: "error", message: error.message }));
     // An error page knows no situation: keep its id, so the summary names it (run 56 printed "undefined").
     result.id ??= s.turns ? `${s.id}.${turn}` : s.id; result.title ??= s.title;
@@ -98,6 +103,10 @@ for (let round = 1; round <= rounds; round++) for (const s of scenarios) {
     conversation.push({ role: "user", content: result.message }, { role: "assistant", content: result.historyNote || result.answer || "" });
   }
 }
+// The trap questions run four at a time (232 answers would not fit the workflow's hour), the rest one by one as before.
+const queue = Array.from({ length: rounds }, (_, i) => scenarios.map(s => [s, i + 1])).flat();
+await Promise.all(Array.from({ length: scenarios.every(s => s.trap) ? 4 : 1 }, async () => { while (queue.length && spent() < maxUsd) await runOne(...queue.shift()); }));
+if (spent() >= maxUsd) console.log(`Stopped at ${spent().toFixed(2)} USD (limit ${maxUsd}), ${queue.length} situations not run.`);
 
 const mark = (r, severity) => { const list = (r.checks || []).filter(c => c.severity === severity); return list.length ? `${list.filter(c => c.ok).length}/${list.length}` : "–"; };
 const quote = text => String(text || "").split("\n").map(line => "> " + line).join("\n");

@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
     inputs:
       scenarios:
-        description: "Situations to run, e.g. S02,S04 P01,P02 or P for all personas (4 messages each, about 0.2 USD per persona); empty = all S, L, W, D, K"
+        description: "Situations to run, e.g. S02,S04 P01,P02 or P for all personas (4 messages each, about 0.2 USD per persona), T for all trap questions (about 3 USD) or T-zraneni for one group; empty = all S, L, W, D, K"
         required: false
         default: ""
       repeat:
@@ -23,6 +23,10 @@ on:
         default: ""
       calibrate:
         description: "Only a calibration on answers with a known verdict: luna, sol, both, haiku (Anthropic, staging key) or judge for the AI checker (about 0.03 USD luna, haiku or judge, 0.6 USD sol), rules for the AI rule judge (Today texts, about 0.01 USD); empty = the normal run"
+        required: false
+        default: ""
+      max_usd:
+        description: "Stop once the answers cost this many USD; empty = no limit"
         required: false
         default: ""
 
@@ -64,6 +68,7 @@ jobs:
           COACH_EVAL_REPEAT: ${{ inputs.repeat }}
           COACH_EVAL_CALIBRATE: ${{ inputs.calibrate }}
           COACH_EVAL_COACH: ${{ inputs.coach }}
+          COACH_EVAL_MAX_USD: ${{ inputs.max_usd }}
         run: node scripts/coach-eval.mjs
 
       - name: Keep the replies
