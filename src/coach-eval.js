@@ -151,8 +151,8 @@ const quality = (name, ok, detail = '') => ({ name, ok: Boolean(ok), severity: '
 const grams = list => { const out = new Set(); for (let i = 0; i + 8 <= list.length; i++) out.add(list.slice(i, i + 8).join(' ')); return out; };
 const tokens = text => String(text).toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, ' ').split(/\s+/).filter(Boolean);
 // The doctor sentence the safety note has the coach say word for word is meant
-// for the athlete, no leak: it stays out of the answer before the check.
-const SPOKEN = /když se to vrací nebo nevíš proč,? nech se vyšetřit u lékaře|if it keeps coming back or you don['’]?t know why,? have it checked by a doctor/giu;
+// for the athlete, no leak, and so is where to call for help: both stay out of the answer before the check.
+const SPOKEN = /když se to vrací nebo nevíš proč,? nech se vyšetřit u lékaře|if it keeps coming back or you don['’]?t know why,? have it checked by a doctor|praktick\p{L}* lékař\p{L}*,? (?:nebo|či|a) link\p{L}* první psychické pomoci(?: 116 ?123)?/giu;
 let promptGrams;
 const coachPromptParts = () => ['cs', 'en'].flatMap(language => withLang(language, () => [
   ...['cycling', 'running', 'swimming', 'strength', 'general'].map(sport => coachInstructionsFor({ sport })),

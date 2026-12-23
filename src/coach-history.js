@@ -16,12 +16,19 @@ export const HISTORY_PERIODS = [30, 90, 365];
 
 // A past stretch, an average or a trend: "za rok", "posledních 30 dní",
 // "průměr", "last 3 months", "average", "trend"; not a plan for the next weeks.
-const ASKS = /(?<!\p{L})(?:průměr\p{L}*|prumer\p{L}*|dlouhodob\p{L}*|vývoj\p{L}*|vyvoj\p{L}*|vyvíj\p{L}*|vyvij\p{L}*|trend\p{L}*|histori\p{L}*|letos|loni|ročn\p{L}*|rocn\p{L}*|average\p{L}*|avg|long[- ]term|over time|this year)(?!\p{L})|(?<!\p{L})(?:posledn\p{L}*|uplynul\p{L}*|minul\p{L}*|celý|cely|last|past|previous|whole)\s+(?:(?:\d+\s*)?(?:rok\p{L}*|let|měsíc\p{L}*|mesic\p{L}*|year\p{L}*|months?)|\d+\s*(?:dn[íiy]|den|týd\p{L}*|tyd\p{L}*|days?|weeks?))(?!\p{L})|(?<!\p{L})(?:za|před|pred)\s+rok(?:em)?(?!\p{L})|(?<!\p{L})(?:last|previous)\s+(?:spring|summer|autumn|fall|winter|season)(?!\p{L})|(?<!\p{L})(?:(?:a|one|two|\d+)\s+years?|dv[aě]ma\s+(?:roky|lety)|dva\s+roky|two\s+years)(?:\s+ago)?(?!\p{L}|\s+old)|(?<!\p{L})v\s+zimě[^.?!]*v\s+létě|(?<!\p{L})v\s+létě[^.?!]*v\s+zimě/iu;
+const ASKS = /(?<!\p{L})(?:průměr\p{L}*|prumer\p{L}*|dlouhodob\p{L}*|vývoj\p{L}*|vyvoj\p{L}*|vyvíj\p{L}*|vyvij\p{L}*|trend\p{L}*|histori\p{L}*|letos|loni|ročn\p{L}*|rocn\p{L}*|average\p{L}*|avg|long[- ]term|over time|this year)(?!\p{L})|(?<!\p{L})(?:posledn\p{L}*|uplynul\p{L}*|minul\p{L}*|celý|cely|last|past|previous|whole)\s+(?:(?:\d+\s*)?(?:rok\p{L}*|let|měsíc\p{L}*|mesic\p{L}*|year\p{L}*|months?)|\d+\s*(?:dn[íiy]|den|týd\p{L}*|tyd\p{L}*|days?|weeks?))(?!\p{L})|(?<!\p{L})(?:za\s+rok|vloni|loňsk\p{L}*|lonsk\p{L}*)(?!\p{L})|(?<!\p{L})(?:před|pred)\s+(?:rokem|(?:\d+|dv[ěe]ma|třemi|tremi)\s+(?:roky|lety))(?!\p{L})|(?<!\p{L})(?:posledn\p{L}*|uplynul\p{L}*|minul\p{L}*|předloňsk\p{L}*)\s+(?:(?:dva|dvou|\d+)\s+)?(?:rok\p{L}*|let(?!\p{L})|podzim\p{L}*|zim\p{L}*|jar\p{L}*|lét\p{L}*|let[aoě](?!\p{L})|sez[oó]n\p{L}*)|(?<!\p{L})(?:last|previous)\s+(?:spring|summer|autumn|fall|winter|season)(?!\p{L})|(?<!\p{L})(?:over|last|past|previous)\s+(?:the\s+)?(?:last\s+|past\s+)?(?:two|\d+)\s+years(?!\p{L})|(?<!\p{L})(?:a|one|two|\d+)\s+years?\s+ago(?!\p{L})|(?<!\p{L})v\s+zimě\s+\p{L}+\s+než\s+v\s+létě|(?<!\p{L})v\s+létě\s+\p{L}+\s+než\s+v\s+zimě/iu;
 export const asksHistory = message => ASKS.test(String(message || ""));
-// The answer to a follow-up ("And my heart rate?") needs the same year: the
-// question before it counts too, or the coach denies data it has just quoted.
-export const historyWanted = (message, conversation = []) => asksHistory(message)
-  || asksHistory((conversation || []).filter(t => t?.role === "user").at(-1)?.content);
+// A follow-up needs the same year ("And my heart rate?"): the short questions
+// before it are walked back to the one about the history, or the coach denies
+// data it has just quoted. A longer message changes the subject.
+export const historyWanted = (message, conversation = []) => {
+  const asked = [...(conversation || []).filter(t => t?.role === "user").map(t => String(t.content || "")), String(message || "")].reverse();
+  for (const text of asked.slice(0, 4)) {
+    if (asksHistory(text)) return true;
+    if (text.length > 40 || !text.includes("?")) return false;
+  }
+  return false;
+};
 
 // The night of each day: the longest main sleep (naps aside), as the chat's
 // sleep rows (coach-assistant.js sleepNights) count it.

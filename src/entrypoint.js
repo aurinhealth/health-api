@@ -3878,7 +3878,9 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       for(const a of actions)if(a.type==='plan')a.trainingPlan=await coachPlanPreview(env,ctx,a).catch(error=>{console.error('Plan preview failed',error.message);return null;});
       for(const s of cardSteps(actions,actionSummary))step(s);
       // A proposal the checks dropped leaves no "below is the workout" without a card.
-      const dropped=(Array.isArray(answer.actions)?answer.actions.length:0)-checked.length;
+      // The rest of a gym plan that the new session replaces is part of its card, not dropped.
+      const inReplace=(Array.isArray(answer.actions)?answer.actions:[]).filter(a=>a?.type==='rest'&&a.sport==='gym'&&checked.some(c=>c.replace&&c.date===a.date)).length;
+      const dropped=(Array.isArray(answer.actions)?answer.actions.length:0)-inReplace-checked.length;
       // Said as the coach, without the app's inner checks (TF 667: the old line read as an error log).
       // In the language of the answer, which follows the athlete's message (TF 669: a Czech answer got an English line).
       const czech=lang()==='cs'||/[ěščřžýáíéůúťďň]/i.test(String(message||''));
