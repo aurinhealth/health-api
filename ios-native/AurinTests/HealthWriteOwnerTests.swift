@@ -31,16 +31,6 @@ final class HealthWriteOwnerTests: XCTestCase {
         XCTAssertEqual(AppleHealthExport.savedPrefs(defaults), on)
     }
 
-    func testSettingsRestoredOnANewPhoneWriteNothingUntilSwitchedOn() throws {
-        signIn(1)
-        AppleHealthExport.adoptWrites(defaults)
-        try keep(on)
-        XCTAssertEqual(AppleHealthExport.savedPrefs(defaults), .off)
-        // Not at the next launch either.
-        AppleHealthExport.adoptWrites(defaults)
-        XCTAssertEqual(AppleHealthExport.savedPrefs(defaults), .off)
-    }
-
     func testAnUpdateKeepsWritingForTheSignedInAccount() throws {
         signIn(1)
         try keep(on)
@@ -54,6 +44,17 @@ final class HealthWriteOwnerTests: XCTestCase {
         defaults.set("1", forKey: "appleHealth.owner")
         AppleHealthExport.adoptWrites(defaults)
         XCTAssertEqual(AppleHealthExport.savedPrefs(defaults), .off)
+        // Not after connecting Apple Health later either.
+        defaults.set("2", forKey: "appleHealth.owner")
+        AppleHealthExport.adoptWrites(defaults)
+        XCTAssertEqual(AppleHealthExport.savedPrefs(defaults), .off)
+    }
+
+    func testAnAccountNotConfirmedYetCannotSwitchOn() {
+        signIn(1)
+        defaults.set(true, forKey: AppModel.accountUncheckedKey)
+        XCTAssertFalse(AppleHealthExport.claimWrites(defaults))
+        XCTAssertFalse(AppleHealthExport.ownsWrites(defaults))
     }
 
     func testNobodySignedInWritesNothing() throws {
@@ -62,10 +63,29 @@ final class HealthWriteOwnerTests: XCTestCase {
         XCTAssertEqual(AppleHealthExport.savedPrefs(defaults), .off)
     }
 
-    func testTheSwitchesOfAnotherPhoneShowOffHere() {
-        let shown = AppleHealthExport.notHere(on)
-        XCTAssertFalse(shown.pushActivities)
-        XCTAssertFalse(shown.health.any)
-        XCTAssertFalse(AppleHealthExport.forwards(shown))
+    private func prefs(_ health: SyncHealth, workouts: Bool = false, forward: [String]? = nil) -> SyncPrefs {
+        SyncPrefs(pushPlanned: false, pushActivities: workouts, pullActivities: false, health: health, forward: forward)
+    }
+
+    func testTheServerOnlyTurnsOff() {
+        let server = prefs(.some(["weight", "sleep"]), workouts: true, forward: ["wahoo"])
+        // Another iPhone's Wahoo, sleep and workouts do not start here.
+        XCTAssertEqual(AppleHealthExport.limited(prefs(.some(["weight"]), forward: []), by: server), prefs(.some(["weight"]), forward: []))
+        XCTAssertEqual(AppleHealthExport.limited(.off, by: server), .off)
+        // Google disconnected on the server: its workouts end here.
+        XCTAssertEqual(AppleHealthExport.limited(prefs(.all, forward: ["wahoo", "google"]), by: server).forward, ["wahoo"])
+        XCTAssertEqual(AppleHealthExport.limited(prefs(.all), by: server).health, .some(["weight", "sleep"]))
+    }
+
+    func testAChangeHereKeepsTheOtherPhonesSwitches() {
+        let server = prefs(.some(["sleep"]), workouts: true, forward: ["wahoo"])
+        XCTAssertEqual(AppleHealthExport.merged(server, before: .off, next: prefs(.some(["weight"]))),
+                       prefs(.some(["sleep", "weight"]), workouts: true, forward: ["wahoo"]))
+        // Turned off here: withdrawn for the account.
+        XCTAssertEqual(AppleHealthExport.merged(server, before: prefs(.some(["sleep"]), forward: ["wahoo"]), next: prefs(.some([]), forward: [])),
+                       prefs(.some([]), workouts: true, forward: []))
+        XCTAssertEqual(AppleHealthExport.merged(prefs(.all), before: .off, next: prefs(.some(["weight"]))).health, .all)
+        // Weight switched on here without signal goes with the next change.
+        XCTAssertEqual(AppleHealthExport.merged(server, before: prefs(.some(["weight"])), next: prefs(.some(["weight", "water"]))).health, .some(["sleep", "weight", "water"]))
     }
 }

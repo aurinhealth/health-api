@@ -19,6 +19,8 @@ final class SyncSettingsStore {
     var working: String?
     let demo: Bool
     private let api: APIClient
+    /// The account's copy of Apple Health's switches, with what its other iPhones switched on.
+    private var appleOnServer: SyncPrefs?
 
     init(api: APIClient, demo: Bool) {
         self.api = api
@@ -37,23 +39,10 @@ final class SyncSettingsStore {
             destinations = try await api.syncOverview().destinations
             message = nil
             remember()
-            // Apple Health's switches live on the iPhone too (writing works without signal).
+            // Apple Health's switches are this iPhone's and this account's own; the server only turns off.
             if let apple = destination("apple") {
-                if !AppleHealthExport.ownsWrites() {
-                    // Switched on elsewhere (another iPhone, before a reinstall): here only by its own switch.
-                    replace("apple", prefs: AppleHealthExport.notHere(apple.prefs))
-                } else if apple.prefs != AppleHealthExport.shared.prefs && AppleHealthExport.shared.prefs != .off {
-                    // Other apps' workouts follow the server: disconnecting Wahoo
-                    // or Google there turned them off (a new yes is needed).
-                    var local = AppleHealthExport.shared.prefs
-                    local.forward = apple.prefs.forward
-                    // "All" from before other apps' data, or without its yes: what the server says.
-                    if local.health == .all { local.health = apple.prefs.health }
-                    AppleHealthExport.shared.setPrefs(local)
-                    replace("apple", prefs: local)
-                } else {
-                    AppleHealthExport.shared.setPrefs(apple.prefs)
-                }
+                appleOnServer = apple.prefs
+                showApple(limitedBy: apple.prefs)
             }
         } catch {
             message = error.localizedDescription
@@ -66,6 +55,7 @@ final class SyncSettingsStore {
     func save(_ id: String, _ prefs: SyncPrefs) async {
         guard let before = destination(id)?.prefs else { return }
         replace(id, prefs: prefs)
+        var sent = prefs
         if id == "apple" {
             do {
                 try await AppleHealthExport.shared.requestAccess(prefs)
@@ -74,7 +64,8 @@ final class SyncSettingsStore {
                 replace(id, prefs: before)
                 return
             }
-            guard demo || AppleHealthExport.claimWrites() else {
+            guard !demo else { return }
+            guard AppleHealthExport.claimWrites() else {
                 message = L10n.tr("Server neodpověděl.")
                 replace(id, prefs: before)
                 return
@@ -83,20 +74,25 @@ final class SyncSettingsStore {
             local.backfill = nil
             local.consent = nil
             AppleHealthExport.shared.setPrefs(local)
+            if let appleOnServer { sent = AppleHealthExport.merged(appleOnServer, before: before, next: prefs) }
         }
         guard !demo else { return }
         working = id
         defer { working = nil }
         do {
-            let saved = try await api.saveSyncPrefs(id, prefs)
+            let saved = try await api.saveSyncPrefs(id, sent)
             if let i = destinations.firstIndex(where: { $0.id == id }) {
                 destinations[i].prefs = saved.prefs
                 destinations[i].missingScopes = saved.missingScopes
             }
+            if id == "apple" {
+                appleOnServer = saved.prefs
+                showApple(limitedBy: saved.prefs)
+            }
             message = nil
             remember()
             // An app's workouts just turned on for Apple Health: the first ones now.
-            if id == "apple", AppleHealthExport.forwards(saved.prefs) {
+            if id == "apple", AppleHealthExport.forwards(AppleHealthExport.shared.prefs) {
                 Task { await AppleHealthExport.shared.writeForwarded(api: api, force: true) }
             }
             // Health data from other apps just allowed: the first now (with the last 14 days, maybe).
@@ -108,6 +104,12 @@ final class SyncSettingsStore {
             if id != "apple" { replace(id, prefs: before) }
             message = error.localizedDescription
         }
+    }
+
+    private func showApple(limitedBy server: SyncPrefs) {
+        let here = AppleHealthExport.limited(AppleHealthExport.shared.prefs, by: server)
+        if here != AppleHealthExport.shared.prefs { AppleHealthExport.shared.setPrefs(here) }
+        replace("apple", prefs: here)
     }
 
     private func replace(_ id: String, prefs: SyncPrefs) {
@@ -203,7 +205,7 @@ struct SyncSendGroup: View {
 
     @ViewBuilder
     private var content: some View {
-        if id == "apple" && !AppleHealthExport.shared.writes && AppleHealthExport.shared.isAvailable {
+        if id == "apple" && ServerChoice.current != .live && AppleHealthExport.shared.isAvailable {
             // The test server writes nothing to Apple Health (AppleHealthExport.writes).
             SettingsGroup(title: "Aurin posílá") {
                 Text("Na testovacím serveru Aurin do Apple Health nezapisuje, aby nepřepsal hodnoty z ostrého serveru.")

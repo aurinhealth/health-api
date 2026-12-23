@@ -29,7 +29,8 @@ final class AppleHealthExport {
 
     @ObservationIgnored private let store = HKHealthStore()
     @ObservationIgnored private var askingNutrients = false
-    private static let prefsKey = "appleHealth.export"
+    /// This iPhone's switches, per server. They belong to the account in writerKey and never leave the phone.
+    private static var prefsKey: String { ServerChoice.current == .live ? "appleHealth.export" : "appleHealth.export.staging" }
     /// The water of Aurin's own drinks: each by its share of water (hydrationMl),
     /// not plain water alone, which wrote 0 ml for tea or juice (app audit F16).
     static func waterOf(_ drinks: [FoodSnapshot.Drink]) -> Double {
@@ -38,10 +39,9 @@ final class AppleHealthExport {
 
     private static let writtenKey = "appleHealth.written"
     /// The account that switched writing on on this iPhone, per server (as AppleHealth.ownerKey). iOS keeps
-    /// its permission through a sign-out, so only this account's own switch may write, never settings restored
-    /// from the server. It stays when the account signs out: it finds its switches on when it comes back.
+    /// its permission through a sign-out, so only this account's own switch may write, never the server's copy.
+    /// It stays with the switches when the account signs out: it finds them as they were when it comes back.
     private static var writerKey: String { ServerChoice.current == .live ? "appleHealth.exportOwner" : "appleHealth.exportOwner.staging" }
-    private static let adoptedKey = "appleHealth.exportOwner.adopted"
     private static let viaGoogleKey = "appleHealth.viaGoogle"
 
     static let healthTypes = ["weight", "nutrition", "water", "sleep", "heartRate", "restingHR", "spO2", "respiration", "steps"]
@@ -50,7 +50,8 @@ final class AppleHealthExport {
 
     /// Only the live server writes: the test server's items carry the same sync
     /// identifiers and would replace the live server's values in Apple Health.
-    var writes: Bool { isAvailable && ServerChoice.current == .live }
+    /// Nor before the signed-in account is known (after an expired session it may be someone else).
+    var writes: Bool { isAvailable && ServerChoice.current == .live && !AppModel.accountUnconfirmed }
 
     /// Something is written to Apple Health.
     var isOn: Bool { prefs.pushActivities || prefs.health.any || forwards(prefs) }
@@ -78,28 +79,21 @@ final class AppleHealthExport {
     /// false when this iPhone does not know the signed-in account yet.
     @discardableResult
     static func claimWrites(_ defaults: UserDefaults = .standard) -> Bool {
-        guard let account = account(defaults) else { return false }
+        guard !defaults.bool(forKey: AppModel.accountUncheckedKey), let account = account(defaults) else { return false }
         defaults.set(account, forKey: writerKey)
         return true
     }
 
-    /// Once, on an iPhone that wrote before there was an owner: the signed-in account goes on,
-    /// unless Apple Health is connected here for someone else.
+    /// An iPhone that wrote before there was an owner: the signed-in account goes on, unless
+    /// Apple Health is connected here for someone else; then its switches go.
     static func adoptWrites(_ defaults: UserDefaults = .standard) {
-        guard !defaults.bool(forKey: adoptedKey) else { return }
-        defaults.set(true, forKey: adoptedKey)
-        guard ServerChoice.current == .live, defaults.data(forKey: prefsKey) != nil else { return }
-        if let reader = defaults.string(forKey: "appleHealth.owner"), reader != account(defaults) { return }
-        claimWrites(defaults)
-    }
-
-    /// The server's copy of the switches as this iPhone shows it while the account has not switched writing on here.
-    static func notHere(_ prefs: SyncPrefs) -> SyncPrefs {
-        var shown = prefs
-        shown.pushActivities = false
-        shown.health = .some([])
-        shown.forward = nil
-        return shown
+        guard ServerChoice.current == .live, defaults.string(forKey: writerKey) == nil,
+              defaults.data(forKey: prefsKey) != nil, let account = account(defaults) else { return }
+        if let reader = defaults.string(forKey: "appleHealth.owner"), reader != account {
+            defaults.removeObject(forKey: prefsKey)
+        } else {
+            defaults.set(account, forKey: writerKey)
+        }
     }
 
     static func savedPrefs(_ defaults: UserDefaults = .standard) -> SyncPrefs {
@@ -107,9 +101,39 @@ final class AppleHealthExport {
         return saved
     }
 
-    /// The account's kept settings came back (SettingsBackup.restore): the app writes by them at once
-    /// where this account switched writing on.
+    /// The server only turns off here: disconnecting Wahoo or Google ended their workouts (a new
+    /// yes is needed), and "all" without the yes to other apps' data is what the server says.
+    /// What another iPhone of the account switched on stays there.
+    static func limited(_ local: SyncPrefs, by server: SyncPrefs) -> SyncPrefs {
+        var out = local
+        let allowed = server.forward ?? []
+        out.forward = local.forward?.filter { allowed.contains($0) }
+        if local.health == .all { out.health = server.health }
+        return out
+    }
+
+    /// What to send after a change here (before → next): the change on top of the account's copy on the
+    /// server, so another iPhone's switches, and the yes given with them, stay. What is on here and never
+    /// got there (no signal) goes too.
+    static func merged(_ server: SyncPrefs, before: SyncPrefs, next: SyncPrefs) -> SyncPrefs {
+        func changed(_ kept: [String], _ old: [String], _ new: [String]) -> [String] {
+            kept.filter { new.contains($0) || !old.contains($0) } + new.filter { !kept.contains($0) }
+        }
+        var out = next
+        if next.pushActivities == before.pushActivities { out.pushActivities = server.pushActivities || next.pushActivities }
+        out.forward = changed(server.forward ?? [], before.forward ?? [], next.forward ?? [])
+        if case .some(let old) = before.health, case .some(let new) = next.health {
+            switch server.health {
+            case .some(let kept): out.health = .some(changed(kept, old, new))
+            case .all: if old.allSatisfy(new.contains) { out.health = .all }
+            }
+        }
+        return out
+    }
+
+    /// The account signed in is known: its own switches on this iPhone, off for any other.
     func reloadPrefs() {
+        Self.adoptWrites()
         prefs = Self.savedPrefs()
     }
 
@@ -137,14 +161,20 @@ final class AppleHealthExport {
     var writesWorkouts: Bool { prefs.pushActivities && !viaGoogle.contains("activities") }
 
     /// Signing out or another account: the next one writes only after its own switch here (ownsWrites).
+    /// The switches stay on the phone for the account they belong to.
     func reset() {
         prefs = .off
         UserDefaults.standard.removeObject(forKey: Self.othersWrittenKey)
         UserDefaults.standard.removeObject(forKey: Self.othersAtKey)
         viaGoogle = []
-        UserDefaults.standard.removeObject(forKey: Self.prefsKey)
         UserDefaults.standard.removeObject(forKey: Self.viaGoogleKey)
         UserDefaults.standard.removeObject(forKey: Self.writtenKey)
+    }
+
+    /// The health data were paused: the account switches writing on again.
+    func forgetSwitches() {
+        prefs = .off
+        UserDefaults.standard.removeObject(forKey: Self.prefsKey)
     }
 
     /// The types iOS is asked to let Aurin write, for these preferences.
@@ -255,6 +285,7 @@ final class AppleHealthExport {
     /// A done workout. nil when it went in, else the message for the sheet.
     func saveWorkout(_ activity: ActivityToSync) async -> String? {
         guard isAvailable else { return L10n.tr("Apple Health na tomhle zařízení není.") }
+        guard !AppModel.accountUnconfirmed else { return L10n.tr("Server neodpověděl.") }
         guard writes else { return L10n.tr("Na testovacím serveru Aurin do Apple Health nezapisuje.") }
         guard allowed(HKObjectType.workoutType()) else { return L10n.tr("Aurin nemá povolený zápis tréninků do Apple Health. Povol ho v aplikaci Zdraví → profil → Aplikace → Aurin.") }
         let end = (activity.start ?? Self.noon(activity.date)).addingTimeInterval(TimeInterval(activity.minutes * 60))
