@@ -8,6 +8,7 @@ import { L, paceText, isImperial } from "./lang.js";
 import { parsePace } from "./training-zones.js";
 import { isHardKind } from "./session-intensity.js";
 import { activityKindOf, sessionOf } from "./activity-match.js";
+import { activityFromRow, dedupeActivities } from "./coach-reflection.js";
 import { addRecovery, ensureRecoveryTable } from "./recovery-plan.js";
 import { returnAfterBreak, activityBefore } from "./threshold-check.js";
 
@@ -263,14 +264,19 @@ export async function sportReturns(db, userId, today) {
   const rows = found.results || [];
   const dates = { ride: [], run: [], swim: [] }, month = new Date(Date.parse(today + "T00:00:00Z") - 30 * 86400000).toISOString().slice(0, 10);
   let longestRun = 0;
-  const runs = [];
+  const runs = [], rides = [];
   for (const r of rows) {
     let p = {}; try { p = JSON.parse(r.payload_json || "{}"); } catch { /* no type */ }
     const kind = activityKindOf(p.type || p.exercise?.exerciseType || p.name), day = String(p.start_date_local || r.start_time || "").slice(0, 10);
     if (dates[kind] && day) dates[kind].push(day);
-    // The longest run of the 30 days before today, for the one-run cap (R9).
-    const minutes = (Date.parse(r.end_time) - Date.parse(r.start_time)) / 60000;
-    if (kind === "run" && day >= month && day < today && minutes > 0 && minutes < 600) { longestRun = Math.max(longestRun, Math.round(minutes)); runs.push({ day, minutes: Math.round(minutes) }); }
+  }
+  // The longest run of the 30 days before today, for the one-run cap (R9), and every ride read, for the
+  // one-ride limit (week-planner.js rideCapOf): moving time and one record of each session, as the week
+  // counts them (plan-context.js planningHistory).
+  for (const a of dedupeActivities(rows.map(activityFromRow))) {
+    if (!(a.date < today) || !(a.minutes > 0)) continue;
+    if (a.kind === "run" && a.date >= month && a.minutes < 600) { longestRun = Math.max(longestRun, Math.round(a.minutes)); runs.push({ day: a.date, minutes: Math.round(a.minutes) }); }
+    if (a.kind === "ride" && a.minutes < 900) rides.push({ day: a.date, minutes: Math.round(a.minutes) });
   }
   const before = list => list.filter(d => d < today).sort().at(-1) || null;
   // R2 (Petr 2026-11-26): the break's length before the return and the
@@ -286,7 +292,7 @@ export async function sportReturns(db, userId, today) {
     if (prev) gap[kind] = between(prev); else if (older) gap[kind] = Math.max(28, between(from));
     since[kind] = days.filter(d => d >= back && d < today).length;
   }
-  return { ...backs, gap, since, days: [...new Set(Object.values(dates).flat())].filter(d => d < today).sort(), last: Object.fromEntries(Object.entries(dates).map(([kind, list]) => [kind, before(list)])), longestRun, runs };
+  return { ...backs, gap, since, days: [...new Set(Object.values(dates).flat())].filter(d => d < today).sort(), last: Object.fromEntries(Object.entries(dates).map(([kind, list]) => [kind, before(list)])), longestRun, runs, rides };
 }
 
 export async function pickState(db, userId, date) {

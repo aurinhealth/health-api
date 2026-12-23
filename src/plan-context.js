@@ -51,7 +51,7 @@ export async function planForWeek(env,ctx,start){
   const options={thresholdPace:thresholds.runThresholdPace,hasPower:Number(thresholds.ftp)>0,shifts:capabilities,ftp:Number(thresholds.ftp)||null,weight:weightKg(weight),swimCss:thresholds.swimCss||null,...(prefs?{freeOn:date=>availabilityOn(prefs,date).minutes}:{})};
   // The same week of the plan as it was made, for what changed and why (planChanges).
   const base=planOriginal(plan),opw=planWeek(base,start);
-  return {plan,pw,thresholdPace:options.thresholdPace||null,roles:await weekRoleOptions(env,ctx,plan,pw),load:planLoad(pw),apply:t=>applyPlan(t,plan,start,options),
+  return {plan,pw,thresholdPace:options.thresholdPace||null,ftp:options.ftp,weight:options.weight,roles:await weekRoleOptions(env,ctx,plan,pw),load:planLoad(pw),apply:t=>applyPlan(t,plan,start,options),
     original:opw?{roles:planRoleOptions(base,planQuality(opw),planSports(base)),load:planLoad(opw),apply:t=>applyPlan(t,base,start,options)}:null};
 }
 // The options planWeekRoles takes for a week (week-planner.js), the same for
@@ -109,8 +109,8 @@ export async function planSportMinutes(env,of,from,to){
 // with HRV down only the card's numbers; otherwise whether every key session
 // of the last three weeks was done (a read of the activities, three of the
 // week plans) and how hard they felt (one read of the ratings). Returns the
-// plan when it changed, else null.
-export async function planTrendCheck(env,plan,monday,{hrvDown=false,hrv=null,thresholdPace=null}={}){
+// plan when it changed, else null. `race`: what raceProposal needs, from what the week has read already.
+export async function planTrendCheck(env,plan,monday,{hrvDown=false,hrv=null,thresholdPace=null,race={}}={}){
   if(!plan||plan.trendChecked>=monday||plan.pauseFrom||plan.sport==='gym')return null;
   // A running race plan keeps the week's estimate and threshold pace for its goal card.
   const template=getTemplate(plan.templateId),estimate=template?.sport==='run'&&template.race?runRaceSeconds(Number(plan.raceKm)||template.race.km,thresholdPace):null;
@@ -127,7 +127,7 @@ export async function planTrendCheck(env,plan,monday,{hrvDown=false,hrv=null,thr
     // rated 3 no longer hide key sessions rated 9.
     rpe=rows.filter(r=>all.includes(r.scheduled_date)&&sports.includes(r.sport)).map(r=>Number(r.rpe));
   }
-  const next=planTrend(plan,monday,{hrvDown,hrv,keysDone,rpe,estimate,thresholdPace:template?.sport==='run'?thresholdPace:null});
+  const next=planTrend(plan,monday,{...race,hrvDown,hrv,keysDone,rpe,estimate,thresholdPace:template?.sport==='run'?thresholdPace:null});
   await savePlanState(env.DB,next);
   return next.proposal&&next.proposal!==plan.proposal?next:null;
 }

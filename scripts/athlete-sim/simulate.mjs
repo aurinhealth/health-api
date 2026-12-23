@@ -4,8 +4,8 @@
 import { createD1 } from "../../tests/helpers/d1.mjs";
 import legacy from "../../src/index.js";
 import { weekProposal } from "../../src/adaptive-week.js";
-import { NOVICE_CTL, planRoleOptions, recoveryWeek, weekLoadsBefore, hrvWeekTrendDown } from "../../src/week-planner.js";
-import { getTemplate, planStart, planDays, planWeek, planQuality, planLoad, planSports, applyPlan, planPause, planChoice, planWorkoutsFit, planSessionFor, gymPhaseFor, systemOf, levelShift } from "../../src/training-plans.js";
+import { NOVICE_CTL, weeklyRideCap, weeklyRunCap, planRoleOptions, recoveryWeek, weekLoadsBefore, hrvWeekTrendDown } from "../../src/week-planner.js";
+import { getTemplate, planStart, planDays, planWeek, planQuality, planLoad, planSports, applyPlan, planPause, planChoice, planWorkoutsFit, planSessionFor, gymPhaseFor, systemOf, levelShift, raceProposal } from "../../src/training-plans.js";
 import { buildCyclingCoachV2 } from "../../src/cycling-coach-v2.js";
 import { generateWorkout, getWorkout, defaultCapabilities, calculateCapabilityUpdate } from "../../src/workout-library.js";
 import { generateStrengthPlan, weeklyGymDays, EXERCISES } from "../../src/strength-generator.js";
@@ -118,6 +118,7 @@ export async function simulate(a, { weeks = 12, calories = true, start: first = 
     const own = experienceFromWeeks(summarizeWeeks({ activities, strengthSets }, Array.from({ length: Math.round(history.length / 7) }, (_, i) => shift(start, -7 * (i + 1))).reverse()), { weightKg: a.weight, crossOver: false }) || {};
     for (const [key, kind] of [["ride", "ride"], ["run", "run"], ["swim", "swim"], ["gym", "strength"]]) { const now = own[kind]?.level || own[kind]; if (ORDER.indexOf(now) > ORDER.indexOf(levels[key])) levels[key] = now; }
   };
+  const offers = [];
   for (let w = 0; w < weeks; w++) {
     const start = shift(FIRST_DAY, 7 * w);
     let week = null, items = [];
@@ -128,6 +129,11 @@ export async function simulate(a, { weeks = 12, calories = true, start: first = 
         let next = planPause(current, state, today).plan;
         if (next.proposal) next = planChoice(next, next.proposal, next.proposal.options.includes("light") ? "light" : "continue", { today });
         if (which === "gym") gymPlan = next; else plan = next;
+      }
+      // Monday: a race too far for the preparation, the athlete takes the shorter one (planTrendCheck).
+      if (plan && !plan.pauseFrom && today === start) {
+        const seen = history.slice(-84), ride = weeklyRideCap(seen, start, { ctl }), offer = raceProposal(plan, start, { longest: plan.sport === "run" ? weeklyRunCap(seen, start).longest || weeklyRunCap(seen, start).single : ride?.longest || ride?.single, novice: ride?.novice, freeMinutes: Math.max(...a.minutes), thresholdPace: a.pace, ftp: thresholds.ftp, weight: a.weight });
+        if (offer) { offers.push({ date: start, km: offer.km, to: offer.to, longest: offer.longest, minutes: offer.minutes }); plan = planChoice({ ...plan, raceAsked: { km: offer.km, at: start, once: !offer.to } }, offer, "ok", { today }); }
       }
       const pw = plan && !plan.pauseFrom ? planWeek(plan, start) : null, tri = plan?.sport === "triathlon";
       const shifts = tri ? Object.fromEntries(planSports(plan).map(s => [s, caps(s)])) : plan ? caps(plan.sport) : {};
@@ -156,7 +162,7 @@ export async function simulate(a, { weeks = 12, calories = true, start: first = 
         const got = await attempt("workout", date, async () => {
           const planFocus = planned ? ({ quality: systemOf(sport, planned.family), test: "threshold", long: "long_endurance", easy: "endurance", recovery: "recovery" })[planned.kind] || null : null;
           const focus = planFocus || ({ quality: "threshold", long: "long_endurance", easy: "endurance", endurance: "endurance", recovery: "recovery" })[item.role] || null;
-          const coach = buildCyclingCoachV2({ date, today: date, daily: {}, week: { days: daysSeen }, fitness: { wellness: a.data ? wellness : [] }, health: {}, gym: { history: sets.slice(-120) }, focus: athleteFocus(profile, date), profile, athleteState: state, availabilityMinutes: item.minutes, capabilities: caps(sport), experience: levels[sport], sport, goal: focus ? { focus } : null });
+          const coach = buildCyclingCoachV2({ date, today: date, daily: {}, week: { days: daysSeen }, fitness: { wellness: a.data ? wellness : [] }, health: {}, gym: { history: sets.slice(-120) }, focus: athleteFocus(profile, date), profile, athleteState: state, availabilityMinutes: item.minutes, capabilities: caps(sport), experience: levels[sport], sport, goal: focus ? { focus } : null, returns: { rides: history.slice(-90).flatMap(d => (d.daily?.training?.completed || []).filter(x => /ride/i.test(x.type)).map(x => ({ day: d.date, minutes: (x.durationHours || 0) * 60 }))) } });
           const session = coach.recommendation?.session || {}, minutes = Math.min(item.minutes, Number(session.durationMinutes) || item.minutes);
           const kept = planSessionFor(sport, planned, { coachKind: session.kind, minutes, shiftBy: planned ? levelShift(caps(sport)[systemOf(sport, planned.family)]) : 0, swimCss: a.css });
           let workout = null, own = false;
@@ -222,5 +228,5 @@ export async function simulate(a, { weeks = 12, calories = true, start: first = 
       days.push(out);
     }
   }
-  return { athlete: a, prefs, startCtl, weeks: weekRows, days, errors, before: history.slice(0, 56).map(d => ({ date: d.date, run: d.daily.training.completed.filter(x => x.type === "Run").reduce((n, x) => n + x.durationHours * 60, 0) })) };
+  return { athlete: a, prefs, startCtl, weeks: weekRows, days, errors, offers, before: history.slice(0, 56).map(d => ({ date: d.date, run: d.daily.training.completed.filter(x => x.type === "Run").reduce((n, x) => n + x.durationHours * 60, 0) })) };
 }

@@ -101,7 +101,7 @@ export function sanitizeEvents(raw) {
 export function sanitizeBricks(raw, days) {
   return [...new Set(Array.isArray(raw) ? raw : [])].filter(i => Number.isInteger(i) && i >= 0 && i <= 6 && days[i].includes("ride") && days[i].includes("run")).sort((a, b) => a - b);
 }
-const mondayOfWeek = date => { const d = new Date(date + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() - (d.getUTCDay() + 6) % 7); return d.toISOString().slice(0, 10); };
+export const mondayOfWeek = date => { const d = new Date(date + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() - (d.getUTCDay() + 6) % 7); return d.toISOString().slice(0, 10); };
 // With two weeks in turn: true when the week of `date` is a week B.
 export function isWeekB(prefs, date) {
   if (!prefs?.alternate || !prefs.availabilityB || !validDay(date)) return false;
@@ -546,6 +546,31 @@ export function weeklyRunCap(history = [], weekStart) {
   const recent = (history || []).some(d => d.date >= dayShift(weekStart, -14) && d.date < weekStart && runMinutes(d.daily?.training?.completed) > 0);
   const ladder = runReturnLadder(history, weekStart);
   return { cap: ladder ? ladder.cap : recent ? null : Math.max(RUN_FLOOR_MINUTES, round5(base * 1.1)), base: Math.round(base), weeks, longest, single: longest ? Math.max(longest + 5, Math.floor(longest * 1.1 / 5) * 5) : FIRST_RUN_MINUTES, ...(ladder ? { ladder } : {}) };
+}
+// One ride grows step by step too (Petr 2026-12-23): at most 30 % or 30 min, whichever is more, over the
+// longest ride of the last 30 days; a beginner's at most 10 %, an hour always allowed. Coach practice: no
+// study gives a limit for cycling. The week and the day coach (cycling-coach-v2.js) share it.
+export const rideLimit = (longest, novice = false) => novice ? Math.max(60, round5(longest * 1.1)) : Math.floor(Math.max(longest + 30, longest * 1.3) / 5) * 5;
+const isRideActivity = a => /ride|cycl|bike|biking/i.test(String(a?.type || a?.sport || ""));
+// The limit from the rides known ([{ day, minutes }]), the one answer for the week and the day coach:
+// { longest, single, novice }, or null when nothing is known of an athlete who is no beginner. With no ride in
+// 30 days half of the longest one before (as the running ladder after 4 weeks), at least an hour. A week still
+// ahead of `today` grows one step for each week between, as the athlete will.
+export function rideCapOf(rides = [], from, { ctl = null, today = null } = {}) {
+  const now = today && today < from ? mondayOfWeek(today) : from;
+  const ahead = Math.floor(Math.round((Date.parse(from) - Date.parse(now)) / 86400000) / 7), base = ahead > 0 ? now : from;
+  const before = rides.filter(r => r.day < from), longestOf = list => Math.round(Math.max(0, ...list.map(r => Number(r.minutes) || 0)));
+  const novice = Number(ctl) > 0 ? Number(ctl) < NOVICE_CTL : before.filter(r => r.day >= dayShift(base, -28)).length < 4;
+  const longest = longestOf(before.filter(r => r.day >= dayShift(base, -30))), older = longest ? 0 : longestOf(before);
+  let single = longest ? rideLimit(longest, novice) : novice ? 60 : older ? Math.max(60, round5(older / 2)) : null;
+  if (single == null) return null;
+  for (let k = 0; k < ahead; k++) single = rideLimit(single, novice);
+  return { longest, single, novice };
+}
+export const weeklyRideCap = (history = [], weekStart, options = {}) => rideCapOf((history || []).flatMap(d => (d.daily?.training?.completed || []).filter(isRideActivity).map(a => ({ day: d.date, minutes: (Number(a.durationHours) || 0) * 60 }))), weekStart, options);
+export function capRideLength(targets, rideCap) {
+  if (!rideCap || !targets?.items) return targets;
+  return { ...targets, items: targets.items.map(x => x.sport !== "ride" || x.role === "race" || x.minutes <= rideCap.single ? x : { ...x, minutes: rideCap.single, tss: Math.round((Number(x.tss) || 0) * rideCap.single / x.minutes), capped: true, cappedFrom: x.cappedFrom ?? x.minutes }), rideCap };
 }
 // R3 (Petr 2026-11-26): the week's running after a break comes back in steps
 // of the average week of the 4 weeks before it: after 14 to 27 days 70, 85,

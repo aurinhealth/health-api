@@ -6,7 +6,8 @@ import { SWIMMING_WORKOUTS, SWIMMING_WORKOUTS_EN } from "./swimming-workouts.js"
 import { workoutNameEn } from "./workout-i18n.js";
 import { testFor } from "./threshold-check.js";
 import { isHardKind } from "./session-intensity.js";
-import { RACE_PACE, rideRace, RIDE_RACES, durationShare } from "./race-estimate.js";
+import { rideLimit } from "./week-planner.js";
+import { RACE_PACE, rideRace, RIDE_RACES, durationShare, runRaceSeconds } from "./race-estimate.js";
 // Multi-week training plans: the plan sets the week, the data sets the day.
 // A plan is a list of weeks; each week has a phase, a load factor against the
 // athlete's maintenance load (CTL × 7), its key sessions (a workout family of
@@ -1154,6 +1155,8 @@ export function planChanges(items = [], original = [], plan, weekStart) {
       change = { kind: "harder", line: L("Těžší: zvládáš víc", "Harder: ready for more"), text: L("Klíčové tréninky ti šly lehčeji, než plán čekal, a HRV je stabilní, proto je tenhle o úroveň těžší.", "Your key sessions felt easier than planned and HRV is steady, so this one is a level harder."), original: was(o) };
     } else if (x.sport === "run" && Number(x.cappedFrom) > x.minutes) {
       change = { kind: "shorter", line: L("Kratší: běh roste pomalu", "Shorter: running grows slowly"), text: L(`Běh je ${x.minutes} min místo ${x.cappedFrom} min v plánu: jeden běh roste nejvýš o 10 % nad tvůj nejdelší za 30 dní a týden běhu nejvýš o 10 % nad poslední týdny. Šlachy a kosti si zvykají pomaleji než srdce.`, `This run is ${x.minutes} min instead of the plan's ${x.cappedFrom} min: one run grows at most 10 % past your longest in 30 days, and a week's running at most 10 % past recent weeks. Tendons and bones adapt more slowly than heart and lungs.`), original: { label: x.label, minutes: x.cappedFrom, date: x.date } };
+    } else if (x.sport === "ride" && Number(x.cappedFrom) > x.minutes) {
+      change = { kind: "shorter", line: L("Kratší: jízda roste postupně", "Shorter: rides grow step by step"), text: L(`Jízda je ${x.minutes} min místo ${x.cappedFrom} min v plánu, protože navazuje na tvoji nejdelší za posledních 30 dní.`, `The ride is ${x.minutes} min instead of ${x.cappedFrom} min in the plan, because it builds on your longest one in the last 30 days.`), original: was(o) };
     } else if (Number(x.planMinutes) > x.minutes) {
       change = { kind: "shorter", line: L(`Kratší: na ${x.minutes} min je volno`, `Shorter: ${x.minutes} min free`), text: L(`Volný čas toho dne na něj nechává ${x.minutes} min, proto je kratší než ${x.planMinutes} min v plánu.`, `Your free time that day leaves ${x.minutes} min for it, so it is shorter than the plan's ${x.planMinutes} min.`), original: { label: x.label, minutes: x.planMinutes, date: x.date } };
     }
@@ -1401,7 +1404,7 @@ const fromRow = r => r ? { id: r.id, templateId: r.template_id, sport: r.sport, 
 // start: FTP, fitness and the estimate when the plan started (its result);
 // seen: the finished plan's result was closed; target: a running race's goal
 // time in seconds; perWeek: a gym plan's sessions a week the athlete chose.
-const STATE_KEYS = ["pauseFrom", "pauseUntil", "shiftedWeeks", "returnFrom", "returnWeeks", "reviewed", "moves", "lightWeeks", "proposal", "undo", "firstDay", "edits", "weekDays", "start", "seen", "target", "perWeek", "sports", "pulled", "stepUp", "trendChecked", "redChecked", "ease", "easeChecked", "estimates", "threshold", "goalKept"];
+const STATE_KEYS = ["pauseFrom", "pauseUntil", "shiftedWeeks", "returnFrom", "returnWeeks", "reviewed", "moves", "lightWeeks", "proposal", "undo", "firstDay", "edits", "weekDays", "start", "seen", "target", "perWeek", "sports", "pulled", "stepUp", "trendChecked", "redChecked", "ease", "easeChecked", "estimates", "threshold", "goalKept", "templateId", "raceKm", "raceAsked"];
 async function savePlan(db, plan) {
   const state = Object.fromEntries(STATE_KEYS.filter(k => plan[k] != null).map(k => [k, plan[k]]));
   await db.prepare("UPDATE training_plans SET start_date=?,state_json=?,updated_at=CURRENT_TIMESTAMP WHERE user_id=? AND id=?").bind(plan.startDate, JSON.stringify(state), db.userId, plan.id).run();
@@ -1479,12 +1482,43 @@ export function trendProposal(plan, monday, { hrvDown = false, hrv = null, keysD
   if (!keysDone || ratings.length < 2 || median > 6.5 || by > 2 || easy(next) || (plan.stepUp && daysBetween(plan.stepUp.from, monday) < 21)) return null;
   return { type: "harder", applied: true, weekStart: monday, from: shift(monday, 7), by };
 }
+// ---- the race is too far for the preparation ------------------------------------
+// The longest ride or run the weeks left can still build: it grows within the one-session limits
+// (week-planner.js rideLimit; a run by 10 %), within the plan's own long session and the longest free day.
+// Under 55 % of the race's time (a race of 90 min or more), the plan says so and offers a shorter one
+// (Petr 2026-12-23); the 55 % is coach practice. Kept as it is, it asks again after four weeks; with nothing shorter it says so once.
+const PEAK_SHARE = .55, SHORTER = { "run-marathon": [21.1], "run-half": [10] }, SHORTER_PLAN = { 21.1: "run-half", 10: "run-10k" };
+const shorterStart = (plan, km) => shift(mondayOf(plan.raceDate), -7 * (getTemplate(SHORTER_PLAN[km]).weeks.length - 1));
+export function raceProposal(plan, monday, { longest = null, freeMinutes = null, thresholdPace = null, ftp = null, weight = null, novice = false } = {}) {
+  const template = getTemplate(plan?.templateId), pw = planWeek(plan, monday);
+  if (!template?.race || !pw || plan.proposal || plan.pauseFrom || !plan.raceDate || !(longest > 0)) return null;
+  const tri = template.race.tri, sport = tri ? "ride" : template.sport;
+  if (!["ride", "run"].includes(sport) || (tri && !planSports(plan).includes("ride"))) return null;
+  const km = Number(plan.raceKm) || template.race.km, options = { thresholdPace, ftp, weight };
+  if (plan.raceAsked?.km === km && (plan.raceAsked.once || daysBetween(plan.raceAsked.at, monday) < 28)) return null;
+  const minutesOf = d => tri ? triRaceDay(tri, options)?.ride?.minutes : raceDay(template, d, options).minutes;
+  const race = minutesOf(km), need = race * PEAK_SHARE;
+  if (!(race >= 90)) return null;
+  let top = longest;
+  for (let k = 0; ; k++) {
+    const w = planWeek(plan, shift(monday, 7 * k));
+    if (!w || w.spec.race || w.spec.phase === "taper") break;
+    const long = tri ? w.spec.sports?.ride?.long?.minutes : w.spec.long?.minutes;
+    if (long) top = Math.max(top, Math.min(sport === "ride" ? rideLimit(top, novice) : top * 1.1, long, freeMinutes > 0 ? freeMinutes : Infinity));
+  }
+  if (top >= need) return null;
+  const shorter = tri ? [] : (template.race.options || SHORTER[template.id] || []).filter(d => d < km).sort((a, b) => b - a);
+  const to = shorter.find(d => minutesOf(d) * PEAK_SHARE <= top) ?? shorter.at(-1) ?? null;
+  // A run's shorter race has its own plan: offered once that plan fits the weeks left.
+  if (to && !tri && !template.race.options && shorterStart(plan, to) > monday) return null;
+  return { type: "race", weekStart: monday, km, minutes: Math.round(race), longest: Math.round(top), to };
+}
 // The Monday's check on the plan (trendProposal): the plan with the proposal
 // waiting for an answer, or the plan only marked as checked.
 // `estimate` (a running race's estimate now, seconds) and `thresholdPace` are
 // kept for the race goal card (race-estimate.js goalCheck): the week's estimate
 // and the threshold pace before and now.
-const TREND = ["lighter", "harder", "back"];
+const TREND = ["lighter", "harder", "back", "race"];
 export function planTrend(plan, monday, data = {}) {
   // Last week's proposal not answered is gone: this Monday looks again.
   if (TREND.includes(plan?.proposal?.type) && !plan.proposal.applied && plan.proposal.weekStart < monday) plan = { ...plan, proposal: null };
@@ -1496,7 +1530,9 @@ export function planTrend(plan, monday, data = {}) {
   const hard = (data.rpe || []).map(Number).filter(v => v >= 1 && v <= 10).sort((a, b) => a - b);
   // Only after a week at the harder level, so the ratings that earned the step do not take it back.
   const back = plan?.stepUp && !plan.proposal && plan.stepUp.from && daysBetween(plan.stepUp.from, monday) >= 7 && hard.length >= 2 && (hard[Math.floor((hard.length - 1) / 2)] + hard[Math.ceil((hard.length - 1) / 2)]) / 2 > 8.5;
-  const proposal = back ? { type: "back", weekStart: monday } : trendProposal(checked, monday, data);
+  const trend = back ? { type: "back", weekStart: monday } : trendProposal(checked, monday, data);
+  const proposal = trend || raceProposal(checked, monday, data);
+  if (proposal?.type === "race") checked.raceAsked = { km: proposal.km, at: monday, ...(proposal.to ? {} : { once: true }) };
   // Proposed, not made: the plan changes on "Apply" (planChoice; a change is proposed, never made alone, Petr 2026-12-09).
   return proposal ? { ...checked, proposal: { ...proposal, applied: false } } : checked;
 }
@@ -1536,6 +1572,8 @@ export function planChoice(plan, proposal, choice, { today, date = null } = {}) 
   if (proposal.applied) return choice === "keep" ? { ...planUndo(plan), proposal: null } : { ...plan, proposal: null };
   // A lighter week sooner or a level up not taken: the plan stays as it is.
   if (TREND.includes(proposal.type) && choice === "keep") return { ...plan, proposal: null };
+  // Only told, with no shorter race to take: closing it changes nothing.
+  if (proposal.type === "race" && !proposal.to) return { ...plan, proposal: null };
   // Easing the day (planEase): kept as it is, the offer is gone for the day.
   if (proposal.type === "ease") {
     if (proposal.date !== today || plan.edits?.[today]) throw new Error(L("Plán se mezitím změnil.", "The plan changed in the meantime."));
@@ -1561,10 +1599,23 @@ export function planChoice(plan, proposal, choice, { today, date = null } = {}) 
     out.pulled = { at: proposal.weekStart, from: proposal.from, to: proposal.to, until: shift(proposal.weekStart, 7 * proposal.weeks), below: proposal.hrv?.below ?? null, sleep: proposal.hrv?.sleep ?? null };
   } else if (proposal.type === "harder" && choice === "ok") {
     out.stepUp = { from: proposal.from, by: proposal.by };
+  } else if (proposal.type === "race" && choice === "ok") {
+    // Another distance: the goal time was for the old one.
+    // A half marathon is trained by its own plan, not by the marathon's long runs.
+    const swap = plan.sport === "run" && !getTemplate(plan.templateId).race.options && SHORTER_PLAN[proposal.to];
+    Object.assign(out, { ...(swap ? { templateId: swap, startDate: shorterStart(plan, proposal.to), firstDay: null, pulled: null, stepUp: null } : {}),
+      ...restart(plan, proposal.to), raceKm: proposal.to, target: null, raceAsked: { km: proposal.to, at: proposal.weekStart, once: true } });
   } else if (proposal.type === "back" && choice === "ok") {
     out.stepUp = null;
   }
   return out;
+}
+// Another distance starts its comparisons again: the estimate now from the week's threshold pace, no
+// totals of the plan it replaces.
+function restart(plan, km) {
+  if (!plan.start && !plan.estimates) return {};
+  const { estimate: _estimate, sessions: _sessions, minutes: _minutes, ...start } = plan.start || {}, now = plan.sport === "run" ? runRaceSeconds(km, plan.threshold?.now) : null;
+  return { start: { ...start, ...(now ? { estimate: now } : {}) }, estimates: null };
 }
 export function planUndo(plan) {
   if (!plan?.undo) return plan;
@@ -1827,6 +1878,13 @@ export function proposalView(proposal, plan, today) {
       options: [{ id: "ok", label: "OK", recommended: true }], button: "OK", keep: L("Nechat plán", "Keep the plan"), ...(h.values ? { chart: { values: h.values, low: h.low, high: h.high } } : {}) };
     return { type: "lighter", title: L("Návrh plánu", "Plan suggestion"), headline: L("Lehčí týden už teď?", "A lighter week now?"), text: why + L(` Odpočinkový týden z ${proposal.recoveryWeek}. týdne můžu posunout na teď.`, ` I can move the recovery week from week ${proposal.recoveryWeek} to now.`),
       options: [{ id: "ok", label: L("Použít", "Apply"), recommended: true }], button: L("Použít", "Apply"), keep: L("Nechat", "Keep"), ...(h.values ? { chart: { values: h.values, low: h.low, high: h.high } } : {}) };
+  }
+  if (proposal.type === "race") {
+    const { km, to, minutes, longest } = proposal, number = v => L(String(v).replace(".", ","), String(v));
+    const why = L(`Závod ti zabere asi ${hours(minutes)}, ale do té doby stihneš nejdelší trénink kolem ${hours(longest)}.`, `The race will take you about ${hours(minutes)}, but until then your longest session can only reach about ${hours(longest)}.`);
+    return { type: "race", title: L("Návrh plánu", "Plan suggestion"), headline: to ? L("Kratší trať?", "A shorter race?") : L("Na závod je málo času", "Little time to prepare"),
+      text: why + (to ? L(` Bezpečnější je ${number(to)} km místo ${number(km)} km, den závodu zůstává.`, ` ${number(to)} km instead of ${number(km)} km is safer; race day stays the same.`) : L(" Jeď ho v klidu a s rezervou, nebo zvaž kratší závod.", " Take it easy with plenty in reserve, or consider a shorter race.")),
+      options: [{ id: "ok", label: to ? L("Použít", "Apply") : "OK", recommended: true }], button: to ? L("Použít", "Apply") : "OK", keep: to ? L("Nechat", "Keep") : L("Zavřít", "Close") };
   }
   if (proposal.type === "back") {
     return { type: "back", title: L("Návrh plánu", "Plan suggestion"), headline: L("Zpátky na úroveň plánu?", "Back to the plan's level?"), text: L("Klíčové tréninky ti po zvýšení šly hodně těžce. Můžu je vrátit na úroveň plánu.", "Your key sessions felt very hard since the step up. I can take them back to the plan's level."),

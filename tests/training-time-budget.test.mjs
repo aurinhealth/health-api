@@ -4,7 +4,7 @@ import vm from 'node:vm';
 import { readFileSync } from 'node:fs';
 import { createD1 } from './helpers/d1.mjs';
 import { scopedDb } from '../src/tenancy.js';
-import { availabilityOn, trainingBudget, parseTimeWindow, validDay, weekStartOf } from '../src/training-availability.js';
+import { availabilityOn, ownLength, trainingBudget, parseTimeWindow, validDay, weekStartOf } from '../src/training-availability.js';
 import { getWeekPlan, saveWeekPlan, roleFor, targetFor } from '../src/week-planner.js';
 import { getAthleteState, assertTrainingAllowed } from '../src/athlete-state.js';
 import { environmentFor, indoorMinutes } from '../src/adaptive-week.js';
@@ -48,7 +48,7 @@ async function api(minutes) {
   await setBudget(db, minutes);
   const context = vm.createContext({
     Request, Response, URL, console, crypto, lang: () => 'cs', L: cs => cs, internalHeaders,
-    getWeekPlan, availabilityOn, trainingBudget, parseTimeWindow, roleFor, targetFor,
+    getWeekPlan, availabilityOn, ownLength, trainingBudget, parseTimeWindow, roleFor, targetFor,
     validTrainingDay: validDay, mondayOfDate: weekStartOf, localToday: () => today,
     getAthleteState, assertTrainingAllowed, environmentFor, indoorMinutes, MANUAL_SPORTS, manualWorkoutType,
     buildCyclingCoachV2, FOCUS_OF, kindOfSystem, isHardKind, generateWorkout, getCapabilities, capabilitiesWithLevel, getWorkout, scheduleWorkoutInIntervals,
