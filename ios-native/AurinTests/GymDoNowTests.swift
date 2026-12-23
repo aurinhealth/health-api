@@ -54,8 +54,8 @@ final class GymDoNowTests: XCTestCase {
         let first = next.exercises[0].sets[0].row
         let one = try XCTUnwrap(next.addDrop(after: first)), two = try XCTUnwrap(next.addDrop(after: first))
         let rows = next.bringForward("B", before: 0)
-        let drops = next.exercises.first { $0.name == "A" }?.sets.filter(\.drop).map(\.row)
-        XCTAssertEqual([rows[one], rows[two]], drops)
+        let moved = try XCTUnwrap(next.exercises.first { $0.name == "A" })
+        XCTAssertEqual([rows[one], rows[two]].compactMap { $0 }, moved.sets.filter(\.drop).map(\.row))
 
         let was = next.exercises
         XCTAssertNil(GymDay.rowMap(from: was, to: Array(was.dropFirst()))[was[0].sets[0].row])
