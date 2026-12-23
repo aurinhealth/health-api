@@ -39,7 +39,7 @@ extension APIClient {
 /// IconPreview/<id> for the picker) and what unlocks it.
 struct AppIconChoice: Identifiable, Equatable {
     enum Rule: Equatable {
-        case free
+        case free, founder
         case runKm(Double), rideKm(Double), swimKm(Double), multisport(Int), gym(Int)
         case season(Int)
         case streak(Int)
@@ -55,6 +55,7 @@ struct AppIconChoice: Identifiable, Equatable {
     var preview: String { "IconPreview/" + id }
 
     /// The main icon: white in light mode, dark in dark mode.
+    static let firstLight = AppIconChoice(id: "first-light", name: "First Light", rule: .founder)
     static let aurin = AppIconChoice(id: "default", name: "Automaticky", rule: .free)
 
     /// Výchozí: the main icon switching with the phone's light and dark mode,
@@ -141,10 +142,12 @@ struct AppIconUnlock {
     let season: Int
     /// Sport and streak icons stay open once reached (StoredIcons).
     let earned: Set<String>
+    var founder = false
 
     func isOpen(_ icon: AppIconChoice) -> Bool {
         switch icon.rule {
         case .free: return true
+        case .founder: return founder
         case .pro: return hasPro
         case .season(let s): return s == season
         default: return earned.contains(icon.id) || progress(icon).map { $0.done >= $0.goal } == true
@@ -192,6 +195,7 @@ enum StoredIcons {
 /// the reward, Pro). A locked icon shows how far the athlete is; a Pro icon
 /// without Pro opens the offer.
 struct AppIconSettingsView: View {
+    let founder: Bool
     @Environment(AppModel.self) private var model
     @State private var current: String?
     @State private var milestones = Milestones()
@@ -201,12 +205,25 @@ struct AppIconSettingsView: View {
     @State private var failed = false
 
     private var unlock: AppIconUnlock {
-        AppIconUnlock(milestones: milestones, hasPro: hasPro, season: AppIconChoice.season(), earned: earned)
+        AppIconUnlock(milestones: milestones, hasPro: hasPro, season: AppIconChoice.season(), earned: earned, founder: founder && !model.demo)
     }
 
     var body: some View {
         SettingsPage(title: "Ikona aplikace") {
             SettingsGroup(title: "Výchozí") { grid(AppIconChoice.defaults) }
+            if unlock.isOpen(.firstLight) {
+                SettingsGroup(title: "Founder") {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(verbatim: L10n.isEnglish ? "You were here from the start." : "Jsi tu od začátku.")
+                            .font(.headline)
+                        Text(verbatim: L10n.isEnglish
+                             ? "Thanks for being one of the first to join Aurin. First Light is yours to keep."
+                             : "Patříš mezi první uživatele Aurinu. Jako poděkování ti věnujeme ikonu First Light. Zůstane ti napořád.")
+                            .font(.subheadline).foregroundStyle(Palette.muted)
+                        grid([.firstLight])
+                    }.padding(.horizontal, 12).padding(.top, 12)
+                }
+            }
             ForEach(AppIconChoice.sections) { section in
                 SettingsGroup(title: section.title) { grid(section.icons) }
             }
