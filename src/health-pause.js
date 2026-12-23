@@ -28,8 +28,8 @@ export const KEPT_TABLES = new Set([
   // 2026-11-25); the "I don't eat" list itself goes below.
   'recipe_marks', 'meal_plans',
   'saved_workouts', 'workout_shares',
-  // Cleaned below / in pauseUserHousehold: the profile keeps settings,
-  // household_members drops diet_avoid_json while keeping the link.
+  // Cleaned below / in pauseUserHousehold: the profile keeps settings, the
+  // household is left with all its rows.
   'dashboard_profile', 'sync_status', 'household_members'
 ]);
 export const PAUSE_DELETE_ORDER = Object.keys(PERSONAL_TABLES).filter(table => !KEPT_TABLES.has(table));
@@ -163,6 +163,7 @@ export async function finishHealthPauses(db, { databaseForUser = null, budgetMs 
       return [{ userId, done: true, skipped: 'consent given again' }];
     }
     const data = databaseForUser ? await databaseForUser(userId) : db;
+    await pauseUserHousehold(db, userId);
     const purge = await deleteHealthData(data, userId, { deadline: Date.now() + budgetMs, chunkRows, maxChunks });
     // Done before LAST_PASS_MINUTES since the pause (the request had no time for all of it):
     // the last pass still follows, for what a sync running at the pause writes later.

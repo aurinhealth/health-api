@@ -5,7 +5,7 @@
 // so partners on different user-data shards can collaborate with no cross-shard joins.
 import { L } from './lang.js';
 import { EATING, cleanAvoid } from './diet.js';
-import { dashboardProfile, shiftDate } from './dashboard-shared.js';
+import { shiftDate } from './dashboard-shared.js';
 import { localToday } from './user-time.js';
 import { cleanCookDays, cleanCookMoves } from './cook-days.js';
 import { siteLang } from './site-pages.js';
@@ -21,6 +21,12 @@ export const recipesOn = env => {
 export const MAX_HOUSEHOLD_MEMBERS = 4;
 export const INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 export const MAX_EXTRA_EXCLUDE = 60;
+// The consent to use one's "I don't eat" list (allergies are health data, GDPR
+// art. 9) for the shared meals, from which the others may work it out even when
+// the list itself stays hidden. Each person gives it before linking, in
+// user_consents as 'household'; leaving the household or pausing health data
+// withdraws it. The version is the date of the text in the app (HouseholdConsent.swift).
+export const HOUSEHOLD_CONSENT_VERSION = '2026-12-23';
 // Thursday and Sunday, for an account that has not chosen its cook days.
 export const DEFAULT_COOK_DAYS = [3, 6];
 const REMINDERS_MAP_KEY = '__reminders_map__';
@@ -32,6 +38,14 @@ const ITEM_KEY_RE = /^[^\x00-\x1f]{1,160}$/;
 
 const missingTable = error => /no such table|no such column/i.test(String(error?.message || error));
 const centralDb = env => env.RAW_DB || env.DB;
+const grantConsent = (db, userId, now) => db.prepare("INSERT INTO user_consents (user_id, kind, version, granted_at, withdrawn_at) VALUES (?, 'household', ?, ?, NULL) ON CONFLICT(user_id, kind) DO UPDATE SET version = excluded.version, granted_at = excluded.granted_at, withdrawn_at = NULL").bind(Number(userId), HOUSEHOLD_CONSENT_VERSION, now);
+const withdrawConsent = (db, userId, now) => db.prepare("UPDATE user_consents SET withdrawn_at = ? WHERE user_id = ? AND kind = 'household' AND withdrawn_at IS NULL").bind(now, Number(userId));
+// What a person saved in their profile, {} for a new account. It throws when it
+// can't be read: nobody is linked with an unknown "I don't eat" list.
+async function savedProfile(db, userId) {
+  const row = await db.prepare('SELECT profile_json FROM dashboard_profile WHERE user_id = ? AND id = 1').bind(Number(userId)).first();
+  return (row && JSON.parse(row.profile_json || 'null')) || {};
+}
 const json = (body, status = 200, headers = {}) => Response.json(body, { status, headers: { 'Cache-Control': 'no-store', ...headers } });
 
 const tablesReady = new WeakSet();
@@ -336,6 +350,7 @@ export async function cleanupUserHousehold(db, userId) {
     runSafe(db.prepare('DELETE FROM household_shopping_state WHERE scope_key = ?').bind('u:' + uid)),
     runSafe(db.prepare('DELETE FROM household_portions WHERE user_id = ?').bind(uid)),
     runSafe(db.prepare('DELETE FROM household_members WHERE user_id = ?').bind(uid)),
+    runSafe(withdrawConsent(db, uid, new Date().toISOString())),
     hid ? runSafe(db.prepare('UPDATE households SET reminders_owner_user_id = NULL, reminders_owner_device = NULL, reminders_owner_device_id = NULL WHERE id = ? AND reminders_owner_user_id = ?').bind(hid, uid)) : Promise.resolve()
   ]);
   if (!hid) return;
@@ -352,15 +367,13 @@ export async function cleanupUserHousehold(db, userId) {
   }
 }
 
-// Health pause: strip health-sensitive dietAvoid and portion factors for the user while keeping link.
-export async function pauseUserHousehold(db, userId) {
-  if (!db || !userId) return;
-  const uid = Number(userId);
-  const runSafe = stmt => stmt.run().catch(error => { if (!missingTable(error)) throw error; });
-  await Promise.all([
-    runSafe(db.prepare('UPDATE household_members SET diet_avoid_json = NULL WHERE user_id = ?').bind(uid)),
-    runSafe(db.prepare('DELETE FROM household_portions WHERE user_id = ?').bind(uid))
-  ]);
+// Pausing health data withdraws the consent the shared meals rest on, so the
+// link goes too: the plan would otherwise go on without the person's allergies.
+export const pauseUserHousehold = cleanupUserHousehold;
+
+// Invites nobody accepted in time (cron).
+export async function forgetExpiredInvites(db, now = new Date()) {
+  await db.prepare('DELETE FROM household_invites WHERE expires_at <= ?').bind(now.toISOString()).run().catch(error => { if (!missingTable(error)) throw error; });
 }
 
 function serializeHousehold(ctx) {
@@ -431,7 +444,9 @@ async function readShoppingState(db, scopeKey, shoppingKey, householdCtx) {
   };
 }
 
-export async function handleHouseholdApi(request, env, url, session = {}) {
+// databaseForUser: the database with another account's profile (entrypoint.js),
+// where accounts live in more than one.
+export async function handleHouseholdApi(request, env, url, session = {}, { databaseForUser = null } = {}) {
   const path = url.pathname;
   if (path !== '/app/api/household' && !path.startsWith('/app/api/household/')) return undefined;
   if (!recipesOn(env)) return json({ message: L('Nenalezeno.', 'Not found.') }, 404);
@@ -441,6 +456,9 @@ export async function handleHouseholdApi(request, env, url, session = {}) {
   }
   const db = centralDb(env);
   if (!db) return json({ message: L('Databáze není dostupná.', 'Database unavailable.') }, 503);
+
+  const consentMissing = () => json({ status: 'household_consent_required', message: L('Nejdřív potvrď, že se to, co nejíš, použije pro společná jídla.', "First confirm that what you don't eat is used for the shared meals.") }, 400);
+  const profileUnavailable = () => json({ message: L('Teď nejde načíst, co kdo nejí. Zkus to za chvíli.', "What each of you doesn't eat can't be loaded right now. Try again in a moment.") }, 503);
 
   // GET /app/api/household
   if (path === '/app/api/household' && request.method === 'GET') {
@@ -461,17 +479,19 @@ export async function handleHouseholdApi(request, env, url, session = {}) {
   if (path === '/app/api/household/invite' && request.method === 'POST') {
     await ensureHouseholdTables(db);
     const body = await request.json().catch(() => ({}));
+    if (body.avoidConsent !== true) return consentMissing();
     const [ctx, profile] = await Promise.all([
       getUserHouseholdContext(db, env.USER_ID),
-      dashboardProfile(env).catch(() => null)
+      savedProfile(env.DB, env.USER_ID).catch(() => null)
     ]);
+    if (!profile) return profileUnavailable();
     if (ctx && ctx.members.length >= MAX_HOUSEHOLD_MEMBERS) {
       return json({ message: L('Domácnost už má nejvyšší počet členů.', 'Your household is already full.') }, 409);
     }
     const inviterName = cleanName(body.name || ctx?.me?.name || profile?.displayName || session.user?.name, 'Partner');
     const now = new Date(), expiresAt = new Date(now.getTime() + INVITE_TTL_MS).toISOString();
     const token = randomId(16);
-    // Snapshot current/future meal plans and diet from inviter's shard now so accept needs no cross-shard read.
+    // The meals planned so far go along; what the inviter doesn't eat never does, it is read when the invite is accepted.
     let seedPlans = [];
     if (!ctx && env.DB) {
       const from = shiftDate(localToday(), -7);
@@ -481,12 +501,10 @@ export async function handleHouseholdApi(request, env, url, session = {}) {
     const seedPayload = JSON.stringify({
       cookDays: cleanCookDays(profile?.cookDays) || DEFAULT_COOK_DAYS,
       cookMoves: cleanCookMoves(profile?.cookMoves),
-      dietEating: EATING.includes(profile?.dietEating) ? profile.dietEating : 'everything',
-      dietAvoid: cleanAvoid(profile?.dietAvoid),
-      dietStyle: profile?.dietStyle || 'balanced',
       plans: seedPlans.map(p => ({ start: p.start, meal: p.meal, recipeId: p.recipe_id }))
     });
     await db.batch([
+      grantConsent(db, env.USER_ID, now.toISOString()),
       db.prepare('DELETE FROM household_invites WHERE inviter_user_id = ? AND used_by IS NULL').bind(env.USER_ID),
       db.prepare('INSERT INTO household_invites(token, inviter_user_id, inviter_name, household_id, seed_plans_json, expires_at, created_at) VALUES(?,?,?,?,?,?,?)')
         .bind(token, env.USER_ID, inviterName, ctx?.id || null, seedPayload, expiresAt, now.toISOString())
@@ -498,6 +516,7 @@ export async function handleHouseholdApi(request, env, url, session = {}) {
   if (path === '/app/api/household/invite' && request.method === 'DELETE') {
     await db.prepare('DELETE FROM household_invites WHERE inviter_user_id = ? AND used_by IS NULL').bind(env.USER_ID).run()
       .catch(error => { if (!missingTable(error)) throw error; });
+    if (!await getUserHouseholdContext(db, env.USER_ID)) await withdrawConsent(db, env.USER_ID, new Date().toISOString()).run();
     return json({ status: 'ok' });
   }
 
@@ -531,6 +550,7 @@ export async function handleHouseholdApi(request, env, url, session = {}) {
     const body = await request.json().catch(() => ({}));
     const token = String(body.token || '').trim();
     if (!TOKEN_RE.test(token)) return json({ message: L('Neplatná pozvánka.', 'Invalid invite.') }, 400);
+    if (body.avoidConsent !== true) return consentMissing();
     const now = new Date().toISOString();
     const inv = await db.prepare('SELECT token, inviter_user_id, inviter_name, household_id, seed_plans_json, expires_at, used_by FROM household_invites WHERE token = ?').bind(token).first();
     if (!inv || inv.used_by || inv.expires_at <= now) {
@@ -542,7 +562,7 @@ export async function handleHouseholdApi(request, env, url, session = {}) {
     const [existingMe, existingInviter, profile] = await Promise.all([
       getUserHouseholdContext(db, env.USER_ID),
       getUserHouseholdContext(db, Number(inv.inviter_user_id)),
-      dashboardProfile(env).catch(() => null)
+      savedProfile(env.DB, env.USER_ID).catch(() => null)
     ]);
     if (existingMe) {
       return json({ message: L('Už máš propojenou domácnost. Nejdřív ji odpoj.', 'You already have a linked household. Disconnect it first.') }, 409);
@@ -550,6 +570,13 @@ export async function handleHouseholdApi(request, env, url, session = {}) {
     if (existingInviter && existingInviter.members.length >= MAX_HOUSEHOLD_MEMBERS) {
       return json({ message: L('Domácnost už má nejvyšší počet členů.', 'This household is already full.') }, 409);
     }
+    // Both lists are known before the first shared meal is picked, or nobody is linked.
+    let inviter = null;
+    if (!existingInviter) {
+      inviter = await Promise.resolve(databaseForUser ? databaseForUser(Number(inv.inviter_user_id)) : db)
+        .then(own => savedProfile(own, inv.inviter_user_id)).catch(error => { console.error('Household inviter read failed', error.message); return null; });
+    }
+    if (!profile || (!existingInviter && !inviter)) return profileUnavailable();
     const claim = await db.prepare('UPDATE household_invites SET used_by = ?, used_at = ? WHERE token = ? AND used_by IS NULL AND expires_at > ?')
       .bind(env.USER_ID, now, token, now).run();
     if ((claim?.meta?.changes || 0) !== 1) {
@@ -563,7 +590,7 @@ export async function handleHouseholdApi(request, env, url, session = {}) {
       statements.push(
         db.prepare('INSERT INTO households(id, cook_days_json, cook_moves_json, created_at) VALUES(?,?,?,?)').bind(hid, JSON.stringify(cleanCookDays(seed.cookDays) || DEFAULT_COOK_DAYS), JSON.stringify(cleanCookMoves(seed.cookMoves)), now),
         db.prepare('INSERT INTO household_members(household_id, user_id, display_name, share_avoid, diet_eating, diet_avoid_json, diet_style, joined_at) VALUES(?,?,?,?,?,?,?,?)')
-          .bind(hid, Number(inv.inviter_user_id), cleanName(inv.inviter_name, 'Partner'), 0, EATING.includes(seed.dietEating) ? seed.dietEating : 'everything', JSON.stringify(cleanAvoid(seed.dietAvoid)), seed.dietStyle || 'balanced', now)
+          .bind(hid, Number(inv.inviter_user_id), cleanName(inv.inviter_name, 'Partner'), 0, EATING.includes(inviter.dietEating) ? inviter.dietEating : 'everything', JSON.stringify(cleanAvoid(inviter.dietAvoid)), inviter.dietStyle || 'balanced', now)
       );
       for (const p of (Array.isArray(seed.plans) ? seed.plans : [])) {
         if (DATE_RE.test(p?.start) && PLAN_MEALS.includes(p?.meal) && p?.recipeId) {
@@ -578,6 +605,8 @@ export async function handleHouseholdApi(request, env, url, session = {}) {
       db.prepare('INSERT INTO household_members(household_id, user_id, display_name, share_avoid, diet_eating, diet_avoid_json, diet_style, joined_at) VALUES(?,?,?,?,?,?,?,?)')
         .bind(hid, env.USER_ID, myName, shareAvoid, EATING.includes(profile?.dietEating) ? profile.dietEating : 'everything', JSON.stringify(cleanAvoid(profile?.dietAvoid)), profile?.dietStyle || 'balanced', now)
     );
+    // The invite has done its job and goes with the plans it carried.
+    statements.push(grantConsent(db, env.USER_ID, now), db.prepare('DELETE FROM household_invites WHERE token = ?').bind(token));
     await db.batch(statements);
     const ctx = await getUserHouseholdContext(db, env.USER_ID);
     return json({ status: 'ok', household: serializeHousehold(ctx) });

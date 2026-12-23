@@ -225,7 +225,8 @@ export async function handleRecipesApi(request, env, url, session = {}) {
     const body = await request.json().catch(() => ({}));
     if (!/^\d{4}-\d{2}-\d{2}$/.test(String(body.start)) || !PLAN_MEALS.includes(body.meal) || (body.id != null && !knownDish(index, String(body.id))))
       return json({ message: L('Neplatný požadavek.', 'Invalid request.') }, 400);
-    const hh = await getUserHouseholdContext(env.RAW_DB || env.DB, env.USER_ID).catch(() => null);
+    const hh = await getUserHouseholdContext(env.RAW_DB || env.DB, env.USER_ID).catch(() => undefined);
+    if (hh === undefined) return json({ message: L('Domácnost teď nejde načíst. Zkus to za chvíli.', "Your household can't be loaded right now. Try again in a moment.") }, 503);
     if (hh) {
       await saveHouseholdMealPlan(env.RAW_DB || env.DB, hh.id, body.start, { [body.meal]: body.id ?? null }, env.USER_ID, { overwrite: true });
     } else {
@@ -281,7 +282,9 @@ export async function handleRecipesApi(request, env, url, session = {}) {
     if (!guided) return json({ message: L('Recept nebyl nalezen.', "The recipe wasn't found.") }, 404);
     const number = key => { const n = Number(url.searchParams.get(key)); return n > 0 && n <= MAX_SERVINGS ? n : null; };
     const servings = number('servings') || 1;
-    const [profile, household] = await Promise.all([dashboardProfile(env).catch(() => null), getUserHouseholdContext(env.RAW_DB || env.DB, env.USER_ID).catch(() => null)]);
+    const [profile, household] = await Promise.all([dashboardProfile(env).catch(() => null), getUserHouseholdContext(env.RAW_DB || env.DB, env.USER_ID).catch(() => undefined)]);
+    // Without the others' lists the swaps could offer what someone at the table can't eat.
+    if (household === undefined) return json({ message: L('Domácnost teď nejde načíst. Zkus to za chvíli.', "Your household can't be loaded right now. Try again in a moment.") }, 503);
     const { diet, exclude } = combinedHouseholdDiet(household, profile, avoidOf(request));
     // Groups ("pork") as the ingredient keys they stand for.
     const all = excluded(index, exclude), no = [...all.allergens, ...all.keys].join(',');

@@ -33,6 +33,7 @@ const dish = (id, o = {}) => ({
 function setup(profiles = {}) {
   const core = createD1();
   core.sqlite.exec(sql('../staging/schema.sql'));
+  core.sqlite.exec(sql('../migrations/0013_cookbook_and_consents.sql'));
   core.sqlite.exec(sql('../migrations/0043_households.sql'));
   const b = build(['d1', 'd2', 'd3', 'd4', 'd5', 'd6'].map(id => dish(id)).concat(dish('milky', { allergens: ['milk'] })));
   assert.deepEqual(b.problems, []);
@@ -54,8 +55,8 @@ const call = async (env, method, path, body, { handler = handleRecipesApi, heade
   return { status: response.status, body: await response.json() };
 };
 const link = async (a, b) => {
-  const invite = await call(a, 'POST', '/app/api/household/invite', { name: 'Petr' }, { handler: handleHouseholdApi });
-  assert.equal((await call(b, 'POST', '/app/api/household/accept', { token: invite.body.token, name: 'Marie' }, { handler: handleHouseholdApi })).status, 200);
+  const invite = await call(a, 'POST', '/app/api/household/invite', { avoidConsent: true, name: 'Petr' }, { handler: handleHouseholdApi });
+  assert.equal((await call(b, 'POST', '/app/api/household/accept', { avoidConsent: true, token: invite.body.token, name: 'Marie' }, { handler: handleHouseholdApi })).status, 200);
 };
 const week = from => Array.from({ length: 7 }, (_, i) => ({ today: TODAY, built: { date: shift(from, i), meals: [['breakfast', 420], ['lunch', 700], ['dinner', 720]].map(([type, kcal]) => ({ type, target: { kcal }, suggestion: { kcal, carbs: 80, protein: 40, fat: 20 } })) } }));
 const planned = async (env, profile, options = {}) => {
