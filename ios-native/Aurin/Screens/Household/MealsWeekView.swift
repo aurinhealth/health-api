@@ -7,13 +7,15 @@ struct MealsWeekView: View {
     @State private var date = AppModel.localDate(Date())
     @State private var cooking: DishPick?
     @State private var away = false
+    @State private var plan = MealPlanSettings()
+    @State private var avoiding = false
 
     private var store: MealPlanStore { .shared }
 
     var body: some View {
         DetailScreen(glow: Palette.Glow.food, title: L10n.tr("Jídla tento týden"),
                      info: ChromeAction(systemImage: "slider.horizontal.3", label: L10n.tr("Plán jídel")) { model.push(.mealPlan) }) {
-            MealsWeekContent(store: store, date: $date, cook: { cooking = DishPick(date: date, meal: $0) }, editAway: { away = true },
+            MealsWeekContent(store: store, date: $date, cook: { cooking = DishPick(date: date, meal: $0) }, editAway: { away = true }, editAvoid: editAvoid, problem: plan.problem,
                              retry: { await store.load(model, force: true) })
         }
         .task(id: model.dataRevision) {
@@ -22,6 +24,21 @@ struct MealsWeekView: View {
         }
         .fullScreenCover(item: $cooking) { pick in CookingScreen(date: pick.date, meal: pick.meal) }
         .sheet(isPresented: $away) { AwaySheet(store: store) }
+        .sheet(isPresented: $avoiding) {
+            AvoidSheet(title: L10n.tr("Nejím"), chosen: plan.avoid, store: store) { next in
+                plan.avoid = next
+                await plan.saveAvoid(model, store)
+            } done: { await plan.confirmAvoid(model, store) }
+        }
+    }
+
+    /// The saved list first: an empty one must never replace it.
+    private func editAvoid() {
+        Task {
+            plan = MealPlanSettings()
+            await plan.load(model, store: store)
+            avoiding = plan.ready
+        }
     }
 }
 
@@ -43,6 +60,9 @@ struct MealsWeekContent: View {
     @State var picked: String? = nil
     var cook: (String) -> Void = { _ in }
     var editAway: () -> Void = {}
+    var editAvoid: () -> Void = {}
+    /// Why the list could not be opened or saved.
+    var problem: String? = nil
     var retry: () async -> Void = {}
 
     private var day: FoodSnapshot? { store.day(date) }
@@ -70,7 +90,7 @@ struct MealsWeekContent: View {
                     }
                     .background(MealLook.mint, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
                 }
-                if week.cooking?.days == nil { setUp } else { plan }
+                if week.cooking?.days == nil { setUp } else if week.avoidCheck == true { check } else { plan }
             } else if store.failed {
                 RetryRow(message: "Jídla se nepodařilo načíst", retry: retry).padding(18).cardSurface(cornerRadius: 22)
             } else {
@@ -145,8 +165,11 @@ struct MealsWeekContent: View {
 
     // MARK: The day
 
+    /// The first open meal that wanted a recipe and has none.
+    private var unmet: FoodSnapshot.Meal? { iAmAway || date < today ? nil : day?.meals.first { $0.noRecipe == true && !logged($0) } }
+
     @ViewBuilder private var plan: some View {
-        dayLine
+        if let unmet { noRecipe(unmet.type) } else { dayLine }
         if date == today, let now = session.session, !now.finished { CookingNowCard(session: now) { cook(now.meal) } }
         if iAmAway {
             Button(action: editAway) {
@@ -256,12 +279,32 @@ struct MealsWeekContent: View {
         .padding(18).frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    @ViewBuilder private var setUp: some View {
+    private func notice(_ title: String, _ text: String, button: String, action: @escaping () -> Void) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            tint(L10n.tr("Plán jídel"), L10n.tr("Zatím nemáš naplánovaná jídla"), L10n.tr("Vyber si jídla a pro koho vaříš."))
-            PrimaryButton(title: L10n.tr("Nastavit plán jídel")) { model.push(.mealPlanSetup) }.padding(.horizontal, 18).padding(.bottom, 18)
+            tint(L10n.tr("Plán jídel"), title, text)
+            if let problem { Text(verbatim: problem).scaledFont(14).foregroundStyle(Palette.rust).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 18).padding(.bottom, 12) }
+            PrimaryButton(title: button, action: action).padding(.horizontal, 18).padding(.bottom, 18)
         }
         .background(MealLook.mint, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+    }
+
+    private func noRecipe(_ type: String) -> some View {
+        let text = switch type {
+        case "breakfast": "Žádný recept na snídani neodpovídá tomu, co nejíš. Dej si jednoduché jídlo, nebo uprav seznam."
+        case "lunch": "Žádný recept na oběd neodpovídá tomu, co nejíš. Dej si jednoduché jídlo, nebo uprav seznam."
+        default: "Žádný recept na večeři neodpovídá tomu, co nejíš. Dej si jednoduché jídlo, nebo uprav seznam."
+        }
+        return notice(L10n.tr("Žádný recept nevyhovuje"), L10n.tr(text), button: L10n.tr("Co nejím"), action: editAvoid)
+    }
+
+    @ViewBuilder private var check: some View {
+        notice(L10n.tr("Zkontroluj, co nejíš"), L10n.tr("Pozastavení zdravotních dat tenhle seznam smazalo. Recepty naplánujeme, až ho zkontroluješ."),
+               button: L10n.tr("Zkontrolovat seznam"), action: editAvoid)
+        capsules.disabled(true).opacity(0.45).accessibilityHidden(true)
+    }
+
+    @ViewBuilder private var setUp: some View {
+        notice(L10n.tr("Zatím nemáš naplánovaná jídla"), L10n.tr("Vyber si jídla a pro koho vaříš."), button: L10n.tr("Nastavit plán jídel")) { model.push(.mealPlanSetup) }
         capsules.disabled(true).opacity(0.45).accessibilityHidden(true)
     }
 }

@@ -6439,5 +6439,14 @@
 "Souhlasím a pozvat" = "Aceptar e invitar";
 "Souhlasím a připojit se" = "Aceptar y unirme";
 "Společná jídla se vyberou podle toho, co nejíte, včetně alergií. Druhý si z nich může domyslet, co nejíš, i když svůj seznam nesdílíš. Souhlas odvoláš odpojením." = "Las comidas compartidas se eligen según lo que no coméis, incluidas las alergias. La otra persona puede deducir lo que no comes aunque no compartas tu lista. Para retirar el consentimiento, desconéctate.";
-"Podle značky může obsahovat: %@." = "Según la marca, puede contener: %@.";
-"Hodnoty jsou odhad." = "Los valores son estimaciones.";
+"Obsahuje: %@." = "Contiene: %@.";
+"Může obsahovat: %@." = "Puede contener: %@.";
+"Výživové hodnoty jsou odhad." = "Los valores nutricionales son estimaciones.";
+"Zkontroluj, co nejíš" = "Revisa lo que no comes";
+"Pozastavení zdravotních dat tenhle seznam smazalo. Recepty naplánujeme, až ho zkontroluješ." = "Al pausar tus datos de salud se borró esta lista. Planificaremos recetas cuando la hayas revisado.";
+"Zkontrolovat seznam" = "Revisar la lista";
+"Žádný recept nevyhovuje" = "Ninguna receta encaja";
+"Co nejím" = "Lo que no como";
+"Žádný recept na snídani neodpovídá tomu, co nejíš. Dej si jednoduché jídlo, nebo uprav seznam." = "Ninguna receta para el desayuno encaja con lo que no comes. Come alimentos sencillos o cambia la lista.";
+"Žádný recept na oběd neodpovídá tomu, co nejíš. Dej si jednoduché jídlo, nebo uprav seznam." = "Ninguna receta para el almuerzo encaja con lo que no comes. Come alimentos sencillos o cambia la lista.";
+"Žádný recept na večeři neodpovídá tomu, co nejíš. Dej si jednoduché jídlo, nebo uprav seznam." = "Ninguna receta para la cena encaja con lo que no comes. Come alimentos sencillos o cambia la lista.";

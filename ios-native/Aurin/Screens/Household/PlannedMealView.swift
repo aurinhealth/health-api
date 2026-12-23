@@ -168,7 +168,7 @@ struct PlannedMealView: View {
                     }
                 }
                 .padding(.horizontal, 16).cardSurface(cornerRadius: 22)
-                LabelNote(mayContain: guide.mayContain ?? [], estimate: true)
+                LabelNote(contains: guide.allergens, mayContain: guide.mayContain ?? [], estimate: true)
             }
             .padding(.top, 30)
             VStack(alignment: .leading, spacing: 10) {
@@ -230,6 +230,7 @@ struct PlannedMealView: View {
                 }
             }
             .padding(.horizontal, 16).cardSurface(cornerRadius: 22)
+            LabelNote(contains: simple.allergens ?? [], mayContain: simple.mayContain ?? [], estimate: true)
         }
         .padding(.top, 30)
         if let steps = simple.steps {

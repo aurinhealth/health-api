@@ -136,14 +136,22 @@ final class MealPlanSettings {
         _ = await save(model, store, ["dietAvoid": Self.json(avoid)])
     }
 
+    /// Done on "I don't eat" after a pause of the health data cleared the list: only this plans recipes again.
+    func confirmAvoid(_ model: AppModel, _ store: MealPlanStore) async {
+        guard store.week?.avoidCheck == true else { return }
+        _ = await save(model, store, ["dietAvoid": Self.json(avoid), "avoidChecked": .bool(true)])
+    }
+
     /// Only this week: the target holds the weight, the goal stays.
     func savePause(_ model: AppModel, _ store: MealPlanStore) async {
         _ = await save(model, store, ["deficitSkipWeek": .string(pausesLoss ? AppModel.monday(of: AppModel.localDate(Date())) : "")])
     }
 
-    /// The end of the setup, or Skip: from now on the plan cooks by days.
-    func finish(_ model: AppModel, _ store: MealPlanStore) async -> Bool {
-        let ok = await save(model, store, ["meals": orderedMeals, "recipeMeals": orderedRecipes, "cookDays": dayList, "dietAvoid": Self.json(avoid)])
+    /// The end of the setup, or Skip: from now on the plan cooks by days. `checked`: the user went through "I don't eat".
+    func finish(_ model: AppModel, _ store: MealPlanStore, checked: Bool) async -> Bool {
+        var changes: JSONObject = ["meals": orderedMeals, "recipeMeals": orderedRecipes, "cookDays": dayList, "dietAvoid": Self.json(avoid)]
+        if checked, store.week?.avoidCheck == true { changes["avoidChecked"] = .bool(true) }
+        let ok = await save(model, store, changes)
         if ok, store.household != nil { _ = try? await model.api.saveHousehold(["cookDays": dayList]) }
         if ok { draft = false }
         return ok

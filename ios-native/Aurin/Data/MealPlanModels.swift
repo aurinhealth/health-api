@@ -74,6 +74,8 @@ struct SimpleMeal: Codable, Equatable, Hashable, Identifiable {
     var minutes: Int? = nil
     var steps: String? = nil
     let foods: [Food]
+    var allergens: [String]? = nil
+    var mayContain: [String]? = nil
     var kcal: Double? = nil
     var carbs: Double? = nil
     var protein: Double? = nil
@@ -137,6 +139,8 @@ struct MealWeek: Decodable, Equatable {
     /// How many Aurin accounts share the plan.
     var household: Int? = nil
     var cooking: CookSetup? = nil
+    /// Pausing the health data cleared "I don't eat": no recipes until the user checks the list.
+    var avoidCheck: Bool? = nil
     let days: [FoodSnapshot]
 
     func day(_ date: String) -> FoodSnapshot? { days.first { $0.date == date } }

@@ -149,6 +149,8 @@ struct FoodSnapshot: Decodable, Equatable {
         var swaps: [PlannedDish]? = nil
         var simple: SimpleMeal? = nil
         var simpleSwaps: [SimpleMeal]? = nil
+        /// A recipe was looked for and none fits what the user doesn't eat.
+        var noRecipe: Bool? = nil
         var id: String { type }
     }
 

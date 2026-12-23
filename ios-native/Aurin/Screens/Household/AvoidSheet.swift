@@ -145,6 +145,8 @@ struct AvoidSheet: View {
     let store: MealPlanStore
     /// Saves; the plan is loaded again before it returns.
     let save: ([String]) async -> Void
+    /// Done, after everything is saved.
+    var done: () async -> Void = {}
     @State private var changed: Int?
     @State private var saving: Task<Void, Never>?
 
@@ -163,7 +165,16 @@ struct AvoidSheet: View {
             }
             .padding(.bottom, 20)
         }
-        .pinnedButton { PrimaryButton(title: L10n.tr("Hotovo")) { dismiss() } }
+        .pinnedButton { PrimaryButton(title: L10n.tr("Hotovo"), action: finish) }
+    }
+
+    private func finish() {
+        let earlier = saving, done = done
+        Task {
+            await earlier?.value
+            await done()
+        }
+        dismiss()
     }
 
     private var dishes: [String: String] {
@@ -180,7 +191,7 @@ struct AvoidSheet: View {
             let before = dishes
             await save(next)
             let after = dishes
-            withMotion { changed = store.week?.cooking?.days == nil ? nil : after.filter { before[$0.key] != nil && before[$0.key] != $0.value }.count }
+            withMotion { changed = store.week?.cooking?.days == nil || store.week?.avoidCheck == true ? nil : after.filter { before[$0.key] != nil && before[$0.key] != $0.value }.count }
         }
     }
 }

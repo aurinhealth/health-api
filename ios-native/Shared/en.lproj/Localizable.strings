@@ -6729,5 +6729,14 @@
 "Souhlasím a pozvat" = "Agree and invite";
 "Souhlasím a připojit se" = "Agree and join";
 "Společná jídla se vyberou podle toho, co nejíte, včetně alergií. Druhý si z nich může domyslet, co nejíš, i když svůj seznam nesdílíš. Souhlas odvoláš odpojením." = "Shared meals are chosen by what each of you doesn't eat, including allergies. The other person may work out what you don't eat from them, even if you don't share your list. Disconnect to withdraw your consent.";
-"Podle značky může obsahovat: %@." = "Depending on the brand, may contain: %@.";
-"Hodnoty jsou odhad." = "Values are estimates.";
+"Obsahuje: %@." = "Contains %@.";
+"Může obsahovat: %@." = "May contain %@.";
+"Výživové hodnoty jsou odhad." = "Nutrition values are estimates.";
+"Zkontroluj, co nejíš" = "Check what you don't eat";
+"Pozastavení zdravotních dat tenhle seznam smazalo. Recepty naplánujeme, až ho zkontroluješ." = "Pausing your health data cleared this list. We'll plan recipes once you've checked it.";
+"Zkontrolovat seznam" = "Check the list";
+"Žádný recept nevyhovuje" = "No recipe fits";
+"Co nejím" = "What I don't eat";
+"Žádný recept na snídani neodpovídá tomu, co nejíš. Dej si jednoduché jídlo, nebo uprav seznam." = "No breakfast recipe fits what you don't eat. Eat simple foods, or change the list.";
+"Žádný recept na oběd neodpovídá tomu, co nejíš. Dej si jednoduché jídlo, nebo uprav seznam." = "No lunch recipe fits what you don't eat. Eat simple foods, or change the list.";
+"Žádný recept na večeři neodpovídá tomu, co nejíš. Dej si jednoduché jídlo, nebo uprav seznam." = "No dinner recipe fits what you don't eat. Eat simple foods, or change the list.";

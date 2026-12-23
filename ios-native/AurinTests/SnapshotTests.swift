@@ -2455,7 +2455,7 @@ final class SnapshotTests: XCTestCase {
         shopping.show(answer, checked: ["oats"], have: ["beans": 190])
 
         func per(_ kcal: Double, _ protein: Double, _ carbs: Double, _ fat: Double) -> CookGuide.Per100 { .init(kcal: kcal, protein: protein, carbs: carbs, fat: fat) }
-        let guide = CookGuide(id: "chicken", title: chicken, servings: 6, carbServings: 2, minutes: 41, mayContain: ["celery", "mustard"], bigger: true, cookedPerServing: .init(dish: 280, carb: 180), ingredients: [
+        let guide = CookGuide(id: "chicken", title: chicken, servings: 6, carbServings: 2, minutes: 41, allergens: ["tree_nuts"], mayContain: ["celery", "mustard"], bigger: true, cookedPerServing: .init(dish: 280, carb: 180), ingredients: [
             .init(id: 0, k: "c", name: "Chicken breast", kind: "protein", grams: 900, exact: 900, per100: per(120, 22.5, 0, 2.6), instead: [.init(k: "t", name: "Turkey breast", per100: per(114, 23.7, 0, 1.5))]),
             .init(id: 1, k: "b", name: "Green beans", kind: "extra", grams: 900, exact: 900, per100: per(31, 1.8, 7, 0.2)),
             .init(id: 2, k: "o", name: "Olive oil", kind: "fat", grams: 60, exact: 60, per100: per(884, 0, 0, 100)),
@@ -2485,6 +2485,15 @@ final class SnapshotTests: XCTestCase {
         let empty = MealPlanStore(people: people, defaults: defaults)
         empty.show(nil, failed: true)
         try screen("household-week-failed") { MealsWeekContent(store: empty, date: .constant(today), today: today, shopping: shopping, session: now).padding(.horizontal, PageGrid.margin) }
+        // The list to check after a pause of the health data, and a dinner no recipe fits.
+        let answers = #"{"start":"2026-10-05","cooking":{"days":[3,6],"moves":{}},"#
+        let unchecked = MealPlanStore(people: people, defaults: defaults)
+        unchecked.show(try decoder.decode(MealWeek.self, from: Data((answers + #""avoidCheck":true,"days":[\#(days)]}"#).utf8)))
+        try screen("household-week-check") { MealsWeekContent(store: unchecked, date: .constant(today), today: today, shopping: shopping, session: now).padding(.horizontal, PageGrid.margin) }
+        let plain = days.replacingOccurrences(of: #""recipe":\#(batch(false)),"swaps":[\#(quick)]"#, with: #""noRecipe":true,"simple":\#(simple("rice", "Rice, eggs and spinach", [("Rice", 90), ("Egg", 120), ("Spinach", 100)], 766))"#)
+        let unmet = MealPlanStore(people: people, defaults: defaults)
+        unmet.show(try decoder.decode(MealWeek.self, from: Data((answers + #""days":[\#(plain)]}"#).utf8)))
+        try screen("household-week-no-recipe", height: 1300) { MealsWeekContent(store: unmet, date: .constant(today), today: today, shopping: shopping, session: now).padding(.horizontal, PageGrid.margin) }
         // The dish.
         try screen("household-dish", height: 2100, window: true) { PlannedMealView(date: today, meal: "dinner", store: store, guide: guide) }
         try screen("household-dish-swap", height: 1500, window: true) { PlannedMealView(date: today, meal: "dinner", preview: DishPreview(date: today, meal: "dinner", dish: week.meal(today, "dinner")?.swaps?.first, replaces: chicken), store: store) }

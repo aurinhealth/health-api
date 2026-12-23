@@ -334,14 +334,17 @@ struct PortionsCard: View {
     }
 }
 
-/// What the recipe can't promise: allergens that depend on the brand, and that the numbers are an estimate.
+/// Under the ingredients: the allergens, the ones some brands add, and that the numbers are an estimate.
 struct LabelNote: View {
+    var contains: [String] = []
     var mayContain: [String] = []
     var estimate = false
 
     private var text: String {
-        let some = mayContain.isEmpty ? nil : L10n.f("Podle značky může obsahovat: %@.", mayContain.map { AvoidFood.name($0).lowercased(with: Fmt.locale) }.joined(separator: ", "))
-        return [some, estimate ? L10n.tr("Hodnoty jsou odhad.") : nil, L10n.tr("Vždy zkontroluj složení na obalu.")].compactMap { $0 }.joined(separator: " ")
+        func line(_ key: String, _ allergens: [String]) -> String? {
+            allergens.isEmpty ? nil : L10n.f(key, allergens.map { AvoidFood.name($0).lowercased(with: Fmt.locale) }.joined(separator: ", "))
+        }
+        return [line("Obsahuje: %@.", contains), line("Může obsahovat: %@.", mayContain), estimate ? L10n.tr("Výživové hodnoty jsou odhad.") : nil, L10n.tr("Vždy zkontroluj složení na obalu.")].compactMap { $0 }.joined(separator: " ")
     }
 
     var body: some View {

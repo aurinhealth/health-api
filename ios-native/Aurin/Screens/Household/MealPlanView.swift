@@ -64,7 +64,7 @@ struct MealPlanView: View {
             case .avoid: AvoidSheet(title: "Nejím", chosen: plan.avoid, store: store) { next in
                 plan.avoid = next
                 await plan.saveAvoid(model, store)
-            }
+            } done: { await plan.confirmAvoid(model, store) }
             case .away: AwaySheet(store: store)
             case .move: MoveCookDaySheet(store: store)
             }
@@ -617,7 +617,7 @@ struct MealPlanSetupView: View {
         }
         .pinnedButton {
             PrimaryButton(title: L10n.tr(step == 1 ? "Pokračovat" : "Ukázat můj týden"), busy: busy) {
-                if step == 1 { withMotion(.snappy) { step = 2 } } else { finish() }
+                if step == 1 { withMotion(.snappy) { step = 2 } } else { finish(checked: true) }
             }
             .disabled(!plan.ready || busy)
         }
@@ -638,7 +638,7 @@ struct MealPlanSetupView: View {
                 HStack {
                     CookChrome(title: step == 1 ? "Zavřít" : "Zpět") { if step == 1 { dismiss() } else { withMotion(.snappy) { step = 1 } } }
                     Spacer()
-                    CookChrome(title: "Přeskočit", action: finish).disabled(!plan.ready || busy)
+                    CookChrome(title: "Přeskočit") { finish(checked: false) }.disabled(!plan.ready || busy)
                 }
             }
             ProgressLine(fraction: Double(step) / 2, color: MealLook.onMint, height: 8)
@@ -676,13 +676,13 @@ struct MealPlanSetupView: View {
         .buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
     }
 
-    private func finish() {
+    private func finish(checked: Bool) {
         guard plan.ready, !busy else { return }
         // "Just me" with people already added: they stay out of the plan.
         if !others { for person in store.people.people { store.people.remove(person) } }
         busy = true
         Task {
-            let ok = await plan.finish(model, store)
+            let ok = await plan.finish(model, store, checked: checked)
             busy = false
             guard ok else { return }
             dismiss()
