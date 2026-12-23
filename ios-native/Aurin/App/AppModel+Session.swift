@@ -254,7 +254,7 @@ extension AppModel {
         // The next account looks for its own kept settings.
         SettingsBackup.forget()
         for key in [Self.displayNameKey, "coach.defaultGhost", "coach.followUpsOn", "coach.stepsOpen",
-                    JournalSwitch.sexKey, JournalSwitch.sexHistoryKey, WorkoutCoachChat.key, MissedPillCard.snoozedKey] { UserDefaults.standard.removeObject(forKey: key) }
+                    JournalSwitch.sexKey, JournalSwitch.sexHistoryKey, WorkoutCoachChat.key, MissedPillCard.snoozedKey, DrinkGoalRule.storageKey] { UserDefaults.standard.removeObject(forKey: key) }
         PendingDrinks.account = nil
     }
 
@@ -396,7 +396,7 @@ extension AppModel {
         // The workout bar and the running workout (its checkpoint) were this
         // account's: the next one on this phone must not see or resume them.
         guard !keepWorkout else { return }
-        UserDefaults.standard.removeObject(forKey: TrainingModeView.spotKey)
+        for key in [TrainingModeView.spotKey, GymPlanned.key] { UserDefaults.standard.removeObject(forKey: key) }
         minimizedGym = nil
         // A workout iOS closed the app in still runs in Apple Health, unknown to this run of the app.
         let closed = LiveWorkout.shared.start == nil
