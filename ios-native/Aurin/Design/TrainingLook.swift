@@ -92,14 +92,15 @@ extension View {
         return padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background {
+                // On the card alone: on the whole view every text and chip in it got a shadow too.
                 shape.fill(TrainingLook.card)
+                    .shadow(color: Color(light: 0x104838, dark: 0x000000, alpha: 0.05, darkAlpha: 0), radius: 8, y: 6)
                 if tinted {
                     shape.fill(LinearGradient(colors: [Color(light: 0x95E8C8, dark: 0x19302E, alpha: 0, darkAlpha: 0), Color(light: 0x95E8C8, dark: 0x19302E, alpha: 0.85, darkAlpha: 0)],
                                               startPoint: .topLeading, endPoint: .bottomTrailing))
                 }
             }
             .overlay(shape.strokeBorder(TrainingLook.cardEdge, lineWidth: 1).allowsHitTesting(false))
-            .shadow(color: Color(light: 0x104838, dark: 0x000000, alpha: 0.05, darkAlpha: 0), radius: 8, y: 6)
     }
 }
 

@@ -1979,7 +1979,13 @@ struct TrainingModeView: View {
             }
         }
         .onAppear { swaps = GymSwaps.list(date) }
-        .sheet(isPresented: $ratingExercises) { GymRatingSheet(date: date, exercises: day.exerciseNames) }
+        .sheet(isPresented: $ratingExercises) {
+            let names = day.exerciseNames
+            GymRatingSheet(date: date, exercises: names, before: catalog.reduce(into: [:]) { out, item in if names.contains(item.name) { out[item.name] = item.liked } },
+                           asksFit: false) { items in
+                for item in items { if let j = catalog.firstIndex(where: { $0.name == item.exercise }) { catalog[j].liked = item.liked } }
+            }
+        }
         // The saved workout in the week's load and the muscles' recovery.
         .task(id: day.finishedAt) {
             guard !model.demo, day.finishedAt != nil else { return }
@@ -2005,7 +2011,7 @@ struct TrainingModeView: View {
         let also = (parts.before(day) + parts.after(day)).filter { part in
             parts.routine(part, day: day).map { routineDone($0, kind: part.kind) } ?? false
         }.map { L10n.tr($0.kind.title) }
-        return WorkoutComplete(kind: kind, score: kind == .planned ? GymScore(day.exercises, planned: planned) : nil,
+        return WorkoutComplete(kind: kind, score: kind == .planned ? GymScore(day.exercises, planned: planned, toFailure: GymPlanned.toFailure(date)) : nil,
                                doneSets: done, plannedSets: max(planned, done), numbers: doneNumbers(day), records: records.map(doneRecord),
                                loads: loads, exercises: doneExercises(day, kind: kind, records: Set(records.map(\.name))), also: also,
                                onRate: { ratingExercises = true }, onExercise: { historyFor = $0 })
@@ -2022,7 +2028,7 @@ struct TrainingModeView: View {
     private func doneKind(_ day: GymDay) -> WorkoutComplete.Kind {
         // Only a history the server gave can say this is the first workout, not a failed load.
         if !model.demo, let kept = GymHistoryCache.load(), !kept.exercises.contains(where: { $0.sessions.contains { $0.date < date } }) { return .first }
-        if !day.exercises.contains(where: { $0.sets.contains { $0.work && !($0.plannedReps ?? "").isEmpty } }) { return .free }
+        if GymPlanned.sets(date) == 0 || !day.exercises.contains(where: { $0.sets.contains { $0.work && !($0.plannedReps ?? "").isEmpty } }) { return .free }
         return day.exercises.contains { $0.doneCount < $0.workCount } ? .early : .planned
     }
 
@@ -2043,7 +2049,7 @@ struct TrainingModeView: View {
     /// "Ready", "Tomorrow", "Fri": when the server expects the muscle rested.
     private func readyText(_ muscle: String) -> String? {
         let today = AppModel.localDate(Date())
-        let dates = (model.muscles?.muscles ?? []).filter { BodyFigure.ids(muscle).contains($0.id) }.compactMap(\.readyDate)
+        let dates = (model.muscles?.muscles ?? []).filter { WorkoutMuscles.ids(muscle).contains($0.id) }.compactMap(\.readyDate)
         // The shoulder has three parts: the one rested last.
         guard let ready = dates.max() else { return nil }
         if ready <= today { return L10n.pick("Odpočatý", "Ready") }
@@ -2887,6 +2893,8 @@ struct TrainingModeView: View {
         var next = day ?? GymDay(date: date, values: [], cancelled: nil)
         next.ensureHeader(date: date)
         if next.startedAt == nil { next.markStarted(Date()) }
+        // Built on the way: its reps are suggestions, not a plan to be rated against.
+        if next.exercises.isEmpty { GymPlanned.save(0, date: date) }
         let suggestion = GymCoach.suggest(name, history: history, before: date, catalog: catalog.first { $0.name == name })
         let allDone = next.exercises.allSatisfy { $0.sets.allSatisfy(\.done) }
         next.appendExercise(name, suggestion: suggestion, sides: sidesFor(name))
@@ -2910,8 +2918,8 @@ struct TrainingModeView: View {
         startTapped = true
         countingDown = false
         // Before the first set: what is taken out on the way still counts as planned.
-        if let day, day.exercises.allSatisfy({ $0.doneCount == 0 }) {
-            GymPlanned.save(day.exercises.reduce(0) { $0 + $1.workCount }, date: date)
+        if let day, day.exercises.allSatisfy({ $0.doneCount == 0 }), GymPlanned.sets(date) != 0 || day.planName?.nilIfBlank != nil {
+            GymPlanned.save(day.exercises.reduce(0) { $0 + $1.workCount }, toFailure: GymScore.toFailure(day.exercises), date: date)
         }
         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
         if !model.demo && !live.running { await live.begin(since: nil, weightKg: model.today?.weight?.latest) }
@@ -2992,6 +3000,7 @@ struct TrainingModeView: View {
         activePart = gym.part
         // What was typed for the set at hand before the workout was hidden.
         if let draft = gym.draft, draft.row == atHand?.row { kg = draft.kg; reps = draft.reps; fieldsFor = day.flatMap(current)?.name }
+        if gym.resumed { restoreSpot() }
         // Each lock-screen tap once, in order (two taps on Série hotová are one).
         var seen: [GymActivityAction] = []
         for action in gym.pending where !seen.contains(action) { seen.append(action) }

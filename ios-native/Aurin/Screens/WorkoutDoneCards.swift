@@ -108,6 +108,15 @@ struct WorkoutHeartCard: View {
 /// The sets each muscle got in a finished gym workout: whole for the
 /// exercise's main muscles and half for those that help.
 enum WorkoutMuscles {
+    /// One row for the back, as one for the shoulders: the figure and the
+    /// recovery know no upper back and lats of their own.
+    static func group(_ muscle: String) -> String { ["upper_back", "lats"].contains(muscle) ? "back" : BodyFigure.choice(muscle) }
+
+    static func label(_ group: String) -> String { group == "back" ? L10n.tr("Záda") : BodyFigure.label(group) }
+
+    /// The muscles of the drawn figure and of the recovery (MuscleFatigue) in a row.
+    static func ids(_ group: String) -> [String] { BodyFigure.ids(group).flatMap(MuscleFatigue.fatigueIds(body:)) }
+
     /// From the done work sets and each exercise's muscles (0–1).
     static func sets(_ exercises: [GymExercise], muscles: [String: [String: Double]]) -> [(muscle: String, sets: Double)] {
         var out: [String: Double] = [:]
@@ -117,7 +126,7 @@ enum WorkoutMuscles {
             var groups: [String: Double] = [:]
             for (muscle, share) in map {
                 let part = share >= BodyMap.primary ? 1 : share >= BodyMap.secondary ? 0.5 : 0
-                let id = BodyFigure.choice(muscle)
+                let id = group(muscle)
                 groups[id] = Swift.max(groups[id] ?? 0, part)
             }
             for (id, part) in groups where part > 0 { out[id, default: 0] += done * part }

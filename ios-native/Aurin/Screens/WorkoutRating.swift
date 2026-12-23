@@ -45,6 +45,11 @@ struct GymRatingSheet: View {
     @Environment(\.dismiss) private var dismiss
     let date: String
     let exercises: [String]
+    /// The thumbs given before.
+    var before: [String: Bool] = [:]
+    /// Off on Workout complete, which asks how it felt itself.
+    var asksFit = true
+    var onSaved: ([(exercise: String, liked: Bool?)]) -> Void = { _ in }
     @State private var liked: [String: Bool] = [:]
     @State private var fit: String?
     @State private var text = ""
@@ -67,8 +72,10 @@ struct GymRatingSheet: View {
                         }
                     }
                 }
-                SectionLabel(text: "Sedělo ti sestavení tréninku?").padding(.top, 8)
-                PlanFitPicker(rating: $fit)
+                if asksFit {
+                    SectionLabel(text: "Sedělo ti sestavení tréninku?").padding(.top, 8)
+                    PlanFitPicker(rating: $fit)
+                }
                 if fit != nil {
                     TextField("Co nesedělo? (nepovinné)", text: $text, axis: .vertical)
                         .lineLimit(2...5)
@@ -77,10 +84,11 @@ struct GymRatingSheet: View {
                 }
                 if let error { Text(error).font(Typo.small).foregroundStyle(Palette.rust) }
                 PrimaryButton(title: L10n.tr(saving ? "Ukládám…" : "Uložit"), busy: saving) { Task { await save() } }
-                    .disabled(saving || (liked.isEmpty && fit == nil))
+                    .disabled(saving || (liked == before && fit == nil))
             }
             .padding(24)
         }
+        .onAppear { liked = before }
         .presentationDetents([.large])
         .presentationBackground(Palette.sheet)
         .interactiveDismissDisabled(saving)
@@ -120,10 +128,10 @@ struct GymRatingSheet: View {
         defer { saving = false }
         do {
             let items: [(exercise: String, liked: Bool?)] = exercises.compactMap { (name: String) -> (exercise: String, liked: Bool?)? in
-                guard let value = liked[name] else { return nil }
-                return (exercise: name, liked: Optional(value))
+                // Taken back too: nil clears it.
+                liked[name] == before[name] ? nil : (exercise: name, liked: liked[name])
             }
-            if !items.isEmpty { try await model.api.rateExercises(items) }
+            if !items.isEmpty { try await model.api.rateExercises(items); onSaved(items) }
             if let fit {
                 let note: String = text.trimmingCharacters(in: .whitespacesAndNewlines)
                 try await model.api.rateWorkout(date: date, sessionId: "gym:" + date, sport: "strength", rating: fit, text: note)

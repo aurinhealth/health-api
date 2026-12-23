@@ -51,6 +51,8 @@ final class GymScoreTests: XCTestCase {
         let light = try XCTUnwrap(GymScore([exercise([set(1, rpe: "6"), set(2, rpe: "6")])]))
         XCTAssertEqual(light.total, 100, "A lighter week by the plan is not worse")
         XCTAssertEqual(light.rir, 4)
+        let planned = try XCTUnwrap(GymScore([exercise([set(1, rpe: "10"), set(2, rpe: "8")])], toFailure: 1))
+        XCTAssertEqual(planned.total, 100, "To failure as planned is not worse")
     }
 
     func testRepRangeAndPoundsRounding() throws {
@@ -79,6 +81,7 @@ final class GymScoreTests: XCTestCase {
         XCTAssertEqual(GymGrade.of(all, known: true, record: false, change: (text: "+2.5 kg", better: true)), .gain("+2.5 kg"))
         XCTAssertEqual(GymGrade.of(all, known: true, record: false, change: (text: "−2.5 kg", better: false)), .onPlan)
         XCTAssertEqual(GymGrade.of(exercise([set(1), set(2, done: false)]), known: true, record: false, change: nil), .sets(1, of: 2))
+        XCTAssertEqual(GymGrade.of(exercise([set(1), set(2, kg: "30")]), known: true, record: false, change: nil), .lighter)
         XCTAssertEqual(GymGrade.of(exercise([set(1), set(2, reps: "6")]), known: true, record: false, change: (text: "+2.5 kg", better: true)), .short(2))
     }
 
@@ -88,5 +91,8 @@ final class GymScoreTests: XCTestCase {
         GymPlanned.save(25, date: "2026-12-22", store: store)
         XCTAssertEqual(GymPlanned.sets("2026-12-22", store: store), 25)
         XCTAssertNil(GymPlanned.sets("2026-12-23", store: store))
+        GymPlanned.save(12, toFailure: 4, date: "2026-12-22", store: store)
+        XCTAssertEqual(GymPlanned.toFailure("2026-12-22", store: store), 4)
+        XCTAssertEqual(GymPlanned.toFailure("2026-12-23", store: store), 0)
     }
 }

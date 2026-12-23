@@ -23,7 +23,7 @@ struct WorkoutComplete: View {
     }
 
     struct Load: Identifiable, Equatable {
-        /// A muscle of BodyFigure ("chest", "shoulders").
+        /// A row of WorkoutMuscles ("chest", "shoulders", "back").
         let muscle: String
         let sets: Double
         /// "Ready", "Tomorrow", "Fri"; nil until the server has it.
@@ -271,13 +271,13 @@ struct WorkoutComplete: View {
 
     /// Each muscle of the figure in the colour of its load.
     private var heat: [String: Color] {
-        loads.reduce(into: [:]) { out, load in for id in BodyFigure.ids(load.muscle) { out[id] = TrainingLook.heat(load.part) } }
+        loads.reduce(into: [:]) { out, load in for id in WorkoutMuscles.ids(load.muscle) { out[id] = TrainingLook.heat(load.part) } }
     }
 
     private func loadRow(_ load: Load) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 6) {
-                Text(verbatim: BodyFigure.label(load.muscle)).font(.subheadline.weight(.bold)).foregroundStyle(TrainingLook.ink)
+                Text(verbatim: WorkoutMuscles.label(load.muscle)).font(.subheadline.weight(.bold)).foregroundStyle(TrainingLook.ink)
                 Spacer(minLength: 4)
                 Text(verbatim: kind == .first ? word(load.part) : load.ready ?? "").font(.footnote).foregroundStyle(TrainingLook.muted)
             }
@@ -343,7 +343,7 @@ struct WorkoutComplete: View {
         let look: (text: Color, back: Color)
         switch grade {
         case .record: look = TrainingLook.record
-        case .short: look = TrainingLook.less
+        case .short, .lighter: look = TrainingLook.less
         case .gain: look = TrainingLook.better
         case .first, .sets, .onPlan: look = TrainingLook.same
         }
@@ -391,6 +391,7 @@ struct WorkoutFeelCard: View {
     @State private var feel: Feel?
     @State private var open = false
     @State private var note = ""
+    @State private var savedNote = ""
     @State private var error: String?
 
     var body: some View {
@@ -416,6 +417,10 @@ struct WorkoutFeelCard: View {
                     .padding(12)
                     .background(TrainingLook.choice, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             }
+            if feel == nil, !trimmed.isEmpty {
+                Text(verbatim: L10n.pick("Vyber ještě, jaké to bylo, ať se poznámka uloží.", "Pick how it felt so the note is saved."))
+                    .font(.footnote).foregroundStyle(TrainingLook.muted)
+            }
             if feel != nil, error == nil {
                 Text(verbatim: L10n.pick("Kouč s tím počítá v dalším tréninku.", "Your coach uses this for the next workout."))
                     .font(.footnote).foregroundStyle(TrainingLook.muted)
@@ -424,7 +429,11 @@ struct WorkoutFeelCard: View {
         }
         .trainingCard()
         .onChange(of: feel) { _, _ in Task { await save() } }
+        // Done tapped with the keyboard still up.
+        .onDisappear { if trimmed != savedNote { Task { await save() } } }
     }
+
+    private var trimmed: String { note.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     private func choice(_ item: Feel) -> some View {
         let on = feel == item
@@ -442,11 +451,12 @@ struct WorkoutFeelCard: View {
 
     private func save() async {
         guard let feel, !model.demo else { return }
-        let extra = note.trimmingCharacters(in: .whitespacesAndNewlines)
+        let extra = trimmed
         // "About right" needs no words beside it.
         let text = [feel == .right ? "" : feel.label, extra].filter { !$0.isEmpty }.joined(separator: ". ")
         do {
             try await model.api.rateWorkout(date: date, sessionId: "gym:" + date, sport: "strength", rating: feel.rating, text: text)
+            savedNote = extra
             error = nil
         } catch {
             self.error = L10n.f("Nepodařilo se uložit: %@", error.localizedDescription)

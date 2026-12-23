@@ -18,8 +18,8 @@ struct GymScore: Equatable {
     let total: Int
 
     /// `planned`: the working sets at the start of the workout (GymPlanned);
-    /// without it the sheet's.
-    init?(_ exercises: [GymExercise], planned: Int? = nil) {
+    /// without it the sheet's. `toFailure`: the sets the plan wanted to failure.
+    init?(_ exercises: [GymExercise], planned: Int? = nil, toFailure: Int = 0) {
         let sets = exercises.flatMap(Self.doneSets)
         guard !sets.isEmpty, exercises.contains(where: { $0.sets.contains { $0.work && !($0.plannedReps ?? "").isEmpty } }) else { return nil }
         let shares = sets.map { set in set.map(Self.share).reduce(0, +) / Double(set.count) }
@@ -32,7 +32,8 @@ struct GymScore: Equatable {
         setsPart = min(1, Double(done) / Double(self.planned))
         targetPart = parts.reduce(0, +) / Double(parts.count)
         if left.count * 2 >= sets.count {
-            effortPart = Double(left.filter { $0 >= 1 }.count) / Double(left.count)
+            // To failure as planned is not worse.
+            effortPart = Double(min(left.count, left.filter { $0 >= 1 }.count + toFailure)) / Double(left.count)
             rir = left.reduce(0, +) / Double(left.count)
         } else {
             effortPart = nil
@@ -61,6 +62,11 @@ struct GymScore: Equatable {
         var numbers: [String] = []
         for set in work where !numbers.contains(set.number) { numbers.append(set.number) }
         return numbers.map { number in work.filter { $0.number == number } }.filter { $0.allSatisfy(\.done) }
+    }
+
+    /// The working sets planned to failure.
+    static func toFailure(_ exercises: [GymExercise]) -> Int {
+        exercises.flatMap(\.sets).filter { $0.work && GymIntensity.letter($0.intensity) == "F" }.count
     }
 
     /// How much of its plan a set reached, at most 1.
@@ -93,6 +99,8 @@ enum GymGrade: Equatable {
     case short(Int)
     /// More than last time: "+2.5 kg".
     case gain(String)
+    /// A set with less weight than planned.
+    case lighter
     case onPlan
 
     static func of(_ exercise: GymExercise, known: Bool, record: Bool, change: (text: String, better: Bool?)?) -> GymGrade {
@@ -105,6 +113,7 @@ enum GymGrade: Equatable {
         }
         if missing > 0 { return .short(missing) }
         if let change, change.better == true { return .gain(change.text) }
+        if exercise.sets.contains(where: { $0.work && $0.done && GymScore.share($0) < 1 }) { return .lighter }
         return .onPlan
     }
 
@@ -115,6 +124,7 @@ enum GymGrade: Equatable {
         case .sets(let done, let all): return L10n.f("%@ z %@ sérií", String(done), String(all))
         case .short(let reps): return String(format: L10n.pick("chybí %@ op.", reps == 1 ? "%@ rep short" : "%@ reps short"), String(reps))
         case .gain(let text): return text
+        case .lighter: return L10n.pick("Lehčí než plán", "Lighter than plan")
         case .onPlan: return L10n.tr("Podle plánu")
         }
     }
@@ -125,12 +135,17 @@ enum GymGrade: Equatable {
 enum GymPlanned {
     private static let key = "gym.planned"
 
-    static func save(_ sets: Int, date: String, store: UserDefaults = .standard) {
-        store.set(["date": date, "sets": String(sets)], forKey: key)
+    /// 0 sets: an empty workout, filled on the way.
+    static func save(_ sets: Int, toFailure: Int = 0, date: String, store: UserDefaults = .standard) {
+        store.set(["date": date, "sets": String(sets), "failure": String(toFailure)], forKey: key)
     }
 
-    static func sets(_ date: String, store: UserDefaults = .standard) -> Int? {
+    static func sets(_ date: String, store: UserDefaults = .standard) -> Int? { value("sets", date, store) }
+
+    static func toFailure(_ date: String, store: UserDefaults = .standard) -> Int { value("failure", date, store) ?? 0 }
+
+    private static func value(_ name: String, _ date: String, _ store: UserDefaults) -> Int? {
         guard let kept = store.dictionary(forKey: key) as? [String: String], kept["date"] == date else { return nil }
-        return kept["sets"].flatMap { Int($0) }
+        return kept[name].flatMap { Int($0) }
     }
 }

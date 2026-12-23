@@ -625,6 +625,8 @@ struct MinimizedGym {
     var activity: GymLiveActivity.Part? = nil
     /// The weight and reps typed for the set at hand, as its fields held them.
     var draft: Draft? = nil
+    /// Made after a launch: the exercise, rest and typed weight are in the spot kept on the phone.
+    var resumed = false
 
     struct Draft: Codable, Equatable {
         let row: Int
@@ -645,7 +647,7 @@ extension MinimizedGym {
     init(resumed day: GymDay, date: String) {
         let index = day.exercises.firstIndex { $0.sets.contains { !$0.done } } ?? 0
         self.init(date: date, title: day.planName?.nilIfBlank ?? L10n.tr("Posilovna"), day: day, index: index, restStart: nil,
-                  restEnd: nil, restTotal: 0, next: day.exercises.indices.contains(index) ? day.exercises[index].name : nil, startTapped: true)
+                  restEnd: nil, restTotal: 0, next: day.exercises.indices.contains(index) ? day.exercises[index].name : nil, startTapped: true, resumed: true)
     }
 }
 

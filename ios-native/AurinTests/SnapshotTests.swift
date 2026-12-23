@@ -1040,7 +1040,7 @@ final class SnapshotTests: XCTestCase {
                       .init(label: "Avg heart rate", value: "121", unit: "bpm"), .init(label: "Calories", value: "375", unit: "kcal")],
             records: kind == .first ? [] : [.init(name: "Bench press", value: "65 kg × 8", was: "62.5 kg × 8"), .init(name: "Lat pulldown", value: "40 kg × 12", was: "35 kg × 12"),
                                             .init(name: "Seated row", value: "45 kg × 10", was: "40 kg × 10")],
-            loads: [.init(muscle: "lats", sets: 8, ready: "Fri"), .init(muscle: "biceps", sets: 5.5, ready: "Thu"), .init(muscle: "shoulders", sets: 4.2, ready: "Wed"),
+            loads: [.init(muscle: "back", sets: 8, ready: "Fri"), .init(muscle: "biceps", sets: 5.5, ready: "Thu"), .init(muscle: "shoulders", sets: 4.2, ready: "Wed"),
                     .init(muscle: "chest", sets: 3.5, ready: "Wed"), .init(muscle: "quads", sets: 3, ready: "Wed"), .init(muscle: "triceps", sets: 1.5, ready: "Tomorrow")],
             exercises: [.init(id: "1", name: "Bench press", grade: kind == .first ? .first : .record, sets: "4 sets of 65 kg × 8", next: "67.5 kg × 8"),
                         .init(id: "2", name: "Bulgarian split squat", grade: kind == .first ? .first : .short(1), sets: "2 sets of 16 kg × 8, 16 kg × 7", next: "16 kg × 8"),
