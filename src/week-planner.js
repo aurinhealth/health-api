@@ -385,14 +385,18 @@ export const HARD_LEG_SETS = 6;
 const HARD_LEGS = /squat|dřep|drep|leg press|leg extension|leg curl|hip thrust|deadlift|mrtv|pendulum|lunge|výpad|vypad|step.?up|good morning/i;
 // One side of a one-sided exercise (gym-sides.js, a row for L and one for P) is half a set.
 export const hardLegSets = sets => Math.round((sets || []).filter(x => HARD_LEGS.test(String(x?.exercise || x?.name || "")) && !(Number(x?.rpe) > 0 && Number(x.rpe) <= 6)).reduce((n, x) => n + (strengthSetOptions(x).side ? .5 : 1), 0));
-export function recoveryWeek({ base, weekLoads = [], hrvDown = false }) {
+export function recoveryWeek({ base, weekLoads = [], hrvDown = false, plan = false }) {
   const loads = (weekLoads || []).map(Number).filter(Number.isFinite);
   if (hrvDown) return { recovery: true, reason: "hrv_trend" };
   if (!(Number(base) >= NOVICE_CTL * 7) || !loads.length) return { recovery: false, reason: null };
   if (loads[0] >= base * 1.25) return { recovery: true, reason: "heavy_last_week" };
   // Three weeks that built fitness, or five without a lighter one: holding it is no reason to rest sooner (Petr 2026-12-23).
   if (loads.length >= 3 && loads.slice(0, 3).every(w => w >= Math.round(base * 1.1))) return { recovery: true, reason: "three_weeks" };
-  if (loads.length >= 5 && loads.slice(0, 5).every(w => w >= base * .85)) return { recovery: true, reason: "five_weeks" };
+  // A lighter week is under 85 % of maintenance, or under 85 % of the week before it: with many sessions at their
+  // shortest it can stay near maintenance, and the next week was called a recovery week again. A training plan
+  // (`plan`) has lighter weeks of its own, and its taper and race need no other.
+  const lighter = (w, i) => w < base * .85 || i < 4 && w < loads[i + 1] * .85;
+  if (!plan && loads.length >= 5 && !loads.slice(0, 5).some(lighter)) return { recovery: true, reason: "five_weeks" };
   return { recovery: false, reason: null };
 }
 // Is the 7-day lnRMSSD average before `weekStart` below the 60-day baseline
@@ -494,7 +498,7 @@ export function weekTargets({ roles = [], ctl = null, lastWeekLoad = 0, weekLoad
   const fitness = Number(ctl) > 0 ? Number(ctl) : null;
   if (!fitness) return { status: "no_fitness", items: [] };
   const base = Math.round(fitness * 7);
-  const rule = recoveryWeek({ base, weekLoads: weekLoads?.length ? weekLoads : [Number(lastWeekLoad) || 0], hrvDown }), recovery = rule.recovery || Boolean(plan?.light);
+  const rule = recoveryWeek({ base, weekLoads: weekLoads?.length ? weekLoads : [Number(lastWeekLoad) || 0], hrvDown, plan: Boolean(plan) }), recovery = rule.recovery || Boolean(plan?.light);
   // +5 % raises CTL by about CTL/120 a week, well under the 5–8 a week Friel
   // (TrainingPeaks) calls sustainable; a ramp already above 8 only holds, and
   // so does a strained athlete (week-check.js strainOf).

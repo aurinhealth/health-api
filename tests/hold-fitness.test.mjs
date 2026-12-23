@@ -18,6 +18,17 @@ test("a lighter week comes after three weeks 10 % above maintenance, or after fi
   assert.deepEqual(weekLoadsBefore(wellness, monday), [210, 210, 210, 210, 210]);
 });
 
+test("the lighter week after five does not come again the next week, and a plan with its own needs none", () => {
+  const rule = (weekLoads, more) => recoveryWeek({ base: 200, weekLoads, ...more }).reason;
+  // The lighter week kept most sessions at their shortest: 180 of 200, a fifth under the week before it.
+  assert.equal(rule([180, 215, 210, 205, 200]), null);
+  assert.equal(rule([210, 205, 180, 215, 200]), null);
+  assert.equal(rule([205, 210, 205, 210, 180]), "five_weeks", "four full weeks after it and one more");
+  assert.equal(rule([210, 205, 200, 190, 200], { plan: true }), null);
+  assert.equal(rule([225, 220, 221], { plan: true }), "three_weeks", "three heavy weeks still call one");
+  assert.equal(rule([260, 200, 200, 200, 200], { plan: true }), "heavy_last_week");
+});
+
 const free = Array.from({ length: 7 }, () => ({ minutes: 120 })), prefs = { days: [], availability: free };
 const item = (d, role, minutes, more = {}) => ({ date: shift(monday, d), sport: "ride", slot: 0, role, minutes, tss: Math.round(minutes * .75), environment: "indoor", ...more });
 const targets = (items, more = {}) => ({ status: "ok", base: 260, committed: 0, recovery: false, items, rideCap: { single: 150 }, ...more });

@@ -12,17 +12,18 @@ const num = v => (v === null || v === undefined || v === "" || !Number.isFinite(
 
 const HIGH = /vo2|anaerob|sprint|tabata|billat|norsk|ronnestad|microburst|\b(30|40)\s*[/-]\s*(15|20|30)\b|\b4\s*[x×]\s*4\b|hill rep|kopc|yasso/;
 // "práh", "prahový", "pod prahem", "na prahu", but not Praha, Prahy or Prahu (the city).
-const MODERATE = /threshold|\bprah(?:ov\w*|em)?\b|\bna prahu\b|ftp\b|sweet.?spot|over.?under|seiler|cruise|torque|double threshold|race pace|zavod|\brace\b|\btest\b|interval|fartlek|\busek/;
-const EASY = /endurance|\bz[12]\b|recovery|regenera|easy|lehk|aerob|rozjet|vyjet|long ride|dlouh/;
+const MODERATE = /threshold|\bprah(?:ov\w*|em)?\b|\bna prahu\b|ftp\b|sweet.?spot|over.?under|seiler|cruise|torque|double threshold|race pace|zavod|\brace\b|\btest\b|interval|fartlek|\bdve stoupani\b|\btwo climbs\b|muscular endurance|silova vytrval/;
+const EASY = /endurance|\bz[12]\b|recovery|regenera|easy|lehk|aerob|rozjet|vyjet|long ride|dlouh|technik|technique|drill|prvni delky|first lengths|orientac|sighting|vytrval/;
 // Tempo makes a session hard, unless it is the tempo part of an endurance one
-// ("Durability – tempo na konci"): that ride counts by its load (isHardSession).
-const TEMPO = /tempo/, ENDURANCE = /endurance|durab|vytrval|\bz2\b|long ride|dlouh/;
+// ("Durability – tempo na konci"): that ride counts by its load (isHardSession). The same for "úseky":
+// "Prahové úseky" are hard, "Endurance se silovými úseky" is an easy ride.
+const TEMPO = /tempo|\busek/, ENDURANCE = /endurance|durab|vytrval|\bz2\b|long ride|dlouh/;
 // "5×6 min", "3x10", "10×1000 m": repeats of work.
 const REPEATS = /\b\d+\s*[x×]\s*\d+/;
 // "Pre-race" and "předzávodní" name the day before a race, not a race: openers
 // ("Předzávodní aktivace", "Aktivace před závodem") are easy unless the rest
 // of the name says otherwise, as in fuel-day.js race().
-const PRE_RACE = /pre-?race|predzavod\w*|pred zavodem/g;
+const PRE_RACE = /pre-?race|predzavod\w*|pred zavodem|race-day warm-?up/g;
 
 // A name: "high" (VO₂max, anaerobic, sprint), "moderate" (threshold, sweet
 // spot, tempo, a race; hills for a run), or null for an easy session.
