@@ -97,6 +97,13 @@ enum Palette {
         typealias Hex = StatusHex
     }
 
+    /// What a value is drawn in, the same in its widget and on its page
+    /// (approved with `app-widgets`, 22 Dec 2026). Only for shapes: text stays ink.
+    enum Data {
+        /// Steps, within the usual range, done, better than usual.
+        static let good = Color(light: 0x17916A, dark: 0x2FA67E)
+    }
+
     /// The one zone palette (Petr 2026-11-15, set B), for heart-rate and power
     /// zones everywhere: settings, the route map, charts and share images.
     /// Z1 grey, Z2 blue, Z3 green, Z4 amber, Z5 red, Z6 purple, Z7 pink.

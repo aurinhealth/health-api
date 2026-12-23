@@ -18,7 +18,7 @@ struct TodaySnapshot: Decodable, Equatable {
     let nutrition: Nutrition
     var plan: [PlanItem]
     let tonight: Tonight?
-    let steps: Steps
+    var steps: Steps
     let weight: Weight?
     /// Today's weather at the week plan's place; nil without a place (or from
     /// an older server).

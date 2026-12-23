@@ -218,7 +218,7 @@ struct RouteScreen: View {
         case .activeEnergy: HealthValuePage(value: .activeEnergy)
         case .zones:
             if let training = model.training { ZonesDetailView(training: training) } else { LoadingScreen { await model.refreshTraining() } }
-        case .steps: HealthValuePage(value: .steps)
+        case .steps: StepsPage()
         case .foodWeek: FoodWeekView()
         case .strain: StrainDetailView()
         case .strainDay(let date): StrainDetailView(date: date)

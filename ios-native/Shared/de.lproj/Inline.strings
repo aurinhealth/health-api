@@ -191,3 +191,31 @@
 "after the swim" = "nach dem Schwimmen";
 "after the gym" = "nach dem Krafttraining";
 "after today’s plan" = "nach dem heutigen Plan";
+
+/* Steps opened */
+"%@ steps" = "%@ Schritte";
+"%@ of %@ steps" = "%@ von %@ Schritten";
+"%@ to go" = "Noch %@";
+"%@ to go." = "Noch %@.";
+"%@%% complete" = "%@ %% geschafft";
+"Best month" = "Bester Monat";
+"By hour" = "Nach Stunden";
+"Daily average" = "Tagesdurchschnitt";
+"Goal reached" = "Ziel erreicht";
+"Last 12 months" = "Letzte 12 Monate";
+"Last 30 days" = "Letzte 30 Tage";
+"Last 7 days" = "Letzte 7 Tage";
+"Most of your steps came from your workout." = "Die meisten Schritte kamen von deinem Training.";
+"Most steps" = "Meiste Schritte";
+"Most steps from %@: %@" = "Meiste Schritte ab %@: %@";
+"Other steps" = "Übrige Schritte";
+"Since midnight" = "Seit Mitternacht";
+"The year did not load." = "Das Jahr konnte nicht geladen werden.";
+"Today by hour" = "Heute nach Stunden";
+"You reached your goal." = "Du hast dein Ziel erreicht.";
+"a day" = "pro Tag";
+"daily average" = "Tagesdurchschnitt";
+"of %@ days" = "von %@ Tagen";
+"of %@ months" = "von %@ Monaten";
+"of 1 day" = "von 1 Tag";
+"of 1 month" = "von 1 Monat";
