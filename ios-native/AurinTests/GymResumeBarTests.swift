@@ -39,6 +39,11 @@ final class GymResumeBarTests: XCTestCase {
         bar.applied = [row]
         XCTAssertEqual(bar.shown(next, exercise)?.kg, offered)
         XCTAssertNotEqual(offered, "100")
+        // A letter picked for the next set does not move its weight, as on the screen.
+        var rated = next
+        rated.intensity = "F"
+        bar.planLetters = [next.row: next.intensity ?? ""]
+        XCTAssertEqual(bar.shown(rated, exercise)?.kg, offered)
         bar.draft = MinimizedGym.Draft(row: next.row, kg: "95", reps: "", machineLb: false)
         XCTAssertEqual(bar.shown(next, exercise)?.kg, "95")
     }

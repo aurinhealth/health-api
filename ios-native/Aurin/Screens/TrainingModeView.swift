@@ -1286,10 +1286,14 @@ struct TrainingModeView: View {
         let machine = WeightStack.machine(stations)
         let stack = machine && WeightStack.uses(exercise.name, stations: stations)
         // Plates are in kilos: a plate-loaded machine in pounds is typed in, a stack is not.
-        guard let usual = usualBar(exercise) ?? (stack || (machine && !lb(exercise.name)) ? .machine : nil) else { return nil }
-        return PlateTarget(id: set.row, exercise: exercise.name, title: set.warmup ? exercise.name : L10n.f("%@, série %@", exercise.name, set.number),
-                           kg: LiftWeight.number(LiftWeight.kgText(shown, machineLb: lb(exercise.name))), usual: usual, stack: machine ? stack : nil,
-                           oneSide: PlateBar.onePeg(exercise.name, stations: stations))
+        let usual: PlateBar? = usualBar(exercise) ?? (stack || (machine && !lb(exercise.name)) ? .machine : nil)
+        let hand = usual == nil && !lb(exercise.name) ? HandWeight.usual(stations) : nil
+        guard usual != nil || hand != nil else { return nil }
+        let name = ExerciseCatalog.shownName(exercise.name)
+        return PlateTarget(id: set.row, exercise: exercise.name, title: set.warmup ? name : L10n.f("%@, série %@", name, set.number),
+                           kg: LiftWeight.number(LiftWeight.kgText(shown, machineLb: lb(exercise.name))), usual: usual ?? PlateBar.none, stack: machine ? stack : nil,
+                           oneSide: PlateBar.onePeg(exercise.name, stations: stations), stations: stations,
+                           hand: hand, rack: hand?.rack(pounds: Units.imperial, own: dumbbells) ?? [])
     }
 
     /// The bar loaded: the set at hand takes the weight, and so do the work
@@ -2847,7 +2851,7 @@ struct TrainingModeView: View {
                                           restEnd: restEnd, restTotal: restTotal, next: current(day)?.name, startTapped: startTapped,
                                           part: activePart, waiting: waiting, activity: activityPart,
                                           draft: atHand.map { MinimizedGym.Draft(row: $0.row, kg: kg, reps: reps, machineLb: atHandPounds) },
-                                          typed: typed, applied: applied,
+                                          typed: typed, applied: applied, planLetters: planLetters,
                                           steps: Dictionary(day.exercises.map { ($0.name, weightStep($0)) }, uniquingKeysWith: { a, _ in a }))
     }
 
@@ -2912,7 +2916,7 @@ struct TrainingModeView: View {
         activePart = gym.part
         // What was typed for the set at hand before the workout was hidden.
         if let draft = gym.draft, draft.row == atHand?.row { kg = draft.kg; reps = draft.reps; fieldsFor = day.flatMap(current)?.name }
-        if gym.resumed { restoreSpot() } else { typed = gym.typed; applied = gym.applied }
+        if gym.resumed { restoreSpot() } else { typed = gym.typed; applied = gym.applied; planLetters = gym.planLetters }
         // Each lock-screen tap once, in order (two taps on Série hotová are one).
         var seen: [GymActivityAction] = []
         for action in gym.pending where !seen.contains(action) { seen.append(action) }
@@ -3281,22 +3285,18 @@ struct TrainingModeView: View {
     /// A letter chosen for a set; D adds a drop set after it.
     private func pickIntensity(_ row: Int, _ letter: String) async {
         guard var next = day else { return }
+        var added: Int?
         if letter == "D" {
-            next.addDrop(after: row)
+            added = next.addDrop(after: row)
         } else if let set = next.exercises.flatMap(\.sets).first(where: { $0.row == row }), !set.drop {
             // The letter of a set still to do rates it; the weight it was
             // given keeps following the plan's letter.
             if !set.done, planLetters[row] == nil { planLetters[row] = GymIntensity.letter(set.intensity) ?? "" }
             next.setIntensity(row: row, letter)
         }
-        // Rows after an added drop set move one down.
-        picked = Set(picked.map { $0 > row && letter == "D" ? $0 + 1 : $0 }).union([row])
-        if letter == "D" {
-            applied = Set(applied.map { $0 > row ? $0 + 1 : $0 })
-            planLetters = Self.moved(planLetters) { $0 > row ? $0 + 1 : $0 }
-            typed.move { $0 > row ? $0 + 1 : $0 }
-            moveRests { $0 > row ? $0 + 1 : $0 }
-        }
+        // The added drop set stands after those the set already has: the rows from it on move one down.
+        if let added { moveState { $0 >= added ? $0 + 1 : $0 } }
+        picked.insert(row)
         let old = day
         await saveDay(next)
         if letter != "D" { refill(from: old) }
@@ -3346,13 +3346,15 @@ struct TrainingModeView: View {
     /// A ticked set back to not done (tapped by mistake).
     private func undo(_ set: GymSet) async {
         guard var next = day else { return }
+        let before = atHand?.row
         next.undo(row: set.row, keepDrops: typed.kg)
         // A weight taken after it was its advice: done again, it is offered again.
         applied.remove(set.row)
         day = next
         restEnd = nil
-        // The set back to do shows its own weight and reps again.
-        if let exercise = next.exercises[safe: index], let upcoming = nextSet(exercise) { prefill(upcoming, in: exercise) }
+        // The set back to do shows its own weight and reps again. Another set
+        // still at hand keeps what was typed for it.
+        if let exercise = next.exercises[safe: index], let upcoming = nextSet(exercise), upcoming.row != before { prefill(upcoming, in: exercise) }
         guard !model.demo else { return }
         do {
             try await model.saveGym(next, date: date)
