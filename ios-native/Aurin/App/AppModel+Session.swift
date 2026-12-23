@@ -184,6 +184,7 @@ extension AppModel {
         notInvited = false
         let defaults = UserDefaults.standard
         if defaults.string(forKey: AvatarStore.emailKey) != nil { defaults.set(true, forKey: Self.accountUncheckedKey) }
+        defaults.set(Date(), forKey: Self.signedInAtKey)
         let account = try? await api.account()
         if let account { checkAccount(account) }
         phase = .signedIn
@@ -212,6 +213,8 @@ extension AppModel {
     /// Signed in, but not yet known whether to the account this phone kept things
     /// for (GET /app/api/me failed): its waiting writes and Apple Health wait.
     nonisolated static let accountUncheckedKey = "accountUnchecked"
+    /// When someone last signed in here: a workout begun since is theirs (checkAccount).
+    nonisolated static let signedInAtKey = "signedInAt"
     nonisolated static var accountUnconfirmed: Bool { UserDefaults.standard.bool(forKey: accountUncheckedKey) }
 
     /// The one place that decides about what the last account left on this
@@ -227,22 +230,31 @@ extension AppModel {
         AccountCaches.forget()
         AccountFiles.removeTemporary()
         clearScreens()
-        forgetOwner()
+        // Confirmed only later: the one signed in may already be training.
+        let begun = LiveWorkout.shared.start ?? LiveWorkout.Checkpoint.load()?.start
+        let since = defaults.object(forKey: Self.signedInAtKey) as? Date
+        forgetOwner(keepWorkout: Self.workoutIsNew(begun: begun, signedIn: since))
+    }
+
+    nonisolated static func workoutIsNew(begun: Date?, signedIn: Date?) -> Bool {
+        guard let begun, let signedIn else { return false }
+        return begun > signedIn
     }
 
     /// What the next account on this phone must not find, send or resume:
     /// signing out and signing in as someone else after an expired session.
-    private func forgetOwner() {
+    private func forgetOwner(keepWorkout: Bool = false) {
         // Waiting writes belong to this account; the next one must not send them.
         writes.clear()
         // Apple Health was allowed for this account, not the next one.
         AppleHealth.shared.pause()
         forgetAccountData()
         forgetAlarmAndCalendar()
-        forgetGymDay()
+        forgetGymDay(keepWorkout: keepWorkout)
         // The next account looks for its own kept settings.
         SettingsBackup.forget()
-        for key in [Self.displayNameKey, "coach.defaultGhost", "coach.followUpsOn", "coach.stepsOpen"] { UserDefaults.standard.removeObject(forKey: key) }
+        for key in [Self.displayNameKey, "coach.defaultGhost", "coach.followUpsOn", "coach.stepsOpen",
+                    JournalSwitch.sexKey, JournalSwitch.sexHistoryKey, WorkoutCoachChat.key, MissedPillCard.snoozedKey] { UserDefaults.standard.removeObject(forKey: key) }
         PendingDrinks.account = nil
     }
 
@@ -323,7 +335,11 @@ extension AppModel {
     /// (AppleHealth.ownerKey): it stops here and the sign-in there resumes it.
     func switchServer(to choice: ServerChoice) async {
         guard !demo, choice != ServerChoice.current else { return }
-        if phase == .signedIn { await PushRegistration.unregister(api: api) }
+        if phase == .signedIn {
+            await PushRegistration.unregister(api: api)
+            // As in logout(): another account on the other server forgets them here.
+            await SettingsBackup.send(api: api)
+        }
         ServerChoice.current = choice
         AppleHealth.shared.serverChanged()
         clearLocal(expired: true)
@@ -368,13 +384,21 @@ extension AppModel {
     /// the swaps, the day's parts and cardio showed the Live account's workout
     /// on staging (636 check). Not on an expired session: the same account
     /// signs in again mid-workout.
-    private func forgetGymDay() {
+    private func forgetGymDay(keepWorkout: Bool = false) {
         GymKeptProposal.clear()
-        for key in ["gym.swaps", TrainingModeView.spotKey, GymDayParts.storageKey, StretchingCard.doneKey, GymCardioLog.storageKey, GeoPlace.recentKey] { UserDefaults.standard.removeObject(forKey: key) }
+        for key in ["gym.swaps", GymDayParts.storageKey, StretchingCard.doneKey, GymCardioLog.storageKey, GeoPlace.recentKey] { UserDefaults.standard.removeObject(forKey: key) }
         // The workout bar and the running workout (its checkpoint) were this
         // account's: the next one on this phone must not see or resume them.
+        guard !keepWorkout else { return }
+        UserDefaults.standard.removeObject(forKey: TrainingModeView.spotKey)
         minimizedGym = nil
+        // A workout iOS closed the app in still runs in Apple Health, unknown to this run of the app.
+        let closed = LiveWorkout.shared.start == nil
         LiveWorkout.shared.reset()
+        if closed { LiveWorkout.shared.endOrphanedSession() }
+        // Its exercises and weights leave the lock screen as well.
+        GymActivityInbox.handler = nil
+        GymLiveActivity.end(all: true)
     }
 
     private func clearLocal(expired: Bool) {
