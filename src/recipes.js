@@ -272,7 +272,7 @@ export async function handleRecipesApi(request, env, url, session = {}) {
     if (ids) found = ids.map(id => index.byId.get(id)).filter(Boolean);
     const page = found.slice(from, from + limit), avoid = await dietAvoid(env.DB, env.USER_ID);
     // A recipe with something from "I don't eat" says so (it is never suggested, but the library shows it).
-    const shown = r => { const hits = avoidHits(index, r, avoid); return { ...row(r), ...plateOf(index, r.id), ...(hits.length ? { avoid: hits } : {}) }; };
+    const shown = r => { const hits = avoidHits(index, r, avoid); return { ...row(r), ...plateOf(index, r.id), ...(r.carbSide && !r.onePot ? { freshSide: true } : {}), ...(hits.length ? { avoid: hits } : {}) }; };
     return json({ status: 'ok', version: index.version, total: found.length, recipes: page.map(shown), next: from + limit < found.length ? String(from + limit) : null });
   }
   // The steps for cooking this many servings (cook-guide.js).
