@@ -1506,7 +1506,6 @@ struct LibraryWorkoutSheet: View {
     /// The coach's version taken with Use this version (LibraryCoachEdit); nil: the original.
     @State private var changed: LibraryWorkout?
     @State private var coach = false
-    @State private var consent = false
     private var workout: LibraryWorkout { changed ?? original }
 
     init(workout: LibraryWorkout, sport: String, indoor: Bool, start: Date? = nil) {
@@ -1523,7 +1522,7 @@ struct LibraryWorkoutSheet: View {
                     Text(verbatim: LibraryWorkoutCard.shownName(workout.name)).font(Typo.heading(28, relativeTo: .title2)).foregroundStyle(Palette.ink)
                     Spacer()
                     // The coach changes this ride or run in your own words (rides and runs only).
-                    if sport != "swim" && !model.demo { CoachEntryButton(size: 44) { askCoach() } }
+                    if sport != "swim" && !model.demo { CoachEntryButton(size: 44) { coach = true } }
                     Button("Zavřít") { dismiss() }.font(.subheadline).foregroundStyle(Palette.muted)
                 }
                 HStack(spacing: 18) {
@@ -1601,12 +1600,6 @@ struct LibraryWorkoutSheet: View {
                 withMotion(.snappy) { changed = new; done = false; kept = false }
             }
         }
-        .sheet(isPresented: $consent) { AIConsentAsk { coach = true } }
-    }
-
-    /// With the AI turned off the consent first; Pro is checked by the server on the first ask.
-    private func askCoach() {
-        if model.aiOff { consent = true } else { coach = true }
     }
 
     /// The workout among the athlete's own, to change its sections or share it.

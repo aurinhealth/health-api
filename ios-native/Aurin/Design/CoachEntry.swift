@@ -8,9 +8,9 @@ import TipKit
 /// button. Never at the bottom, never beside or above a button of the page.
 /// Not on Settings, Weather and the add flows.
 ///
-/// With the AI turned off by its consent (AppModel.aiOff) a tap asks for the
-/// consent, it never opens a chat that answers with an error. Without Aurin Pro
-/// the chat shows the paywall as before.
+/// The chat opens for everyone, also with the AI off or without Aurin Pro: its
+/// questions answered from data need neither. The first question for the AI
+/// shows the Pro offer, then the AI consent (CoachView.send), never an error.
 struct CoachEntry: View {
     /// What the coach is asked about; nil asks about the screen's day.
     var subject: CoachSubject? = nil
@@ -28,7 +28,6 @@ struct CoachEntry: View {
     /// Optional: screen renders in the tests draw pages without the app.
     @Environment(AppModel.self) private var model: AppModel?
     @State private var open = false
-    @State private var consent = false
 
     var body: some View {
         HStack(spacing: 0) {
@@ -63,12 +62,11 @@ struct CoachEntry: View {
         .chromeShadow(0.08, radius: 6, y: 2)
         .fixedSize()
         .sheet(isPresented: $open) { CoachEntry.chat(subject: subject, view: view, date: model?.selectedDate) }
-        .sheet(isPresented: $consent) { AIConsentAsk { open = true } }
     }
 
     private func tap() {
         CoachEntryTip().invalidate(reason: .actionPerformed)
-        if let model, model.aiOff && !model.demo { consent = true } else { open = true }
+        open = true
     }
 
     /// The chat about the subject, or about the day.
