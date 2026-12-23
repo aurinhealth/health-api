@@ -35,7 +35,7 @@ function setup(profiles = {}) {
   core.sqlite.exec(sql('../staging/schema.sql'));
   core.sqlite.exec(sql('../migrations/0013_cookbook_and_consents.sql'));
   core.sqlite.exec(sql('../migrations/0043_households.sql'));
-  const b = build(['d1', 'd2', 'd3', 'd4', 'd5', 'd6'].map(id => dish(id)).concat(dish('milky', { allergens: ['milk'] })));
+  const b = build(['d1', 'd2', 'd3', 'd4', 'd5', 'd6'].map(id => dish(id)).concat(dish('milky', { allergens: ['milk'], check_label: ['milk', 'celery'] })));
   assert.deepEqual(b.problems, []);
   const files = { 'recipes/current.json': JSON.stringify({ format: 1, version: b.version }), [`recipes/${b.version}/index.json`]: JSON.stringify(b.index), [`recipes/${b.version}/details.txt`]: b.details };
   const FOOD_CATALOG_R2 = { async get(key, opts) {
@@ -135,6 +135,9 @@ test('cooking steps: amounts for these servings, the side for tonight, timers an
   assert.deepEqual(guide.steps[1].heat, { celsius: 74, place: 'thickest' });
   assert.deepEqual([guide.steps[1].timers[0].seconds, guide.steps[1].timers[0].until], [300, 360]);
   assert.ok(chicken.instead.length > 0 && chicken.instead.every(x => x.k !== chicken.k && x.per100.kcal > 0));
+  // An allergen the brand decides about is named, once.
+  const milky = (await call(env(10), 'GET', '/app/api/recipes/milky/cook?servings=1')).body.guide;
+  assert.deepEqual([milky.allergens, milky.mayContain, body.guide.mayContain], [['milk'], ['celery'], []]);
   const vegan = await call({ ...env(20) }, 'GET', '/app/api/recipes/d1/cook?servings=1', null, { headers: { 'X-Food-Avoid': 'soy' } });
   assert.ok(vegan.body.guide.ingredients[0].instead.every(x => !/tofu/i.test(x.name)));
   const cs = await call(env(10), 'GET', '/app/api/recipes/d1/cook?servings=2', null, { lang: 'cs' });
