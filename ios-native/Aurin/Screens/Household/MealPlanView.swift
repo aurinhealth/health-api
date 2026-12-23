@@ -283,6 +283,7 @@ struct PersonView: View {
     @State var person: HouseholdPerson? = nil
     var partner: SharedHousehold.Partner? = nil
     @State private var avoiding = false
+    @State private var consenting = false
     @State private var removing = false
     @State private var link: URL?
     @State private var busy = false
@@ -322,6 +323,7 @@ struct PersonView: View {
                 }
             }
         }
+        .householdConsent("Souhlasím a pozvat", isPresented: $consenting, agree: invite)
     }
 
     private func change(_ body: (inout HouseholdPerson) -> Void) {
@@ -365,7 +367,7 @@ struct PersonView: View {
             if partner == nil {
                 Group {
                     if let link { ShareLink(item: link) { SettingsRow(title: L10n.tr("Poslat pozvánku"), subtitle: L10n.tr("Odkaz platí jen pro jednoho člověka.")) } } else {
-                        Button(action: invite) {
+                        Button { consenting = true } label: {
                             SettingsRow(title: L10n.tr("Má Aurin"), subtitle: L10n.tr("Porce se bude řídit vlastním cílem."), value: L10n.tr("Pozvat"))
                         }
                         .disabled(busy || model.demo || store.household != nil)
@@ -696,6 +698,7 @@ struct HouseholdInviteView: View {
     var store: MealPlanStore = .shared
     @State var preview: InvitePreview?
     @State private var shareAvoid = false
+    @State private var consenting = false
     @State private var busy = false
     @State private var problem: String?
 
@@ -714,7 +717,7 @@ struct HouseholdInviteView: View {
                         line("Budete mít společná jídla a nákupní seznam. Tvoje porce se řídí tvým cílem.")
                         SettingsToggle(title: L10n.tr("Sdílet, co nejím"), subtitle: L10n.tr("Aby se plánovala jen jídla pro oba."), isOn: $shareAvoid).cardSurface(cornerRadius: 22)
                         line("Sdílí se jen jídlo a obě porce. Tep, spánek a váha zůstanou soukromé.")
-                        PrimaryButton(title: L10n.tr("Připojit se"), busy: busy, action: join).disabled(busy || model.demo)
+                        PrimaryButton(title: L10n.tr("Připojit se"), busy: busy) { consenting = true }.disabled(busy || model.demo)
                     }
                 } else if problem == nil {
                     ProgressView().frame(maxWidth: .infinity).padding(.top, 80)
@@ -726,6 +729,7 @@ struct HouseholdInviteView: View {
             guard preview == nil else { return }
             do { preview = try await model.api.householdInvite(token) } catch { problem = error.localizedDescription }
         }
+        .householdConsent("Souhlasím a připojit se", isPresented: $consenting, agree: join)
     }
 
     private func line(_ key: String) -> some View {

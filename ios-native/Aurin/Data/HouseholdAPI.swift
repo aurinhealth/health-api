@@ -62,9 +62,11 @@ struct ShoppingTicks: Decodable, Equatable {
 extension APIClient {
     func household() async throws -> HouseholdAnswer { try await get("/app/api/household") }
 
+    /// Call only after the consent (householdConsent), also for acceptHousehold.
     func inviteToHousehold(name: String?) async throws -> URL {
         struct Response: Decodable { let url: String }
-        let body: JSONObject = name.map { ["name": .string($0)] } ?? [:]
+        var body: JSONObject = ["avoidConsent": .bool(true)]
+        if let name { body["name"] = .string(name) }
         let response: Response = try await send("/app/api/household/invite", method: "POST", body: body)
         guard let url = URL(string: response.url) else { throw APIError.message(L10n.tr("Pozvánku se nepodařilo vytvořit.")) }
         return url
@@ -75,7 +77,7 @@ extension APIClient {
     }
 
     func acceptHousehold(_ token: String, name: String?, shareAvoid: Bool) async throws -> HouseholdAnswer {
-        var body: JSONObject = ["token": .string(token), "shareAvoid": .bool(shareAvoid)]
+        var body: JSONObject = ["token": .string(token), "shareAvoid": .bool(shareAvoid), "avoidConsent": .bool(true)]
         if let name { body["name"] = .string(name) }
         return try await send("/app/api/household/accept", method: "POST", body: body)
     }
