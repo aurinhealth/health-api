@@ -60,7 +60,9 @@ final class ApprovedWidgetTests: XCTestCase {
 
     func testPictures() throws {
         try OpenedPictures.render("approved-widgets") { widgets }
-        try OpenedPictures.render("approved-widgets-ax5", typeSize: .accessibility5) { widgets }
+        // The largest sizes the board draws (PanelWidgetView): small widgets, then the others.
+        try OpenedPictures.render("approved-widgets-largest-small", typeSize: .denseCap) { widgets }
+        try OpenedPictures.render("approved-widgets-largest", typeSize: .screenCap) { widgets }
         try OpenedPictures.render("sleep-debt") { debt }
         try OpenedPictures.render("sleep-debt-ax5", typeSize: .accessibility5) { debt }
         try OpenedPictures.render("sleep-opened") {
