@@ -96,6 +96,8 @@ final class AppModel {
     static let foodDaysAhead = 14
     /// The chosen day lies after today (Food only).
     var showsFutureDay: Bool { selectedDate.map { $0 > Self.localDate(Date()) } ?? false }
+    /// A day gone by has changed since the week was asked for (WeekTarget.swift).
+    @ObservationIgnored var weekBehind = false
     /// Stav sportovce on Today (active, sick, injured, on a break).
     var athleteStatus: AthleteStatus? {
         didSet { if athleteStatus != oldValue { WatchBridge.shared.update(status: athleteStatus) } }
@@ -151,6 +153,8 @@ final class AppModel {
     var writesToday = false
     /// The day chosen on the day pill of an add flow (DayPill), until that flow closes.
     var addDay: String?
+    /// The open day of Food → Week (WeekDaySheet), so its sent writes stay drawn too.
+    @ObservationIgnored weak var daySheet: PatchedScreen<FoodSnapshot>?
     /// The day food and drinks are written to.
     var writeDay: String { addDay ?? (writesToday ? Self.localDate(Date()) : shownDay) }
     /// The open tab and each tab's navigation stack, so cards, widgets and

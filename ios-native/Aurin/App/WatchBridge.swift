@@ -186,10 +186,9 @@ final class WatchBridge: NSObject {
 
     /// Food → Drinks: the favourite drinks in their usual glasses, for the watch.
     static func watchDrinks() -> [WatchSnapshot.Drink] {
-        let favorites = UserDefaults.standard.string(forKey: DrinkPrefs.favoritesKey) ?? DrinkPrefs.defaultFavorites
-        return DrinkPrefs.presets(favorites: DrinkPrefs.list(favorites)).compactMap { preset in
+        DrinkPrefs.shelf().compactMap { preset in
             guard let kind = DrinkKind.find(preset.kind) else { return nil }
-            return WatchSnapshot.Drink(kind: preset.kind, ml: preset.ml, name: L10n.tr(kind.label), symbol: kind.symbol, factor: kind.factor)
+            return WatchSnapshot.Drink(kind: preset.kind, ml: preset.ml, name: L10n.tr(preset.label), symbol: kind.symbol, factor: kind.factor)
         }
     }
 
@@ -272,6 +271,7 @@ final class WatchBridge: NSObject {
         return WatchSession(server: server, name: cookie.name, value: cookie.value,
                             expires: api.baseURL.host().flatMap(SessionKeychain.expires) ?? cookie.expiresDate,
                             apiLevel: APIClient.apiLevel, language: L10n.watchLanguage, imperial: Units.imperial,
+                            foodWeek: WeekTarget.header(),
                             account: Outbox.account)
     }
 

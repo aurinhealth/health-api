@@ -339,6 +339,8 @@ struct TodaySnapshot: Decodable, Equatable {
         let carbs: Macro
         let fat: Macro
         let water: Water
+        /// What Food → Week adds to the day's own target, already in `target`.
+        var weekChange: FoodSnapshot.WeekChange? = nil
     }
 
     struct PlanItem: Decodable, Equatable, Identifiable {

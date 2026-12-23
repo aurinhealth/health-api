@@ -22,11 +22,48 @@ struct FoodWeek: Decodable, Equatable {
     var todayLeft: Double? = nil
     /// Days gone by with nothing logged: left out of what is left, not eaten back.
     var unlogged: Int? = nil
+    /// A part of a day could not be read: its numbers change no target.
+    var incomplete: Bool? = nil
+    var days: [Day]? = nil
+
+    /// One day of Food → Week (weekDay in src/app-food-week.js).
+    struct Day: Decodable, Equatable {
+        let date: String
+        var target: Double? = nil
+        /// Nil on a day ahead and on one gone by with nothing logged.
+        var eaten: Double? = nil
+        /// The least a day should have; the week never cuts under it.
+        var minimum: Double? = nil
+        var macros: Macros? = nil
+        var water: Water? = nil
+        var workouts: [Workout]? = nil
+
+        struct Macros: Decodable, Equatable {
+            let carbs: FoodSnapshot.Amount
+            let protein: FoodSnapshot.Amount
+            let fat: FoodSnapshot.Amount
+        }
+
+        struct Water: Decodable, Equatable {
+            let ml: Double
+            let target: Double
+        }
+
+        /// kcal: the part of what it burns that the day's target counts.
+        struct Workout: Decodable, Equatable {
+            /// "done" or "planned"
+            let kind: String
+            var type: String? = nil
+            var name: String? = nil
+            var minutes: Double? = nil
+            var kcal: Double? = nil
+        }
+    }
 }
 
 extension APIClient {
-    func foodWeek(date: String? = nil) async throws -> FoodWeek {
-        try await get("/app/api/food/week" + (date.map { "?date=" + $0 } ?? ""))
+    func foodWeek(date: String? = nil, cacheKey: String? = nil) async throws -> FoodWeek {
+        try await get("/app/api/food/week" + (date.map { "?date=" + $0 } ?? ""), cacheKey: cacheKey)
     }
 }
 
@@ -43,6 +80,7 @@ struct FoodWeekWidget: View {
     @State private var loadedFor: String?
     /// "Try again" bumps it, so the retry runs in the card's own task.
     @State private var attempt = 0
+    @AppStorage(WeekDayAnswers.key) private var answers = ""
 
     /// The week of the day on screen (Jídlo can show another day).
     private var date: String? { page.map(\.selectedDate) ?? model.selectedDate }
@@ -59,15 +97,14 @@ struct FoodWeekWidget: View {
                 }
             }
             .padding(.horizontal, 4)
-            // The card opens the Calories detail, its days against their targets
-            // (611 point 6: every card on Food has its detail).
-            if let food = model.food, week?.target != nil {
-                NavigationLink { CaloriesDetailView(food: food) } label: { card(week) }
+            // The card opens the week (611 point 6: every card on Food has its detail).
+            if week?.target != nil {
+                NavigationLink(value: AppRoute.foodWeek) { card(week) }
                     .buttonStyle(.plain)
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel(L10n.tr("Týdenní kalorie") + ", " + L10n.f("Snězeno %@ z %@ kcal", Fmt.int(week?.eaten), Fmt.int(week?.target)))
                     .accessibilityAddTraits(.isButton)
-                    .accessibilityHint(L10n.tr("Otevře kalorie po dnech"))
+                    .accessibilityHint(L10n.tr("Otevře týden po dnech"))
             } else {
                 card(week)
             }
@@ -107,10 +144,8 @@ struct FoodWeekWidget: View {
             Text(L10n.f("z %@ kcal snědeno", Fmt.int(target))).font(Typo.caption).foregroundStyle(Palette.muted).lineLimit(1)
                 .minimumScaleFactor(0.8).layoutPriority(1)
             Spacer(minLength: 0)
-            if model.food != nil {
-                Image(systemName: "chevron.right").scaledFont(12, weight: .semibold, cap: .denseCap).foregroundStyle(Palette.muted)
-                    .accessibilityHidden(true)
-            }
+            Image(systemName: "chevron.right").scaledFont(12, weight: .semibold, cap: .denseCap).foregroundStyle(Palette.muted)
+                .accessibilityHidden(true)
         }
         WeekCaloriesBar(base: week.base ?? target, exercise: week.exercise ?? 0, eaten: week.eaten, byToday: week.byToday)
         LazyVGrid(columns: [GridItem(.flexible(), alignment: .leading), GridItem(.flexible(), alignment: .leading)], alignment: .leading, spacing: 10) {
@@ -141,6 +176,12 @@ struct FoodWeekWidget: View {
     private func footer(_ week: FoodWeek) -> Text {
         if let over = week.over, over > 0 {
             return Text(L10n.f("O %@ kcal víc", Fmt.int(over))).foregroundColor(Palette.red) + Text(verbatim: " " + L10n.tr("než cíl týdne"))
+        }
+        // The same rest as on the week's own page.
+        if let page = WeekPage(week, answers: answers, today: model.demo ? nil : AppModel.localDate(Date())), !page.balance.closed {
+            let rest = Text(L10n.f("Na zbytek týdne zbývá %@ kcal", Fmt.int(page.balance.leftThisWeek))).foregroundColor(Palette.ink)
+            let out = page.balance.leftOut.count
+            return out > 0 ? rest + Text(verbatim: "\n" + L10n.plural("%lld dnů se nepočítá.", out)) : rest
         }
         var left = Text(L10n.f("Na zbytek týdne zbývá %@ kcal", Fmt.int(week.left ?? 0))).foregroundColor(Palette.ink)
         if let perDay = week.perDay {

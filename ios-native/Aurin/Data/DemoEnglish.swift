@@ -134,6 +134,7 @@ extension DemoData {
         "Odpolední svačina": "Afternoon snack",
         "Večeře": "Dinner",
         "Ovesná kaše s jogurtem": "Oatmeal with yogurt",
+        "Losos s bramborem": "Salmon with potatoes",
         "Banán": "Banana",
         "Rýže s kuřecím masem": "Chicken with rice",
         "Řecký jogurt bílý": "Plain Greek yogurt",

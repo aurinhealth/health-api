@@ -14,9 +14,9 @@ extension AppModel {
 
     /// A drink from the "+" card: logged as addDrink does, and the local id its
     /// Undo hands to deleteDrink (nil in the demo).
-    func addDrinkForUndo(ml: Int, kind: String) -> Int? {
+    func addDrinkForUndo(ml: Int, kind: String, day: String? = nil) -> Int? {
         guard !demo else { return nil }
-        let item = Self.drinkItem(ml: ml, kind: kind, date: writeDay)
+        let item = Self.drinkItem(ml: ml, kind: kind, date: day ?? writeDay)
         logDrink(item)
         return item.overlay?.id
     }
@@ -75,8 +75,11 @@ extension AppModel {
         writes.changed = { [weak self] in self?.applyOutbox() }
         writes.connection = { [weak self] lost in self?.offline = lost }
         writes.settled = { [weak self] id, overlay in
+            // Food of a day gone by moves the rest of its week.
+            if AppModel.changesWeek(overlay) { self?.weekBehind = true }
             self?.foodScreen.settle(id, overlay)
             self?.todayScreen.settle(id, overlay)
+            self?.daySheet?.settle(id, overlay)
         }
         writes.sent = { [weak self] today in await self?.reloadAfterWrites(today: today) }
     }
@@ -119,6 +122,7 @@ extension AppModel {
             if health != nil { group.addTask { await self.refreshHealth() } }
             if today { group.addTask { await self.reloadToday() } }
         }
+        if weekBehind { await followWeek() }
     }
 
     /// A food logged on this phone (a negative id): its id on the server once it
@@ -349,7 +353,7 @@ extension AppModel {
     }
 
     @discardableResult
-    func deleteDrink(id: Int) async -> Bool {
+    func deleteDrink(id: Int, day: String? = nil, known: DrinkPreset? = nil) async -> Bool {
         guard !demo else { return true }
         DrinkGoalShow.shared.undone(id)
         var id = id
@@ -359,7 +363,8 @@ extension AppModel {
         }
         let old = food?.water.drinks?.first { $0.id == id }
         let item = OutboxItem(path: "/app/api/fluids?id=\(id)", method: "DELETE", body: OutboxItem.json(JSONObject()), label: L10n.tr("Pití"),
-                              overlay: OutboxOverlay(kind: .removeDrink, date: food?.date ?? Self.localDate(Date()), id: id, ml: old?.ml, drink: old?.kind))
+                              overlay: OutboxOverlay(kind: .removeDrink, date: day ?? food?.date ?? Self.localDate(Date()), id: id,
+                                                     ml: known.map { Double($0.ml) } ?? old?.ml, drink: known?.kind ?? old?.kind))
         write(item)
         return true
     }
@@ -413,15 +418,16 @@ extension AppModel {
 
     /// true when it was deleted (or waits for signal).
     /// `day`: the day it was logged to, when not the one shown (the day pill's Undo).
+    /// `known`: the food itself when that day is not the one Food shows (Food → Week).
     @discardableResult
-    func deleteFood(id: Int, day: String? = nil) async -> Bool {
+    func deleteFood(id: Int, day: String? = nil, known: FoodSnapshot.Entry? = nil) async -> Bool {
         guard !demo else { return true }
         var id = id
         if id < 0 {
             guard let sent = await writes.serverId(of: id) else { writes.dropWaiting(localId: id); return true }
             id = sent
         }
-        let entry = food?.meals.flatMap(\.entries).first { $0.id == id }
+        let entry = known ?? food?.meals.flatMap(\.entries).first { $0.id == id }
         let item = OutboxItem(path: "/app/api/food/entry", method: "DELETE", body: OutboxItem.json(["id": JSONValue.number(Double(id))]),
                               label: entry?.name ?? L10n.tr("Jídlo"),
                               overlay: OutboxOverlay(kind: .removeFood, date: day ?? food?.date ?? Self.localDate(Date()), id: id,

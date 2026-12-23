@@ -16,8 +16,17 @@ struct FoodHero: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(verbatim: Self.eatenLabel(date: food.date, today: AppModel.localDate(Date())))
-                .font(Typo.body).foregroundStyle(Palette.muted)
+            HStack {
+                Text(verbatim: Self.eatenLabel(date: food.date, today: AppModel.localDate(Date())))
+                    .font(Typo.body).foregroundStyle(Palette.muted)
+                Spacer(minLength: 8)
+                // The week the day belongs to (food-week in design/schvalene.md).
+                if linked {
+                    NavigationLink(value: AppRoute.foodWeek) { Text("Týden").linkPill() }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("food.week")
+                }
+            }
             HStack(alignment: .lastTextBaseline, spacing: 14) {
                 Text(verbatim: Fmt.int(eaten)).font(Typo.number(104)).lineLimit(1).minimumScaleFactor(0.5).foregroundStyle(Palette.ink)
                 if let target = food.target, target > 0 {
@@ -76,7 +85,7 @@ struct FoodHero: View {
     private func parts(_ target: Double) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             FoodTargetBar(eaten: eaten, target: target, parts: food.targetParts)
-            TargetPartsRow(parts: food.targetParts, target: target, more: linked)
+            TargetPartsRow(parts: food.targetParts, target: target, week: food.weekChange?.kcal ?? 0, more: linked)
         }
         .contentShape(Rectangle())
     }

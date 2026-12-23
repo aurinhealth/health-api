@@ -19,7 +19,8 @@ struct DrinkHistoryView: View {
     @State private var store: SettingsStore?
     @State private var goalSheet = false
     @AppStorage(DrinkFigureKind.storageKey) private var figureRaw = DrinkFigureKind.fallback.rawValue
-    @AppStorage(DrinkPrefs.favoritesKey) private var favorites = DrinkPrefs.defaultFavorites
+    @AppStorage(DrinkPrefs.shelfKey) private var shelf = ""
+    @State private var shelfOpen = false
 
     private var water: FoodSnapshot.Water? { model.food?.water }
     private var drinks: [FoodSnapshot.Drink] { water?.drinks ?? [] }
@@ -108,10 +109,11 @@ struct DrinkHistoryView: View {
                 .buttonStyle(.plain)
                 .disabled(store == nil)
             SettingsDivider()
-            NavigationLink { DrinkSettingsView() } label: {
-                SettingsRow(title: "Rychlé nápoje", value: String(DrinkPrefs.list(favorites).count))
+            Button { shelfOpen = true } label: {
+                SettingsRow(title: "Oblíbené nápoje", value: String(DrinkPrefs.shelf(shelf).count))
             }
             .buttonStyle(.plain)
+            .sheet(isPresented: $shelfOpen) { DrinkShelfSheet() }
         }
     }
 

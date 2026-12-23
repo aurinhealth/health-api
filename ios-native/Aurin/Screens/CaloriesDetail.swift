@@ -196,7 +196,7 @@ struct CaloriesDetailContent: View {
             dial
 
             if value == .calories, let parts = food.targetParts {
-                TargetSourceCard(parts: parts, target: food.target ?? parts.base + parts.workouts + parts.planned, isToday: isToday, heavyTraining: food.heavyTraining)
+                TargetSourceCard(parts: parts, target: food.target ?? parts.base + parts.workouts + parts.planned, week: food.weekChange?.kcal ?? 0, isToday: isToday, heavyTraining: food.heavyTraining)
             }
 
             if let history = shown {
@@ -368,6 +368,8 @@ struct CaloriesDetailContent: View {
 struct TargetSourceCard: View {
     let parts: FoodSnapshot.TargetParts
     let target: Double
+    /// What Food → Week adds to the parts, or takes off them.
+    var week = 0.0
     let isToday: Bool
     var heavyTraining: String? = nil
 
@@ -388,6 +390,7 @@ struct TargetSourceCard: View {
                     divider
                     workout(item)
                 }
+                if week != 0 { divider; row("Týden", sub: "vyrovnává předchozí dny", Fmt.signed(week)) }
                 Rectangle().fill(Palette.ink.opacity(0.35)).frame(height: 1)
                 HStack(alignment: .firstTextBaseline) {
                     VStack(alignment: .leading, spacing: 2) {

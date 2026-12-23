@@ -1048,6 +1048,8 @@ final class APIClient: @unchecked Sendable {
         request.setValue(L10n.language, forHTTPHeaderField: "X-Interface-Language")
         request.setValue(Units.imperial ? "imperial" : "metric", forHTTPHeaderField: "X-Units")
         request.setValue(String(Self.apiLevel), forHTTPHeaderField: "X-Aurin-Api")
+        // What Food → Week adds to the days' calorie targets.
+        if let change = WeekTarget.header() { request.setValue(change, forHTTPHeaderField: "X-Food-Week") }
         // Writes with the session cookie must come from the site's own origin.
         if method != "GET" && (path.hasPrefix("/app/") || path.hasPrefix("/auth/")) {
             request.setValue(baseURL.absoluteString.trimmingCharacters(in: CharacterSet(charactersIn: "/")), forHTTPHeaderField: "Origin")

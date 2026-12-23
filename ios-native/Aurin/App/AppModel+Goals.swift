@@ -14,6 +14,10 @@ struct DayGoals: Equatable {
     let protein: Double?
     let fat: Double?
     let waterMl: Double?
+    /// The part of `kcal` that only this week adds (Food → Week).
+    let weekKcal: Double
+    /// The target Settings shows: the one without the week.
+    var ownKcal: Double? { kcal.map { $0 - weekKcal } }
 
     init(today: TodaySnapshot) {
         let n = today.nutrition
@@ -24,6 +28,7 @@ struct DayGoals: Equatable {
         protein = n.protein.target
         fat = n.fat.target
         waterMl = n.water.target
+        weekKcal = n.weekChange?.kcal ?? 0
     }
 
     init(food: FoodSnapshot) {
@@ -34,6 +39,7 @@ struct DayGoals: Equatable {
         protein = food.macros.protein.target
         fat = food.macros.fat.target
         waterMl = food.water.target
+        weekKcal = food.weekChange?.kcal ?? 0
     }
 
     /// Whole kcal, grams and ml: what the screens show.

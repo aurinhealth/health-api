@@ -161,6 +161,7 @@
 "Lunch" = "Déjeuner";
 "Afternoon snack" = "Goûter";
 "Dinner" = "Dîner";
+"Salmon with potatoes" = "Saumon et pommes de terre";
 "Oatmeal with yogurt" = "Porridge au yaourt";
 "Banana" = "Banane";
 "Chicken with rice" = "Poulet au riz";
@@ -218,3 +219,17 @@
 "Part done" = "Fait en partie";
 "%@ rep short" = "%@ rép. manquante";
 "%@ reps short" = "%@ rép. manquantes";
+"Target %1$@–%2$@" = "Objectif %1$@–%2$@";
+"Daily movement" = "Mouvement quotidien";
+"Plan" = "Plan";
+"No strain recorded yet" = "Aucun effort enregistré";
+"No strain recorded" = "Aucun effort enregistré";
+"%@ above target" = "%@ au-dessus de l’objectif";
+"Above target" = "Au-dessus de l’objectif";
+"Below target" = "Sous l’objectif";
+"Within target" = "Dans l’objectif";
+"after the ride" = "après le vélo";
+"after the run" = "après la course à pied";
+"after the swim" = "après la natation";
+"after the gym" = "après la musculation";
+"after today’s plan" = "après le plan du jour";

@@ -1,8 +1,8 @@
 import SwiftUI
 
 /// Strain from Today (concept D, d-strain): Strain, Fitness and Fatigue as
-/// cells on top; the day's strain on a dial against today's target with the
-/// plan dotted; its last 30 days or 3 months; the trend; what it is made of;
+/// cells on top; the day's strain as the sun over today's target with the
+/// plan ahead (StrainCard); its last 30 days or 3 months; the trend; what it is made of;
 /// the heart rate zones of the day's last workout and what set the target.
 struct StrainDetailView: View {
     @Environment(AppModel.self) private var model
@@ -49,11 +49,10 @@ extension TodaySnapshot {
             .filter { $0.status == status }.compactMap(\.tss).reduce(0, +)
     }
 
-    /// What the workouts still planned today add to the strain: the dotted part
-    /// of the dial, and the same number the Apple Watch shows.
+    /// What the workouts still planned today add to the strain: the empty
+    /// circle of the card, and the same number the Apple Watch shows.
     var strainStillPlanned: Double {
-        let done = sessionTss("done")
-        return Swift.max(0, StrainDetailContent.strain(tss: done + sessionTss("planned")) - StrainDetailContent.strain(tss: done))
+        StrainDetailContent.strain(adding: sessionTss("planned"), to: strain.score ?? 0)
     }
 }
 
@@ -61,7 +60,7 @@ struct StrainDetailContent: View {
     @Environment(AppModel.self) private var model
     let today: TodaySnapshot
     let training: TrainingSnapshot?
-    /// A past day chosen on Training: named above the dial, without the plan.
+    /// A past day chosen on Training: named above the card, without the plan.
     var past = false
 
     @State private var cell = "strain"
@@ -70,6 +69,13 @@ struct StrainDetailContent: View {
 
     /// The same 0–21 scale as the planned strain on the server (app-today.js).
     static func strain(tss: Double) -> Double { tss > 0 ? 21 * (1 - exp(-tss / 90)) : 0 }
+
+    /// What a workout adds to a day that already has a score. The server puts
+    /// the workouts and the steps on one curve (dayStrainParts), so the same
+    /// workout adds less the higher the day already is.
+    static func strain(adding tss: Double, to score: Double) -> Double {
+        strain(tss: tss) * max(0, 1 - score / 21)
+    }
 
     private var sessions: [WeekSession] {
         today.plan.compactMap { $0.kind == "workout" ? $0.session : nil }
@@ -111,11 +117,13 @@ struct StrainDetailContent: View {
     @ViewBuilder
     private var strainPage: some View {
         let split = parts
-        Text(verbatim: past ? Fmt.dayShort(today.date, today: AppModel.localDate(Date())) : L10n.tr("Námaha dnes, zatím"))
-            .font(Typo.body).foregroundStyle(Palette.muted)
-            .frame(maxWidth: .infinity).padding(.top, 22)
-        StrainDial(score: today.strain.score ?? 0, planned: split.planned, target: today.strain.target)
-            .frame(maxWidth: .infinity).padding(.top, 14)
+        if past {
+            Text(verbatim: Fmt.dayShort(today.date, today: AppModel.localDate(Date())))
+                .font(Typo.body).foregroundStyle(Palette.muted)
+                .frame(maxWidth: .infinity).padding(.top, 22)
+        }
+        StrainCard(day: StrainDay(today: today, split: split, past: past))
+            .padding(.top, past ? 14 : 20)
         let points = strainPoints
         // The grey band is drawn only after 7 earlier days: never name it
         // when it isn't there (review 2026-11-25).
@@ -221,7 +229,7 @@ struct StrainDetailContent: View {
                           value: share(split.training, s.tss, of: doneTss), planned: false)
             }
             Rectangle().fill(Palette.hairline).frame(height: 1)
-            StrainRow(symbol: "figure.walk", color: Palette.ink, title: L10n.tr("Pohyb během dne"), meta: movementMeta,
+            StrainRow(symbol: "figure.walk", color: Palette.ink, title: L10n.pick("Pohyb během dne", "Daily movement"), meta: movementMeta,
                       value: split.movement, planned: false)
             ForEach(open) { s in
                 Rectangle().fill(Palette.hairline).frame(height: 1)
@@ -342,87 +350,6 @@ struct StrainInfo: View {
         }
         .presentationDetents([.medium, .large])
         .presentationBackground(Palette.sheet)
-    }
-}
-
-/// The day's strain on a 270° dial out of 21 (concept d-strain): the score in
-/// ink, today's target as a green band, the rest of the plan dotted to an
-/// open dot, and where the day lands against the target.
-struct StrainDial: View {
-    let score: Double
-    /// What the sessions still planned add.
-    let planned: Double
-    var target: TodaySnapshot.Strain.Target? = nil
-
-    private let sweep = 0.75
-    private func at(_ value: Double) -> Double { sweep * Swift.min(Swift.max(value, 0), 21) / 21 }
-
-    var body: some View {
-        let end = score + planned
-        ZStack {
-            Circle().trim(from: 0, to: sweep)
-                .stroke(Palette.track, style: StrokeStyle(lineWidth: 12, lineCap: .round))
-            if let target {
-                Circle().trim(from: at(target.low), to: at(target.high))
-                    .stroke(Palette.green.opacity(0.55), style: StrokeStyle(lineWidth: 12))
-            }
-            if planned > 0.05 {
-                Circle().trim(from: at(score), to: at(end))
-                    .stroke(Palette.ink, style: StrokeStyle(lineWidth: 2.5, lineCap: .round, dash: [0.5, 5]))
-            }
-            Circle().trim(from: 0, to: Swift.max(0.004, at(score)))
-                .stroke(Palette.ink, style: StrokeStyle(lineWidth: 12, lineCap: .round))
-            if planned > 0.05 {
-                // The open dot where the plan takes the day.
-                Circle().fill(Palette.card).overlay { Circle().stroke(Palette.ink, lineWidth: 2.5) }
-                    .frame(width: 13, height: 13)
-                    .offset(x: 105)
-                    .rotationEffect(.degrees(360 * at(end)))
-            }
-        }
-        .rotationEffect(.degrees(135))
-        .frame(width: 210, height: 210)
-        .overlay {
-            VStack(spacing: 4) {
-                Text(verbatim: Fmt.decimal(score)).font(Typo.number(64)).foregroundStyle(Palette.ink)
-                if planned > 0.05 {
-                    Text(verbatim: L10n.f("%@ v plánu navíc", Fmt.decimal(planned))).font(Typo.caption.weight(.medium)).foregroundStyle(Palette.ink)
-                }
-            }
-        }
-        .overlay(alignment: .bottom) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(verbatim: "0")
-                Spacer()
-                if let landing { Text(verbatim: landing.0).font(Typo.caption).foregroundStyle(landing.1) }
-                Spacer()
-                Text(verbatim: "21")
-            }
-            .font(Typo.tiny).foregroundStyle(Palette.faint)
-            .frame(width: 170)
-            .offset(y: 10)
-        }
-        .padding(.bottom, 12)
-        .dynamicTypeSize(...DynamicTypeSize.denseCap)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(verbatim: spoken))
-    }
-
-    private var spoken: String {
-        var parts: [String] = [L10n.tr("Námaha") + " " + Fmt.decimal(score) + " " + L10n.f("z %@", "21")]
-        if planned > 0.05 { parts.append(L10n.f("%@ v plánu navíc", Fmt.decimal(planned))) }
-        if let target { parts.append(L10n.f("cíl %@ až %@", Fmt.int(target.low), Fmt.int(target.high))) }
-        if let landing { parts.append(landing.0) }
-        return parts.joined(separator: ", ")
-    }
-
-    /// "lands in target" in green, above it in amber, below it in grey.
-    private var landing: (String, Color)? {
-        guard let target else { return nil }
-        let end = score + planned, withPlan = planned > 0.05
-        if end > target.high { return (L10n.tr(withPlan ? "skončí nad cílem" : "nad cílem dne"), Palette.amber) }
-        if end >= target.low { return (L10n.tr(withPlan ? "skončí v cíli" : "v cíli"), Palette.green) }
-        return (L10n.tr(withPlan ? "skončí pod cílem" : "pod cílem"), Palette.muted)
     }
 }
 

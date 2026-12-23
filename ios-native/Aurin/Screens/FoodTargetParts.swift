@@ -7,6 +7,8 @@ import SwiftUI
 struct TargetPartsRow: View {
     let parts: FoodSnapshot.TargetParts?
     let target: Double
+    /// What Food → Week adds to the parts, or takes off them.
+    var week = 0.0
     /// A chevron: the row opens where the numbers come from.
     var more = false
 
@@ -41,7 +43,7 @@ struct TargetPartsRow: View {
                 part("Tréninky", "+" + Fmt.int(parts.workouts), dot: AnyView(Circle().fill(Palette.green)), note: burned(parts))
             }
         } else {
-            part("Vlastní cíl", Fmt.int(target), dot: nil)
+            part("Vlastní cíl", Fmt.int(target - week), dot: nil)
         }
     }
 
@@ -49,6 +51,7 @@ struct TargetPartsRow: View {
         if let parts, parts.planned > 0 {
             part("Naplánováno", "+" + Fmt.int(parts.planned), dot: AnyView(Circle().strokeBorder(Palette.amber, lineWidth: 1.5)))
         }
+        if week != 0 { part("Týden", Fmt.signed(week), dot: nil) }
     }
 
     /// "(of 244 burned)": the target counts only part of a workout's burn, on
@@ -73,12 +76,13 @@ struct TargetPartsRow: View {
 
     /// "Base 2,300, Workouts +200, Planned +150" for VoiceOver.
     private var spoken: String {
-        guard let parts else { return L10n.tr("Vlastní cíl") + " " + Fmt.int(target) }
+        let change = week == 0 ? [] : [L10n.tr("Týden") + " " + Fmt.signed(week)]
+        guard let parts else { return ([L10n.tr("Vlastní cíl") + " " + Fmt.int(target - week)] + change).joined(separator: ", ") }
         var list = [L10n.tr("Základ") + " " + Fmt.int(parts.base)]
         if parts.workouts <= 0 && parts.planned <= 0 { list.append(L10n.tr("Den volna, žádný trénink navíc")) }
         if parts.workouts > 0 { list.append(([L10n.tr("Tréninky") + " +" + Fmt.int(parts.workouts), burned(parts)].compactMap { $0 }).joined(separator: " ")) }
         if parts.planned > 0 { list.append(L10n.tr("Naplánováno") + " +" + Fmt.int(parts.planned)) }
-        return list.joined(separator: ", ")
+        return (list + change).joined(separator: ", ")
     }
 }
 
