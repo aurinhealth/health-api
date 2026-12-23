@@ -38,7 +38,9 @@ struct GymScore: Equatable {
             effortPart = nil
             rir = nil
         }
-        let sum = effortPart.map { setsPart * 50 + targetPart * 30 + $0 * 20 } ?? (setsPart * 50 + targetPart * 30) / 0.8
+        // Without the effort the other two share its part.
+        var sum = setsPart * 50 + targetPart * 30
+        if let effortPart { sum += effortPart * 20 } else { sum /= 0.8 }
         total = min(100, Int(sum + 1e-6))
     }
 
