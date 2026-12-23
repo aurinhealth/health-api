@@ -69,6 +69,13 @@ export function pieceInfo(en, grams) {
   return null;
 }
 
+// Fruit is bought by the piece: the edible grams of one medium piece.
+const WHOLE = [[/^bananas?\b(?!.*(chips|dried))/i, 120], [/^apples?\b(?!.*(juice|sauce|dried|puree))/i, 160], [/^oranges?\b(?!.*juice)/i, 140], [/^pears?\b/i, 160], [/^avocados?\b/i, 140]];
+export function wholePieces(en, grams) {
+  const found = grams > 0 && WHOLE.find(([re]) => re.test(en));
+  return found ? { count: Math.max(1, Math.ceil(grams / found[1])), unitKey: 'piece', gramPerUnit: found[1] } : null;
+}
+
 // The app's own request, { dishes: [{ id, servings, carb, todayServings, todayCarb }], foods: [{ k, grams, today }] }; null when it is not that.
 export function shoppingBody(body) {
   if (!body || typeof body !== 'object') return null;
@@ -119,7 +126,7 @@ export async function shoppingList(bucket, index, items, foods = []) {
       const tin = index.names.get(r.k)?.tin || null;
       const packs = tins(r.grams, tin);
       const rounded = roundGrams(r.grams);
-      const piece = pieceInfo(r.en, rounded);
+      const piece = pieceInfo(r.en, rounded) || wholePieces(r.en, rounded);
       return {
         k: r.k,
         name: r.name,

@@ -163,3 +163,10 @@ test('the week\'s list: dishes and simple foods in one, with what is needed toda
     assert.equal((await call(env(10), 'POST', '/app/api/recipes/shopping', bad)).status, 400);
   assert.equal((await call(env(10), 'POST', '/app/api/recipes/shopping', { dishes: [] }, { origin: 'https://evil.test' })).status, 403);
 });
+
+test('fruit is bought by the piece, juice is not', async () => {
+  const { wholePieces } = await import('../src/shopping.js');
+  assert.deepEqual(wholePieces('Banana', 460), { count: 4, unitKey: 'piece', gramPerUnit: 120 });
+  assert.equal(wholePieces('Orange juice', 300), null);
+  assert.equal(wholePieces('Rice, white, raw', 300), null);
+});
