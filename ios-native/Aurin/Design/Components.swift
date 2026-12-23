@@ -563,6 +563,8 @@ private struct PageHeader: ViewModifier {
     var title: String?
     /// The title in small spaced capitals ("RESTING HR"), as the detail pages draw it.
     var spacedTitle = false
+    /// The title in the serif of the main tabs ("Steps"), on the approved opened pages (OpenedPage).
+    var serifTitle = false
     var trailing: ChromeAction?
     /// Selecting (Vybrat): "Zrušit" instead of back, the title always shown.
     var leading: ChromeAction?
@@ -693,7 +695,14 @@ private struct PageHeader: ViewModifier {
     }
 
     @ViewBuilder private func titleText(_ title: String) -> some View {
-        if spacedTitle {
+        if serifTitle {
+            Text(verbatim: L10n.tr(title))
+                .font(Typo.heading(27))
+                .foregroundStyle(Palette.ink)
+                .lineLimit(1).minimumScaleFactor(0.7)
+                .dynamicTypeSize(...DynamicTypeSize.denseCap)
+                .accessibilityAddTraits(.isHeader)
+        } else if spacedTitle {
             Text(verbatim: L10n.tr(title).uppercased(with: Fmt.locale))
                 .scaledFont(13, weight: .medium, cap: .denseCap)
                 .tracking(3)
@@ -751,9 +760,9 @@ final class FrameBox {
 extension View {
     /// Pins the back button (and the page's action) in a bar over the page.
     func floatingBack(title: String? = nil, trailing: ChromeAction? = nil, extra: ChromeAction? = nil,
-                      leading: ChromeAction? = nil, pinTitle: Bool = false, spacedTitle: Bool = false, coach: CoachEntry? = nil,
+                      leading: ChromeAction? = nil, pinTitle: Bool = false, spacedTitle: Bool = false, serifTitle: Bool = false, coach: CoachEntry? = nil,
                       _ action: @escaping () -> Void) -> some View {
-        modifier(PageHeader(title: title, spacedTitle: spacedTitle, trailing: trailing, leading: leading, extra: extra, pinTitle: pinTitle, coach: coach, back: action))
+        modifier(PageHeader(title: title, spacedTitle: spacedTitle, serifTitle: serifTitle, trailing: trailing, leading: leading, extra: extra, pinTitle: pinTitle, coach: coach, back: action))
     }
 }
 

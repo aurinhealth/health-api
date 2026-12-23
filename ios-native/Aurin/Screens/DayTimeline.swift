@@ -734,7 +734,7 @@ private struct DayPointRow<Content: View>: View {
 }
 
 /// The ">" of a Day row that opens a page.
-private struct RowChevron: View {
+struct RowChevron: View {
     var body: some View {
         Image(systemName: "chevron.right").scaledFont(12, weight: .semibold).foregroundStyle(Palette.faint)
             .accessibilityHidden(true)

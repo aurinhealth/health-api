@@ -74,7 +74,7 @@ struct TrainingSnapshot: Decodable, Equatable {
     let activeCalories: ActiveCalories?
     /// The week's sessions, done and planned (older saved answers lack it).
     var sessions: [WeekSession]?
-    let thisWeek: ThisWeek
+    var thisWeek: ThisWeek
     /// No main sport and goal saved yet: Training shows "Nastav si zaměření a
     /// cíle" (older saved answers lack it).
     let profileIncomplete: Bool?

@@ -1,4 +1,3 @@
-import Charts
 import SwiftUI
 
 /// A value of Health with its page on the new detail template (redesign H):
@@ -193,7 +192,8 @@ struct HealthValueContent: View {
             }
             if cells.count > 1 {
                 SiblingCells(cells: cells, selected: value.rawValue) { id in
-                    if let next = HealthValue(rawValue: id) { value = next }
+                    // Steps have their own page (StepsPage).
+                    if id == HealthValue.steps.rawValue { model.push(.steps) } else if let next = HealthValue(rawValue: id) { value = next }
                 }
                 .padding(.top, 16)
             }
@@ -367,7 +367,6 @@ struct HealthValueContent: View {
     @ViewBuilder private var extraCards: some View {
         switch value {
         case .restingHR: moreHeart
-        case .steps: stepsCards
         default: EmptyView()
         }
     }
@@ -403,37 +402,6 @@ struct HealthValueContent: View {
             }
         }
         .accessibilityElement(children: .combine)
-    }
-
-    /// One Steps page (D-ZDRAVI-18, Petr 2026-11-16): today through the day
-    /// against the usual day, then the active minutes.
-    @ViewBuilder private var stepsCards: some View {
-        if let steps = model.today?.steps {
-            if let hourly = steps.hourly, hourly.count == 24, steps.hour != nil {
-                SectionLabel(text: "Během dne").padding(.top, 28)
-                Card { StepsThroughDay(steps: steps, hourly: hourly) }.padding(.top, 10)
-            }
-            if let active = steps.activeMinutes {
-                SectionLabel(text: "Aktivní minuty").padding(.top, 28)
-                Card {
-                    HStack(alignment: .firstTextBaseline, spacing: 28) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(verbatim: Fmt.int(active.today) + " min").font(Typo.number(30)).foregroundStyle(Palette.ink)
-                            Text("dnes").font(Typo.caption).foregroundStyle(Palette.muted)
-                        }
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(verbatim: Fmt.int(active.week) + " min").font(Typo.number(30)).foregroundStyle(Palette.ink)
-                            Text(verbatim: L10n.f("tento týden, cíl %@", Fmt.int(active.target ?? 150))).font(Typo.caption).foregroundStyle(Palette.muted)
-                        }
-                        Spacer(minLength: 0)
-                    }
-                    Text("Minuta v intenzivní nebo maximální zóně se počítá dvakrát, jak to doporučuje WHO.")
-                        .font(Typo.caption).foregroundStyle(Palette.muted)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                .padding(.top, 10)
-            }
-        }
     }
 
     // MARK: Readings
@@ -693,87 +661,6 @@ struct WeightGoalRow: View {
     private func reload() async {
         await model.refreshHealth()
         await model.reloadToday()
-    }
-}
-
-/// Steps today as a running total from 6:00, against the usual day (dotted)
-/// and the goal line (concept 16, now a card on Steps).
-struct StepsThroughDay: View {
-    let steps: TodaySnapshot.Steps
-    let hourly: [Double]
-
-    private struct Mark: Identifiable {
-        let hour: Int
-        let value: Double
-        let series: String
-        var id: String { series + String(hour) }
-    }
-
-    var body: some View {
-        let now = min(max(steps.hour ?? 23, 0), 23)
-        let totals = hourly.count == 24 ? Self.runningTotals(hourly) : Array(repeating: 0, count: 24)
-        let hours = Array(6...23)
-        let done = hours.filter { $0 <= now }.map { Mark(hour: $0, value: totals[$0], series: "today") }
-        let usual = (steps.usual ?? []).count == 24 ? hours.map { Mark(hour: $0, value: steps.usual![$0], series: "usual") } : []
-        let byNow = (steps.usual ?? []).count == 24 ? steps.usual![now] : nil
-        VStack(alignment: .leading, spacing: 10) {
-            if let byNow {
-                Text(verbatim: L10n.f("Obvykle %@ kroků touhle dobou.", Fmt.int(byNow))).font(Typo.body).foregroundStyle(Palette.secondary)
-            }
-            Chart {
-                ForEach(usual) { m in
-                    LineMark(x: .value("Hodina", m.hour), y: .value("Kroky", m.value), series: .value("Řada", "usual"))
-                        .foregroundStyle(Palette.faint)
-                        .lineStyle(StrokeStyle(lineWidth: 1.5, dash: [2, 4]))
-                }
-                ForEach(done) { m in
-                    LineMark(x: .value("Hodina", m.hour), y: .value("Kroky", m.value), series: .value("Řada", "today"))
-                        .foregroundStyle(Palette.green)
-                        .lineStyle(StrokeStyle(lineWidth: 2.5, lineCap: .round))
-                        .interpolationMethod(.monotone)
-                }
-                if let last = done.last {
-                    PointMark(x: .value("Hodina", last.hour), y: .value("Kroky", last.value)).foregroundStyle(Palette.green).symbolSize(40)
-                }
-                RuleMark(y: .value("Cíl", steps.goal))
-                    .foregroundStyle(Palette.faint.opacity(0.7))
-                    .lineStyle(StrokeStyle(lineWidth: 1, dash: [3, 3]))
-                    .annotation(position: .top, alignment: .trailing) {
-                        Text(verbatim: L10n.f("cíl %@", Fmt.int(steps.goal))).font(.caption2).foregroundStyle(Palette.muted)
-                    }
-            }
-            .chartXScale(domain: 6...23)
-            .chartXAxis {
-                AxisMarks(values: [6, 10, 14, 18, 22]) { v in
-                    AxisValueLabel { Text(verbatim: ClockText.format(minutes: (v.as(Int.self) ?? 0) * 60)) }.foregroundStyle(Palette.faint)
-                }
-            }
-            .chartYAxis {
-                AxisMarks(position: .trailing, values: .automatic(desiredCount: 3)) { _ in
-                    AxisGridLine().foregroundStyle(Palette.hairline)
-                    AxisValueLabel().foregroundStyle(Palette.faint)
-                }
-            }
-            .frame(height: 170)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(L10n.f("Dnes %@ kroků z cíle %@", Fmt.int(totals[min(now, 23)]), Fmt.int(steps.goal)))
-            HStack(spacing: 16) {
-                legend(dashed: false, "dnes zatím")
-                if !usual.isEmpty { legend(dashed: true, "tvůj obvyklý den") }
-            }
-        }
-    }
-
-    static func runningTotals(_ hourly: [Double]) -> [Double] {
-        var running = 0.0
-        return hourly.map { (v: Double) -> Double in running += v; return running }
-    }
-
-    private func legend(dashed: Bool, _ text: String) -> some View {
-        HStack(spacing: 6) {
-            Rectangle().fill(dashed ? Palette.faint : Palette.green).frame(width: 14, height: dashed ? 1.5 : 2.5)
-            Text(verbatim: L10n.tr(text)).font(.caption2).foregroundStyle(Palette.muted)
-        }
     }
 }
 

@@ -235,7 +235,7 @@ struct CoachVisual: View {
                     }
                 } else { loading }
             case "training":
-                if let t = model.training { ThisWeekWidget(week: t.thisWeek, loads: t.load.weeks) } else { loading }
+                if let t = model.training { ThisWeekWidget(training: t) } else { loading }
             case "zones":
                 if let z = model.training?.zones { ZonesWidget(zones: z) } else if model.training == nil { loading }
             default:

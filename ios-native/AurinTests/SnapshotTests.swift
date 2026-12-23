@@ -398,7 +398,6 @@ final class SnapshotTests: XCTestCase {
         let emptyHealth = try XCTUnwrap(empty.health)
         try render("health-vo2max-empty", glow: Palette.Glow.health) { VO2maxDetailContent(health: emptyHealth, period: .constant(.months6)).padding(16).padding(.top, 30) }
         XCTAssertEqual(VO2maxPage.position(49.2, in: try XCTUnwrap(health.vo2max?.compared)), L10n.f("v horní čtvrtině mužů ve věku %@ až %@", "30", "39"))
-        XCTAssertEqual(StepsThroughDay.runningTotals([1, 2, 3]), [1, 3, 6])
         // Without Pro once the paywall is on: "Unlock with Pro" instead of the coach (Pro concept).
         let locked = AppModel(demo: true)
         locked.health = model.health

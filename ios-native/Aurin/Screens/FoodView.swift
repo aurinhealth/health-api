@@ -178,7 +178,7 @@ struct FoodContent: View {
 
     private var board: some View {
         WidgetBoard(panel: .food,
-                    data: WidgetData(panel: .food, today: page.map(\.today) ?? model.today, health: page.map(\.health) ?? model.health, training: model.training, food: food),
+                    data: WidgetData(panel: .food, today: page.map(\.today) ?? model.today, health: page.map(\.health) ?? model.health, training: model.training, food: food, patterns: model.patterns),
                     editing: $editing,
                     editTitle: "Upravit přehled",
                     page: { AnyView(section($0)) })

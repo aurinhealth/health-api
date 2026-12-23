@@ -343,6 +343,10 @@ extension AppModel {
         musclesAt = nil
         pastStrain = [:]
         weekRecalc = nil
+        cycleMonths = [:]
+        nightDetails = [:]
+        patterns = nil
+        patternsDay = nil
     }
 
     /// The gym's day on this phone belongs to the account: the kept proposal,

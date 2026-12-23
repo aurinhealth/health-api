@@ -105,6 +105,14 @@ final class AppModel {
     /// Cycle tracking (AppModel+Cycle.swift): nil until loaded, `available`
     /// false unless the profile's sex is female.
     var cycle: CycleResponse?
+    /// The loaded months of the cycle by "YYYY-MM", for the strip of days.
+    var cycleMonths: [String: [CycleDay]] = [:]
+    /// The timelines of the nights on the Sleep widget (SleepPictures.swift), by day and length.
+    var nightDetails: [String: NightDetail] = [:]
+    /// What the journal's habits go with, for readiness (Patterns.swift): nil until loaded.
+    var patterns: JournalImpact?
+    /// The day they were loaded on: a new morning changes them.
+    var patternsDay: String?
     /// Svaly (MuscleViews.swift): loaded by the widgets, the screen and the
     /// gym builder, whichever comes first.
     var muscleFatigue: MuscleFatigue?

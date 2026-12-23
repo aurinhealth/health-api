@@ -54,86 +54,18 @@ extension CycleState {
 
 // MARK: - Health
 
-/// The cycle on Health under readiness: the ring (natural cycle) or the days
-/// since the bleeding (hormonal contraception), on the expected days the
-/// morning question, and the pill of the pack.
+/// The cycle on Health at full width: the widget (with the morning question on
+/// the expected days) and under it the pill of the pack.
 struct CycleHealthSection: View {
     let state: CycleState
-    /// Today's cycle from Today, for "Začala menstruace?".
-    var today: TodayCycle? = nil
-    @State private var logging = false
+    let today: TodayCycle
 
     var body: some View {
         VStack(spacing: 12) {
-            if today?.ask == true {
-                // The question's buttons can't sit inside the link.
-                Card {
-                    NavigationLink(value: AppRoute.cycle) {
-                        VStack(alignment: .leading, spacing: 12) {
-                            WidgetHeader(title: "Cyklus", color: Palette.pink)
-                            CycleStateSummary(state: state)
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    Text("Začala menstruace?").font(Typo.sentence(20)).foregroundStyle(Palette.secondary)
-                    CyclePeriodButtons(date: state.date) { logging = true }
-                }
-            } else {
-                RouteLink(route: .cycle) {
-                    Card {
-                        WidgetHeader(title: "Cyklus", color: Palette.pink)
-                        CycleStateSummary(state: state)
-                    }
-                }
-            }
+            CycleWidget(cycle: today, date: state.date)
             if let pill = state.pill, !pill.pause, pill.number != nil {
                 PillCard(pill: pill, date: state.date)
             }
-        }
-        .sheet(isPresented: $logging) {
-            CycleLogSheet(date: state.date, flow: 2, symptoms: today?.symptoms ?? [])
-        }
-    }
-}
-
-/// Where the cycle is today: the ring with the phase and the next period
-/// (natural cycle), or the days since the bleeding (hormonal contraception).
-struct CycleStateSummary: View {
-    let state: CycleState
-    var ringSize: CGFloat = 120
-
-    var body: some View {
-        if state.hormonal {
-            if let days = state.daysSinceBleeding {
-                HStack(alignment: .firstTextBaseline, spacing: 10) {
-                    Text(verbatim: String(days)).font(Typo.number(40)).foregroundStyle(Palette.ink)
-                    Text(L10n.plural("dní od krvácení", days))
-                        .font(Typo.sentence(19)).foregroundStyle(Palette.secondary)
-                }
-            } else {
-                Text("Zapiš krvácení").font(Typo.sentence(19)).foregroundStyle(Palette.secondary)
-            }
-        } else if let day = state.cycleDay, let length = state.length {
-            HStack(spacing: 16) {
-                CycleRing(day: day, length: length, periodLength: state.periodLength ?? 5, ovulationDay: state.ovulationDay, size: ringSize)
-                VStack(alignment: .leading, spacing: 6) {
-                    if let phase = CycleText.phase(state.phase) {
-                        Text(phase).font(Typo.sentence(19)).foregroundStyle(Palette.secondary)
-                    }
-                    if let next = state.nextText {
-                        Text(next).font(Typo.small).foregroundStyle(Palette.muted)
-                    }
-                    // Under 3 logged periods the length is the default (src/cycle-model.js, D-ZDRAVI-16).
-                    if state.learned == false {
-                        Text("Odhady se zpřesní po 3 zapsaných menstruacích.").font(Typo.small).foregroundStyle(Palette.muted)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                }
-            }
-        } else {
-            Text("Zapiš poslední menstruaci").font(Typo.sentence(19)).foregroundStyle(Palette.secondary)
         }
     }
 }
@@ -391,15 +323,15 @@ struct PillButton: View {
 
 // MARK: - The widget
 
-/// Cyklus as a widget, added from the gallery (off until then): on the
-/// expected days "Začala menstruace?", the day's bleeding or symptoms with
-/// the coach's note, otherwise where the cycle is; on a past day what was
-/// logged that day. A tap logs the day.
+/// Cyklus as a widget (approved screen `health-cycle-tonight`), added from the
+/// gallery: the day of the cycle or of the pill pack in big words, the days
+/// around it and what comes next. It opens Cycle; a past day picked in the
+/// week strip opens its log. On the expected days the full width asks
+/// "Začala menstruace?" with its buttons.
 struct CycleWidget: View {
     @Environment(AppModel.self) private var model
     let cycle: TodayCycle
     let date: String
-    /// A past day picked in the week strip: its log only.
     var past = false
     var size: WidgetSize = .medium
     @State private var logging = false
@@ -409,86 +341,109 @@ struct CycleWidget: View {
     }
 
     private var asks: Bool { cycle.ask && !past }
-    /// Where the cycle is today (GET /app/api/cycle), not on a past day.
-    private var state: CycleState? { past ? nil : model.cycle?.state }
+
+    /// Until GET /app/api/cycle answers, what Today knows about its day.
+    private var days: CycleDays {
+        if let loaded = model.cycle, let state = loaded.state {
+            return CycleDays(state: state, settings: loaded.settings, months: model.cycleMonths)
+        }
+        let known = CycleState(date: date, contraception: "", hormonal: cycle.hormonal, cycleDay: cycle.cycleDay, phase: cycle.phase, pill: cycle.pill,
+                               today: CycleState.Logged(flow: cycle.flow, symptoms: cycle.symptoms))
+        return CycleDays(state: known, settings: nil, months: [:])
+    }
+
+    /// The days of the strip: two on each side, three at full width.
+    private var shown: [String] {
+        let side = size == .small ? 2 : 3
+        return (-side...side).map { ISODay.shift(date, $0) }
+    }
 
     var body: some View {
         Group {
             if asks && size != .small {
                 Card {
-                    WidgetHeader(title: "Cyklus", color: Palette.pink)
-                    Text("Začala menstruace?").font(Typo.sentence(20)).foregroundStyle(Palette.secondary)
+                    RouteLink(route: .cycle) { face.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle()) }
                     CyclePeriodButtons(date: date) { logging = true }
                 }
+            } else if past {
+                Button { logging = true } label: { Card { face } }.buttonStyle(PressableCardStyle())
             } else {
-                Button { logging = true } label: {
-                    Card {
-                        WidgetHeader(title: "Cyklus", color: Palette.pink)
-                        if size == .small { small } else { medium }
-                    }
-                }
-                .buttonStyle(PressableCardStyle())
+                RouteLink(route: .cycle) { Card { face } }
             }
         }
         .sheet(isPresented: $logging) {
             CycleLogSheet(date: date, flow: cycle.flow > 0 ? cycle.flow : 2, symptoms: cycle.symptoms)
         }
-        .task { if model.cycle == nil && !past { await model.loadCycle() } }
+        .task(id: date) {
+            if model.cycle == nil { await model.loadCycle() }
+            // The strip reaches into a month that isn't loaded yet.
+            guard model.cycle?.enabled == true else { return }
+            let missing = Set(shown.map { String($0.prefix(7)) }).subtracting(model.cycleMonths.keys)
+            if !missing.isEmpty { await model.loadCycleMonths(missing.sorted()) }
+        }
     }
 
-    @ViewBuilder private var medium: some View {
-        if Self.logged(cycle) {
-            Text(verbatim: summary).font(Typo.bodyStrong).foregroundStyle(Palette.ink)
-            if !past, let note = cycle.note {
+    private var face: some View {
+        let days = days, words = days.words(date)
+        return VStack(alignment: .leading, spacing: 8) {
+            WidgetHeader(title: "Cyklus", color: Palette.Cycle.rose)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(verbatim: words.big).font(Typo.number(size == .small ? 32 : 40)).foregroundStyle(Palette.ink)
+                    .lineLimit(1).minimumScaleFactor(0.6)
+                Text(verbatim: asks ? L10n.tr("Začala menstruace?") : line(words.line)).font(size == .small ? Typo.caption : Typo.small).foregroundStyle(Palette.ink)
+                    .lineLimit(2).fixedSize(horizontal: false, vertical: true)
+            }
+            CycleFewDays(days: days, dates: shown, middle: date, small: size == .small)
+            if size != .small, !past, Self.logged(cycle), let note = cycle.note {
                 Text(note).font(Typo.sentence(18)).foregroundStyle(Palette.secondary)
                     .fixedSize(horizontal: false, vertical: true)
+            } else if !asks, !past, let next = comingNext(days) {
+                Text(verbatim: next.0 + " ").font(Typo.caption).foregroundStyle(Palette.ink)
+                    + Text(verbatim: next.1).font(Typo.caption.weight(.semibold)).foregroundStyle(Palette.ink)
             }
-        } else if let state {
-            CycleStateSummary(state: state, ringSize: 96)
-        } else {
-            Text(past ? "Bez záznamu" : "Zapiš krvácení").font(Typo.sentence(19)).foregroundStyle(Palette.secondary)
         }
+        .accessibilityElement(children: .combine)
     }
 
-    /// The day of the cycle (or the days since the bleeding) and one line under it.
-    @ViewBuilder private var small: some View {
-        if asks {
-            Text("Začala menstruace?").font(Typo.sentence(19)).foregroundStyle(Palette.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-        } else if cycle.flow > 0 {
-            if !cycle.hormonal, let day = cycle.cycleDay {
-                NumberText(value: "\(day).", unit: L10n.tr("den"))
-            } else {
-                Text("Krvácení").font(Typo.bodyStrong).foregroundStyle(Palette.ink)
+    /// The day's symptoms stand beside what the day is.
+    private func line(_ text: String) -> String {
+        guard Self.logged(cycle), !cycle.symptoms.isEmpty, size != .small else { return text }
+        let symptoms = cycle.symptoms.map { CycleText.symptom($0) }.joined(separator: ", ")
+        return text.isEmpty ? Fmt.capitalized(symptoms) : text + ", " + symptoms
+    }
+
+    private func comingNext(_ days: CycleDays) -> (String, String)? {
+        guard let ahead = days.ahead else { return nil }
+        return (ahead.pause ? L10n.pick("Pauza", "Break") : L10n.pick("Další menstruace", "Next period"), ShareText.range(ahead.from, ahead.to))
+    }
+}
+
+/// The days around the middle one, the farther the quieter.
+private struct CycleFewDays: View {
+    let days: CycleDays
+    let dates: [String]
+    let middle: String
+    let small: Bool
+
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(Array(dates.enumerated()), id: \.element) { i, date in
+                let now = date == middle, far = abs(i - dates.count / 2)
+                if i > 0 { Spacer(minLength: 0) }
+                VStack(spacing: 4) {
+                    Text(verbatim: String(Int(date.suffix(2)) ?? 0)).scaledFont(now ? 15 : 12, weight: .semibold, cap: .xLarge)
+                        .foregroundStyle(Palette.ink).lineLimit(1).minimumScaleFactor(0.7)
+                    CycleDot(mark: days.mark(date), size: now ? 25 : 18)
+                }
+                .frame(width: now ? 36 : 27, height: now ? 74 : 56)
+                .background(Palette.Cycle.capsule, in: Capsule())
+                .shadow(color: .black.opacity(0.08), radius: 4.5, y: 3)
+                .opacity(far > 1 ? 0.62 : 1)
             }
-            line(cycle.symptoms.isEmpty ? L10n.tr("krvácení") : cycle.symptoms.map { CycleText.symptom($0) }.joined(separator: ", "))
-        } else if Self.logged(cycle) {
-            Text(verbatim: summary).font(Typo.bodyStrong).foregroundStyle(Palette.ink)
-                .fixedSize(horizontal: false, vertical: true)
-        } else if let state, state.hormonal, let days = state.daysSinceBleeding {
-            NumberText(value: String(days), unit: L10n.plural("dní", days))
-            line(L10n.tr("od krvácení"))
-        } else if !past, !cycle.hormonal, let day = cycle.cycleDay {
-            NumberText(value: "\(day).", unit: L10n.tr("den"))
-            if let next = state?.nextText { line(next) } else if let phase = CycleText.phase(cycle.phase) { line(phase) }
-        } else {
-            Text(past ? "Bez záznamu" : "Zapiš krvácení").font(Typo.sentence(18)).foregroundStyle(Palette.secondary)
         }
-    }
-
-    private func line(_ text: String) -> some View {
-        Text(verbatim: text).font(Typo.caption).foregroundStyle(Palette.faint)
-            .lineLimit(2).fixedSize(horizontal: false, vertical: true)
-    }
-
-    /// "1. den, křeče, únava", "Krvácení, křeče", or without bleeding "Návaly horka, noční pocení".
-    private var summary: String {
-        if cycle.flow == 0 {
-            return Fmt.capitalized(cycle.symptoms.map { CycleText.symptom($0) }.joined(separator: ", "))
-        }
-        let head = cycle.hormonal || cycle.cycleDay == nil ? L10n.tr("Krvácení") : L10n.f("%@. den", String(cycle.cycleDay ?? 1))
-        let symptoms = cycle.symptoms.map { CycleText.symptom($0) }
-        return ([head] + (symptoms.isEmpty ? [] : [symptoms.joined(separator: ", ")])).joined(separator: ", ")
+        .padding(.horizontal, small ? -4 : 0)
+        .frame(maxWidth: small ? .infinity : 320)
+        .accessibilityHidden(true)
     }
 }
 

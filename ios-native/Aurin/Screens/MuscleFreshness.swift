@@ -116,6 +116,11 @@ extension MuscleFatigue {
         return colors
     }
 
+    /// "groups fresh" after the big number of the opened Muscles.
+    static func freshWord(_ count: Int) -> String {
+        count == 1 ? L10n.pick("partie čerstvá", "group fresh") : (2...4).contains(count) ? L10n.pick("partie čerstvé", "groups fresh") : L10n.pick("partií čerstvých", "groups fresh")
+    }
+
     /// "Legs fresh tomorrow" and under it "Upper body fresh today": the half
     /// that waits longer leads; all fresh, one line.
     var freshnessHeadline: (title: String, note: String?) {

@@ -53,6 +53,10 @@ enum AppRoute: Hashable {
     case liveGym(String, Bool)
     /// The coach's sessions for the rest of the week, the review of today, the records.
     case weekPlan
+    /// Training › This week: its workouts by day (ThisWeek.swift).
+    case thisWeek
+    /// Health → Sleep debt: the seven nights against their needs.
+    case sleepDebt
     case dayReview
     case insights
     /// Trénink → Svaly: how tired each muscle is (MuscleViews.swift).
@@ -91,7 +95,7 @@ enum AppRoute: Hashable {
     /// The tab a deep link (aurin://open/sleep) opens the route on.
     var tab: AppTab {
         switch self {
-        case .readiness, .sleep, .metric, .weight, .cycle, .aurinAge: return .health
+        case .readiness, .sleep, .sleepDebt, .metric, .weight, .cycle, .aurinAge: return .health
         case .sleepSettings, .dayReview, .steps, .strain, .recoveryTime, .stretch, .coachPick, .journal, .journalImpact, .journalItem: return .today
         default: return .training
         }
@@ -160,6 +164,7 @@ enum AppRoute: Hashable {
         case "muscle" where parts.count > 1: guard Self.isMuscleId(parts[1]) else { return nil }; self = .muscle(parts[1])
         case "muscle-group" where parts.count > 1: guard Self.isMuscleId(parts[1]) else { return nil }; self = .muscleGroup(parts[1])
         case "cycle": self = .cycle
+        case "sleep-debt": self = .sleepDebt
         case "journal": self = .journal(parts.count > 1 && Self.isDay(parts[1]) ? parts[1] : AppModel.shift(AppModel.localDate(Date()), by: -1) ?? AppModel.localDate(Date()))
         case "my-workouts": self = .myWorkouts
         case "friend-workouts": self = .friendWorkouts
@@ -218,7 +223,7 @@ struct RouteScreen: View {
         case .activeEnergy: HealthValuePage(value: .activeEnergy)
         case .zones:
             if let training = model.training { ZonesDetailView(training: training) } else { LoadingScreen { await model.refreshTraining() } }
-        case .steps: HealthValuePage(value: .steps)
+        case .steps: StepsPage()
         case .foodWeek: FoodWeekView()
         case .strain: StrainDetailView()
         case .strainDay(let date): StrainDetailView(date: date)
@@ -241,6 +246,8 @@ struct RouteScreen: View {
         case .levels: LevelsView()
         case .liveGym(let date, let repeatLast): LiveGymView(date: date, repeatLast: repeatLast)
         case .weekPlan: WeekPlanView()
+        case .thisWeek: ThisWeekPage()
+        case .sleepDebt: SleepDebtPage()
         case .dayReview: DayReviewView()
         case .insights: InsightsView()
         case .muscles: MusclesView()
@@ -248,14 +255,14 @@ struct RouteScreen: View {
         case .muscleGroup(let id): MuscleGroupView(id: id)
         case .hardSets: HardSetsView()
         case .exercises(let muscle): ExerciseLibraryView(muscle: muscle)
-        case .cycle: CycleCalendarView()
+        case .cycle: CyclePage()
         case .coachPick(let all): CoachPickView(all: all)
         case .myWorkouts: MyWorkoutsView(friends: false)
         case .friendWorkouts: MyWorkoutsView(friends: true)
         case .sharedWorkout(let id): SharedWorkoutView(id: id)
         case .planTemplate(let request): GymBuilderView(date: request.date ?? AppModel.localDate(Date()), template: request)
         case .journal(let date): JournalView(date: date)
-        case .journalImpact: JournalImpactView()
+        case .journalImpact: PatternsPage()
         case .journalItem(let key, let metric): JournalItemView(key: key, metric: metric)
         case .trainingPlan: TrainingPlanRouteView()
         case .load(let kind):

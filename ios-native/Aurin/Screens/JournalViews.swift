@@ -79,128 +79,31 @@ struct JournalIcon: View {
     }
 }
 
-/// ✕ and ✓ as two round buttons (an unanswered row).
-struct JournalAnswerButtons: View {
-    let choose: (Int) -> Void
-
-    var body: some View {
-        // 12 pt apart and 44 pt to tap each (Petr 2026-11-23, 617 #35).
-        HStack(spacing: 12) {
-            button(0, symbol: "xmark", label: "Ne")
-            button(1, symbol: "checkmark", label: "Ano")
-        }
-    }
-
-    private func button(_ value: Int, symbol: String, label: String) -> some View {
-        Button { choose(value) } label: {
-            Image(systemName: symbol).scaledFont(13, weight: .bold, cap: .denseCap).foregroundStyle(Palette.secondary)
-                .frame(width: 34, height: 34).background(Palette.track, in: Circle())
-                .tapTarget(width: 34, height: 34)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(L10n.tr(label))
-    }
-}
-
-/// The answer's circle: amber when the day's data (or "Vždy") filled it in,
-/// green ✓ or rust ✕ for the athlete's own answer.
-struct JournalStateMark: View {
-    let item: JournalItem
-
-    var body: some View {
-        let yes = item.answer == 1
-        let own = item.fromData != true && item.fixed == nil
-        let color = own ? (yes ? Palette.green : Palette.rust) : Palette.amber
-        Image(systemName: yes ? "checkmark" : "xmark")
-            .scaledFont(13, weight: .bold, cap: .denseCap)
-            .foregroundStyle(own ? Palette.onAccent : color)
-            .frame(width: 34, height: 34)
-            .background(own ? color : color.opacity(0.18), in: Circle())
-            .accessibilityLabel(L10n.tr(yes ? "Ano" : "Ne") + (item.fromData == true ? ", " + L10n.tr("Vyplněno z dat") : ""))
-    }
-}
-
 // MARK: - Zdraví
 
-/// On Zdraví, last: "Včerejšek čeká, Doplnit" with the strongest finding
-/// while yesterday has open items, else one row to log today.
-/// A widget, so it can be removed like the others.
+/// On Zdraví (approved screen `journal-widget`): yesterday while it has open
+/// items, else today, with the week. A widget, so it can be removed like the others.
 struct JournalHealthCard: View {
     @Environment(AppModel.self) private var model
     @State private var data: JournalToday?
+    @State private var day: JournalDay?
     /// The first load ended, answered or not: a failed load still shows Log today (606 retest).
     @State private var loaded = false
-
-    /// One finding, the strongest, and no carousel (D-ZDRAVI-20).
-    private var strongest: JournalEffect? { data?.top?.max { abs($0.effect) < abs($1.effect) } }
 
     var body: some View {
         Group {
             // Nothing until the first answer, so the card doesn't jump from
             // "Log today" to "Yesterday is waiting".
-            if let card = data?.card {
-                waiting(card)
-            } else if loaded, data?.enabled != false {
-                logToday
+            if loaded, data?.enabled != false {
+                JournalWidgetFace(open: data?.card?.open ?? 0, day: day, fill: open)
+                    .onTapGesture(perform: open)
+                    .accessibilityAction(.default, open)
             }
         }
         .task { await load() }
     }
 
-    /// Concept 20: JOURNAL, "Yesterday is waiting" with the orange Fill in,
-    /// the strongest finding in words and What affects you (D-ZDRAVI-20).
-    private func waiting(_ card: JournalCard) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            SectionLabel(text: "Deník")
-            Card {
-                HStack(spacing: 12) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Včerejšek čeká").font(Typo.heading(20, relativeTo: .title3)).foregroundStyle(Palette.ink)
-                        Text(verbatim: Self.questions(card.open)).font(Typo.caption).foregroundStyle(Palette.muted)
-                    }
-                    Spacer(minLength: 8)
-                    Button { model.push(.journal(card.date)) } label: {
-                        Text("Doplnit").font(.subheadline.weight(.semibold)).foregroundStyle(Palette.onAccent)
-                            .padding(.horizontal, 18).frame(height: 40).background(Palette.amber, in: Capsule())
-                    }
-                    .buttonStyle(.plain)
-                }
-                if let effect = strongest {
-                    Rectangle().fill(Palette.hairline).frame(height: 1)
-                    Button { model.push(.journalImpact) } label: {
-                        VStack(alignment: .leading, spacing: 8) {
-                            effectView(effect)
-                            HStack {
-                                Text("Co na tebe působí").font(Typo.body).foregroundStyle(Palette.ink)
-                                Spacer()
-                                Image(systemName: "chevron.right").scaledFont(12, weight: .semibold, cap: .denseCap).foregroundStyle(Palette.faint)
-                            }
-                            .frame(minHeight: 44)
-                        }
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-            .contentShape(Rectangle())
-            .onTapGesture { model.push(.journal(card.date)) }
-        }
-    }
-
-    /// Concept 1: nothing waiting, one row "Journal  Log today ›".
-    private var logToday: some View {
-        Button { model.push(.journal(AppModel.localDate(Date()))) } label: {
-            Card {
-                HStack {
-                    Text("Deník").font(Typo.body).foregroundStyle(Palette.ink)
-                    Spacer()
-                    Text("Zapsat dnešek").font(Typo.caption).foregroundStyle(Palette.muted)
-                    Image(systemName: "chevron.right").scaledFont(12, weight: .semibold, cap: .denseCap).foregroundStyle(Palette.faint)
-                }
-                .frame(minHeight: 32)
-            }
-        }
-        .buttonStyle(.plain)
-    }
+    private func open() { model.push(.journal(data?.card?.date ?? AppModel.localDate(Date()))) }
 
     /// "13 questions, about 3 minutes": about 12 seconds an answer.
     static func questions(_ count: Int) -> String {
@@ -209,35 +112,21 @@ struct JournalHealthCard: View {
         return L10n.plural("%lld otázek", count) + ", " + time
     }
 
-    /// The finding in words, no sign (concept 20, point 48): "17% lower
-    /// readiness the next morning".
-    private func effectView(_ effect: JournalEffect) -> some View {
-        let color = JournalStyle.effectColor(effect.effect)
-        return VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 8) {
-                Image(systemName: effect.icon).scaledFont(15, weight: .medium).foregroundStyle(color)
-                Text(verbatim: effect.name).font(Typo.sentence(19)).foregroundStyle(Palette.secondary).lineLimit(1)
-            }
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
-                Text(verbatim: String(abs(effect.effect)) + Fmt.percentSign).font(Typo.number(34)).foregroundStyle(color)
-                Text(effect.effect < 0 ? "nižší připravenost další ráno" : "vyšší připravenost další ráno")
-                    .font(Typo.caption).foregroundStyle(Palette.muted).lineLimit(2)
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .contentShape(Rectangle())
-    }
-
     private func load() async {
         if model.demo {
             data = DemoJournal.today
+            day = DemoJournal.day
             loaded = true
             return
         }
-        if let fresh = try? await model.api.journalToday() {
+        let api = model.api
+        async let fresh = try? api.journalToday()
+        async let yesterday = try? api.journalDay(date: DemoJournal.yesterday)
+        if let fresh = await fresh {
             data = fresh
             JournalSwitch.remember(fresh.enabled)
         }
+        if let yesterday = await yesterday { day = yesterday }
         loaded = true
     }
 }
@@ -302,58 +191,79 @@ struct JournalMorningSheet: View {
 
 // MARK: - The journal of a day
 
-/// Deník: the week, the chosen day's items by part of the day, and "Co na
-/// tebe působí". ··· holds Co sledovat, Ranní otázky and turning Deník off.
+/// Deník (approved screen `journal`): the week, the chosen day's questions,
+/// what its data filled in, and the ways to What affects you, What to track
+/// and the settings.
 struct JournalView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     let date: String
     @State private var tracking = false
-    @State private var askMorning = true
     @State private var reload = 0
 
     var body: some View {
-        DetailScreen(glow: Palette.Glow.health, title: "Deník") {
-            HStack(alignment: .center, spacing: 8) {
-                Text("Deník").font(Typo.heading(32, relativeTo: .title)).foregroundStyle(Palette.ink)
-                Spacer(minLength: 8)
-                Menu {
-                    Button { tracking = true } label: { Label("Co sledovat", systemImage: "checklist") }
-                    Toggle(isOn: Binding(get: { askMorning }, set: { on in askMorning = on; Task { await setOption(["askMorning": .bool(on)]) } })) {
-                        Label("Ranní otázky", systemImage: "bell")
-                    }
-                    Button(role: .destructive) {
-                        Task {
-                            await setOption(["enabled": .bool(false)])
-                            JournalSwitch.remember(false)
-                            dismiss()
-                        }
-                    } label: { Label("Vypnout Deník", systemImage: "eye.slash") }
-                } label: {
-                    Image(systemName: "ellipsis").scaledFont(15, weight: .semibold, cap: .denseCap).foregroundStyle(Palette.ink)
-                        .frame(width: 36, height: 36).background(Palette.card, in: Circle())
-                        .tapTarget(width: 36, height: 36)
-                }
-                .accessibilityLabel(L10n.tr("Další možnosti"))
-            }
-            .padding(.top, 8)
+        DetailScreen(glow: Palette.Glow.today, title: "Deník") {
+            JournalTitle()
+                .padding(.top, 8)
             JournalDayEditor(date: date, inSheet: false, reload: reload)
+            JournalRows { tracking = true }.padding(.top, 20)
         }
         .sheet(isPresented: $tracking, onDismiss: { reload += 1 }) { JournalEditorView() }
-        .task {
-            guard !model.demo, let catalog = try? await model.api.journalCatalog() else { return }
-            askMorning = catalog.askMorning ?? true
-        }
-    }
-
-    private func setOption(_ body: JSONObject) async {
-        guard !model.demo else { return }
-        try? await model.api.setJournalOptions(body)
+        // Turned off in its settings: there is nothing to come back to.
+        .onAppear { if !model.demo, !JournalSwitch.isOn { dismiss() } }
     }
 }
 
-/// The day itself: in the journal with its week and the link to the effects,
-/// in the morning sheet without them.
+struct JournalTitle: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) { title; Spacer(minLength: 8); link }
+            VStack(alignment: .leading, spacing: 8) { title; link }
+        }
+    }
+
+    private var title: some View {
+        Text("Deník").font(Typo.number(40)).kerning(-0.6).foregroundStyle(Palette.ink).fixedSize().accessibilityAddTraits(.isHeader)
+    }
+
+    private var link: some View {
+        Button { model.push(.journalImpact) } label: {
+            Text("Co na tebe působí").scaledFont(15, weight: .semibold, cap: .denseCap).foregroundStyle(Palette.ink)
+                .padding(.horizontal, 16).frame(minHeight: 44)
+                .background(Color(light: 0xFBFAF7, dark: 0x3A3E42), in: Capsule())
+        }
+        .buttonStyle(.plain)
+        .fixedSize()
+    }
+}
+
+/// What to track and Journal settings.
+struct JournalRows: View {
+    let track: () -> Void
+
+    var body: some View {
+        OpenedCard {
+            Button(action: track) { row(L10n.tr("Co sledovat")) }.buttonStyle(.plain)
+            OpenedLine().padding(.vertical, 4)
+            NavigationLink { JournalSettingsView() } label: { row(L10n.pick("Nastavení deníku", "Journal settings")) }.buttonStyle(.plain)
+        }
+    }
+
+    private func row(_ title: String) -> some View {
+        HStack {
+            Text(verbatim: title).scaledFont(16).foregroundStyle(Palette.ink)
+            Spacer(minLength: 8)
+            RowChevron()
+        }
+        .frame(minHeight: 44)
+        .contentShape(Rectangle())
+    }
+}
+
+/// The day itself: in the journal with its week and the question, in the
+/// morning sheet without them.
 struct JournalDayEditor: View {
     @Environment(AppModel.self) private var model
     @State private var date: String
@@ -366,9 +276,14 @@ struct JournalDayEditor: View {
     /// Nemoc ticked for today or yesterday: the day is a rest day (src/morning-checkin.js),
     /// and the status Nemoc is offered, as the sick check-in did.
     @State private var offerSick = false
+    /// Items the data could fill in but didn't, asked on this visit: a row
+    /// stays where it is after its answer.
+    @State private var asked: Set<String> = []
 
-    init(date: String, inSheet: Bool, reload: Int = 0) {
+    /// `day`: already loaded (the pictures in the tests).
+    init(date: String, inSheet: Bool, reload: Int = 0, day: JournalDay? = nil) {
         _date = State(initialValue: date)
+        _day = State(initialValue: day)
         self.inSheet = inSheet
         self.reload = reload
     }
@@ -377,34 +292,15 @@ struct JournalDayEditor: View {
         VStack(alignment: .leading, spacing: 0) {
             if let day {
                 if !inSheet {
-                    weekStrip(day).padding(.top, 14)
-                    Text(verbatim: Fmt.capitalized(JournalStyle.weekday(date)) + " " + Fmt.dayMonth(date))
-                        .font(.headline).foregroundStyle(Palette.ink)
-                        .padding(.top, 18)
-                    // Only the own ✓ and ✕ of the day before, onto open rows; all can be changed after.
-                    if !model.demo, day.date == date, day.answered < day.total {
-                        Button { Task { await copyYesterday() } } label: {
-                            Text("Stejné odpovědi jako včera").font(.subheadline).foregroundStyle(Palette.ink)
-                                .padding(.horizontal, 16).frame(minHeight: 44)
-                                .background(Palette.track, in: Capsule())
-                        }
-                        .buttonStyle(.plain)
-                        .padding(.top, 12)
-                    }
+                    JournalWeek(days: day.week, chosen: date) { date = $0 }.padding(.top, 14)
                 }
                 // Another day tapped: its answers, never the last day's under its name.
                 if !model.demo && day.date != date {
                     if error == nil { ProgressView().frame(maxWidth: .infinity).padding(.top, 40) }
                 } else {
-                    if day.sections.isEmpty {
-                        Text("Nic nesleduješ. Vyber si to v Co sledovat.")
-                            .font(Typo.sentence(19)).foregroundStyle(Palette.secondary)
-                            .padding(.top, 20)
-                    }
-                    ForEach(day.sections) { section in sectionView(section) }
+                    content(JournalLists(day, asked: asked), day: day)
                 }
                 if let error { Text(error).font(Typo.small).foregroundStyle(Palette.rust).padding(.top, 12) }
-                if !inSheet { JournalImpactLink().padding(.top, 24) }
             } else if let error {
                 Text(error).font(Typo.sentence(19)).foregroundStyle(Palette.secondary).padding(.top, 40)
             } else {
@@ -427,133 +323,159 @@ struct JournalDayEditor: View {
         }
     }
 
-    private func weekStrip(_ day: JournalDay) -> some View {
-        HStack(spacing: 2) {
-            ForEach(day.week) { d in
-                Button { if d.state != "future" { date = d.date } } label: {
-                    VStack(spacing: 6) {
-                        Text(verbatim: Fmt.weekdayShort(d.date)).font(.caption).foregroundStyle(Palette.muted)
-                        Text(verbatim: String(Int(d.date.suffix(2)) ?? 0)).font(.subheadline.weight(.semibold))
-                            .foregroundStyle(d.state == "future" ? Palette.faint : Palette.ink)
-                        mark(d.state)
+    @ViewBuilder private func content(_ lists: JournalLists, day: JournalDay) -> some View {
+        if !inSheet {
+            VStack(alignment: .leading, spacing: 5) {
+                Text(verbatim: lists.question(day)).font(Typo.number(32)).kerning(-0.4).foregroundStyle(Palette.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
+                HStack(alignment: .firstTextBaseline) {
+                    Text(verbatim: Fmt.capitalized(Fmt.weekdayDayMonth(day.date))).foregroundStyle(Palette.muted)
+                    Spacer(minLength: 8)
+                    if lists.left > 0 {
+                        Text(verbatim: String(format: L10n.pick("zbývá %@", "%@ left"), String(lists.left))).fontWeight(.semibold).foregroundStyle(Palette.amber)
                     }
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 8)
-                    .background(d.date == date ? Palette.ink.opacity(0.08) : Color.clear, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                    .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
-                .disabled(d.state == "future")
-                .accessibilityLabel(Fmt.dayMonth(d.date))
-                .accessibilityValue(Self.spokenState(d.state))
-                .accessibilityAddTraits(d.date == date ? .isSelected : [])
+                .scaledFont(15)
+            }
+            .padding(.horizontal, 2).padding(.top, 22).padding(.bottom, 14)
+        }
+        if day.sections.isEmpty {
+            Text("Nic nesleduješ. Vyber si to v Co sledovat.")
+                .font(Typo.sentence(19)).foregroundStyle(Palette.secondary)
+                .padding(.top, inSheet ? 20 : 0)
+        }
+        VStack(spacing: 8) {
+            ForEach(lists.own) { item in
+                ownRow(item)
+                    .background(inSheet ? Palette.ink.opacity(0.05) : Palette.card, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                    .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 20, style: .continuous))
+                    .contextMenu { menu(item) }
             }
         }
-    }
-
-    /// The day's state in words, not only its colour (redesign review 17).
-    static func spokenState(_ state: String) -> String {
-        switch state {
-        case "done": L10n.tr("Hotovo")
-        case "partial": L10n.tr("Rozpracováno")
-        case "future": ""
-        default: L10n.tr("Nevyplněno")
+        .padding(.top, inSheet ? 16 : 0)
+        // Only the own ✓ and ✕ of the day before, onto open rows; all can be changed after.
+        if !inSheet, lists.left > 0 {
+            Button { Task { await copyYesterday() } } label: {
+                Text(verbatim: L10n.pick("Stejně jako den předtím", "Same as the day before")).scaledFont(15, weight: .semibold).foregroundStyle(Palette.ink)
+                    .frame(maxWidth: .infinity, minHeight: 50)
+                    .background(Palette.ink.opacity(0.08), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            }
+            .buttonStyle(.plain)
+            .padding(.top, 12)
         }
-    }
-
-    /// Done: a green ✓; open items: an amber ring with a dot in it (told
-    /// apart by its shape too, redesign review 17); nothing yet: a faint ring.
-    @ViewBuilder private func mark(_ state: String) -> some View {
-        switch state {
-        case "done":
-            Image(systemName: "checkmark").scaledFont(11, weight: .bold, cap: .denseCap).foregroundStyle(Palette.green)
-                .frame(width: 26, height: 26).background(Palette.green.opacity(0.18), in: Circle())
-        case "partial":
-            Circle().stroke(Palette.amber, lineWidth: 2).frame(width: 24, height: 24)
-                .overlay { Circle().fill(Palette.amber).frame(width: 8, height: 8) }
-                .frame(width: 26, height: 26)
-        case "future":
-            Circle().stroke(Palette.ink.opacity(0.08), lineWidth: 1).frame(width: 24, height: 24).frame(width: 26, height: 26)
-        default:
-            Circle().stroke(Palette.ink.opacity(0.22), lineWidth: 2).frame(width: 24, height: 24).frame(width: 26, height: 26)
-        }
-    }
-
-    private func sectionView(_ section: JournalSection) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            SectionLabel(text: section.title).padding(.horizontal, 2)
-            ForEach(section.items) { item in itemRow(item) }
-        }
-        .padding(.top, 18)
-    }
-
-    /// One row: the time, the item, its value and the answer; open rows have
-    /// ✕ / ✓ and a thin amber edge. Held: Vždy ne / Vždy ano / Nesledovat.
-    private func itemRow(_ item: JournalItem) -> some View {
-        let open = !item.isAnswered
-        return VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 10) {
-                Text(verbatim: item.time.map { ClockText.format($0) } ?? "").font(.footnote).foregroundStyle(Palette.faint)
-                    .lineLimit(1).fixedSize().frame(width: ClockText.isTwelveHour ? 58 : 40, alignment: .leading)
-                Image(systemName: item.icon).scaledFont(16, weight: .medium, cap: .denseCap).foregroundStyle(JournalStyle.color(item.category))
-                    .frame(width: 24)
-                Text(verbatim: item.name).font(.body.weight(open ? .medium : .regular))
-                    .foregroundStyle(open ? Palette.ink : Palette.secondary).lineLimit(2)
-                Spacer(minLength: 8)
-                if let short = item.short, item.isAnswered {
-                    HStack(spacing: 4) {
-                        if item.fixed != nil {
-                            Image(systemName: "arrow.triangle.2.circlepath").scaledFont(11, weight: .semibold)
-                        }
-                        Text(verbatim: short).lineLimit(1)
-                    }
-                    .font(.subheadline).foregroundStyle(Palette.muted)
+        if !lists.data.isEmpty {
+            Text(verbatim: L10n.pick("Z tvých dat", "From your data")).scaledFont(15, weight: .semibold).foregroundStyle(Palette.ink)
+                .accessibilityAddTraits(.isHeader)
+                .padding(.horizontal, 2).padding(.top, 26).padding(.bottom, 10)
+            VStack(spacing: 0) {
+                ForEach(Array(lists.data.enumerated()), id: \.element.id) { i, item in
+                    if i > 0 { OpenedLine() }
+                    dataRow(item).contextMenu { menu(item) }
                 }
-                answer(item)
+            }
+            .background(inSheet ? Palette.ink.opacity(0.05) : Palette.card, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        }
+    }
+
+    /// An own question: the picture, the name with its value, No and Yes; a ✓
+    /// of a habit with details opens them under it.
+    private func ownRow(_ item: JournalItem) -> some View {
+        let chosen = item.isAnswered ? item.answer : nil
+        return VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 12) {
+                JournalPicture(item: item)
+                name(item, value: JournalLists.value(item), strong: true)
+                Spacer(minLength: 4)
+                JournalPick(name: item.name, chosen: chosen) { value in pick(item, value) }
             }
             .padding(.leading, 12).padding(.trailing, 10)
-            .frame(minHeight: 56)
-            .contentShape(Rectangle())
-            .onTapGesture { if !item.isYesNo && item.isAnswered { valueItem = item } }
-            if item.isYesNo, item.answer == 1, item.follow?.isEmpty == false, item.fromData != true {
-                JournalFollowUps(item: item) { extra in Task { await saveExtra(item, extra) } }
-                    .padding(.leading, 86).padding(.trailing, 12).padding(.bottom, 12)
-            }
-        }
-        .background(inSheet ? Palette.ink.opacity(0.05) : Palette.card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay {
-            if open { RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(Palette.amber.opacity(0.35), lineWidth: 1) }
-        }
-        .contextMenu {
-            if item.fixed != 0 {
-                Button { Task { await fix(item, 0) } } label: { Label("Vždy ne", systemImage: "xmark") }
-            }
-            if item.fixed != 1, item.type != "time" {
-                Button { Task { await fix(item, 1) } } label: { Label("Vždy ano", systemImage: "checkmark") }
-            }
-            if item.fixed != nil {
-                Button { Task { await fix(item, nil) } } label: { Label("Ptát se zase", systemImage: "arrow.uturn.backward") }
-            }
-            Button(role: .destructive) { Task { await untrack(item) } } label: { Label("Nesledovat", systemImage: "eye.slash") }
+            .frame(minHeight: 64)
+            followUps(item)
         }
     }
 
-    /// Open: ✕ / ✓ (a ✓ of a quantity or a time opens its sheet). Answered:
-    /// its circle; a tap clears an own answer, or turns the data's or the
-    /// "Vždy" answer around for this day.
-    @ViewBuilder private func answer(_ item: JournalItem) -> some View {
-        if !item.isAnswered {
-            JournalAnswerButtons { value in
-                if value == 1 && !item.isYesNo { valueItem = item } else { Task { await setAnswer(item, value) } }
-            }
-        } else {
-            Button {
-                let own = item.fromData != true && item.fixed == nil
-                if !item.isYesNo && own { valueItem = item; return }
-                Task { await setAnswer(item, own ? nil : (item.answer == 1 ? 0 : 1)) }
-            } label: { JournalStateMark(item: item) }
-            .buttonStyle(.plain)
+    /// How long and when, after the user's own Yes.
+    @ViewBuilder private func followUps(_ item: JournalItem) -> some View {
+        if item.isYesNo, item.answer == 1, item.follow?.isEmpty == false, item.fromData != true {
+            JournalFollowUps(item: item) { extra in Task { await saveExtra(item, extra) } }
+                .padding(.leading, 64).padding(.trailing, 12).padding(.bottom, 12)
         }
+    }
+
+    /// A habit the day's data can fill in; what they haven't yet is asked here too.
+    private func dataRow(_ item: JournalItem) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            dataAnswer(item)
+            followUps(item)
+        }
+    }
+
+    private func dataAnswer(_ item: JournalItem) -> some View {
+        HStack(spacing: 12) {
+            JournalPicture(item: item)
+            name(item, value: item.isAnswered ? JournalLists.dataValue(item) : L10n.pick("Doplní se samo", "Fills in by itself"), strong: false)
+            Spacer(minLength: 4)
+            if !item.isAnswered {
+                JournalPick(name: item.name, chosen: nil) { value in pick(item, value) }
+            } else {
+                if !item.isYesNo {
+                    Button { valueItem = item } label: {
+                        Text("Upravit").scaledFont(15, weight: .semibold, cap: .denseCap).foregroundStyle(Palette.ink)
+                            .padding(.horizontal, 6).frame(minHeight: 44).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(L10n.tr("Upravit") + ", " + item.name)
+                }
+                Button { turn(item) } label: { JournalDataMark(yes: item.answer == 1) }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(item.name + ", " + L10n.tr(item.answer == 1 ? "Ano" : "Ne") + (item.fromData == true ? ", " + L10n.tr("Vyplněno z dat") : ""))
+            }
+        }
+        .padding(.leading, 12).padding(.trailing, 10)
+        .frame(minHeight: 64)
+    }
+
+    private func name(_ item: JournalItem, value: String?, strong: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(verbatim: item.name).scaledFont(16, weight: strong ? .semibold : .regular).foregroundStyle(Palette.ink)
+            if let value { Text(verbatim: value).scaledFont(14).foregroundStyle(Palette.muted) }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(.vertical, 8)
+        .accessibilityElement(children: .combine)
+    }
+
+    /// Held: Vždy ne / Vždy ano / Nesledovat.
+    @ViewBuilder private func menu(_ item: JournalItem) -> some View {
+        if item.fixed != 0 {
+            Button { Task { await fix(item, 0) } } label: { Label("Vždy ne", systemImage: "xmark") }
+        }
+        if item.fixed != 1, item.type != "time" {
+            Button { Task { await fix(item, 1) } } label: { Label("Vždy ano", systemImage: "checkmark") }
+        }
+        if item.fixed != nil {
+            Button { Task { await fix(item, nil) } } label: { Label("Ptát se zase", systemImage: "arrow.uturn.backward") }
+        }
+        Button(role: .destructive) { Task { await untrack(item) } } label: { Label("Nesledovat", systemImage: "eye.slash") }
+    }
+
+    /// No or Yes tapped: the chosen one again clears it, a Yes of a quantity,
+    /// a time or a scale opens its sheet (where the answer can be deleted too).
+    private func pick(_ item: JournalItem, _ value: Int) {
+        if value == 1, !item.isYesNo { valueItem = item; return }
+        let same = item.isAnswered && item.answer == value
+        // "Always" keeps its answer; the other half changes it for this day.
+        if same, item.fixed != nil { return }
+        Task { await setAnswer(item, same ? nil : value) }
+    }
+
+    /// The data's answer turned around for this day; an own one gives way to the data again.
+    private func turn(_ item: JournalItem) {
+        let own = item.fromData != true && item.fixed == nil
+        if own, !item.isYesNo { valueItem = item; return }
+        if !own, item.answer != 1, !item.isYesNo { valueItem = item; return }
+        Task { await setAnswer(item, own ? nil : (item.answer == 1 ? 0 : 1)) }
     }
 
     // MARK: Loading and saving
@@ -567,6 +489,8 @@ struct JournalDayEditor: View {
         do {
             let loaded = try await model.api.journalDay(date: asked)
             guard asked == date else { return }
+            if day?.date != loaded.date { self.asked = [] }
+            self.asked.formUnion(JournalLists.asks(loaded))
             day = loaded
             error = nil
             await moodFromHealth(loaded)
@@ -665,6 +589,7 @@ struct JournalDayEditor: View {
     }
 
     private func copyYesterday() async {
+        guard !model.demo else { return }
         let asked = date
         do {
             let saved = try await model.api.copyJournalYesterday(date: asked)
@@ -710,40 +635,6 @@ struct JournalDayEditor: View {
     }
 }
 
-/// "Co na tebe působí" under the day: the two biggest effects, opening the chart.
-struct JournalImpactLink: View {
-    @Environment(AppModel.self) private var model
-    @State private var top: [JournalEffect] = []
-
-    var body: some View {
-        Button { model.push(.journalImpact) } label: {
-            Card {
-                HStack(spacing: 5) {
-                    Text("Co na tebe působí").font(Typo.bodyStrong).foregroundStyle(Palette.secondary)
-                    Image(systemName: "chevron.right").scaledFont(11, weight: .semibold).foregroundStyle(Palette.faint)
-                }
-                if top.isEmpty {
-                    Text("Ukážu, až bude dost dní s ✓ i s ✕.").font(Typo.caption).foregroundStyle(Palette.muted)
-                }
-                ForEach(top.prefix(2)) { effect in
-                    HStack(spacing: 8) {
-                        Image(systemName: effect.icon).scaledFont(14, cap: .denseCap).foregroundStyle(Palette.muted).frame(width: 20)
-                        Text(verbatim: effect.name).font(.subheadline.weight(.medium)).foregroundStyle(Palette.secondary)
-                        Spacer(minLength: 8)
-                        Text(verbatim: JournalText.percent(effect.effect)).font(Typo.number(22))
-                            .foregroundStyle(JournalStyle.effectColor(effect.effect))
-                    }
-                }
-            }
-        }
-        .buttonStyle(.plain)
-        .task {
-            if model.demo { top = DemoJournal.today.top ?? []; return }
-            top = (try? await model.api.journalToday())?.top ?? []
-        }
-    }
-}
-
 /// A ✓ item's follow-ups inline: a stepper (Kolik minut) or chips (Teplota).
 struct JournalFollowUps: View {
     let item: JournalItem
@@ -763,13 +654,29 @@ struct JournalFollowUps: View {
     var body: some View {
         VStack(spacing: 10) {
             ForEach(item.follow ?? [], id: \.key) { f in
-                HStack(spacing: 8) {
-                    Text(verbatim: f.label).font(Typo.small).foregroundStyle(Palette.muted)
-                    Spacer(minLength: 8)
-                    if f.kind == "chips" { chips(f) } else { stepper(f) }
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 8) {
+                        label(f).lineLimit(1)
+                        Spacer(minLength: 8)
+                        control(f)
+                    }
+                    // Large text: the control under its name.
+                    VStack(alignment: .leading, spacing: 6) {
+                        label(f)
+                        control(f)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
         }
+    }
+
+    private func label(_ f: JournalFollow) -> some View {
+        Text(verbatim: f.label).font(Typo.small).foregroundStyle(Palette.muted)
+    }
+
+    @ViewBuilder private func control(_ f: JournalFollow) -> some View {
+        if f.kind == "chips" { chips(f) } else { stepper(f) }
     }
 
     private func stepper(_ f: JournalFollow) -> some View {
@@ -792,7 +699,7 @@ struct JournalFollowUps: View {
                 } label: {
                     // The unit only on the chosen chip, so five chips fit one row ("70…").
                     Text(verbatim: JournalText.amount(option) + (on ? f.unit.map { " " + $0 } ?? "" : ""))
-                        .font(.footnote.weight(.medium)).lineLimit(1).fixedSize()
+                        .scaledFont(13, weight: .medium, cap: .denseCap).lineLimit(1).fixedSize()
                         .foregroundStyle(on ? Palette.onButton : Palette.ink)
                         .padding(.horizontal, 10).frame(height: 30)
                         .tapTarget(width: 44, height: 30)

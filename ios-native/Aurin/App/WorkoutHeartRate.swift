@@ -70,6 +70,13 @@ enum WorkoutHeartRate {
         return WindowHeartRate(avgHr: Int(avg.rounded()), maxHr: peak.map { Int($0.rounded()) }, kcal: energy.flatMap { $0 > 0 ? Int($0.rounded()) : nil })
     }
 
+    /// The steps Apple Health counted between two times; nil when it has none or may not be read.
+    static func steps(start: Date, end: Date) async -> Double? {
+        guard HKHealthStore.isHealthDataAvailable() else { return nil }
+        let count = await statistics(.stepCount, options: .cumulativeSum, start: start, end: end)?.sumQuantity()?.doubleValue(for: .count())
+        return count.flatMap { $0 > 0 ? $0 : nil }
+    }
+
     private static func statistics(_ id: HKQuantityTypeIdentifier, options: HKStatisticsOptions, start: Date, end: Date) async -> HKStatistics? {
         await withCheckedContinuation { continuation in
             let predicate = HKQuery.predicateForSamples(withStart: start, end: end, options: [])

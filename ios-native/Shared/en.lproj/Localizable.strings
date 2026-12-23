@@ -4487,7 +4487,6 @@
 "Health monitor" = "Health monitor";
 "Všech pět v tvém obvyklém rozmezí." = "All five within your usual range.";
 "Vše v tvém obvyklém rozmezí." = "All within your usual range.";
-"Tečka je minulá noc. Zelený oblouk je tvoje obvyklé rozmezí." = "Dot is last night. The green arc is your usual range.";
 "učí se, %@ ze 14 dní" = "learning, %@ of 14 days";
 "zítra ráno" = "tomorrow morning";
 "Dnes v noci" = "Tonight";
@@ -5147,8 +5146,6 @@
 "Kůže tepleji" = "Skin warmer";
 "Kůže chladněji" = "Skin cooler";
 "průměr %@ za týden" = "avg %@ this week";
-"Tečka je minulá noc. Zelený oblouk je tvoje obvyklé rozmezí." = "Dot is last night. Green arc is your usual range.";
-"Tečka je poslední noc s měřením. Zelený oblouk je tvoje obvyklé rozmezí." = "Dot is the latest night with a measurement. Green arc is your usual range.";
 "roku mladší" = "years younger";
 "roku starší" = "years older";
 "Čára se začne kreslit po dvou týdnech odhadů." = "The line starts after two weeks of estimates.";

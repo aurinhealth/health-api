@@ -4286,7 +4286,6 @@
 "Health monitor" = "Moniteur santé";
 "Všech pět v tvém obvyklém rozmezí." = "Les cinq sont dans ta plage habituelle.";
 "Vše v tvém obvyklém rozmezí." = "Tout est dans ta plage habituelle.";
-"Tečka je minulá noc. Zelený oblouk je tvoje obvyklé rozmezí." = "Le point est la nuit dernière. L’arc vert est ta plage habituelle.";
 "učí se, %@ ze 14 dní" = "apprentissage, %@ jours sur 14";
 "zítra ráno" = "demain matin";
 "Dnes v noci" = "Cette nuit";
@@ -5923,7 +5922,6 @@
 "Srovnání s ostatními je pro věk 20 až 79 let a potřebuje tvůj věk a pohlaví v Nastavení." = "La comparaison avec les autres couvre les 20 à 79 ans et nécessite ton âge et ton sexe dans les réglages.";
 "Každý bod je týdenní průměr odhadu Aurinu." = "Chaque point est une moyenne hebdomadaire de l’estimation d’Aurin.";
 "změřené noci za posledních 7 dní: %@" = "nuits mesurées ces 7 derniers jours : %@";
-"Tečka je poslední noc s měřením. Zelený oblouk je tvoje obvyklé rozmezí." = "Le point est la dernière nuit avec une mesure. L’arc vert est ta plage habituelle.";
 "Posilovna už na tenhle den je. Vyber jiný den." = "Ce jour a déjà une séance de musculation. Choisis un autre jour.";
 "Zahodit trénink smaže i hotové série." = "« Supprimer la séance » efface aussi les séries déjà faites.";
 "Nahradit v tomto tréninku" = "Remplacer dans cette séance";
