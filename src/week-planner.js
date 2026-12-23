@@ -247,7 +247,7 @@ export async function resetWeekPlan(db, date) {
 // the quality days' sport takes turns by week, so the weekday order never decides it.
 // Other sports that load the legs (riding, climbing and paddling spare them).
 const LEG_KINDS = new Set(["team", "racket", "skate", "ski", "combat", "fitness"]);
-export function planWeekRoles(days = [], { readiness = "green", quality = null, prefer = null, minutes = null, avoid = null, longDay = null, mainSport = null, week = null, events = null } = {}) {
+export function planWeekRoles(days = [], { readiness = "green", quality = null, prefer = null, minutes = null, avoid = null, longDay = null, mainSport = null, week = null, events = null, test = null } = {}) {
   const has = (i, s) => (days[i] || []).includes(s);
   // The athlete's other sports (sanitizeEvents): a match is the week's hard day for the
   // legs, so the day before, the day itself and the day after get no long or quality
@@ -314,6 +314,20 @@ export function planWeekRoles(days = [], { readiness = "green", quality = null, 
       if (far) { qualityDays.push(i); role[i] = "quality"; }
     }
   }
+  // A plan's threshold test (`test`: the minutes it needs, training-plans.js planTestRoom) takes the first quality
+  // day with that much time; else another day that has it, not next to the other key session and the long one's
+  // last. With none this week there is no test, and its day is an easy one.
+  const roomOn = i => !(Number(minutes?.[i] ?? test) < test);
+  let testDay = null;
+  if (test && qualityDays.length) {
+    const inOrder = [...qualityDays].sort((a, b) => a - b), rest = inOrder.slice(1);
+    testDay = inOrder.find(roomOn) ?? null;
+    if (testDay == null) {
+      testDay = keyDays.filter(i => (!prefer || main(i) === prefer) && roomOn(i) && !avoided(i) && rest.every(q => apart(q, i) >= 2)).sort((a, b) => Number(a === long) - Number(b === long) || a - b)[0] ?? null;
+      delete role[inOrder[0]];
+      if (testDay != null) role[testDay] = "quality";
+    }
+  }
   for (const i of endurance) if (!role[i]) role[i] = ["quality", "long"].includes(role[before(i)]) || match(i) || match(i - 1) ? "recovery" : "endurance";
   // Legs stay fresh for ride/run intervals and long sessions, the day before too (not swim, which loads shoulders).
   const legDay = i => (days[(i + 7) % 7] || []).some(s => s === "ride" || s === "run"), keyLegs = i => ["quality", "long"].includes(role[(i + 7) % 7]) && legDay(i);
@@ -329,7 +343,7 @@ export function planWeekRoles(days = [], { readiness = "green", quality = null, 
     sports.forEach((sport, k) => {
       // A second endurance session on the same day stays easy.
       const r = k === 0 ? role[i] : "recovery";
-      items.push({ sport, slot: slot(sport), role: r, label: ROLE_LABELS[r], share: shareOf(r, supporting(sport)), focus: ROLE_FOCUS[r] });
+      items.push({ sport, slot: slot(sport), role: r, label: ROLE_LABELS[r], share: shareOf(r, supporting(sport)), focus: ROLE_FOCUS[r], ...(test && k === 0 ? { test: { on: i === testDay, room: roomOn(i) } } : {}) });
     });
     for (const _ of (days[i] || []).filter(s => s === "gym")) {
       const r = full.has(i) ? "gym_full" : "gym_upper";
@@ -349,11 +363,11 @@ export const roleTime = (prefs, week = null) => ({ minutes: freeMinutes(prefs), 
 // its sport first and as main sport (a triathlon plan keeps its own split).
 // `sports`: a multisport plan's sports; the others (an athlete's own swim next
 // to a duathlon) get no key session.
-export function planRoleOptions(plan, quality = null, sports = null) {
+export function planRoleOptions(plan, quality = null, sports = null, test = null) {
   if (!plan?.sport) return {};
   const tri = plan.sport === "triathlon", list = tri && sports?.length ? sports : ["ride", "run", "swim"];
   const avoid = tri ? ["ride", "run", "swim"].filter(s => !list.includes(s)) : [];
-  return { ...(quality != null ? { quality } : {}), prefer: tri ? (list.includes("ride") ? "ride" : list[0]) : plan.sport, ...(tri ? {} : { mainSport: plan.sport }), ...(avoid.length ? { avoid } : {}) };
+  return { ...(quality != null ? { quality } : {}), ...(test ? { test } : {}), prefer: tri ? (list.includes("ride") ? "ride" : list[0]) : plan.sport, ...(tri ? {} : { mainSport: plan.sport }), ...(avoid.length ? { avoid } : {}) };
 }
 
 // Role of one sport on one date, for the generator.
@@ -392,10 +406,10 @@ export function recoveryWeek({ base, weekLoads = [], hrvDown = false, plan = fal
   if (loads[0] >= base * 1.25) return { recovery: true, reason: "heavy_last_week" };
   // Three weeks that built fitness, or five without a lighter one: holding it is no reason to rest sooner (Petr 2026-12-23).
   if (loads.length >= 3 && loads.slice(0, 3).every(w => w >= Math.round(base * 1.1))) return { recovery: true, reason: "three_weeks" };
-  // A lighter week is under 85 % of maintenance, or under 85 % of the week before it: with many sessions at their
+  // A lighter week is under 85 % of maintenance, or a little under it and under 85 % of the week before: with many sessions at their
   // shortest it can stay near maintenance, and the next week was called a recovery week again. A training plan
   // (`plan`) has lighter weeks of its own, and its taper and race need no other.
-  const lighter = (w, i) => w < base * .85 || i < 4 && w < loads[i + 1] * .85;
+  const lighter = (w, i) => w < base * .85 || i < 4 && w < base * .95 && w < loads[i + 1] * .85;
   if (!plan && loads.length >= 5 && !loads.slice(0, 5).some(lighter)) return { recovery: true, reason: "five_weeks" };
   return { recovery: false, reason: null };
 }
@@ -531,7 +545,7 @@ export function weekTargets({ roles = [], ctl = null, lastWeekLoad = 0, weekLoad
     const [min, sportMax] = SPORT_MINUTES[x.sport] || [30, 300], max = Math.min(sportMax, ROLE_MAX[x.sport]?.[x.role] ?? sportMax);
     const intensity = (x.sport === "run" ? RUN_IF : x.sport === "swim" ? SWIM_IF : ROLE_IF)[x.role] || .68;
     const minutes = Math.max(min, Math.min(max, round5(tss / (intensity * intensity * 100) * 60)));
-    return { date: x.date, sport: x.sport, slot: x.slot || 0, role: x.role, label: x.label, tss: Math.round(minutes / 60 * intensity * intensity * 100), minutes, intensity };
+    return { date: x.date, sport: x.sport, slot: x.slot || 0, role: x.role, label: x.label, ...(x.test ? { test: x.test } : {}), tss: Math.round(minutes / 60 * intensity * intensity * 100), minutes, intensity };
   });
   const assigned = items.reduce((s, x) => s + x.tss, 0), shortfall = Math.max(0, target - committed - assigned);
   return { status: "ok", ctl: Math.round(fitness), base, target, recovery, rampHold: hold, recoveryReason: rule.reason ?? (plan?.light ? "plan" : null), weekLoads: weekLoads || null, lastWeekLoad: Math.round(lastWeekLoad), committed: Math.round(committed), items, shortfall: !recovery && shortfall > target * .15 ? Math.round(shortfall) : 0 };

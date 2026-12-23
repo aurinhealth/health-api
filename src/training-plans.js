@@ -851,6 +851,8 @@ export function planWeek(plan, date) {
 export const planOriginal = plan => plan && { ...plan, moves: [], edits: {}, lightWeeks: [], returnFrom: null, weekDays: {}, pulled: null, stepUp: null };
 // The quality days the week planner should make for the plan's week.
 export const planQuality = pw => pw ? pw.spec.q.length : null;
+// The free minutes the week's threshold test needs (planWeekRoles `test`), null in a week without one.
+export const planTestRoom = pw => pw?.spec.q?.some(k => k.test) ? TEST_ROOM[pw.template.sport] ?? null : null;
 
 // The phase as a heading: a test week of a ride plan is the FTP test.
 const phaseLabel = (phase, sport = null) => ({ base: L("Základ", "Base"), build: L("Budování", "Build"), peak: L("Vrchol", "Peak"), recovery: L("Odpočinek", "Recovery"), taper: L("Ladění", "Taper"), race: L("Závod", "Race"), test: sport === "ride" || sport === "run" || sport === "swim" ? testLabel(sport) : L("Test", "Test") })[phase] || phase;
@@ -887,12 +889,13 @@ export function applyPlan(targets, plan, weekStart, { thresholdPace = null, hasP
   if (plan.firstDay && plan.firstDay > weekStart && plan.firstDay < shift(weekStart, 7)) {
     const before = x => x.sport === sport && x.date < plan.firstDay;
     // Its key sessions go to the days left, not next to each other.
-    let lost = items.filter(x => before(x) && x.role === "quality").length;
+    let lost = items.filter(x => before(x) && x.role === "quality").length, lostTest = items.some(x => before(x) && x.test?.on);
     items = items.filter(x => !before(x));
     for (const x of items) {
       if (!lost || x.sport !== sport || (x.slot || 0) !== 0 || ["quality", "long"].includes(x.role)) continue;
       if (items.some(y => y.sport === sport && y.role === "quality" && Math.abs(daysBetween(y.date, x.date)) === 1)) continue;
       x.role = "quality"; lost--;
+      if (lostTest && x.test.room) { x.test = { ...x.test, on: true }; lostTest = false; }
     }
   }
   // The athlete's own changes this week: a session moved to another day, shortened or skipped.
@@ -922,21 +925,19 @@ export function applyPlan(targets, plan, weekStart, { thresholdPace = null, hasP
   const easyDays = own.filter(x => x.role !== "quality" && x.role !== "race" && x.date !== race && !(race && daysBetween(x.date, race) <= 1));
   const longDay = own.find(x => x.role === "long" && x.date !== race) || (sport === "ride" && spec.long?.minutes ? easyDays.filter(x => weekdayOf(x.date) >= 5).at(-1) || easyDays.at(-1) : undefined);
   const hasDayAfterLong = longDay && own.some(d => daysBetween(longDay.date, d.date) === 1);
-  // A test needs its whole length. Without the time on its day it goes to one of the sport's other days that has
-  // it, best not beside the other key session and not the long one's; with none this week it is left out.
-  const testDay = quality.find((x, i) => spec.q[i]?.test), hasRoom = x => !freeOn || (freeOn(x.date) ?? 120) >= TEST_ROOM[sport];
-  const beside = x => quality.some(y => y !== testDay && Math.abs(daysBetween(x.date, y.date)) <= 1);
-  const testOn = !testDay || hasRoom(testDay) ? testDay : easyDays.filter(hasRoom).sort((a, b) => beside(a) - beside(b) || (a === longDay) - (b === longDay))[0] || null;
+  // Where the week's test goes was decided with the roles of the whole week (planWeekRoles, `test`); the other key
+  // sessions keep their order. A test already done or in the calendar leaves none here. Without that, by order.
+  const placed = items.some(x => x.sport === sport && x.test), testOn = own.find(x => x.test?.on && x.date !== race) || null;
+  const keyOf = x => {
+    if (!placed) return spec.q[quality.indexOf(x)];
+    return x === testOn ? spec.q.find(k => k.test) : spec.q.filter(k => !k.test)[quality.filter(y => y !== testOn).indexOf(x)];
+  };
   let stridesLeft = spec.strides ? 1 : 0;
   const sessionFor = x => {
     if (x.date === race) return { kind: "race", km: raceKm, workoutId: day.workoutId, label: raceWorkout(day.workoutId)?.name };
     if (race && daysBetween(x.date, race) === 1) return sport === "swim" ? { kind: "easy", family: "swim-recovery", level: 1 } : { kind: "easy", family: sport === "run" ? "run-easy-strides" : "z2-cadence", minutes: sport === "run" ? 25 : 45 };
-    if (testDay && testOn !== testDay && x === testDay) return { kind: "easy", family: spec.easy?.family || EASY_FAMILY[sport], level: spec.easy?.level ?? null, minutes: Math.min(x.minutes, freeOn(x.date) ?? x.minutes) };
-    const k = x === testOn ? quality.indexOf(testDay) : quality.indexOf(x);
-    if (k >= 0 && spec.q[k]) {
-      if (spec.q[k].test) return { kind: "test", workoutId: testFor(sport, hasPower), ...(sport === "swim" ? { minutes: 45 } : {}) };
-      return { kind: "quality", ...spec.q[k] };
-    }
+    const key = keyOf(x);
+    if (key) return key.test ? { kind: "test", workoutId: testFor(sport, hasPower), ...(sport === "swim" ? { minutes: 45 } : {}) } : { kind: "quality", ...key };
     if (x === longDay && spec.long) return { kind: "long", family: spec.long.family || spec.easy?.family || LONG_FAMILY[sport], level: spec.long.share ? swimLevelFor(spec.long.family, spec.long.share * raceKm * 1000) : spec.long.level ?? spec.easy?.level ?? null, minutes: spec.long.minutes ?? spec.easy?.minutes ?? null };
     if (x === longDay && spec.easy?.minutes) return { kind: "long", family: spec.easy.family, level: spec.easy.level ?? null, minutes: spec.easy.minutes };
     if (longDay && spec.backToBack && (daysBetween(longDay.date, x.date) === 1 || (!hasDayAfterLong && daysBetween(x.date, longDay.date) === 1))) return { kind: "long", family: LONG_FAMILY[sport], minutes: spec.backToBack };
@@ -1703,6 +1704,12 @@ export async function activePlan(db, today = null, { gym = false, state = null }
     if (r.changed) { plan = r.plan; await savePlan(db, plan); }
   }
   return plan;
+}
+// Is the date in a week of a running endurance plan? The plan has lighter weeks of its own, so the week, the
+// day coach and the gym all leave out the one after five weeks (week-planner.js recoveryWeek).
+export async function inPlanWeek(db, date) {
+  const plan = await activePlan(db), monday = shift(date, -weekdayOf(date));
+  return Boolean(plan && !plan.pauseFrom && planWeek(plan, monday));
 }
 export async function reviewPlan(db, plan, weekStart, data) {
   const r = planReview(plan, weekStart, data);

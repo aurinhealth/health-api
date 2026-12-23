@@ -23,6 +23,7 @@ test("the lighter week after five does not come again the next week, and a plan 
   // The lighter week kept most sessions at their shortest: 180 of 200, a fifth under the week before it.
   assert.equal(rule([180, 215, 210, 205, 200]), null);
   assert.equal(rule([210, 205, 180, 215, 200]), null);
+  assert.equal(rule([200, 238, 200, 200, 200]), "five_weeks", "a usual week after a bigger one is no lighter week");
   assert.equal(rule([205, 210, 205, 210, 180]), "five_weeks", "four full weeks after it and one more");
   assert.equal(rule([210, 205, 200, 190, 200], { plan: true }), null);
   assert.equal(rule([225, 220, 221], { plan: true }), "three_weeks", "three heavy weeks still call one");

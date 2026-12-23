@@ -2,42 +2,64 @@
 // each other (hundred simulated athletes, 2026-12-23).
 import test from "node:test";
 import assert from "node:assert/strict";
-import { applyPlan, gymPhaseFor, planLoad, planQuality, planWeek } from "../src/training-plans.js";
-import { capRideLength, planWeekRoles, weekTargets } from "../src/week-planner.js";
+import { applyPlan, gymPhaseFor, inPlanWeek, startPlan, planLoad, planQuality, planSports, planTestRoom, planWeek } from "../src/training-plans.js";
+import { capRideLength, planRoleOptions, planWeekRoles, weekTargets } from "../src/week-planner.js";
 import { generateStrengthPlan } from "../src/strength-generator.js";
 import { capWeekTargets } from "../src/adaptive-week.js";
+import { weekRoleOptions } from "../src/plan-context.js";
+import { createD1 } from "./helpers/d1.mjs";
 import { reviewDay } from "../src/coach-review.js";
 
 const start = "2027-01-04", plan = { templateId: "ride-ftp", sport: "ride", startDate: start, status: "active" };
-const days = [[], ["ride"], [], ["ride"], [], ["ride"], ["ride"]], dow = d => (new Date(d + "T12:00:00Z").getUTCDay() + 6) % 7;
-const week = (free, more = {}) => {
-  const p = { ...plan, ...more }, pw = planWeek(p, start);
-  const targets = weekTargets({ roles: planWeekRoles(days, { quality: planQuality(pw), prefer: "ride" }), ctl: 40, days: [], today: start, weekStart: start, plan: planLoad(pw) });
-  return applyPlan(targets, p, start, { hasPower: true, freeOn: free && (d => free[dow(d)]) }).items.filter(x => x.sport === "ride");
+const days = [[], ["ride"], [], ["ride"], [], ["ride"], ["ride"]], dow = d => (new Date(d + "T12:00:00Z").getUTCDay() + 6) % 7, at = i => "2027-01-" + String(4 + i).padStart(2, "0");
+// covered: weekdays whose ride is already done or in the calendar. today: the week from that day on, as weekProposal has it.
+const week = (free, { covered = [], today = start, on = days, ...more } = {}) => {
+  const p = { ...plan, ...more }, pw = planWeek(p, start), kind = p.sport;
+  const roles = planWeekRoles(on, { ...planRoleOptions(p, planQuality(pw), planSports(p), planTestRoom(pw)), minutes: free });
+  const targets = weekTargets({ roles, ctl: 40, days: covered.map(i => ({ date: at(i), done: 0, planned: 0, sports: [kind] })), today, weekStart: start, plan: planLoad(pw) });
+  return applyPlan(targets, p, start, { hasPower: true, swimCss: 120, freeOn: free && (d => free[dow(d)]) }).items.filter(x => x.sport === kind);
 };
-const testsOf = items => items.filter(x => x.plan.kind === "test").map(x => dow(x.date));
+const kinds = items => Object.fromEntries(items.map(x => [dow(x.date), x.plan.kind])), testsOf = items => items.filter(x => x.plan.kind === "test").map(x => dow(x.date));
+const short = [30, 30, 30, 30, 30, 60, 60];
 
 test("the FTP test stays on its day with the time for it and moves to a day that has it", () => {
-  const usual = testsOf(week(null));
-  assert.equal(usual.length, 1);
-  assert.deepEqual(testsOf(week([90, 90, 90, 90, 90, 90, 90])), usual);
-  const short = week([30, 30, 30, 30, 30, 60, 60]), [day] = testsOf(short);
-  assert.ok(day >= 5, "a weekend day has the hour");
-  const left = short.find(x => dow(x.date) === usual[0]);
-  assert.equal(left.plan.kind, "easy");
-  assert.ok(left.minutes <= 30);
-  assert.equal(short.filter(x => x.plan.kind === "quality").length, week(null).filter(x => x.plan.kind === "quality").length, "the other key session stays");
+  assert.deepEqual(kinds(week(null)), { 1: "test", 3: "quality", 5: "easy", 6: "easy" });
+  assert.deepEqual(testsOf(week([90, 90, 90, 90, 90, 90, 90])), [1]);
+  assert.deepEqual(kinds(week(short)), { 1: "easy", 3: "quality", 5: "test", 6: "easy" });
+  assert.deepEqual(kinds(week([30, 30, 30, 60, 30, 30, 30])), { 1: "easy", 3: "test", 5: "quality", 6: "recovery" }, "the long day has the only hour");
 });
 
-test("no day with an hour: no FTP test that week", () => {
-  const items = week([30, 30, 30, 30, 30, 45, 45]);
-  assert.deepEqual(testsOf(items), []);
-  assert.equal(items.length, week(null).length);
+test("the week screen, the day coach and the gym get the test's minutes and the plan from the same place", async () => {
+  const pw = planWeek(plan, start);
+  assert.equal((await weekRoleOptions({}, null, plan, pw)).test, 60);
+  assert.equal((await weekRoleOptions({}, null, plan, planWeek(plan, "2027-01-11"))).test, undefined, "a week without a test");
+  const db = createD1(); db.userId = 7;
+  assert.equal(await inPlanWeek(db, start), false);
+  await startPlan(db, { templateId: "ride-ftp", startDate: start }, "2027-01-02");
+  assert.equal(await inPlanWeek(db, "2027-01-20"), true);
+  assert.equal(await inPlanWeek(db, "2027-06-01"), false, "after its end");
+  assert.equal(await inPlanWeek(db, "2027-01-20"), true, "asking about a later day does not end it");
 });
 
-test("the athlete still moves the test where they want it", () => {
-  const free = [30, 30, 30, 30, 30, 60, 60], from = start.slice(0, 8) + String(4 + testsOf(week(free))[0]).padStart(2, "0"), to = "2027-01-05";
-  assert.deepEqual(testsOf(week(free, { edits: { [from]: { to } } })), [1]);
+test("no day with an hour, or only one next to the other key session: no FTP test that week", () => {
+  assert.deepEqual(testsOf(week([30, 30, 30, 30, 30, 45, 45])), []);
+  assert.equal(week([30, 30, 30, 30, 30, 45, 45]).length, 4);
+  const items = week([30, 30, 30, 30, 60, 30, 30], { on: [[], ["ride"], [], ["ride"], ["ride"], ["ride"], ["ride"]] });
+  const hard = items.filter(x => ["test", "quality"].includes(x.plan.kind)).map(x => dow(x.date));
+  assert.ok(hard.every((d, i) => !i || d - hard[i - 1] >= 2), JSON.stringify(hard));
+});
+
+test("a test done or in the calendar does not come back on another day, nor midweek", () => {
+  assert.deepEqual(kinds(week(short, { covered: [5] })), { 1: "easy", 3: "quality", 6: "easy" });
+  assert.deepEqual(kinds(week(null, { covered: [1] })), { 3: "quality", 5: "easy", 6: "easy" });
+  assert.deepEqual(kinds(week(short, { today: at(2) })), { 3: "quality", 5: "test", 6: "easy" });
+});
+
+test("the athlete still moves the test where they want it; an easy session moved leaves it alone", () => {
+  assert.deepEqual(testsOf(week(short, { edits: { [at(5)]: { to: at(1) } } })), [1]);
+  assert.deepEqual(testsOf(week([30, 30, 90, 30, 30, 60, 60], { edits: { [at(1)]: { to: at(2) } } })), [5]);
+  const swim = { templateId: "swim-css", sport: "swim", on: [[], ["swim"], [], ["swim"], [], ["swim"], []] };
+  assert.deepEqual(testsOf(week([30, 30, 90, 30, 30, 60, 60], { ...swim, edits: { [at(1)]: { to: at(2) } } })), testsOf(week([30, 30, 90, 30, 30, 60, 60], swim)));
 });
 
 test("the strength test lifts the same exercises at the start and at the end of the plan", () => {

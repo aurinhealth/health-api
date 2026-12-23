@@ -14,7 +14,7 @@ import { availabilityOn } from "./training-availability.js";
 import { getAthleteState } from "./athlete-state.js";
 import { loadProfiles } from "./profile-suggestions.js";
 import { sportKinds } from "./athlete-focus.js";
-import { reviewPlan, planWeek, planQuality, planLoad, applyPlan, activePlan, planSports, planDoneSports, planOriginal, planTrend, savePlanState, getTemplate } from "./training-plans.js";
+import { reviewPlan, planWeek, planQuality, planTestRoom, planLoad, applyPlan, activePlan, planSports, planDoneSports, planOriginal, planTrend, savePlanState, getTemplate } from "./training-plans.js";
 import { runRaceSeconds } from "./race-estimate.js";
 import { weekWeather, dayHours } from "./adaptive-week.js";
 import { weatherKitConfigured, weatherKitDetail } from "./weatherkit.js";
@@ -55,7 +55,7 @@ export async function planForWeek(env,ctx,start){
   // The same week of the plan as it was made, for what changed and why (planChanges).
   const base=planOriginal(plan),opw=planWeek(base,start);
   return {beginner,plan,pw,thresholdPace:options.thresholdPace||null,ftp:options.ftp,weight:options.weight,roles:await weekRoleOptions(env,ctx,plan,pw),load:planLoad(pw),apply:(t,extra)=>applyPlan(t,plan,start,{...options,...extra}),
-    original:opw?{roles:planRoleOptions(base,planQuality(opw),planSports(base)),load:planLoad(opw),apply:(t,extra)=>applyPlan(t,base,start,{...options,...extra})}:null};
+    original:opw?{roles:planRoleOptions(base,planQuality(opw),planSports(base),planTestRoom(opw)),load:planLoad(opw),apply:(t,extra)=>applyPlan(t,base,start,{...options,...extra})}:null};
 }
 // The options planWeekRoles takes for a week (week-planner.js), the same for
 // every caller: a plan's week sets its quality days and its sport as the main
@@ -64,7 +64,7 @@ export async function planForWeek(env,ctx,start){
 // endurance sport: a gym-heavy history does not turn every ride and run into
 // support. The profile is read only without a plan, once per data version.
 export async function weekRoleOptions(env,ctx,plan,pw){
-  if(plan&&pw)return planRoleOptions(plan,planQuality(pw),planSports(plan));
+  if(plan&&pw)return planRoleOptions(plan,planQuality(pw),planSports(plan),planTestRoom(pw));
   const mainSport=await cached(env,ctx,'main-sport',()=>profileMainSport(env)).catch(()=>null);
   return mainSport?{mainSport}:{};
 }

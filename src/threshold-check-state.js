@@ -85,12 +85,12 @@ export async function thresholdCheckState(env,ctx,today){
     days.push({date,prefs,options:await weeks.get(monday).options,sports:prefs?.days?.[weekday]||[],minutes:prefs?availabilityOn(prefs,date).minutes:null});
   }
   // A plan with tests (ride FTP: the first and the last week) schedules each
-  // on its week's first quality day, so the coach eases the days before it.
+  // on its week's first quality day with the time for it (planWeekRoles `test`), so the coach eases the days before it.
   for(const monday of live?[mondayOfDate(today),shiftDate(mondayOfDate(today),7)]:[]){
     const {pw,options}=weeks.get(monday);
     if(!pw?.spec.q[0]?.test)continue;
     const prefs=plans.get(monday),roles=prefs?planWeekRoles(prefs.days,{...await options,...roleTime(prefs,monday)}):[];
-    const i=roles.findIndex(d=>d.items.some(x=>x.sport===active.sport&&x.role==='quality'));
+    const i=roles.findIndex(d=>d.items.some(x=>x.sport===active.sport&&x.role==='quality'&&(!x.test||x.test.on)));
     const testDate=i>=0?shiftDate(monday,i):null,c=checks[active.sport];
     if(!testDate||testDate<=today||testDate>shiftDate(today,10))continue;
     if(c&&(['scheduled','measured'].includes(c.status)||String(c.updatedAt||'').slice(0,10)>=shiftDate(testDate,-14)))continue;
