@@ -1750,6 +1750,14 @@ export async function finishedPlan(db, today, { gym = false } = {}) {
   const end = shift(plan.startDate, template.weeks.length * 7 - 1);
   return daysBetween(end, today) <= 21 ? { ...plan, endDate: end } : null;
 }
+// The races of the plans from 21 days behind to 14 days ahead of `date`, oldest first: [{ date, daysAgo, sport, km }].
+// A race known only from its plan has the same easy days after it and the same stop of a deficit around it as the
+// profile's main race. A plan ended before its race has none; one replaced after it still has.
+export async function planRacesNear(db, date) {
+  await ensure(db);
+  const rows = (await db.prepare("SELECT sport,race_date,race_km FROM training_plans WHERE user_id=? AND race_date>=? AND race_date<=? AND (status<>'stopped' OR substr(updated_at,1,10)>=race_date) ORDER BY race_date,id").bind(db.userId, shift(date, -21), shift(date, 14)).all()).results || [];
+  return rows.map(r => ({ date: r.race_date, daysAgo: daysBetween(r.race_date, date), sport: r.sport === "triathlon" ? "tri" : r.sport, km: Number(r.race_km) || null }));
+}
 export async function closePlanResult(db, id) {
   await ensure(db);
   const plan = fromRow(await db.prepare("SELECT * FROM training_plans WHERE user_id=? AND id=?").bind(db.userId, Number(id) || 0).first());
