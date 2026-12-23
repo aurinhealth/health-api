@@ -303,6 +303,24 @@ extension View {
     }
 }
 
+/// A text link in a section's title row on a tab ("Week plan ›"), in the tab's
+/// colour (1.2 concept); 44 pt to tap.
+struct SectionLink: View {
+    let text: String
+    let color: Color
+
+    var body: some View {
+        HStack(spacing: 5) {
+            Text(verbatim: L10n.tr(text)).font(.subheadline.weight(.semibold)).lineLimit(1)
+            Image(systemName: "chevron.right").scaledFont(11, weight: .semibold, cap: .denseCap).accessibilityHidden(true)
+        }
+        .foregroundStyle(color)
+        .fixedSize()
+        .frame(minHeight: 44)
+        .contentShape(Rectangle())
+    }
+}
+
 /// The glass of the app's own bars and their buttons: Liquid Glass on iOS 26
 /// (it follows Nastavení → Displej a jas → Liquid Glass and Omezit
 /// průhlednost), a blurred light material before it.

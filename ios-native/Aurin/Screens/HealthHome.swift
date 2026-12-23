@@ -412,7 +412,7 @@ struct AurinAgeShapes: View {
     var body: some View {
         let groups = AurinAgeText.groups(age.parts).sorted { abs($0.years) > abs($1.years) }
         VStack(alignment: .leading, spacing: 10) {
-            SectionLabel(text: "Co ho tvoří")
+            SectionTitle(text: "Co ho tvoří")
             Card {
                 ForEach(Array(groups.enumerated()), id: \.element.key) { i, g in
                     if i > 0 { Rectangle().fill(Palette.hairline).frame(height: 1) }
@@ -635,7 +635,7 @@ struct HealthMonitorCard: View {
     var body: some View {
         let dials = Self.dials(health)
         VStack(alignment: .leading, spacing: 10) {
-            SectionLabel(text: "Health monitor")
+            SectionTitle(text: "Health monitor")
             Card {
                 Text(verbatim: Self.title(dials)).font(Typo.heading(22, relativeTo: .title3)).foregroundStyle(Palette.ink)
                     .fixedSize(horizontal: false, vertical: true)
@@ -833,7 +833,7 @@ struct SleepNightCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            SectionLabel(text: "Spánek")
+            SectionTitle(text: "Spánek")
             Card {
                 RouteLink(route: .sleep) {
                     VStack(spacing: 6) {
@@ -950,7 +950,7 @@ struct BodyCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            SectionLabel(text: "Tělo")
+            SectionTitle(text: "Tělo")
             Card {
                 if options.isEmpty {
                     Text("Zapiš si váhu a začne se kreslit graf.").font(Typo.body).foregroundStyle(Palette.secondary)

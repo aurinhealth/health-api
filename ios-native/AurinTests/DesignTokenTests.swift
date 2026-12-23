@@ -85,16 +85,27 @@ final class DesignTokenTests: XCTestCase {
         XCTAssertEqual(hex(Palette.cardLift, dark: true), 0x2C3034)
     }
 
+    /// The open tab's name (10 pt) on the bar's soft pill of its own colour.
+    func testOpenTabContrast() {
+        for dark in [false, true] {
+            for tab in [AppTab.today, .training, .food, .health] {
+                let text = rgb(TabBar.color(tab), dark: dark), card = rgb(Palette.card, dark: dark)
+                let pill = Color(red: card.0 * 0.9 + text.0 * 0.1, green: card.1 * 0.9 + text.1 * 0.1, blue: card.2 * 0.9 + text.2 * 0.1)
+                XCTAssertGreaterThanOrEqual(contrast(TabBar.color(tab), pill, dark: dark), 4.5, "\(tab), dark \(dark)")
+            }
+        }
+    }
+
     func testSectionTints() {
         XCTAssertEqual(hex(Palette.Glow.today, dark: true), 0x24423A)
-        XCTAssertEqual(hex(Palette.Glow.training, dark: false), 0xF4DEBE)
-        XCTAssertEqual(hex(Palette.Glow.training, dark: true), 0x4A3216)
-        XCTAssertEqual(hex(Palette.Glow.food, dark: false), 0xF6E1DF)
-        XCTAssertEqual(hex(Palette.Glow.food, dark: true), 0x4A2C30)
-        XCTAssertEqual(hex(Palette.Glow.health, dark: false), 0xE3E6F3)
+        XCTAssertEqual(hex(Palette.Glow.training, dark: false), 0xF6E7CF)
+        XCTAssertEqual(hex(Palette.Glow.training, dark: true), 0x42291D)
+        XCTAssertEqual(hex(Palette.Glow.food, dark: false), 0xD6E9E1)
+        XCTAssertEqual(hex(Palette.Glow.food, dark: true), 0x1B3735)
+        XCTAssertEqual(hex(Palette.Glow.health, dark: false), 0xE5E3F2)
         XCTAssertEqual(hex(Palette.Glow.health, dark: true), 0x2A2E4A)
         // The share images take the same tints.
-        XCTAssertEqual(hex(Palette.Glow.food.resolved(dark: true), dark: false), 0x4A2C30)
+        XCTAssertEqual(hex(Palette.Glow.food.resolved(dark: true), dark: false), 0x1B3735)
     }
 
     /// One set of state colours: Palette, the Watch, widgets and extensions

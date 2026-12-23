@@ -666,7 +666,7 @@ struct WeekStrip: View {
     /// calories as its month sheet (Petr 2026-11-22, variant B).
     private func cell(_ day: String) -> some View {
         let selected = day == shown, future = day > lastDay
-        return WeekDayCell(day: day, today: today, selected: selected, faint: future) {
+        return WeekDayCell(day: day, today: today, selected: selected, faint: future, solid: ahead) {
             if ahead {
                 // Every day up to today has its ring (Petr, 611 test: Sunday had none).
                 // Today before a meal is the empty track, not "nothing logged".
@@ -722,24 +722,30 @@ struct WeekDayCell<Mark: View>: View {
     let today: String
     let selected: Bool
     var faint = false
+    /// The day picked on a solid ink pill (Training and Food, 1.2 concept);
+    /// Today keeps the soft one, so its rings stay readable.
+    var solid = false
     @ViewBuilder var mark: Mark
 
     var body: some View {
         let isToday = day == today
         VStack(spacing: 5) {
             Text(verbatim: Fmt.weekdayShort(day)).font(Typo.tiny.weight(isToday ? .bold : selected ? .semibold : .medium))
-                .foregroundStyle(selected || isToday ? Palette.ink : Palette.muted)
+                .foregroundStyle(selected && solid ? Palette.onButton : selected || isToday ? Palette.ink : Palette.muted)
             Text(verbatim: Fmt.dayNumber(day))
                 .scaledFont(15, weight: .semibold, cap: .denseCap)
-                .foregroundStyle(faint ? Palette.faint : Palette.ink)
+                .foregroundStyle(selected && solid ? Palette.onButton : faint ? Palette.faint : Palette.ink)
                 .frame(width: 34, height: 30)
             // The place stays when a day has no mark, so every cell is as tall.
-            Color.clear.frame(width: 44, height: 30).overlay { mark }
+            // On the ink pill the mark keeps the paper under it.
+            Color.clear.frame(width: 44, height: 30)
+                .background { if selected && solid { Circle().fill(Palette.background) } }
+                .overlay { mark }
         }
         .padding(.vertical, 6)
         .frame(width: 46)
         .background {
-            if selected { RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Palette.track) }
+            if selected { RoundedRectangle(cornerRadius: solid ? 22 : 14, style: .continuous).fill(solid ? Palette.button : Palette.track) }
         }
         .frame(maxWidth: .infinity)
         .contentShape(Rectangle())

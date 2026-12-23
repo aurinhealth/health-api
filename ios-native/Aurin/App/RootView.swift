@@ -852,9 +852,18 @@ struct TabBar: View {
     static func symbol(_ tab: AppTab) -> String {
         switch tab {
         case .today: return "sun.max"
-        case .training: return "figure.run"
+        case .training: return "dumbbell"
         case .food: return "fork.knife"
         case .health: return "heart"
+        }
+    }
+
+    static func color(_ tab: AppTab) -> Color {
+        switch tab {
+        case .today: return Palette.Tab.today
+        case .training: return Palette.Tab.training
+        case .food: return Palette.Tab.food
+        case .health: return Palette.Tab.health
         }
     }
 
@@ -873,9 +882,8 @@ struct TabBar: View {
     }
 
     /// The icon with the section's name under it (Petr, 2026-10-24), in ink:
-    /// grey on glass reads too faintly. The open one is the outline icon with
-    /// its name in amber and bolder, no fill behind it (concept consistency
-    /// rule "active tab = outline icon + amber label", 606).
+    /// grey on glass reads too faintly. The open one is in its section's own
+    /// colour on a soft pill of it (1.2 concept; amber without a fill before).
     private func item(_ value: AppTab, _ label: String) -> some View {
         let open = tab == value
         return Button { tab = value } label: {
@@ -887,8 +895,11 @@ struct TabBar: View {
                     .scaledFont(10, weight: open ? .semibold : .regular)
                     .lineLimit(1).minimumScaleFactor(0.9)
             }
-            .foregroundStyle(open ? Palette.amber : Palette.ink)
+            .foregroundStyle(open ? Self.color(value) : Palette.ink)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background {
+                if open { Capsule().fill(Self.color(value).opacity(0.10)).frame(maxWidth: 66).padding(.vertical, 6) }
+            }
             // Long press shows the tab large, as the system tab bar does.
             .accessibilityShowsLargeContentViewer {
                 Image(systemName: Self.symbol(value))

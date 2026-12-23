@@ -166,10 +166,10 @@ struct TrainingContent: View {
     @ViewBuilder private func todayList(top: CGFloat) -> some View {
         let isToday = shownDay == training.date
         HStack(alignment: .firstTextBaseline) {
-            SectionLabel(text: isToday ? L10n.tr("Dnes") : Fmt.weekdayDayMonth(shownDay))
+            SectionTitle(text: isToday ? L10n.tr("Dnes") : Fmt.weekdayDayMonth(shownDay))
             Spacer(minLength: 8)
             WeekPlanLink {
-                Text(verbatim: L10n.tr("Plán týdne")).linkPill()
+                SectionLink(text: "Plán týdne", color: Palette.Tab.training)
             }
         }
         .padding(.top, top - 12)
@@ -192,7 +192,7 @@ struct TrainingContent: View {
             } else if let next = upcoming.first, next.date != training.date {
                 // Nothing left today: the next planned day under its own name,
                 // never under "Today" (602: tomorrow's Push read as today's).
-                SectionLabel(text: L10n.f("Další trénink %@", Fmt.relativeDay(next.date, today: training.date)))
+                SectionTitle(text: L10n.f("Další trénink %@", Fmt.relativeDay(next.date, today: training.date)))
                     .padding(.top, 18)
                 TodaySessions(sessions: [next], today: training.date, week: training.sessions ?? [], strainNow: training.strain.score)
                     .padding(.top, 10)
@@ -236,7 +236,7 @@ struct TrainingContent: View {
 
     private var board: some View {
         VStack(alignment: .leading, spacing: 10) {
-            if !editing { SectionLabel(text: "Přehled") }
+            if !editing { SectionTitle(text: "Přehled") }
             boardWidgets
         }
     }
