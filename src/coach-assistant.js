@@ -21,6 +21,8 @@ import { aiLanguageNote, L, lang } from './lang.js';
 import { assertAiAllowance, claimAiSlot, estimateAiCostUsd, keepAiReservation, recordAiUsage, DEFAULT_MODEL } from './ai-usage.js';
 import { AI_FEATURES, COACH_CHAT_FEATURE, isFoodFeature } from './ai-features.js';
 import { trendFacts } from './trend-facts.js';
+import { withoutIllnessHints } from './coach-illness.js';
+import { historyWanted } from './coach-history.js';
 import { localDateTime, halfDay } from './user-time.js';
 import { sleepNeedFor, weekSleepDebt } from './recovery-model.js';
 import { sleepSettings, sleepGoalOn } from './energy-profile.js';
@@ -458,7 +460,8 @@ export function assistantTask(message,appContext=null,history=[]) {
   const own=ownTask(message,appContext);
   if(own==='block'||own==='adjustment')return own;
   const earlier=(history||[]).filter(t=>t?.role==='user').map(t=>ownTask(t.content)).reverse().find(t=>t!=='simple'&&t!=='quick');
-  if(own==='simple')return earlier||'simple';
+  // A short follow-up about the past ("Then estimate it.") needs the data; a simple task reads none.
+  if(own==='simple')return earlier||(historyWanted(message,history)?'planning':'simple');
   if(own==='quick')return own;
   return earlier==='block'&&String(message).length<=80?'block':own;
 }
@@ -672,10 +675,11 @@ export async function askCoach(env, message, context, {model = null, focus = nul
   const cache=!light,parts=cache?coachChatInstructionParts(focus,actions,{context,message,image}):null,dataText=dataNote+JSON.stringify(cache?data:{...stable,...data});
   const input=[...(parts?.athlete?[{role:'developer',content:parts.athlete}]:[]),...(cache&&Object.keys(stable).length?[{role:'user',content:[cachedText(dataNote+JSON.stringify(stable))]}]:[]),{role:'user',content:cache?[cachedText(dataText)]:dataText},...(parts?.late?[{role:'developer',content:[cachedText(parts.late)]}]:[]),...(Object.keys(remembered).length?[{role:'user',content:dataNote+JSON.stringify(remembered)}]:[]),...turns,...(Object.keys(moment).length?[{role:'user',content:dataNote+JSON.stringify(moment)}]:[]),...(brief?[{role:'developer',content:L('Tento požadavek vyřiď stručně: answer nejvýše 90 slov, důvod každé akce jedna věta. Neopisuj celý kalendář.','Handle this request briefly: answer at most 90 words, one sentence of reason per action. Do not recite the whole calendar.')}]:[]),{role:'user',content:image?[{type:'input_text',text:L('Požadavek (s fotkou): ','Request (with a photo): ')+message},{type:'input_image',image_url:image,detail:'high'}]:L('Požadavek: ','Request: ')+message}];
   let streamed='',lastAnswer='';
-  const onText=onAnswer?delta=>{streamed+=delta;const answer=actions?partialCoachAnswer(streamed):streamed;if(answer!==lastAnswer){lastAnswer=answer;onAnswer(answer);}}:null;
+  const onText=onAnswer?delta=>{streamed+=delta;const answer=withoutIllnessHints(actions?partialCoachAnswer(streamed):streamed,{message,context,partial:true});if(answer!==lastAnswer){lastAnswer=answer;onAnswer(answer);}}:null;
   const r = await callOpenAI(env, {feature:COACH_CHAT_FEATURE,instructions:parts?parts.shared:coachChatInstructions(focus, actions), input,cacheBreakpoints:cache, model:chosen, reasoningEffort:light ? 'low' : complexEffort(env), maxOutputTokens:TASK_LIMITS[task]||TASK_LIMITS.planning,timeoutMs:TASK_TIMEOUTS[task]||TASK_TIMEOUTS.planning,format:actions?COACH_ACTION_FORMAT:null,onText});
   const reply=coachAnswerText(r.text,{actions,incomplete:r.incomplete});
-  return {status:'ok', answer:reply.answer,visuals:reply.visuals,followUps:reply.followUps,actions:reply.actions,memory:reply.memory,incomplete:Boolean(r.incomplete), model:r.model || chosen, usage:r.usage, ms:Date.now() - started, coachEngine:context?.cyclingCoachV2?.version||null};
+  const clean=text=>withoutIllnessHints(text,{message,context});
+  return {status:'ok', answer:clean(reply.answer),visuals:reply.visuals,followUps:reply.followUps,actions:reply.actions.map(a=>a?.reason?{...a,reason:clean(a.reason)}:a),memory:reply.memory,incomplete:Boolean(r.incomplete), model:r.model || chosen, usage:r.usage, ms:Date.now() - started, coachEngine:context?.cyclingCoachV2?.version||null};
 }
 
 export { FOOD_FEATURES };
