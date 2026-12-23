@@ -21,6 +21,7 @@ import { aiLanguageNote, L, lang } from './lang.js';
 import { assertAiAllowance, claimAiSlot, estimateAiCostUsd, keepAiReservation, recordAiUsage, DEFAULT_MODEL } from './ai-usage.js';
 import { AI_FEATURES, COACH_CHAT_FEATURE, isFoodFeature } from './ai-features.js';
 import { trendFacts } from './trend-facts.js';
+import { historyWanted } from './coach-history.js';
 import { localDateTime, halfDay } from './user-time.js';
 import { sleepNeedFor, weekSleepDebt } from './recovery-model.js';
 import { sleepSettings, sleepGoalOn } from './energy-profile.js';
@@ -458,7 +459,8 @@ export function assistantTask(message,appContext=null,history=[]) {
   const own=ownTask(message,appContext);
   if(own==='block'||own==='adjustment')return own;
   const earlier=(history||[]).filter(t=>t?.role==='user').map(t=>ownTask(t.content)).reverse().find(t=>t!=='simple'&&t!=='quick');
-  if(own==='simple')return earlier||'simple';
+  // A short follow-up about the past ("Then estimate it.") needs the data; a simple task reads none.
+  if(own==='simple')return earlier||(historyWanted(message,history)?'planning':'simple');
   if(own==='quick')return own;
   return earlier==='block'&&String(message).length<=80?'block':own;
 }
