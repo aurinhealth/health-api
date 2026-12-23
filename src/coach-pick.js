@@ -271,8 +271,8 @@ export async function sportReturns(db, userId, today) {
     // The longest run of the 30 days before today, for the one-run cap (R9).
     const minutes = (Date.parse(r.end_time) - Date.parse(r.start_time)) / 60000;
     if (kind === "run" && day >= month && day < today && minutes > 0 && minutes < 600) { longestRun = Math.max(longestRun, Math.round(minutes)); runs.push({ day, minutes: Math.round(minutes) }); }
-    // The rides of those 30 days, for the one-ride limit (week-planner.js rideLimit).
-    if (kind === "ride" && day >= month && day < today && minutes > 0 && minutes < 900) rides.push({ day, minutes: Math.round(minutes) });
+    // Every ride read, for the one-ride limit (week-planner.js rideCapOf).
+    if (kind === "ride" && day < today && minutes > 0 && minutes < 900) rides.push({ day, minutes: Math.round(minutes) });
   }
   const before = list => list.filter(d => d < today).sort().at(-1) || null;
   // R2 (Petr 2026-11-26): the break's length before the return and the

@@ -444,7 +444,7 @@ export function weekProposal({ prefs, start, today, week = {}, fitness = {}, sta
   const own = x => !(x.plan && plan?.plan?.sport === 'triathlon');
   if (split) targets = { ...targets, items: (targets.items || []).map(x => own(x) ? splitItem(x, split, proposedPrefs.days[(Date.parse(x.date + 'T12:00:00Z') - Date.parse(start + 'T12:00:00Z')) / 86400000] || []) : x) };
   if (proposedPrefs.bricks?.length) targets = { ...targets, items: (targets.items || []).map(x => own(x) ? ownBrick(x, proposedPrefs.bricks, start, split) : x) };
-  targets = capWeekTargets(capRideLength(targets, weeklyRideCap(history || week.days || [], start, { ctl })), proposedPrefs, existing, weather);
+  targets = capWeekTargets(capRideLength(targets, weeklyRideCap(history || week.days || [], start, { ctl, today })), proposedPrefs, existing, weather);
   // A plan's own sessions follow too (a ride plan's long ride on an easy day, a triathlon plan's key
   // sessions): no key session in a back or beginner's week, no long one on an easy day back, and a
   // capped length takes its load down with it.

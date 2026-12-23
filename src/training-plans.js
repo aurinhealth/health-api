@@ -1404,7 +1404,7 @@ const fromRow = r => r ? { id: r.id, templateId: r.template_id, sport: r.sport, 
 // start: FTP, fitness and the estimate when the plan started (its result);
 // seen: the finished plan's result was closed; target: a running race's goal
 // time in seconds; perWeek: a gym plan's sessions a week the athlete chose.
-const STATE_KEYS = ["pauseFrom", "pauseUntil", "shiftedWeeks", "returnFrom", "returnWeeks", "reviewed", "moves", "lightWeeks", "proposal", "undo", "firstDay", "edits", "weekDays", "start", "seen", "target", "perWeek", "sports", "pulled", "stepUp", "trendChecked", "redChecked", "ease", "easeChecked", "estimates", "threshold", "goalKept", "raceKm", "raceAsked"];
+const STATE_KEYS = ["pauseFrom", "pauseUntil", "shiftedWeeks", "returnFrom", "returnWeeks", "reviewed", "moves", "lightWeeks", "proposal", "undo", "firstDay", "edits", "weekDays", "start", "seen", "target", "perWeek", "sports", "pulled", "stepUp", "trendChecked", "redChecked", "ease", "easeChecked", "estimates", "threshold", "goalKept", "templateId", "raceKm", "raceAsked"];
 async function savePlan(db, plan) {
   const state = Object.fromEntries(STATE_KEYS.filter(k => plan[k] != null).map(k => [k, plan[k]]));
   await db.prepare("UPDATE training_plans SET start_date=?,state_json=?,updated_at=CURRENT_TIMESTAMP WHERE user_id=? AND id=?").bind(plan.startDate, JSON.stringify(state), db.userId, plan.id).run();
@@ -1487,7 +1487,8 @@ export function trendProposal(plan, monday, { hrvDown = false, hrv = null, keysD
 // (week-planner.js rideLimit; a run by 10 %), within the plan's own long session and the longest free day.
 // Under 55 % of the race's time (a race of 90 min or more), the plan says so and offers a shorter one
 // (Petr 2026-12-23); the 55 % is coach practice. Kept as it is, it asks again after four weeks; with nothing shorter it says so once.
-const PEAK_SHARE = .55, SHORTER = { "run-marathon": [21.1], "run-half": [10] };
+const PEAK_SHARE = .55, SHORTER = { "run-marathon": [21.1], "run-half": [10] }, SHORTER_PLAN = { 21.1: "run-half", 10: "run-10k" };
+const shorterStart = (plan, km) => shift(mondayOf(plan.raceDate), -7 * (getTemplate(SHORTER_PLAN[km]).weeks.length - 1));
 export function raceProposal(plan, monday, { longest = null, freeMinutes = null, thresholdPace = null, ftp = null, weight = null, novice = false } = {}) {
   const template = getTemplate(plan?.templateId), pw = planWeek(plan, monday);
   if (!template?.race || !pw || plan.proposal || plan.pauseFrom || !plan.raceDate || !(longest > 0)) return null;
@@ -1507,7 +1508,10 @@ export function raceProposal(plan, monday, { longest = null, freeMinutes = null,
   }
   if (top >= need) return null;
   const shorter = tri ? [] : (template.race.options || SHORTER[template.id] || []).filter(d => d < km).sort((a, b) => b - a);
-  return { type: "race", weekStart: monday, km, minutes: Math.round(race), longest: Math.round(top), to: shorter.find(d => minutesOf(d) * PEAK_SHARE <= top) ?? shorter.at(-1) ?? null };
+  const to = shorter.find(d => minutesOf(d) * PEAK_SHARE <= top) ?? shorter.at(-1) ?? null;
+  // A run's shorter race has its own plan: offered once that plan fits the weeks left.
+  if (to && !tri && !template.race.options && shorterStart(plan, to) > monday) return null;
+  return { type: "race", weekStart: monday, km, minutes: Math.round(race), longest: Math.round(top), to };
 }
 // The Monday's check on the plan (trendProposal): the plan with the proposal
 // waiting for an answer, or the plan only marked as checked.
@@ -1597,7 +1601,9 @@ export function planChoice(plan, proposal, choice, { today, date = null } = {}) 
     out.stepUp = { from: proposal.from, by: proposal.by };
   } else if (proposal.type === "race" && choice === "ok") {
     // Another distance: the goal time was for the old one.
-    Object.assign(out, { raceKm: proposal.to, target: null, raceAsked: { km: proposal.to, at: proposal.weekStart, once: true } });
+    // A half marathon is trained by its own plan, not by the marathon's long runs.
+    const swap = plan.sport === "run" && !getTemplate(plan.templateId).race.options && SHORTER_PLAN[proposal.to];
+    Object.assign(out, { ...(swap ? { templateId: swap, startDate: shorterStart(plan, proposal.to), firstDay: null, pulled: null, stepUp: null } : {}), raceKm: proposal.to, target: null, raceAsked: { km: proposal.to, at: proposal.weekStart, once: true } });
   } else if (proposal.type === "back" && choice === "ok") {
     out.stepUp = null;
   }

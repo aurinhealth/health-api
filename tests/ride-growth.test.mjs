@@ -4,6 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { capRideLength, rideLimit, weeklyRideCap } from "../src/week-planner.js";
 import { planChoice, planTrend, planUndo, planWeek, proposalView, raceProposal } from "../src/training-plans.js";
+import { longestFree, ownLength } from "../src/training-availability.js";
 import { buildCyclingCoachV2 } from "../src/cycling-coach-v2.js";
 
 const shift = (d, n) => new Date(Date.parse(d + "T12:00:00Z") + n * 86400000).toISOString().slice(0, 10);
@@ -34,12 +35,49 @@ test("a ride over the limit is shortened with its load; a race, a run and a shor
   assert.deepEqual(out.slice(1), items.slice(1));
 });
 
-test("the day gives a long ride the same limit as the week, an asked length wins", () => {
-  const date = "2026-11-07", days = [shift(date, -12), shift(date, -9), shift(date, -6), shift(date, -3)].map(d => ride(d, 90));
-  const wellness = Array.from({ length: 14 }, (_, i) => ({ id: shift(date, -i), ctl: 45, atl: 45, hrv: 60, restingHR: 50, sleepSecs: 28800 }));
-  const coach = extra => buildCyclingCoachV2({ date, week: { days }, fitness: { wellness }, manualReadiness: 80, availabilityMinutes: 300, returns: { rides: days.map(d => ({ day: d.date, minutes: 90 })) }, ...extra });
-  const single = weeklyRideCap(days, "2026-11-02", { ctl: 45 }).single;
-  assert.equal(coach({}).constraints.availableMinutes, single);
+const date = "2026-11-07";
+const day = (days, extra = {}) => buildCyclingCoachV2({ date, today: date, week: { days: days.filter(d => d.date >= shift(date, -8)) }, fitness: { wellness: Array.from({ length: 14 }, (_, i) => ({ id: shift(date, -i), ctl: extra.ctl === undefined ? 55 : extra.ctl, atl: extra.ctl === undefined ? 45 : extra.ctl, hrv: 60, restingHR: 50, sleepSecs: 28800 })) }, manualReadiness: 80, availabilityMinutes: 300, returns: { rides: days.map(d => ({ day: d.date, minutes: d.daily.training.completed[0].durationHours * 60 })) }, ...extra }).constraints.availableMinutes;
+
+test("the day gives a long ride the same limit as the week", () => {
+  const steady = [-12, -9, -6].map(n => ride(shift(date, n), 90));
+  assert.equal(day(steady), weeklyRideCap(steady, monday, { ctl: 55 }).single);
+  // A long ride 28 days before Monday is over 30 days before Saturday: the week counts it, so the day does too.
+  const old = [ride(shift(monday, -28), 180), ...[-14, -10, -7].map(n => ride(shift(monday, n), 60))];
+  assert.equal(weeklyRideCap(old, monday, { ctl: 55 }).single, 230);
+  assert.equal(day(old), 230);
+  const off = [ride(shift(monday, -50), 240)];
+  assert.equal(weeklyRideCap(off, monday, { ctl: 55 }).single, 120);
+});
+
+test("without fitness data both count the rides of 28 days, not the gym", () => {
+  const five = [-25, -20, -15, -10, -5].map(n => ride(shift(monday, n), 90));
+  assert.equal(weeklyRideCap(five, monday).single, 120);
+  assert.equal(day(five, { ctl: null }), 120);
+  const gym = [...[-20, -15, -10, -5].map(n => ride(shift(monday, n), 60, "WeightTraining")), ride(shift(monday, -3), 90)];
+  assert.equal(weeklyRideCap(gym, monday).single, 100);
+});
+
+test("a length the athlete set in the week plan stands, a beginner's limit holds", () => {
+  const steady = [-12, -9, -6].map(n => ride(shift(date, n), 90));
+  assert.equal(day(steady, { availabilityMinutes: 240, ownLength: true }), 240);
+  assert.equal(day(steady, { availabilityMinutes: 240 }), 120);
+  assert.equal(day(steady, { availabilityMinutes: 240, ownLength: true, ctl: 8 }), 100);
+  const prefs = { sessions: { "5|ride|0": { minutes: 240 }, "4|ride|0": { environment: "indoor" } } };
+  assert.equal(ownLength(prefs, date, "ride"), true);
+  assert.equal(ownLength(prefs, shift(date, -1), "ride"), false);
+  assert.equal(ownLength(prefs, date, "run"), false);
+});
+
+test("a week still ahead grows on from today, it does not shrink for want of rides", () => {
+  const rides = [-12, -8, -4].map(n => ride(shift(monday, n), 90)), at = k => weeklyRideCap(rides, shift(monday, 7 * k), { ctl: 45, today: shift(monday, 2) }).single;
+  assert.deepEqual([0, 1, 2, 3].map(at), [120, 155, 200, 260]);
+  assert.ok(at(6) > 260);
+});
+
+test("a day without a limit means no limit on the long ride", () => {
+  assert.equal(longestFree({ availability: [{ minutes: 60 }, { minutes: null }] }), null);
+  assert.equal(longestFree({ availability: [{ minutes: 60 }, { minutes: 180 }] }), 180);
+  assert.equal(longestFree({}), null);
 });
 
 const plan = { templateId: "ride-granfondo", sport: "ride", startDate: monday, raceDate: shift(monday, 82), raceKm: 160 };
@@ -75,4 +113,17 @@ test("with nothing shorter it only says so, once", () => {
   const closed = planChoice(told, told.proposal, "ok", { today: monday });
   assert.equal(closed.undo, undefined, "nothing changed, nothing to undo");
   assert.equal(raceProposal(closed, shift(monday, 28), data), null);
+});
+
+test("a marathon out of reach becomes the half marathon's own plan, and Undo brings the marathon back", () => {
+  const start = "2026-11-02", race = shift(start, 14 * 7 + 6), marathon = { templateId: "run-marathon", sport: "run", startDate: start, raceDate: race, raceKm: 42.2 };
+  const unfit = { longest: 40, freeMinutes: 120, thresholdPace: 330 };
+  assert.equal(raceProposal(marathon, start, unfit), null, "the half's 12 weeks do not start yet");
+  const from = shift(start, 21), asked = planTrend(marathon, from, unfit);
+  assert.equal(asked.proposal.to, 21.1);
+  const half = planChoice(asked, asked.proposal, "ok", { today: from });
+  assert.deepEqual([half.templateId, half.raceKm, half.raceDate, planWeek(half, from).week], ["run-half", 21.1, race, 1]);
+  assert.ok(planWeek(half, race).spec.race, "race day stays in the race week");
+  const back = planUndo(half);
+  assert.deepEqual([back.templateId, back.startDate, back.raceKm], ["run-marathon", start, 42.2]);
 });

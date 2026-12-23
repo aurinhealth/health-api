@@ -30,6 +30,10 @@ export function normalizeAvailability(days = []) {
   });
 }
 export const availabilityOn = (prefs, date) => prefs?.availability?.[(new Date(date + 'T12:00:00Z').getUTCDay() + 6) % 7] || { minutes: null, window: '', preferredSports: [] };
+// The length the athlete set for the day's session in the week plan (prefs.sessions).
+export const ownLength = (prefs, date, sport) => Number(prefs?.sessions?.[(new Date(date + 'T12:00:00Z').getUTCDay() + 6) % 7 + '|' + sport + '|0']?.minutes) > 0;
+// The longest free day of the usual week, null when a day has no limit.
+export const longestFree = prefs => { const list = (prefs?.availability || []).map(d => d?.minutes ?? null); return list.length && list.every(m => m != null) ? Math.max(...list) || null : null; };
 export function trainingBudget(prefs, date, requested = null, { userInitiated = false } = {}) {
   // Saved availability guides automatic planning; an athlete's explicit choice wins.
   if (userInitiated) return requested;
