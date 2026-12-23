@@ -292,7 +292,7 @@ struct SetupFlowView: View {
     // change is a new healthTextVersion here and there. The AI
     // has its own card below (AI_CONSENT_VERSION), so the optional consent names
     // OpenAI right at its box (release 1.0.1 point 1, App Review 5.1.2(i)).
-    static let healthTextVersion = "2026-12-23"
+    nonisolated static let healthTextVersion = "2026-12-23"
     private static let consentPoints: [(String, String)] = [
         ("Co", "Tep, variabilita tepu (HRV), spánek, dech, okysličení krve, teplota ve spánku, kroky, váha a tělesný tuk, jídlo a pití včetně alergií a jídel, která nejíš, tréninky a jak ti šly a co si zapíšeš do deníku."),
         ("Odkud", "Ze služeb, které připojíš (třeba Apple Health, Google Health, WHOOP, prsten Ultrahuman, Intervals.icu nebo Wahoo), a z toho, co zadáš sám."),
