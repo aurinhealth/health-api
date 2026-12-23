@@ -46,6 +46,32 @@ struct CookSession: Codable, Equatable {
     var outcome: CookOutcome { planned.outcome(plannedGuide, changes: changes) }
     var current: CookGuide.Step? { guide.steps.indices.contains(step) ? guide.steps[step] : nil }
 
+    /// The user's plate tonight after the changes, nil when the plan's numbers still hold or are not known.
+    func plate(_ changes: [CookChange]? = nil) -> CookGuide.Per100? {
+        var other = self
+        if let changes { other.changes = changes }
+        return other.myPlate
+    }
+
+    private var myPlate: CookGuide.Per100? {
+        guard !changes.isEmpty, let kcal = dish.eatKcal, let protein = dish.eatProtein, let carbs = dish.eatCarbs, let fat = dish.eatFat,
+              let before = planned.meals.first?.eaters.first(where: { $0.id == Eater.me }), before.base > 0 else { return nil }
+        let outcome = outcome
+        guard let after = outcome.batch.meals.first?.eaters.first(where: { $0.id == Eater.me }) else { return nil }
+        var sum = CookGuide.Per100(kcal: kcal, protein: protein, carbs: carbs, fat: fat)
+        if let values, let a = dish.kcal, let b = dish.protein, let c = dish.carbs, let d = dish.fat {
+            sum = CookGuide.Per100(kcal: kcal + (values.kcal - a) * before.base, protein: protein + (values.protein - b) * before.base,
+                                   carbs: carbs + (values.carbs - c) * before.base, fat: fat + (values.fat - d) * before.base)
+        } else if values == nil, changes.contains(where: { $0.kind != .less }) { return nil }
+        // Less of the side only.
+        if after.carb < before.carb, let side = plannedGuide.ingredients.first(where: { $0.kind == "carb" }), let per = side.per100, planned.carbServings > 0 {
+            let less = (before.carb - after.carb) * side.exact / planned.carbServings / 100
+            sum = CookGuide.Per100(kcal: sum.kcal - per.kcal * less, protein: sum.protein - per.protein * less, carbs: sum.carbs - per.carbs * less, fat: sum.fat - per.fat * less)
+        }
+        let by = min(1, after.base / before.base)
+        return CookGuide.Per100(kcal: max(0, sum.kcal * by), protein: max(0, sum.protein * by), carbs: max(0, sum.carbs * by), fat: max(0, sum.fat * by))
+    }
+
     /// What one serving gives now, nil when nothing changed or it is not known.
     var values: CookGuide.Per100? {
         guard changes.contains(where: { $0.kind != .less }) || changes.contains(where: { change in

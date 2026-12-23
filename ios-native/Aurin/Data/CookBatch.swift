@@ -218,3 +218,41 @@ enum MealShopping {
         return ShoppingRequest(dishes: order.compactMap { dishes[$0] }, foods: foodOrder.compactMap { foods[$0] })
     }
 }
+
+extension CookGuide {
+    /// The guide for what is really in the pot. `self` is the server's guide for
+    /// the new number of servings; it knows the amounts, not what was missing.
+    func adjusted(_ changes: [CookChange]) -> CookGuide {
+        var guide = self
+        for change in changes {
+            guard let i = guide.ingredients.firstIndex(where: { $0.id == change.ingredient }) else { continue }
+            let food = guide.ingredients[i]
+            let line: String?
+            switch change.kind {
+            case .less:
+                guide.ingredients[i].exact = min(food.exact, change.grams)
+                guide.ingredients[i].grams = guide.ingredients[i].exact
+                line = nil
+            case .none:
+                line = L10n.f("Bez suroviny: %@", food.name)
+                guide.ingredients.remove(at: i)
+            case .swapped:
+                guard let to = change.instead else { continue }
+                line = L10n.f("%1$@ místo: %2$@", to.name, food.name)
+                guide.ingredients[i].k = to.k
+                guide.ingredients[i].name = to.name
+                guide.ingredients[i].per100 = to.per100
+                // A clove or a piece of the old food says nothing about the new one.
+                guide.ingredients[i].unitKey = nil
+                guide.ingredients[i].gramPerUnit = nil
+                guide.ingredients[i].cookedYield = nil
+                guide.ingredients[i].grams = food.exact
+            }
+            for s in guide.steps.indices where guide.steps[s].ingredients.contains(change.ingredient) {
+                if let line { guide.steps[s].lines.insert(line, at: 0) }
+                if change.kind == .none { guide.steps[s].ingredients.removeAll { $0 == change.ingredient } }
+            }
+        }
+        return guide
+    }
+}
