@@ -200,8 +200,10 @@ struct StepsContent: View {
 
     static let demoCounted = ["activity:demo-run": 5240.0]
     /// A sample year: a quieter winter, a busier spring.
-    static let demoYear: [ChartPoint] = (0..<52).map { i in
-        ChartPoint(date: ISODay.shift("2026-10-05", (i - 51) * 7), value: (8700 + 700 * sin(Double(i) / 8) + Double(i * 37 % 11) * 40).rounded())
+    static let demoYear: [ChartPoint] = (0..<52).map { (i: Int) -> ChartPoint in
+        let wave: Double = 700 * sin(Double(i) / 8)
+        let noise = Double(i * 37 % 11) * 40
+        return ChartPoint(date: ISODay.shift("2026-10-05", (i - 51) * 7), value: (8700 + wave + noise).rounded())
     }
 
     static func line(_ range: StepsRange, date: String, today: String, demo: Bool) -> String {
@@ -382,7 +384,7 @@ struct StepsContent: View {
     @ViewBuilder private func more(_ s: StepsSummary, active: TodaySnapshot.Steps.ActiveMinutes?) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             if let sentence = sentence(s) {
-                CoachWords(text: sentence, key: key(s)).padding(.vertical, 18)
+                StepsCoachWords(text: sentence, key: key(s)).padding(.vertical, 18)
             }
             if let energy = model.training?.activeCalories?.today {
                 OpenedLine()
@@ -434,7 +436,7 @@ struct StepsContent: View {
 }
 
 /// The coach's two lights with a sentence and its key words in green italic.
-private struct CoachWords: View {
+private struct StepsCoachWords: View {
     let text: String
     let key: String
 

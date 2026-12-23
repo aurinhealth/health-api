@@ -314,7 +314,7 @@
 "short" = "zu wenig";
 "None of the last nights was shorter than your need." = "Keine der letzten Nächte war kürzer als dein Bedarf.";
 "You fell short on %@ of the last %@ nights." = "In %@ der letzten %@ Nächte hast du zu wenig geschlafen.";
-"Sleep debt shows after your first measured night." = "Die Schlafschuld erscheint nach deiner ersten gemessenen Nacht.";
+"Sleep debt shows after your first measured night." = "Das Schlafdefizit erscheint nach deiner ersten gemessenen Nacht.";
 "Not measured" = "Nicht gemessen";
 "It adds up how much shorter the nights of the last 7 days were than your need. Naps count too, and a day with more sleep takes off an hour at most." = "Zusammengezählt wird, um wie viel die Nächte der letzten 7 Tage kürzer waren als dein Bedarf. Nickerchen zählen mit, und ein Tag mit mehr Schlaf baut höchstens eine Stunde ab.";
 "Your sleep need" = "Dein Schlafbedarf";

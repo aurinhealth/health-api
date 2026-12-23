@@ -321,9 +321,9 @@
 "Bedtime and alarm" = "Coucher et réveil";
 "Planned sleep" = "Sommeil prévu";
 "Plus %@ for falling asleep and waking during the night." = "Plus %@ pour t’endormir et les réveils de la nuit.";
-"Fitness above fatigue" = "Forme au-dessus de la fatigue";
-"Fatigue above fitness" = "Fatigue au-dessus de la forme";
-"Fitness and fatigue even" = "Forme et fatigue à égalité";
+"Fitness above fatigue" = "Condition au-dessus de la fatigue";
+"Fatigue above fitness" = "Fatigue au-dessus de la condition";
+"Fitness and fatigue even" = "Condition et fatigue à égalité";
 "%@ to a usual day" = "%@ avant un jour habituel";
 "More than usual" = "Plus que d’habitude";
 "About a usual day" = "Comme un jour habituel";

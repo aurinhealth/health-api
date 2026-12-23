@@ -207,10 +207,11 @@ struct SleepDetailContent: View {
     private func hero(_ night: Summary) -> some View {
         // The night's own need; an earlier night without one gets no comparison.
         let need = (health.sleep.need(on: date) ?? (isLast ? health.sleep.need : nil)).map(Double.init)
-        let gap = night.minutes.flatMap { m in need.map { Int(($0 - m).rounded()) } }
-        let note: String? = gap.flatMap { g in need.map { (g, $0) } }.map { g, need in
-            g > 0 ? L10n.f("o %@ méně než %@", Fmt.duration(g), Fmt.duration(Int(need)))
-                : g < 0 ? L10n.f("o %@ víc než %@", Fmt.duration(-g), Fmt.duration(Int(need))) : L10n.f("přesně %@", Fmt.duration(Int(need)))
+        var note: String?
+        if let minutes = night.minutes, let need {
+            let gap = Int((need - minutes).rounded()), target = Fmt.duration(Int(need))
+            note = gap > 0 ? L10n.f("o %@ méně než %@", Fmt.duration(gap), target)
+                : gap < 0 ? L10n.f("o %@ víc než %@", Fmt.duration(-gap), target) : L10n.f("přesně %@", target)
         }
         return Card {
             VStack(alignment: .leading, spacing: 2) {

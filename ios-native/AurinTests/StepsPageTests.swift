@@ -121,7 +121,7 @@ final class StepsPageTests: XCTestCase {
         }
     }
 
-    private func page(_ range: StepsRange, model: AppModel = AppModel(demo: true)) -> some View {
+    private func page(_ range: StepsRange, model: AppModel? = nil) -> some View {
         OpenedPageBody(line: StepsContent.line(range, date: "2026-10-08", today: "2026-10-08", demo: true)) {
             StepsContent(range: .constant(range), year: StepsContent.demoYear, counted: StepsContent.demoCounted)
         }
@@ -129,6 +129,6 @@ final class StepsPageTests: XCTestCase {
         .padding(.vertical, 24)
         .background(alignment: .top) { OpenedLight(tint: .steps) }
         .background(Palette.background)
-        .environment(model)
+        .environment(model ?? AppModel(demo: true))
     }
 }
