@@ -607,6 +607,15 @@ struct StartCountdown: View {
     }
 }
 
+/// Behind the workout: the gym's paper, and the training mode's own once it is finished.
+struct LiveBackground: View {
+    let finished: Bool
+
+    var body: some View {
+        if finished { TrainingBackground() } else { ScreenBackground(glow: Palette.Glow.gym) }
+    }
+}
+
 /// Under the live workout's pinned buttons (Set done, the rest with ±15 s,
 /// Resume): the list ends above them and fades out behind them, so a card
 /// under the buttons never reads as part of them (617 C6). The last card

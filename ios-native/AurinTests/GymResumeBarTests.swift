@@ -34,5 +34,6 @@ final class GymResumeBarTests: XCTestCase {
         XCTAssertEqual(bar.next, "Squat")
         XCTAssertTrue(bar.startTapped)
         XCTAssertNil(bar.restEnd)
+        XCTAssertTrue(bar.resumed, "The typed weight and the rest come from the kept spot")
     }
 }
