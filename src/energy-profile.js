@@ -223,6 +223,8 @@ export function normalizeProfile(p = {}) {
     // Own daily goals (Cíle): calories instead of the computed target; water as
     // Custom (waterGoal) or Build-up from waterStart since waterFrom (water-goal.js).
     kcalGoal: inRange(p.kcalGoal, 1000, 6000),
+    // Steps a day to reach (app-today.js); not set: 10,000.
+    ...(inRange(p.stepsGoal, 1000, 100000) == null ? {} : { stepsGoal: Math.round(p.stepsGoal) }),
     waterMode: ["custom", "build"].includes(p.waterMode) ? p.waterMode : "",
     waterGoal: inRange(p.waterGoal, 500, 6000),
     // Build-up runs from at least 1,000 ml (water-goal.js MIN_ML): saved as used (audit F21).
