@@ -2812,15 +2812,18 @@ struct TrainingModeView: View {
         await loadMuscles(next)
     }
 
+    /// Before the first set: what is taken out on the way still counts as planned.
+    private func keepPlan() {
+        guard let day, day.exercises.allSatisfy({ $0.doneCount == 0 }), GymPlanned.sets(date) != 0 || day.planName?.nilIfBlank != nil else { return }
+        GymPlanned.save(day.exercises.reduce(0) { $0 + $1.workCount }, toFailure: GymScore.toFailure(day.exercises), date: date)
+    }
+
     /// "Začít trénink": the clock, calories and heart rate (a workout recorded
     /// in Apple Health) and the lock screen's Live Activity start now.
     private func start() async {
         startTapped = true
         countingDown = false
-        // Before the first set: what is taken out on the way still counts as planned.
-        if let day, day.exercises.allSatisfy({ $0.doneCount == 0 }), GymPlanned.sets(date) != 0 || day.planName?.nilIfBlank != nil {
-            GymPlanned.save(day.exercises.reduce(0) { $0 + $1.workCount }, toFailure: GymScore.toFailure(day.exercises), date: date)
-        }
+        keepPlan()
         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
         if !model.demo && !live.running { await live.begin(since: nil, weightKg: model.today?.weight?.latest) }
         syncActivity()
@@ -3443,6 +3446,8 @@ struct TrainingModeView: View {
         if !k.isEmpty, LiftWeight.number(k) != LiftWeight.number(showed) {
             mirrorWeight(set, kg: k, in: &next)
         }
+        // Ticked before Začít trénink: the plan as it was before this set.
+        if !started { keepPlan() }
         next.complete(row: set.row, kg: k.isEmpty ? (shown ?? set.plannedKg ?? "") : k, reps: Self.savedReps(typed: r, planned: set.plannedReps, drop: set.drop),
                       rpe: set.work ? set.rpe ?? "" : "", intensity: nil, keepDrops: typed.kg)
         // The start in the sheet: after iOS closes the app the clock goes on from it.

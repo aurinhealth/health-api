@@ -85,6 +85,13 @@ final class GymScoreTests: XCTestCase {
         XCTAssertEqual(GymGrade.of(exercise([set(1), set(2, reps: "6")]), known: true, record: false, change: (text: "+2.5 kg", better: true)), .short(2))
     }
 
+    func testASetToFailureBySidesIsPlannedOnce() {
+        func side(_ row: Int, _ side: String) -> GymSet {
+            GymSet(row: row, warmup: false, number: "1", plannedKg: "20", plannedReps: "8", kg: nil, reps: nil, rpe: nil, done: false, note: nil, side: side, intensity: "F")
+        }
+        XCTAssertEqual(GymScore.toFailure([exercise([side(1, "L"), side(2, "P")])]), 1)
+    }
+
     func testPlannedSetsAreKeptForTheDay() throws {
         let store = try XCTUnwrap(UserDefaults(suiteName: "GymScoreTests"))
         defer { store.removePersistentDomain(forName: "GymScoreTests") }
