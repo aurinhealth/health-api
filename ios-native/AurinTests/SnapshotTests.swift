@@ -2403,6 +2403,140 @@ final class SnapshotTests: XCTestCase {
         try render("library-icon", glow: Palette.Glow.training, height: 60, width: 120) { LibraryHeaderIcon().environment(model) }
     }
 
+    /// Household with cooking (approved `household`, Domácnost v11): the week, the dish, the
+    /// cooking screens, a missing ingredient, the list, the plan and its setup.
+    func testHouseholdScreens() throws {
+        let language = L10n.language
+        defer { L10n.setLanguage(language) }
+        L10n.setLanguage("en")
+        let model = AppModel(demo: true), decoder = JSONDecoder()
+        let suite = "household-pictures", defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defaults.removePersistentDomain(forName: suite)
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let today = "2026-10-08", dates = (5...11).map { String(format: "2026-10-%02d", $0) }
+        let chicken = "Chicken with green beans, cashews and rice"
+        let dish = #""id":"chicken","title":"\#(chicken)","minutes":41,"kcal":757,"protein":54,"carbs":79,"fat":25,"freshSide":true,"plate":["Chicken breast","Green beans","Cashews","Rice"]"#
+        let covers = #"[{"date":"2026-10-08","meal":"dinner"},{"date":"2026-10-09","meal":"lunch"},{"date":"2026-10-10","meal":"lunch"}]"#
+        func batch(_ box: Bool) -> String { #"{\#(dish),"kind":"batch","batch":{"cook":"2026-10-08","days":3,"covers":\#(covers),"leftover":\#(box)}}"# }
+        let quick = #"{"id":"pasta","title":"Pasta with tuna and tomatoes","minutes":18,"kcal":730,"protein":45,"carbs":96,"fat":17,"kind":"quick","plate":["Pasta","Tuna","Tomatoes"]}"#
+        func simple(_ id: String, _ title: String, _ foods: [(String, Double)], _ kcal: Double) -> String {
+            let list = foods.map { #"{"k":"\#($0.0)","name":"\#($0.0)","grams":\#($0.1),"kcal":\#(kcal / Double(foods.count))}"# }.joined(separator: ",")
+            return #"{"id":"s:\#(id)","title":"\#(title)","foods":[\#(list)],"kcal":\#(kcal),"carbs":60,"protein":18,"fat":10}"#
+        }
+        func meal(_ type: String, _ label: String, _ time: String, _ share: Double, eaten: Bool, _ plan: String) -> String {
+            let entries = eaten ? #"[{"id":\#(abs(label.hashValue % 9000)),"name":"Oats","time":"\#(time)","meal":"\#(type)","kcal":\#(share),"protein":20,"carbs":50,"fat":10}]"# : "[]"
+            return #"{"type":"\#(type)","label":"\#(label)","time":"\#(time)","kcal":\#(eaten ? share : 0),"entries":\#(entries),"suggestion":\#(eaten ? "null" : #"{"kcal":\#(share),"protein":47}"#),"target":{"kcal":\#(share),"protein":47,"carbs":77,"fat":30},\#(plan)}"#
+        }
+        let days = dates.map { date -> String in
+            let breakfast = simple("oats", "Oats, milk and banana", [("Oats", 60), ("Milk", 200), ("Banana", 100)], 420)
+            let snack = simple("yogurt", "Yogurt with a banana", [("Yogurt", 150), ("Banana", 100)], 202)
+            let box = date == "2026-10-09" || date == "2026-10-10"
+            let lunch = box ? #""recipe":\#(batch(true))"# : #""simple":\#(simple("rice", "Rice, eggs and spinach", [("Rice", 90), ("Egg", 120), ("Spinach", 100)], 720))"#
+            let dinner = date == today ? batch(false) : quick
+            let list = [meal("breakfast", "Breakfast", "07:30", 420, eaten: date <= today, #""simple":\#(breakfast)"#),
+                        meal("snack_am", "Morning snack", "10:15", 202, eaten: false, #""simple":\#(snack)"#),
+                        meal("lunch", "Lunch", "12:30", 720, eaten: false, lunch),
+                        meal("snack_pm", "Afternoon snack", "15:30", 380, eaten: false, #""simple":\#(simple("toast", "Toast with apple and peanut butter", [("Bread", 80), ("Apple", 150), ("Peanut butter", 27)], 380))"#),
+                        meal("dinner", "Dinner", "19:00", 766, eaten: false, #""recipe":\#(dinner),"swaps":[\#(quick)]"#)].joined(separator: ",")
+            let ride = #"[{"id":"r1","title":"Ride, intervals","sport":"ride","status":"planned","minutes":60,"time":"17:00","fuel":{"eatKcal":160,"carbsPerHour":40,"eatKcalPerHour":160,"drinkMlPerHour":600}}]"#
+            return #"{"date":"\#(date)","kcal":420,"target":2650,"macros":{"carbs":{"eaten":50,"target":333},"protein":{"eaten":20,"target":150},"fat":{"eaten":10,"target":80}},"meals":[\#(list)],"water":{"ml":600,"target":2500,"entries":2},"workouts":\#(date == today ? ride : "[]")}"#
+        }.joined(separator: ",")
+        let week = try decoder.decode(MealWeek.self, from: Data(#"{"start":"2026-10-05","household":1,"cooking":{"days":[3,6],"moves":{}},"days":[\#(days)]}"#.utf8))
+        let people = HouseholdPeople(defaults: defaults)
+        people.put(HouseholdPerson(name: "Marie", avoid: ["fish"]))
+        let store = MealPlanStore(people: people, defaults: defaults)
+        store.show(week, marks: RecipeMarks(saved: ["chicken"], hidden: ["a", "b"]))
+        let shopping = ShoppingStore(defaults: defaults)
+        let answer = ShoppingAnswer(sections: [
+            .init(key: "veg", title: "Fruit and vegetables", items: [.init(k: "beans", name: "Green beans", grams: 990, today: 990), .init(k: "banana", name: "Banana", grams: 480, today: 100, unitKey: "piece", gramPerUnit: 120), .init(k: "potato", name: "Potatoes", grams: 629)]),
+            .init(key: "meat", title: "Chilled", items: [.init(k: "chicken", name: "Chicken breast", grams: 990, today: 990)]),
+            .init(key: "dry", title: "Groceries", items: [.init(k: "rice", name: "Rice", grams: 721, today: 313), .init(k: "pea", name: "Chickpeas", grams: 480, tin: .init(size: 400, unit: "g", drained: true)), .init(k: "oats", name: "Oats", grams: 240)])
+        ], pantry: [.init(k: "salt", name: "Salt"), .init(k: "pepper", name: "Black pepper")])
+        shopping.show(answer, checked: ["oats"], have: ["beans": 190])
+
+        func per(_ kcal: Double, _ protein: Double, _ carbs: Double, _ fat: Double) -> CookGuide.Per100 { .init(kcal: kcal, protein: protein, carbs: carbs, fat: fat) }
+        let guide = CookGuide(id: "chicken", title: chicken, servings: 6, carbServings: 2, minutes: 41, bigger: true, cookedPerServing: .init(dish: 280, carb: 180), ingredients: [
+            .init(id: 0, k: "c", name: "Chicken breast", kind: "protein", grams: 900, exact: 900, per100: per(120, 22.5, 0, 2.6), instead: [.init(k: "t", name: "Turkey breast", per100: per(114, 23.7, 0, 1.5))]),
+            .init(id: 1, k: "b", name: "Green beans", kind: "extra", grams: 900, exact: 900, per100: per(31, 1.8, 7, 0.2)),
+            .init(id: 2, k: "o", name: "Olive oil", kind: "fat", grams: 60, exact: 60, per100: per(884, 0, 0, 100)),
+            .init(id: 3, k: "g", name: "Garlic", kind: "extra", grams: 24, exact: 24, unitKey: "clove", gramPerUnit: 4),
+            .init(id: 4, k: "r", name: "Rice", kind: "carb", grams: 120, exact: 120, dry: true, per100: per(360, 7, 79, 0.6)),
+            .init(id: 5, k: "n", name: "Cashews", kind: "extra", grams: 90, exact: 90, per100: per(553, 18, 30, 44)),
+            .init(id: 6, name: "Salt", kind: "extra", grams: 0, exact: 0, toTaste: true)
+        ], steps: [
+            .init(title: "Get ready", minutes: 10, lines: ["Trim the beans.", "Peel and chop the garlic.", "Cut the chicken into pieces."], ingredients: [0, 1, 3, 6]),
+            .init(title: "Cook the chicken", lines: ["Heat 40 g olive oil in a pan.", "Fry the chicken for 6 min."], ingredients: [0, 2], timers: [.init(seconds: 360, label: "Chicken")], heat: .init(celsius: 74, place: "in the thickest piece")),
+            .init(title: "Cook the green beans", lines: ["Boil the beans for 5 min, then drain."], ingredients: [1], timers: [.init(seconds: 300, label: "Green beans")]),
+            .init(title: "Divide the batch", lines: ["Split into 3 meals.", "Refrigerate within 2 hours at 5 °C or below."], ingredients: [4])
+        ])
+        let planned = try XCTUnwrap(week.meal(today, "dinner")?.recipe)
+        var session = CookSession(dish: planned, date: today, meal: "dinner", planned: store.batch(planned, date: today, meal: "dinner"), plannedGuide: guide, guide: guide)
+        let now = CookingNow(defaults: defaults, notifies: false)
+
+        func screen<V: View>(_ name: String, height: CGFloat = 860, window: Bool = false, @ViewBuilder _ content: () -> V) throws {
+            try render(name, glow: Palette.Glow.food, height: height, window: window) { content().environment(model).environment(\.locale, L10n.locale) }
+        }
+        // Meals this week: the cook day, a day of boxes, a day away.
+        try screen("household-week", height: 1450) { MealsWeekContent(store: store, date: .constant(today), today: today, shopping: shopping, session: now).padding(.horizontal, PageGrid.margin) }
+        try screen("household-week-box", height: 1200) { MealsWeekContent(store: store, date: .constant("2026-10-09"), today: today, shopping: shopping, session: now, picked: "lunch").padding(.horizontal, PageGrid.margin) }
+        people.away = [AwayDates(from: "2026-10-10", to: "2026-10-11", who: [Eater.me])]
+        try screen("household-week-away", height: 1000) { MealsWeekContent(store: store, date: .constant("2026-10-10"), today: today, shopping: shopping, session: now).padding(.horizontal, PageGrid.margin) }
+        people.away = []
+        let empty = MealPlanStore(people: people, defaults: defaults)
+        empty.show(nil, failed: true)
+        try screen("household-week-failed") { MealsWeekContent(store: empty, date: .constant(today), today: today, shopping: shopping, session: now).padding(.horizontal, PageGrid.margin) }
+        // The dish.
+        try screen("household-dish", height: 2100, window: true) { PlannedMealView(date: today, meal: "dinner", store: store, guide: guide) }
+        try screen("household-dish-swap", height: 1500, window: true) { PlannedMealView(date: today, meal: "dinner", preview: DishPreview(date: today, meal: "dinner", dish: week.meal(today, "dinner")?.swaps?.first, replaces: chicken), store: store) }
+        try screen("household-swap", window: true) { SwapSheet(date: today, meal: "dinner", store: store) }
+        // Cooking: the ingredients, a step with its timer and the temperature, the last step, cooked.
+        now.start(session)
+        func cooking(_ name: String, height: CGFloat = 860) throws {
+            let current = try XCTUnwrap(now.session)
+            try screen(name, height: height, window: true) { CookingPages(session: current, now: now, leave: {}, drop: {}) }
+        }
+        try cooking("household-cook-ingredients")
+        now.go(1)
+        try cooking("household-cook-step")
+        now.startTimer("Chicken", seconds: 360, step: 1)
+        now.confirm(1, true)
+        try cooking("household-cook-timer")
+        now.go(2)
+        try cooking("household-cook-other-timer")
+        now.go(3)
+        try cooking("household-cook-divide", height: 1500)
+        session = try XCTUnwrap(now.session)
+        session.finished = true
+        try screen("household-cooked", height: 1700, window: true) { CookedPage(session: session, store: store) {} }
+        // Something is missing.
+        try screen("household-missing", height: 900, window: true) { MissingSheet(now: now, shopping: shopping) }
+        try screen("household-missing-food", height: 900, window: true) { MissingSheet(now: now, shopping: shopping, page: .food(0)) }
+        let less = CookChange(ingredient: 0, kind: .less, grams: 600)
+        try screen("household-missing-review", height: 1100, window: true) { MissingSheet(now: now, shopping: shopping, page: .review(less)) }
+        now.apply([less], guide: guide)
+        try screen("household-missing-done", height: 1100, window: true) { MissingSheet(now: now, shopping: shopping, page: .done(less)) }
+        now.stop()
+        // The list.
+        try screen("household-shopping", height: 1700, window: true) { ShoppingListView(store: shopping, plan: store, showsBought: true, showsPantry: true) }
+        // The plan, a person, days away, a moved cook day and what nobody eats.
+        let settings = MealPlanSettings()
+        settings.show(avoid: ["fish", "celery", "pork"])
+        try screen("household-plan", height: 2000, window: true) { MealPlanView(store: store, plan: settings) }
+        try screen("household-person", height: 1000, window: true) { PersonView(store: store, person: people.people[0]) }
+        try screen("household-person-child", height: 1000, window: true) { PersonView(store: store, person: HouseholdPerson(name: "Tom", child: true)) }
+        try screen("household-away", height: 1000, window: true) { AwaySheet(store: store) }
+        try screen("household-move-day", window: true) { MoveCookDaySheet(store: store) }
+        try screen("household-avoid", height: 1400, window: true) { AvoidSheet(title: "I don't eat", chosen: ["fish", "celery", "pork"], store: store) { _ in } }
+        try screen("household-setup-1", height: 1000, window: true) { MealPlanSetupView(store: store, plan: settings, others: true) }
+        try screen("household-setup-2", height: 1500, window: true) { MealPlanSetupView(store: store, plan: settings, step: 2, others: true) }
+        try screen("household-invite", window: true) { HouseholdInviteView(token: "abcdefgh12345678", store: store, preview: InvitePreview(valid: true, inviterName: "Marie", alreadyInHousehold: false, isSelf: false)) }
+        try screen("household-recipes", window: true) { MyRecipesView(store: store, saved: [planned], hidden: week.meal(today, "dinner")?.swaps ?? []) }
+        // The largest text size.
+        try render("household-week-large-text", glow: Palette.Glow.food, height: 2200, typeSize: .accessibility3) {
+            MealsWeekContent(store: store, date: .constant(today), today: today, shopping: shopping, session: now).padding(.horizontal, PageGrid.margin).environment(model).environment(\.locale, L10n.locale)
+        }
+    }
+
     private func render<V: View>(_ name: String, glow: Color = Palette.Glow.today, height: CGFloat? = nil, width: CGFloat = 390, typeSize: DynamicTypeSize = .large, window: Bool = false, @ViewBuilder _ content: () -> V) throws {
         try FileManager.default.createDirectory(at: outputDirectory, withIntermediateDirectories: true)
         for (suffix, scheme) in [("light", ColorScheme.light), ("dark", ColorScheme.dark)] {
