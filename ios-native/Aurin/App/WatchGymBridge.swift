@@ -351,8 +351,12 @@ extension WatchBridge {
     /// the watch): today's goes to the watch, at once when it is in reach and
     /// in the application context for when it opens.
     func gymSaved(_ day: GymDay, date: String) {
-        guard date == AppModel.localDate(Date()) else { return }
-        gymDays[date] = day
+        // Also after midnight, when the workout's date is yesterday: a set from
+        // the watch is applied to this copy, an old one would take sets away.
+        // Not a day to come: the coach may still change it, its copy would go stale.
+        let today = AppModel.localDate(Date())
+        if date <= today || gymDays[date] != nil { gymDays[date] = day }
+        guard date == today else { return }
         guard let session = WCSession.isSupported() ? WCSession.default : nil, session.activationState == .activated,
               session.isPaired, session.isWatchAppInstalled, let data = watchGym(day, date: date).encoded() else { return }
         if session.isReachable {

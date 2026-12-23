@@ -440,7 +440,10 @@ struct GymSetRow: View {
             // One line (Petr 2026-11-27): a long one ("222,5 × 12") smaller before it would be cut.
             Text(lastTime ?? "—").font(large ? Font.footnote.monospacedDigit() : .footnote).foregroundStyle(large ? TrainingLook.muted : Palette.faint).lineLimit(1).minimumScaleFactor(0.5)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            if !noWeight { field(kg, kgText, keyboard: .decimalPad, edit: $editKg, field: .kg, hint: kgHint) }
+            if !noWeight {
+                field(kg, kgText, keyboard: .decimalPad, edit: $editKg, field: .kg, hint: kgHint)
+                    .overlay { if large, focus != .kg { underline } }
+            }
             field(reps, repsText, keyboard: .numberPad, edit: $editReps, field: .reps, hint: repsHint).frame(width: repsWidth)
             if large {
                 reserve
@@ -500,6 +503,20 @@ struct GymSetRow: View {
         .onChange(of: focus) { old, now in
             guard old != nil, now == nil, let onEdit, editKg != kg || editReps != reps else { return }
             onEdit(editKg, editReps)
+        }
+    }
+
+    /// The live table's weight has a thin line under it: a tap changes it (approved screen training-set).
+    @ViewBuilder
+    private var underline: some View {
+        let text = state == .current ? kgText?.wrappedValue.nilIfBlank ?? kg : kg
+        if !text.isEmpty {
+            let size = min(liveNumberSize, (kgWidth - 4) / (CGFloat(text.count) * 0.62))
+            Rectangle().fill(TrainingLook.green.opacity(0.35))
+                .frame(width: CGFloat(text.count) * size * 0.6, height: 1)
+                .offset(y: size * 0.62)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
         }
     }
 
@@ -567,7 +584,7 @@ struct GymSetRow: View {
             .buttonStyle(.plain)
             .accessibilityLabel(spokenField(field))
             .accessibilityValue(binding?.wrappedValue.nilIfBlank ?? value)
-            .accessibilityHint(L10n.tr("Naložit kotouče"))
+            .accessibilityHint(L10n.pick("Vybrat váhu", "Choose the weight"))
         } else if let binding, state == .current {
             TextField("–", text: keyboard == .decimalPad ? binding.weightTyped : binding, prompt: Text(verbatim: hint?.nilIfBlank ?? "–").foregroundStyle(fieldQuiet))
                 .keyboardType(keyboard)
@@ -675,6 +692,8 @@ struct MinimizedGym {
     /// The sets typed in ahead, the offered weights taken and each exercise's weight step, as on the screen.
     var typed = GymSessionMath.Typed()
     var applied: Set<Int> = []
+    /// The plan's letters of the sets rated ahead: their weight still follows the plan.
+    var planLetters: [Int: String] = [:]
     var steps: [String: Double] = [:]
     /// Made after a launch: the exercise, rest and typed weight are in the spot kept on the phone.
     var resumed = false
@@ -693,7 +712,9 @@ extension MinimizedGym {
     @MainActor
     func shown(_ set: GymSet, _ exercise: GymExercise) -> (kg: String?, reps: String?)? {
         let keep = Set(exercise.sets.filter(\.done).map(\.row)).subtracting(applied)
-        let carry = GymSessionMath.carried(set, in: exercise, keep: keep, typed: typed, step: steps[exercise.name] ?? GymCoach.step)
+        var planned = set
+        if !set.done, let letter = planLetters[set.row] { planned.intensity = letter.isEmpty ? nil : letter }
+        let carry = GymSessionMath.carried(planned, in: exercise, keep: keep, typed: typed, step: steps[exercise.name] ?? GymCoach.step)
         guard let draft, draft.row == set.row, !set.done else { return carry }
         return TrainingModeView.typed(kg: draft.kg, reps: draft.reps, machineLb: draft.machineLb, else: carry)
     }

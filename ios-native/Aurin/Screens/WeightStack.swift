@@ -95,15 +95,13 @@ struct MachineUsesPicker: View {
     @Binding var stack: Bool
 
     var body: some View {
-        VStack(spacing: 6) {
-            Text("Tento stroj má").font(Typo.small).foregroundStyle(Palette.muted)
+        Group {
             Picker("Tento stroj má", selection: $stack) {
                 Text("Závaží s pinem").tag(true)
                 Text("Kotouče").tag(false)
             }
             .pickerStyle(.segmented)
             .labelsHidden()
-            .frame(maxWidth: 260)
             .frame(minHeight: 44)
         }
     }
@@ -124,9 +122,12 @@ struct WeightStackSheet: View {
     @State private var plate = 0
     @State private var addOn = 0
     @State private var dragFrom: Int?
+    /// The number keys are open with this text; the pin before them, for Cancel.
+    @State private var typing: String?
+    @State private var before = (plate: 0, on: 0)
 
-    private static let rowHeight: CGFloat = 44
-    private static let gap: CGFloat = 18
+    private static let rowHeight: CGFloat = 46
+    private static let gap: CGFloat = 7
 
     /// As many plates as the screen has room for, an odd count so the pin sits
     /// in the middle: 9 on a large iPhone, 5 on a small one.
@@ -143,43 +144,53 @@ struct WeightStackSheet: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack {
-                // Dragging the pin is the same move as pulling the sheet down: it
-                // closes only here, without keeping the weight.
-                Button("Zrušit") { dismiss() }.font(.subheadline).foregroundStyle(Palette.muted)
-                Spacer()
-                Text(title).font(Typo.small).foregroundStyle(Palette.muted).lineLimit(1)
-                Spacer()
-                Button("Hotovo") { finish() }.font(.subheadline.weight(.semibold)).foregroundStyle(Palette.green)
-            }
-            .padding(.top, 22)
+            // Dragging the pin is the same move as pulling the sheet down: it
+            // closes only here, without keeping the weight.
+            WeightSheetHead(title: title, cancel: { dismiss() }) { finish() }
             // Plates are in kilos: a machine in pounds stays on its stack, or the
             // sheet would not open again after the switch.
-            if !pounds { MachineUsesPicker(stack: $stack).padding(.top, 10) }
-            weight.padding(.top, 8)
-            if setup.add > 0, setup.adds > 0 {
-                // No add-on, +2.5, +5: as many as the machine has.
-                Picker("Přídavné závaží", selection: $addOn.animation(.snappy)) {
-                    Text("Bez přídavného").tag(0)
-                    ForEach(1...setup.adds, id: \.self) { Text(verbatim: "+" + PlateLoad.text(Double($0) * setup.add) + " " + unit).tag($0) }
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .frame(maxWidth: 300)
-                .frame(minHeight: 44)
-                .padding(.top, 4)
+            if !pounds, typing == nil { MachineUsesPicker(stack: $stack) }
+            WeightReadout(text: typing ?? PlateLoad.text(total), unit: unit, line: L10n.pick("Pin na", "Pin at") + " " + PlateLoad.text(setup.weight(plate, on: 0)) + " " + unit
+                            + (addOn > 0 ? " + " + PlateLoad.text(Double(addOn) * setup.add) : ""), typing: typing != nil) {
+                guard typing == nil else { return }
+                before = (plate, addOn)
+                typing = PlateLoad.text(total)
             }
-            Text("Klepni na plotnu nebo posuň pin").font(Typo.small).foregroundStyle(Palette.muted).padding(.top, 6)
+            if typing == nil {
+                HStack {
+                    Text("Závaží s pinem").font(.subheadline)
+                    Spacer(minLength: 8)
+                    machineMenu
+                }
+                .frame(minHeight: 44)
+                if setup.add > 0, setup.adds > 0 {
+                    // No add-on, +2.5, +5: as many as the machine has.
+                    Picker("Přídavné závaží", selection: $addOn.animation(.snappy)) {
+                        Text("Bez přídavného").tag(0)
+                        ForEach(1...setup.adds, id: \.self) { Text(verbatim: "+" + PlateLoad.text(Double($0) * setup.add) + " " + unit).tag($0) }
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .frame(minHeight: 44)
+                }
+            }
             GeometryReader { space in
                 stackView(shown: Self.fitting(space.size.height)).frame(maxHeight: .infinity)
             }
-                .padding(.top, 10)
-            settingsList.padding(.vertical, 14)
+            .frame(maxHeight: typing == nil ? .infinity : 168)
+            .clipped()
+            if let text = typing {
+                WeightKeypad(text: Binding(get: { text }, set: { typing = $0; pin($0) }), cancel: {
+                    (plate, addOn) = (before.plate, before.on)
+                    typing = nil
+                }, use: { typing = nil })
+                    .padding(.top, 8)
+            } else {
+                Text("Klepni na plotnu nebo posuň pin").font(.footnote).foregroundStyle(WeightLook.muted).padding(.vertical, 12)
+            }
         }
-        .padding(.horizontal, PageGrid.margin)
-        .presentationDetents([.large])
+        .weightSheet(typing: typing != nil)
         .interactiveDismissDisabled()
-        .glassSheetBackground()
         .onAppear { load(start: startKg.flatMap { LiftWeight.number(LiftWeight.shown(GymCoach.kgText($0), machineLb: pounds) ?? "") }) }
         .onChange(of: pounds) { was, now in
             // The same weight in the machine's other unit, as near as its plates can.
@@ -196,13 +207,15 @@ struct WeightStackSheet: View {
         addOn = pin.on
     }
 
-    private var weight: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Text(PlateLoad.text(total)).font(Typo.number(64)).foregroundStyle(Palette.ink)
-                .contentTransition(.numericText())
-            Text(verbatim: unit).font(.title3.weight(.medium)).foregroundStyle(Palette.muted)
+    /// A number typed: the pin goes to the nearest weight this stack has.
+    private func pin(_ text: String) {
+        // All deleted: the pin from before the keys.
+        guard let weight = LiftWeight.number(text) else {
+            (plate, addOn) = (before.plate, before.on)
+            return
         }
-        .animation(.snappy, value: total)
+        let pin = setup.pin(for: weight)
+        withMotion(.snappy) { (plate, addOn) = (min(pin.plate, 99), pin.on) }
     }
 
     // MARK: The stack
@@ -212,19 +225,19 @@ struct WeightStackSheet: View {
     private func stackView(shown: Int) -> some View {
         let first = max(0, min(plate - shown / 2, count - shown))
         return ZStack {
-            RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Color(light: 0x1C1D1F, dark: 0x111214))
+            RoundedRectangle(cornerRadius: 24, style: .continuous).fill(Color(light: 0x141A19, dark: 0x141A19))
             HStack {
                 rod
                 Spacer()
                 rod
             }
-            .padding(.horizontal, 40)
+            .padding(.horizontal, 70)
             VStack(spacing: 2) {
                 ForEach(first..<(first + shown), id: \.self) { index in
                     plateRow(index).padding(.bottom, index == plate ? Self.gap : 0)
                 }
             }
-            .padding(.horizontal, 28)
+            .padding(.horizontal, 24)
         }
         .frame(height: CGFloat(shown) * (Self.rowHeight + 2) + Self.gap + 24)
         .mask {
@@ -259,91 +272,61 @@ struct WeightStackSheet: View {
 
     private func plateRow(_ index: Int) -> some View {
         let pinned = index == plate
-        let shape = RoundedRectangle(cornerRadius: 4, style: .continuous)
         return Button {
             withMotion(.snappy) { plate = index }
         } label: {
-            HStack {
-                // The hole the pin goes in; the amber pin in its plate.
-                Group {
-                    if pinned {
-                        Capsule().fill(LinearGradient(colors: [Color(light: 0xF4B26A, dark: 0xF4B26A), Color(light: 0xD9822B, dark: 0xD9822B)], startPoint: .top, endPoint: .bottom))
-                            .frame(width: 46, height: 24)
-                            .overlay { HStack(spacing: 4) { ForEach(0..<3, id: \.self) { _ in Capsule().fill(Color.black.opacity(0.35)).frame(width: 2, height: 10) } } }
-                    } else {
-                        Capsule().fill(Color.black).frame(width: 24, height: 10)
-                    }
-                }
-                .frame(width: 60)
-                Spacer()
-                Text(verbatim: PlateLoad.text(setup.weight(index, on: 0)))
-                    .font(.system(size: pinned ? 16 : 14, weight: .bold)).monospacedDigit()
-                    .foregroundStyle(pinned ? Color.black : Color(white: 0.12))
-                    .frame(minWidth: 48, minHeight: 22)
-                    .background(RoundedRectangle(cornerRadius: 4).fill(pinned ? Color(light: 0xF29B45, dark: 0xF29B45) : Color(white: 0.9)))
-                    .padding(.trailing, 30)
+            GeometryReader { space in
+                StackPlate(pinned: pinned)
+                Text(verbatim: PlateLoad.text(setup.weight(index, on: 0)) + " " + unit)
+                    .font(.system(size: 20, weight: .bold)).monospacedDigit().foregroundStyle(Color.white)
+                    .lineLimit(1).minimumScaleFactor(0.6)
+                    .frame(width: space.size.width * 0.2, height: space.size.height)
+                    .offset(x: space.size.width * 0.255)
             }
             .frame(height: Self.rowHeight)
-            .background(shape.fill(LinearGradient(colors: [Color(white: 0.27), Color(white: 0.16), Color(white: 0.11)], startPoint: .top, endPoint: .bottom)))
-            .overlay(alignment: .top) { Rectangle().fill(Color.white.opacity(0.18)).frame(height: 1) }
-            .contentShape(shape)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
     }
 
     // MARK: Settings of this machine
 
-    private var settingsList: some View {
-        VStack(spacing: 0) {
-            menuRow("Horní plotna", value: PlateLoad.text(setup.first) + " " + unit) {
-                Picker("Horní plotna", selection: Binding(get: { setup.first }, set: { new in change { $0.first = new } })) {
-                    ForEach(WeightStack.firsts(pounds: inLb), id: \.self) { Text(PlateLoad.text($0) + " " + unit).tag($0) }
-                }
+    /// "5 kg steps": the machine's plates, add-ons and unit.
+    private var machineMenu: some View {
+        Menu {
+            Picker("Horní plotna", selection: Binding(get: { setup.first }, set: { new in change { $0.first = new } })) {
+                ForEach(WeightStack.firsts(pounds: inLb), id: \.self) { Text(PlateLoad.text($0) + " " + unit).tag($0) }
             }
-            Divider().padding(.leading, 16)
-            menuRow("Krok mezi plotnami", value: PlateLoad.text(setup.step) + " " + unit) {
-                Picker("Krok mezi plotnami", selection: Binding(get: { setup.step }, set: { new in change { if $0.first == $0.step { $0.first = new }; $0.step = new } })) {
-                    ForEach(WeightStack.steps(pounds: inLb), id: \.self) { Text(PlateLoad.text($0) + " " + unit).tag($0) }
-                }
+            .pickerStyle(.menu)
+            Picker("Krok mezi plotnami", selection: Binding(get: { setup.step }, set: { new in change { if $0.first == $0.step { $0.first = new }; $0.step = new } })) {
+                ForEach(WeightStack.steps(pounds: inLb), id: \.self) { Text(PlateLoad.text($0) + " " + unit).tag($0) }
             }
-            Divider().padding(.leading, 16)
-            menuRow("Malé přídavné závaží", value: addOnText(setup.add, setup.adds)) {
-                Picker("Malé přídavné závaží", selection: Binding(get: { "\(setup.add)|\(setup.adds)" }, set: { tag in
+            .pickerStyle(.menu)
+            Picker("Malé přídavné závaží", selection: Binding(get: { "\(setup.add)|\(setup.adds)" }, set: { tag in
+                let parts = tag.split(separator: "|")
+                change { $0.add = Double(parts[0]) ?? 0; $0.adds = Int(parts[1]) ?? 0 }
+            })) {
+                ForEach(WeightStack.addOns(pounds: inLb).map { "\($0.add)|\($0.adds)" }, id: \.self) { tag in
                     let parts = tag.split(separator: "|")
-                    change { $0.add = Double(parts[0]) ?? 0; $0.adds = Int(parts[1]) ?? 0 }
-                })) {
-                    ForEach(WeightStack.addOns(pounds: inLb).map { "\($0.add)|\($0.adds)" }, id: \.self) { tag in
-                        let parts = tag.split(separator: "|")
-                        Text(addOnText(Double(parts[0]) ?? 0, Int(parts[1]) ?? 0)).tag(tag)
-                    }
+                    Text(addOnText(Double(parts[0]) ?? 0, Int(parts[1]) ?? 0)).tag(tag)
                 }
             }
+            .pickerStyle(.menu)
             // The machine's own unit only while the app is in kilos (LiftUnits).
             if !Units.imperial {
-            Divider().padding(.leading, 16)
-            menuRow("Stroj je v", value: unit) {
                 Picker("Stroj je v", selection: Binding(get: { pounds }, set: { setPounds($0) })) {
                     Text(verbatim: "kg").tag(false)
                     Text(verbatim: "lb").tag(true)
                 }
+                .pickerStyle(.menu)
             }
-            }
-        }
-        .background(Palette.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-    }
-
-    private func menuRow<Content: View>(_ label: LocalizedStringKey, value: String, @ViewBuilder content: () -> Content) -> some View {
-        Menu {
-            content()
         } label: {
-            HStack {
-                Text(label).font(Typo.body).foregroundStyle(Palette.ink)
-                Spacer()
-                Text(verbatim: value).font(Typo.body).foregroundStyle(Palette.muted)
-                Image(systemName: "chevron.up.chevron.down").font(.caption2.weight(.semibold)).foregroundStyle(Palette.faint)
+            HStack(spacing: 5) {
+                Text(verbatim: L10n.pick("Po", "Steps of") + " " + PlateLoad.text(setup.step) + " " + unit)
+                Image(systemName: "chevron.up.chevron.down").font(.caption2.weight(.semibold))
             }
-            .padding(.horizontal, 16).frame(minHeight: 48)
-            .contentShape(Rectangle())
+            .font(.subheadline).foregroundStyle(WeightLook.muted)
+            .frame(minHeight: 44).contentShape(Rectangle())
         }
     }
 
@@ -364,10 +347,48 @@ struct WeightStackSheet: View {
     }
 
     private func finish() {
+        // A number the stack does not have: first show the weight the pin took.
+        if let weight = typing.flatMap(LiftWeight.number), abs(weight - total) >= 0.01 {
+            typing = nil
+            return
+        }
         // Back in kg: 70 lb on a machine in pounds is 31.75 kg.
         if let kg = LiftWeight.number(LiftWeight.kgText(String(total), machineLb: pounds)) { done(kg) }
         dismiss()
     }
+}
+
+/// One photographed plate of the stack, with the pin when it is in.
+private struct StackPlate: View {
+    let pinned: Bool
+
+    var body: some View {
+        Canvas { graphics, size in
+            let photo = CGSize(width: 848, height: 1264)
+            // The row's crop: the photo 1.4 rows wide, 10.53 rows high.
+            let row = CGRect(x: photo.width * 0.2 / 1.4, y: photo.height * 9.53 / 10.53 * 0.415, width: photo.width / 1.4, height: photo.height / 10.53)
+            graphics.clip(to: Path(roundedRect: CGRect(origin: .zero, size: size), cornerRadius: 9))
+            graphics.withCGContext { ctx in
+                UIGraphicsPushContext(ctx)
+                defer { UIGraphicsPopContext() }
+                GearScene.photo(.stack, row, in: CGRect(origin: .zero, size: size), ctx)
+                // The photo's own "40": its window filled from the plain metal beside it, the plate's number goes there.
+                let plain = CGRect(x: row.minX + row.width * 0.594, y: row.minY + row.height * 0.183, width: row.width * 0.175, height: row.height * 0.609)
+                GearScene.photo(.stack, plain, in: CGRect(x: size.width * 0.262, y: size.height * 0.183, width: size.width * 0.175, height: size.height * 0.609), ctx)
+                guard pinned else { return }
+                let box = CGRect(x: size.width * 0.437, y: size.height * 0.16, width: size.width * 0.375, height: size.height * 0.68)
+                let shape = CGMutablePath()
+                shape.addLines(between: Self.pin.map { CGPoint(x: box.minX + $0.0 * box.width / 100, y: box.minY + $0.1 * box.height / 100) })
+                shape.closeSubpath()
+                ctx.addPath(shape)
+                ctx.clip()
+                GearScene.photo(.stack, CGRect(x: photo.width * 2.72 / 3.72 * 0.623, y: photo.height * 14.6 / 15.6 * 0.518, width: photo.width / 3.72, height: photo.height / 15.6), in: box, ctx)
+            }
+        }
+    }
+
+    /// The pin's outline, in hundredths of its box.
+    private static let pin: [(CGFloat, CGFloat)] = [(0, 30), (5, 7), (14, 0), (24, 4), (33, 29), (97, 26), (100, 41), (100, 65), (97, 77), (32, 75), (27, 92), (16, 100), (6, 91), (0, 68)]
 }
 
 /// The weight of a set on a machine: the stack or the plates, as this machine
@@ -389,11 +410,13 @@ struct MachineLoadSheet: View {
 
     var body: some View {
         Group {
-            if stack {
+            if let hand = target.hand {
+                HandWeightSheet(title: target.title, hand: hand, startKg: target.kg, rack: target.rack, done: done)
+            } else if stack {
                 WeightStackSheet(title: target.title, exercise: target.exercise, startKg: target.kg, stack: $stack, pounds: pounds, setPounds: setPounds, done: done)
             } else {
                 PlateLoaderSheet(title: target.title, exercise: target.exercise, startKg: target.kg, usual: target.usual,
-                                 stack: target.stack == nil ? nil : $stack, oneSide: target.oneSide, done: done)
+                                 stack: target.stack == nil ? nil : $stack, oneSide: target.oneSide, stations: target.stations, done: done)
             }
         }
         .onChange(of: stack) { _, new in WeightStack.setUses(new, for: target.exercise) }

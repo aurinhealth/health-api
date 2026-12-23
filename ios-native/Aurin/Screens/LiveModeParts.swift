@@ -325,7 +325,7 @@ struct LiveRestCell: View {
             .buttonStyle(.plain)
             .accessibilityLabel(L10n.tr("Váha"))
             .accessibilityValue(kg.wrappedValue + " " + unit)
-            .accessibilityHint(L10n.tr("Naložit kotouče"))
+            .accessibilityHint(L10n.pick("Vybrat váhu", "Choose the weight"))
         } else {
             field(kg.weightTyped, unit: unit, hint: "–", keyboard: .decimalPad, label: L10n.tr("Váha"))
         }
@@ -434,6 +434,7 @@ struct LiveSetCard<Table: View>: View {
             VStack(spacing: 0) {
                 table
                 if let help {
+                    Rectangle().fill(TrainingLook.hairline).frame(height: 1).padding(.horizontal, 4).accessibilityHidden(true)
                     Text(verbatim: help).font(.footnote).foregroundStyle(TrainingLook.muted).multilineTextAlignment(.center)
                         .frame(maxWidth: .infinity).padding(.horizontal, 12).padding(.top, 8)
                 }

@@ -97,7 +97,9 @@ struct LiveExerciseRow<Choices: View>: View {
             } else {
                 SetRing(sets: item.sets, text: item.weight, color: item.phase == .now ? TrainingLook.currentRing : TrainingLook.fill)
             }
-            Text(verbatim: item.name).font(.caption.weight(.semibold)).multilineTextAlignment(.center).lineLimit(2)
+            Text(verbatim: item.name).font(.caption.weight(.semibold)).multilineTextAlignment(.center)
+                // Always two lines high: a superset's two cells end level.
+                .lineLimit(2, reservesSpace: true)
                 .foregroundStyle(item.phase == .now ? TrainingLook.onCurrent : item.phase == .done ? TrainingLook.muted : TrainingLook.ink)
         }
         .padding(.horizontal, 3).padding(.top, 3).padding(.bottom, 4)

@@ -1063,6 +1063,46 @@ final class SnapshotTests: XCTestCase {
         try render("training-rest-large-text", height: 700, width: 375, typeSize: .accessibility3, window: true) { long.padding(24) }
     }
 
+    /// Each kind of bar and machine with plates on (approved screen training-weight).
+    func testGearScenes() throws {
+        for (name, plates) in [("empty", []), ("a", [20, 2.5]), ("b", [25, 5]), ("c", [25, 15, 10, 1.25])] as [(String, [Double])] {
+            try render("training-gear-" + name, height: 1160, width: 800) {
+                LazyVGrid(columns: [GridItem(), GridItem(), GridItem()], spacing: 8) {
+                    ForEach(GearScene.Kind.allCases, id: \.self) { GearSceneView(kind: $0, plates: plates).frame(width: 256, height: 171) }
+                }
+                .background(Color(red: 0.13, green: 0.16, blue: 0.16))
+            }
+        }
+    }
+
+    /// The weight sheets as they open (approved screen training-weight).
+    func testWeightSheets() throws {
+        let nothing: (Double) -> Void = { _ in }
+        try render("training-weight-bar", height: 633, window: true) {
+            PlateLoaderSheet(title: "Bench press", exercise: "Snapshot bench", startKg: 65, usual: .barbell, done: nothing).background(WeightLook.ground)
+        }
+        try render("training-weight-machine", height: 633, window: true) {
+            PlateLoaderSheet(title: "T-bar row", exercise: "Snapshot row", startKg: 45, usual: .machine, stack: .constant(false), stations: ["t_bar_row"], done: nothing).background(WeightLook.ground)
+        }
+        try render("training-weight-stack", height: 633, window: true) {
+            WeightStackSheet(title: "Seated row", exercise: "Snapshot stack", startKg: 45, stack: .constant(true), pounds: false, setPounds: { _ in }, done: nothing).background(WeightLook.ground)
+        }
+        try render("training-weight-dumbbell", height: 633, window: true) {
+            HandWeightSheet(title: "Shoulder press", hand: .dumbbell, startKg: 16, rack: HandWeight.dumbbell.rack(pounds: false), done: nothing).background(WeightLook.ground)
+        }
+        // The room left over the number keys.
+        try render("training-gear-low", height: 330, window: true) {
+            VStack(spacing: 20) {
+                GearSceneView(kind: .barbell, plates: [20, 2.5]).frame(height: 144)
+                GearSceneView(kind: .tBarRow, plates: [20, 2.5]).frame(height: 144)
+            }
+            .background(WeightLook.ground)
+        }
+        try render("training-weight-keys", height: 330, window: true) {
+            WeightKeypad(text: .constant("65"), cancel: {}, use: {}).padding(16).background(WeightLook.ground).environment(\.colorScheme, .dark)
+        }
+    }
+
     /// Start workout's 3, 2, 1 over the first part (concept 08).
     func testStartCountdown() throws {
         try render("start-countdown", glow: Palette.Glow.gym, height: 844, window: true) {
