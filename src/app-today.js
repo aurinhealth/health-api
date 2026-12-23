@@ -184,7 +184,7 @@ export function todayWeather(location, forecast, date) {
 // morning: the morning push's advice when the days before, the journal, an
 // injury or tomorrow changed it (push.js readinessMessage `changed`), so the
 // card and the notification say the same; not once today's training is done.
-export function readinessSummary(summary, readiness = {}, checkin = null, hasPlan = false, trained = false, morning = null, verdict = null) {
+export function readinessSummary(summary, readiness = {}, checkin = null, hasPlan = false, trained = false, morning = null, verdict = null, offBed = false) {
   const flags = readiness?.flags || [];
   const sick = checkin === "sick" || flags.includes("checkin_sick");
   const signs = flags.some(f => /^(respiration|skin_temp|wrist_temp)_elevated$/.test(f));
@@ -196,10 +196,12 @@ export function readinessSummary(summary, readiness = {}, checkin = null, hasPla
   if (yellow && !sick && !signs && morning) return { ...(summary || { text: null }), ...morning };
   const recommendation = sick ? L("Když je ti špatně, trénink dnes vynech a odpočívej. Vrať se, až budeš zase fit.", "If you feel unwell, skip training today and rest. Come back when you're well again.")
     : signs ? signsAdvice()
+    : trained && offBed ? L("Připravenost je dnes nízká a trénink máš za sebou: zbytek dne odpočívej a pořádně se najez.", "Readiness is low today and your training is done: rest for the rest of the day and eat well.")
     : trained ? L("Připravenost je dnes nízká a trénink máš za sebou: zbytek dne odpočívej, najez se a jdi dřív spát.", "Readiness is low today and your training is done: rest for the rest of the day, eat well and get to bed earlier.")
     : yellow ? (hasPlan ? L("Dnes raději lehčeji: plánovaný trénink odjeď v klidném tempu a intenzitu nech na jiný den.", "Take today easier: do the planned session at an easy pace and save the intensity for another day.")
       : L("Dnes raději lehčeji: když budeš trénovat, tak v klidném tempu.", "Take today easier: if you train, keep the pace easy."))
     : hasPlan ? L("Připravenost je dnes nízká: náročný trénink vynech a dej volno nebo jen lehký pohyb do 45 minut.", "Readiness is low today: skip the hard session and take a rest day or just easy movement up to 45 minutes.")
+    : offBed ? L("Připravenost je dnes nízká: dej si volno nebo jen procházku.", "Readiness is low today: take a rest day or just go for a walk.")
     : L("Připravenost je dnes nízká: dej si volno, procházku a jdi dřív spát.", "Readiness is low today: take a rest day, go for a walk and get to bed earlier.");
   const headline = verdictText(verdict) || (sick || readiness?.zone === "red" ? L("Den na odpočinek", "A day to recover") : yellow ? verdictText("steady") : L("Dnes opatrně", "Take care today"));
   return { ...(summary || { text: null }), headline, recommendation };
@@ -260,7 +262,7 @@ export function latestNightSource(nights, date) {
 // training: recovery-time.js todayRecovery (the last week's sets and
 // activities), only for today: Recovery and the day's decision
 // (day-decision.js) come from it. now: ms, for tests.
-export function buildToday({ date, hour = null, nightShifts = [], morning = null, training: trained = null, now = Date.now(), daily = {}, health = {}, fitness = {}, sleep = {}, fluids = {}, weight = {}, coaches = {}, profile = {}, connectionProblems = [], dataSources = [], location = null, forecast = null, gym = null, recovery = null, checkin = null, feeling = null, trainingPlan = null, unavailable = [] }) {
+export function buildToday({ date, hour = null, nightSigns = null, morning = null, training: trained = null, now = Date.now(), daily = {}, health = {}, fitness = {}, sleep = {}, fluids = {}, weight = {}, coaches = {}, profile = {}, connectionProblems = [], dataSources = [], location = null, forecast = null, gym = null, recovery = null, checkin = null, feeling = null, trainingPlan = null, unavailable = [] }) {
   // The same calorie target as on Food → Week and Food.
   daily = withWeekChange(daily, date);
   const google = Array.isArray(health.wellness) ? health.wellness : [];
@@ -295,13 +297,13 @@ export function buildToday({ date, hour = null, nightShifts = [], morning = null
   // The user's own length or wake time for tonight (Spánek) moves the bedtime.
   const choice = tonightChoice(sleepSet, sleepDay, sleepNeedFor({ date: shift(sleepDay, 1), age, goal: sleepGoalOn(sleepSet, shift(sleepDay, 1)), goalOn: d => sleepGoalOn(sleepSet, d), strain: sleepDay === date ? strainNow : dayStrain(google, sleepDay), rows, sessions }).need);
   const tonightNeed = choice.need;
-  const offBed = noBedtime({ nights, date, evening: sleepDay, shifts: nightShifts, tonight: sleepSet.tonight });
+  const offBed = noBedtime({ nights, date, evening: sleepDay, signs: nightSigns, tonight: sleepSet.tonight });
   const plan = offBed ? null : bedtimePlan({
     date: sleepDay,
     wake: choice.wake,
     usual: sleepSet.usual,
     need: tonightNeed,
-    nights: [...nights.values()].filter(n => !isDaySleep(n)).map(n => ({ date: nightDate(n), wakeMin: minutesOf(n.endTime), durationMin: num(n.durationMin), timeInBedMin: num(n.timeInBedMin) }))
+    nights: [...nights.values()].filter(n => nightSigns?.moved || !isDaySleep(n)).map(n => ({ date: nightDate(n), wakeMin: minutesOf(n.endTime), durationMin: num(n.durationMin), timeInBedMin: num(n.timeInBedMin) }))
   });
 
   // The week's sleep debt up to last night, for the strain target.
@@ -465,7 +467,7 @@ export function buildToday({ date, hour = null, nightShifts = [], morning = null
   // A sick check-in, signs of illness or a paused athlete: rest, also on a morning without a score.
   const recover = (checkin === "sick" || (readiness.flags || []).some(f => f === "checkin_sick" || /^(respiration|skin_temp|wrist_temp)_elevated$/.test(f)))
     || Boolean(morning?.athleteState && morning.athleteState !== "active");
-  const summary = decisionSummary(readinessSummary(coaches.morningSummary || null, readiness, checkin, planned.length > 0, done.length > 0 && !open.length, morning ? message?.changed || null : null, verdict), decision, hasPlan);
+  const summary = decisionSummary(readinessSummary(coaches.morningSummary || null, readiness, checkin, planned.length > 0, done.length > 0 && !open.length, morning ? message?.changed || null : null, verdict, offBed), decision, hasPlan);
   // A yellow morning that keeps it steady: under a hard ride, run or swim
   // still ahead, how to do it (wave 4, 28.2). Nothing is blocked; the
   // hero's verdict is the warning, this line says how.

@@ -425,14 +425,14 @@ const daySleep = offset => ({ ...sessions.at(-1), date: day(offset), startTime: 
 const bedRow = t => t.plan.find(p => p.kind === "bedtime");
 
 test("A night shift ticked in the Journal takes tonight's bedtime away, the need stays", () => {
-  const plain = buildToday({ ...input, hour: 15 }), t = buildToday({ ...input, hour: 15, nightShifts: [DATE] });
+  const plain = buildToday({ ...input, hour: 15 }), t = buildToday({ ...input, hour: 15, nightSigns: { shifts: [DATE] } });
   assert.ok(bedRow(plain));
   assert.equal(bedRow(t), undefined);
   assert.deepEqual([t.tonight.bedtime, t.tonight.wake, t.tonight.nightShift, t.tonight.need], [null, null, true, plain.tonight.need]);
   assert.equal(t.readiness.score, plain.readiness.score, "the readiness does not change");
-  assert.ok(bedRow(buildToday({ ...input, hour: 15, nightShifts: [day(-1)] })), "yesterday's shift with a normal night after it");
+  assert.ok(bedRow(buildToday({ ...input, hour: 15, nightSigns: { shifts: [day(-1)] } })), "yesterday's shift with a normal night after it");
   const own = { ...input.profile, sleepTonight: { date: DATE, minutes: null, wake: "06:00" } };
-  assert.equal(buildToday({ ...input, hour: 15, nightShifts: [DATE], profile: own }).tonight.wake, "06:00", "the user's own choice for tonight wins");
+  assert.equal(buildToday({ ...input, hour: 15, nightSigns: { shifts: [DATE] }, profile: own }).tonight.wake, "06:00", "the user's own choice for tonight wins");
 });
 
 test("After a sleep begun in the day there is no bedtime, after a normal night it is back", () => {
@@ -450,4 +450,20 @@ test("After a sleep begun in the day there is no bedtime, after a normal night i
 test("A late night (asleep at 1:30) keeps its bedtime", () => {
   const late = { ...sessions.at(-1), startTime: day(-1) + "T23:30:00Z", endTime: DATE + "T07:00:00Z" };
   assert.ok(bedRow(buildToday({ ...input, hour: 15, sleep: { sessions: [...sessions.slice(0, -1), late] } })));
+});
+
+test("A shift ticked in the morning for yesterday holds until a sleep at night; a flight does not look like a shift", () => {
+  const before = sessions.filter(s => s.date < DATE), nightSigns = { shifts: [day(-1)] };
+  assert.equal(buildToday({ ...input, hour: 8, nightSigns, sleep: { sessions: before } }).tonight.nightShift, true);
+  assert.equal(buildToday({ ...input, hour: 8, sleep: { sessions: before } }).tonight.nightShift, undefined);
+  // 23:30 to 7:00 in New York is 5:30 to 13:00 in Prague.
+  const flown = { ...sessions.at(-1), startTime: DATE + "T03:30:00Z", endTime: DATE + "T11:00:00Z" }, sleep = { sessions: [...before, flown] };
+  assert.equal(buildToday({ ...input, hour: 15, sleep }).tonight.nightShift, true);
+  assert.equal(buildToday({ ...input, hour: 15, sleep, nightSigns: { shifts: [], moved: true } }).tonight.nightShift, undefined);
+});
+
+test("A red day before a night shift says nothing about going to bed", () => {
+  const red = { ...input, hour: 15, daily: {}, checkin: null, health: { wellness: wellness.map(r => (r.id === DATE ? { ...r, hrv: 30, restingHR: 66 } : r)) } };
+  assert.match(buildToday(red).summary.recommendation, /spát|bed/);
+  assert.doesNotMatch(buildToday({ ...red, nightSigns: { shifts: [DATE] } }).summary.recommendation, /spát|bed/);
 });

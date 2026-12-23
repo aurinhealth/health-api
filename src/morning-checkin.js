@@ -41,14 +41,31 @@ export async function readinessCheckin(db, date) {
   return Number(today) === 1 || (today == null && Number(answer(yesterday)) === 1) ? "sick" : null;
 }
 
-// The days of `date` and the one before with Night shift ticked in the Journal
-// (the night that begins that evening), for readiness.js noBedtime. One read
-// of at most two rows on the journal's key.
-export async function nightShifts(db, date) {
-  if (!db || !/^\d{4}-\d{2}-\d{2}$/.test(String(date || ""))) return [];
-  const yesterday = new Date(Date.parse(date + "T12:00:00Z") - 864e5).toISOString().slice(0, 10);
-  try { return ((await db.prepare("SELECT date FROM journal_entries WHERE user_id=? AND item_key='night_shift' AND answer=1 AND date IN (?,?)").bind(db.userId, yesterday, date).all()).results || []).map(r => r.date); }
-  catch (error) { if (/no such table/i.test(String(error?.message || error))) return []; throw error; }
+// What readiness.js noBedtime needs beside the nights: `shifts`, of `date` and
+// the day before the days with Night shift in the Journal (the night that
+// begins that evening; ticked, or "always yes" without a ✕ that day), and
+// `moved`, the phone's time zone jumped in the last two days, so a normal night
+// slept in the old zone looks like one slept in the day. Three reads by primary
+// key, at most four rows.
+export async function bedtimeSigns(db, date) {
+  if (!db || !/^\d{4}-\d{2}-\d{2}$/.test(String(date || ""))) return { shifts: [], moved: false };
+  const shift = n => new Date(Date.parse(date + "T12:00:00Z") + n * 864e5).toISOString().slice(0, 10), days = [shift(-1), date];
+  const rows = async (sql, ...args) => {
+    try { return (await db.prepare(sql).bind(db.userId, ...args).all()).results || []; }
+    catch (error) { if (/no such table/i.test(String(error?.message || error))) return []; throw error; }
+  };
+  const json = text => { try { return JSON.parse(text || "{}") || {}; } catch { return {}; } };
+  const [entries, settings, state] = await Promise.all([
+    rows("SELECT date,answer FROM journal_entries WHERE user_id=? AND item_key='night_shift' AND date IN (?,?)", ...days),
+    rows("SELECT settings_json FROM journal_settings WHERE user_id=?"),
+    rows("SELECT state_json FROM athlete_state WHERE user_id=?")
+  ]);
+  const always = json(settings[0]?.settings_json).fixed?.night_shift, zone = json(state[0]?.state_json).zone;
+  const own = day => entries.find(r => r.date === day)?.answer;
+  return {
+    shifts: days.filter(d => own(d) != null ? Number(own(d)) === 1 : Number(always?.answer) === 1 && String(always.since) <= d),
+    moved: Math.abs(Number(zone?.shift) || 0) >= 3 && String(zone.changed) >= shift(-2)
+  };
 }
 
 // R5 (Petr 2026-11-26): after Nemoc ticked in the Journal (the day after the

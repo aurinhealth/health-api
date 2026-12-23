@@ -47,14 +47,16 @@ export function isDaySleep(night) {
   return hour >= "05" && hour < "18";
 }
 
-// No bedtime on the evening of `evening`: a night shift ticked in the Journal
-// for it (`shifts`, morning-checkin.js nightShifts), or the last sleep (of
-// `date` or the day before) began in the day. The user's own choice for that
-// one night (energy-profile.js sleepSettings.tonight) wins.
-export function noBedtime({ nights, date, evening, shifts, tonight }) {
+// No bedtime on the evening of `evening`: a night shift in the Journal for it
+// or, until a sleep begun at night follows, for the night before (`signs`,
+// morning-checkin.js bedtimeSigns), or the last sleep (of `date` or the day
+// before) began in the day. The user's own choice for that one night
+// (energy-profile.js sleepSettings.tonight) wins.
+export function noBedtime({ nights, date, evening, signs, tonight }) {
   if (tonight?.date === evening) return false;
-  const before = new Date(Date.parse(date + "T12:00:00Z") - 864e5).toISOString().slice(0, 10);
-  return (shifts || []).includes(evening) || isDaySleep(nights.get(date) || nights.get(before));
+  const before = d => new Date(Date.parse(d + "T12:00:00Z") - 864e5).toISOString().slice(0, 10);
+  const shifts = signs?.shifts || [], night = nights.get(date), day = n => !signs?.moved && isDaySleep(n);
+  return shifts.includes(evening) || (shifts.includes(before(evening)) && (!night || day(night))) || day(night || nights.get(before(date)));
 }
 
 // A night under 3 hours (primaryNights leaves it out): the day's longest sleep

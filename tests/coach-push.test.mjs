@@ -71,6 +71,7 @@ test('the evening push knows swims and key gym days, and today\'s session still 
   const long = { eventId: 'planned:8', date: tomorrow, sport: 'ride', name: 'Dlouhá jízda', minutes: 180, kind: 'long' };
   assert.equal(coachNudge({ date, hour: 17, evening: true, upcoming: [run, long] }).body, 'Po dnešním tréninku víc sacharidů k večeři.');
   assert.equal(coachNudge({ date, hour: 17, evening: true, upcoming: [run, css] }).body, 'Dnešní trénink v klidu a do postele včas, ať zítřejší intervaly sednou.');
+  assert.equal(coachNudge({ date, hour: 17, evening: true, offBed: true, upcoming: [run, css] }).body, 'Dnešní trénink v klidu, ať zítřejší intervaly sednou.');
   assert.equal(coachNudge({ date, hour: 19, evening: true, upcoming: [{ ...run, done: true }, long] }).body, 'Dnes jen klid a víc sacharidů k večeři.');
   // A gym day is never swapped (the generator makes rides, runs and swims).
   assert.equal(coachNudge({ date, hour: 8, morning: true, recovery: { id: 'x' }, upcoming: [{ ...legs, date, kind: 'gym' }] }), null);

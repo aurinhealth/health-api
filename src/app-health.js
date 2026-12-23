@@ -101,7 +101,7 @@ export function sleepNeedParts(n, { age, goal } = {}) {
 }
 
 // daily and gym: the day's analysis and gym plan (as /today reads them), for tonight's need; null in older callers.
-export function buildHealth({ date, hour = null, health = {}, fitness = {}, sleep = {}, weight = {}, profile = {}, checkin = null, muscle = [], daily = null, gym = null, nightShifts = [] }) {
+export function buildHealth({ date, hour = null, health = {}, fitness = {}, sleep = {}, weight = {}, profile = {}, checkin = null, muscle = [], daily = null, gym = null, nightSigns = null }) {
   const google = Array.isArray(health.wellness) ? health.wellness : [];
   const intervals = (Array.isArray(fitness.wellness) ? fitness.wellness : []).filter(r => r.id <= date);
   const rows = readinessRows(google, intervals, date);
@@ -135,13 +135,13 @@ export function buildHealth({ date, hour = null, health = {}, fitness = {}, slee
   const tonightGoal = goalOn(shift(sleepDay, 1));
   const tonight = strainToday != null ? sleepNeedFor({ date: shift(sleepDay, 1), age, goal: tonightGoal, goalOn, strain: strainToday, rows, sessions }) : needOn(shift(sleepDay, 1));
   const choice = tonightChoice(sleepSet, sleepDay, tonight.need);
-  const offBed = noBedtime({ nights, date, evening: sleepDay, shifts: nightShifts, tonight: sleepSet.tonight });
+  const offBed = noBedtime({ nights, date, evening: sleepDay, signs: nightSigns, tonight: sleepSet.tonight });
   const plan = offBed ? null : bedtimePlan({
     date: sleepDay,
     wake: choice.wake,
     usual: sleepSet.usual,
     need: choice.need,
-    nights: [...nights.values()].filter(n => !isDaySleep(n)).map(n => ({ date: nightDate(n), wakeMin: minutesOf(n.endTime), durationMin: num(n.durationMin), timeInBedMin: num(n.timeInBedMin) }))
+    nights: [...nights.values()].filter(n => nightSigns?.moved || !isDaySleep(n)).map(n => ({ date: nightDate(n), wakeMin: minutesOf(n.endTime), durationMin: num(n.durationMin), timeInBedMin: num(n.timeInBedMin) }))
   });
   // The week's debt as Today counts it (naps too), up to last night.
   const debt = weekSleepDebt(sessions, date, { age, goal: sleepSet.goal, goalOn });
