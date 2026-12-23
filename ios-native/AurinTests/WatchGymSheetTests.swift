@@ -91,6 +91,75 @@ final class WatchGymSheetTests: XCTestCase {
         XCTAssertFalse(merged.exercises[1].sets[0].done)
     }
 
+    /// An exercise moved on the watch: a set ticked on the iPhone meanwhile goes to the same set, not to its old row.
+    func testASetTickedMeanwhileFollowsItsExerciseWhenMoved() {
+        var watch = day()
+        var phone = day()
+        phone.complete(row: phone.exercises[1].sets[0].row, kg: "50", reps: "10", rpe: "")
+        watch.apply(WatchGym.Change(date: "2026-11-01", kind: .move, exercise: 1, to: 0))
+        let merged = GymDay(date: "2026-11-01", values: GymDay.merged(watch.values, keepingDoneFrom: phone.values), cancelled: nil)
+        XCTAssertEqual(merged.exercises.map(\.name), ["Seated Cable Row", "Bench Press"])
+        XCTAssertEqual(merged.exercises[0].sets.map(\.done), [true])
+        XCTAssertEqual(merged.exercises[1].sets.map(\.done), [false, false])
+    }
+
+    /// Two bench sets done, then the row dragged before it: the row's set stands
+    /// in the bench's first row now, and must not come out done.
+    func testDoneSetsStayWithTheirExerciseWhenItMoves() throws {
+        let now = Date(timeIntervalSince1970: 1_793_000_000)
+        var sheet = day()
+        var mine = WatchGym(sheet, date: "2026-11-01", restSets: 75, restExercises: 120)
+        for lift in mine.exercises[0].lifts { mine.update(row: lift.row) { $0.done = true; $0.kg = 62.5; $0.reps = 8; $0.doneHere = now; $0.waiting = true } }
+        sheet.apply(WatchGym.Change(date: "2026-11-01", kind: .move, exercise: 1, to: 0))
+        var fresh = WatchGym(sheet, date: "2026-11-01", restSets: 75, restExercises: 120)
+        let kept = fresh.keepDone(from: mine, all: false, now: now)
+        XCTAssertEqual(fresh.exercises.map(\.name), ["Seated Cable Row", "Bench Press"])
+        XCTAssertEqual(fresh.exercises[0].lifts.map(\.done), [false])
+        XCTAssertEqual(fresh.exercises[1].lifts.map(\.done), [true, true])
+        XCTAssertEqual(kept.map(\.row), fresh.exercises[1].lifts.map(\.row))
+        XCTAssertEqual(kept.map(\.kg), [62.5, 62.5])
+    }
+
+    /// Unticked on the iPhone: its plan wins once it had answered the set; the server's, which can be older, does not.
+    func testASetUntickedOnTheIPhoneStaysUnticked() throws {
+        let now = Date(timeIntervalSince1970: 1_793_000_000)
+        var mine = WatchGym(day(), date: "2026-11-01", restSets: 75, restExercises: 120)
+        let row = try XCTUnwrap(mine.exercises.first?.lifts.first?.row)
+        mine.update(row: row) { $0.done = true; $0.doneHere = now; $0.waiting = true }
+        func isDone(all: Bool, after: TimeInterval) -> Bool? {
+            var fresh = WatchGym(day(), date: "2026-11-01", restSets: 75, restExercises: 120)
+            _ = fresh.keepDone(from: mine, all: all, now: now.addingTimeInterval(after))
+            return fresh.lift(row: row)?.done
+        }
+        XCTAssertEqual(isDone(all: false, after: 600), true, "not answered yet")
+        mine.answered(try XCTUnwrap(mine.liftKeys[row]))
+        XCTAssertEqual(isDone(all: false, after: 5), true, "a plan sent just before the tick")
+        XCTAssertEqual(isDone(all: false, after: 20), false, "unticked on the iPhone soon after")
+        XCTAssertEqual(isDone(all: false, after: 600), false)
+        XCTAssertEqual(isDone(all: true, after: 600), true)
+    }
+
+    /// A swap chosen on the watch takes the new exercise's own note and reps, as on the iPhone.
+    func testASwapFromTheWatchTakesTheNewExercisesNote() {
+        var sheet = day()
+        sheet.set(row: sheet.exercises[0].sets[0].row, column: 9, "kg = 1 dumbbell")
+        sheet.apply(WatchGym.Change(date: "2026-11-01", kind: .swap, exercise: 0,
+                                    option: WatchGym.Option(name: "Chest Press Machine", shown: "Chest press machine", kg: 40, sets: 3, reps: "10",
+                                                            note: "Seat low", isolation: false, warmup: false, swap: true)))
+        XCTAssertEqual(sheet.exercises[0].sets[0].note, "Seat low")
+        XCTAssertEqual(sheet.exercises[0].sets[0].plannedReps, "10")
+    }
+
+    /// A swap that comes without its note leaves the old one, and the rest in it.
+    func testASwapWithoutItsNoteKeepsTheRest() {
+        var sheet = day()
+        sheet.set(row: sheet.exercises[0].sets[0].row, column: 9, "[Pauza 150 s]")
+        sheet.apply(WatchGym.Change(date: "2026-11-01", kind: .swap, exercise: 0,
+                                    option: WatchGym.Option(name: "Chest Press Machine", shown: "Chest press machine", kg: 40, sets: 3, reps: "10")))
+        XCTAssertEqual(sheet.exercises[0].name, "Chest Press Machine")
+        XCTAssertEqual(WatchGym(sheet, date: "2026-11-01", restSets: -1, restExercises: -1).restBefore(0), 150)
+    }
+
     /// The watch went alone with a sheet from before the renaming of 1.1.2.
     func testASetTickedMeanwhileIsKeptWhenTheWatchHasTheOldName() {
         let watch = day()
@@ -216,5 +285,16 @@ final class WatchGymSheetTests: XCTestCase {
         gym.update(row: gym.exercises[1].lifts[0].row) { $0.kg = 80; $0.reps = 10; $0.done = true }
         XCTAssertEqual(gym.newRecords, [WatchGym.NewRecord(name: "Bench Press", title: gym.exercises[0].title, set: WatchGym.Last(kg: 62.5, reps: 8))])
     }
-}
 
+    /// A gym past midnight: the copy the watch's sets go to takes the iPhone's too.
+    func testAWorkoutPastMidnightKeepsTheIPhonesSets() {
+        let bridge = WatchBridge.shared, date = "2026-11-01", before = bridge.gymDays[date]
+        defer { bridge.gymDays[date] = before }
+        let older = day()
+        var newer = older
+        newer.appendExercise("Lat Pulldown", suggestion: GymSuggestion(warmups: [], work: [GymSuggestion.Planned(kg: 50, reps: 10)], line: ""))
+        bridge.gymDays[date] = older
+        bridge.gymSaved(newer, date: date)
+        XCTAssertEqual(bridge.gymDays[date]?.values, newer.values)
+    }
+}
