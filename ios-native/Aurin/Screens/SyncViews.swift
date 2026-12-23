@@ -39,7 +39,10 @@ final class SyncSettingsStore {
             remember()
             // Apple Health's switches live on the iPhone too (writing works without signal).
             if let apple = destination("apple") {
-                if apple.prefs != AppleHealthExport.shared.prefs && AppleHealthExport.shared.prefs != .off {
+                if !AppleHealthExport.ownsWrites() {
+                    // Switched on elsewhere (another iPhone, before a reinstall): here only by its own switch.
+                    replace("apple", prefs: AppleHealthExport.notHere(apple.prefs))
+                } else if apple.prefs != AppleHealthExport.shared.prefs && AppleHealthExport.shared.prefs != .off {
                     // Other apps' workouts follow the server: disconnecting Wahoo
                     // or Google there turned them off (a new yes is needed).
                     var local = AppleHealthExport.shared.prefs
@@ -68,6 +71,11 @@ final class SyncSettingsStore {
                 try await AppleHealthExport.shared.requestAccess(prefs)
             } catch {
                 message = error.localizedDescription
+                replace(id, prefs: before)
+                return
+            }
+            guard demo || AppleHealthExport.claimWrites() else {
+                message = L10n.tr("Server neodpověděl.")
                 replace(id, prefs: before)
                 return
             }

@@ -48,8 +48,10 @@ enum SettingsBackup {
         guard let saved = try? await api.appSettings() else { return }
         if let text = saved.data, let data = Data(base64Encoded: text),
            let values = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any] {
+            // Loaded first: what it adopts after an update is this phone's, not the restored settings.
+            let export = AppleHealthExport.shared
             apply(values)
-            AppleHealthExport.shared.reloadPrefs()
+            export.reloadPrefs()
         }
         UserDefaults.standard.set(account, forKey: checkedKey)
     }

@@ -37,6 +37,11 @@ final class AppleHealthExport {
     }
 
     private static let writtenKey = "appleHealth.written"
+    /// The account that switched writing on on this iPhone, per server (as AppleHealth.ownerKey). iOS keeps
+    /// its permission through a sign-out, so only this account's own switch may write, never settings restored
+    /// from the server. It stays when the account signs out: it finds its switches on when it comes back.
+    private static var writerKey: String { ServerChoice.current == .live ? "appleHealth.exportOwner" : "appleHealth.exportOwner.staging" }
+    private static let adoptedKey = "appleHealth.exportOwner.adopted"
     private static let viaGoogleKey = "appleHealth.viaGoogle"
 
     static let healthTypes = ["weight", "nutrition", "water", "sleep", "heartRate", "restingHR", "spO2", "respiration", "steps"]
@@ -55,16 +60,55 @@ final class AppleHealthExport {
     private func forwards(_ prefs: SyncPrefs) -> Bool { Self.forwards(prefs) }
 
     private init() {
+        Self.adoptWrites()
         prefs = Self.savedPrefs()
         viaGoogle = Set(UserDefaults.standard.stringArray(forKey: Self.viaGoogleKey) ?? [])
     }
 
-    private static func savedPrefs() -> SyncPrefs {
-        guard let data = UserDefaults.standard.data(forKey: prefsKey), let saved = try? JSONDecoder().decode(SyncPrefs.self, from: data) else { return .off }
+    private static func account(_ defaults: UserDefaults) -> String? {
+        (defaults.object(forKey: AvatarStore.idKey) as? Int).map(String.init)
+    }
+
+    /// The signed-in account switched writing on on this iPhone.
+    static func ownsWrites(_ defaults: UserDefaults = .standard) -> Bool {
+        guard let account = account(defaults) else { return false }
+        return defaults.string(forKey: writerKey) == account
+    }
+
+    /// false when this iPhone does not know the signed-in account yet.
+    @discardableResult
+    static func claimWrites(_ defaults: UserDefaults = .standard) -> Bool {
+        guard let account = account(defaults) else { return false }
+        defaults.set(account, forKey: writerKey)
+        return true
+    }
+
+    /// Once, on an iPhone that wrote before there was an owner: the signed-in account goes on,
+    /// unless Apple Health is connected here for someone else.
+    static func adoptWrites(_ defaults: UserDefaults = .standard) {
+        guard !defaults.bool(forKey: adoptedKey) else { return }
+        defaults.set(true, forKey: adoptedKey)
+        guard ServerChoice.current == .live, defaults.data(forKey: prefsKey) != nil else { return }
+        if let reader = defaults.string(forKey: "appleHealth.owner"), reader != account(defaults) { return }
+        claimWrites(defaults)
+    }
+
+    /// The server's copy of the switches as this iPhone shows it while the account has not switched writing on here.
+    static func notHere(_ prefs: SyncPrefs) -> SyncPrefs {
+        var shown = prefs
+        shown.pushActivities = false
+        shown.health = .some([])
+        shown.forward = nil
+        return shown
+    }
+
+    static func savedPrefs(_ defaults: UserDefaults = .standard) -> SyncPrefs {
+        guard ownsWrites(defaults), let data = defaults.data(forKey: prefsKey), let saved = try? JSONDecoder().decode(SyncPrefs.self, from: data) else { return .off }
         return saved
     }
 
-    /// The account's kept settings came back (SettingsBackup.restore): the app writes by them at once.
+    /// The account's kept settings came back (SettingsBackup.restore): the app writes by them at once
+    /// where this account switched writing on.
     func reloadPrefs() {
         prefs = Self.savedPrefs()
     }
@@ -92,7 +136,7 @@ final class AppleHealthExport {
     /// Done workouts go to Apple Health (not when they go to Google Health).
     var writesWorkouts: Bool { prefs.pushActivities && !viaGoogle.contains("activities") }
 
-    /// Signing out or another account: the next one writes what its own server settings say.
+    /// Signing out or another account: the next one writes only after its own switch here (ownsWrites).
     func reset() {
         prefs = .off
         UserDefaults.standard.removeObject(forKey: Self.othersWrittenKey)
