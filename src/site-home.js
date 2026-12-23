@@ -18,8 +18,7 @@ const WEEK = [['gym'], ['ride'], ['run'], ['run', 'gym'], [], ['run'], ['swim']]
 const NIGHT = [[150, 156, 577, 590, 812, 823, 906, 912], [126, 150, 321, 362, 532, 577, 752, 812, 886, 906],
   [0, 24, 81, 126, 156, 203, 264, 321, 362, 427, 463, 532, 589, 670, 685, 752, 823, 886], [24, 81, 203, 264, 427, 463, 670, 685]];
 // The coach's chat, message by message: where each starts and ends on the screen, in per cent of its height.
-const CHAT = {en: [[13, 18], [19, 23], [23.6, 37], [38, 43.5], [44.4, 52.4], [52.6, 76], [77, 81]],
-  cs: [[13, 18], [19, 23], [23.6, 37], [38, 43.5], [44.4, 52.4], [52.6, 76], [77, 81]]};
+const CHAT = [[14.2, 22.2], [23.6, 27.8], [28.4, 43.4], [44.3, 49.9], [51.4, 59.8], [60, 76.8], [76.8, 86]];
 
 const icon = sport => `<i class="ico ${sport}"></i>`;
 
@@ -27,7 +26,7 @@ const icon = sport => `<i class="ico ${sport}"></i>`;
 export function homeHtml({lang, store, storeUrl, head, footer, mark, devices}) {
   const cs = lang === 'cs', t = homeCopy[lang], shared = overviewCopy[lang];
   const shot = name => `/site/home/app/${cs ? 'cs/' : ''}${name}.webp?v=${VERSION}`;
-  const image = (name, alt = '', extra = 'loading="lazy"') => `<img src="${shot(name)}" alt="${alt}" width="900" height="1957" decoding="async" ${extra}>`;
+  const image = (name, alt = '', extra = 'loading="lazy" decoding="async"') => `<img src="${shot(name)}" alt="${alt}" width="900" height="1957" ${extra}>`;
   const phone = (cls, screens, buttons = '') => `<div class="phone ${cls}"><div class="screen">${screens}</div>${buttons}</div>`;
   const head2 = ({title, text}) => `<h2>${title}</h2>\n<p>${text}</p>`;
   const qr = `<img class="qr" src="/site/qr-app-store.svg" alt="${t.qr}" width="116" height="116">`;
@@ -67,7 +66,7 @@ ${head}
 <div class="dial"><canvas class="base" width="1600" height="1600" aria-hidden="true"></canvas><canvas class="lit" width="1600" height="1600" aria-hidden="true"></canvas>
 <div class="reading"><span>${t.readiness[0]}</span><b class="score">${t.readiness[1]}</b><em>${t.readiness[2]}</em><small>${t.readiness[3]}</small></div></div>
 ${phone('', image('today', t.phones.today, 'fetchpriority="high"'))}
-${[['left', 'signals', 428], ['right', 'advice', 596]].map(([side, name, height]) => `<figure class="lift ${side}"><img src="${shot(name)}" alt="" width="1086" height="${height}" decoding="async"><figcaption><b>${t[name][0]}</b>${t[name][1]}</figcaption></figure>`).join('\n')}
+${[['left', 'signals', cs ? 464 : 425], ['right', 'advice', 443]].map(([side, name, height]) => `<figure class="lift ${side}"><img src="${shot(name)}" alt="" width="1082" height="${height}"><figcaption><b>${t[name][0]}</b>${t[name][1]}</figcaption></figure>`).join('\n')}
 </div></section>
 
 <section id="week"><div class="head">${head2(t.week)}</div>
@@ -123,7 +122,7 @@ ${faq.map(([q, a]) => `<details><summary>${q}</summary><p>${a}</p></details>`).j
 ${store ? `<div class="store">${qr}<div><p>${t.end.scan}</p><a class="pill" href="${storeUrl}">${t.end.open}</a></div></div>` : soon}</section>
 </main>
 ${footer}
-<script type="application/json" id="words">${JSON.stringify({...t.words, chat: CHAT[lang], empty: shot('coach-empty'), full: shot('coach'), ride: t.sports.ride}).replace(/</g, '\\u003c')}</script>
+<script type="application/json" id="words">${JSON.stringify({...t.words, chat: CHAT, empty: shot('coach-empty'), full: shot('coach'), ride: t.sports.ride}).replace(/</g, '\\u003c')}</script>
 <script src="${HOME_SCRIPT}"></script>
 </body></html>`;
 }

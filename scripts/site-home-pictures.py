@@ -15,12 +15,12 @@ SIZE = (1206, 2622)
 WIDTH = 900
 BAR = 170                       # the status bar's height
 PHONES = ("today", "sleep", "food-day", "health", "gym-day", "training-set", "training-set-2", "coach")
-# In today-cards.png: the three dials and the coach's card.
-CARDS = {"en": {"signals": (60, 1418, 1146, 1846), "advice": (60, 1886, 1146, 2482)},
-         "cs": {"signals": (60, 1418, 1146, 1846), "advice": (60, 1886, 1146, 2482)}}
+# In today-cards.png: the three dials, and the coach's card down to its advice.
+CARDS = {"en": {"signals": (63, 1425, 1145, 1850), "advice": (63, 1892, 1145, 2335)},
+         "cs": {"signals": (63, 1425, 1145, 1889), "advice": (63, 1931, 1145, 2374)}}
 # The rest's clock on the button and on the line between the sets.
 CLOCKS = {"rest-clock": (679, 2349, 897, 2486), "rest-chip": (551, 1253, 655, 1304)}
-CHAT = (240, 2230)              # the coach's messages, between the chat's header and its text field
+CHAT = (340, 2255)              # the coach's messages, between the chat's header and its text field
 
 
 def save(image, path, width=None, **options):
