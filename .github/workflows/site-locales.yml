@@ -1,6 +1,12 @@
 name: Localized website screens
 on:
   workflow_dispatch:
+    inputs:
+      only:
+        description: "views: only the coach's chat and Today's cards, about 15 minutes"
+        type: choice
+        options: [all, views]
+        default: all
   pull_request:
     paths:
       - ".github/workflows/site-locales.yml"
@@ -27,23 +33,31 @@ jobs:
         env:
           APPLE_TEAM_ID: SIMULATOR
           TEST_RUNNER_SITE_ROOT: ${{ github.workspace }}/screens/originals
+          ONLY: ${{ inputs.only }}
         run: |
           cp ../scripts/site-locales/WebsiteScreens.swift AurinUITests/
+          cp ../scripts/site-locales/WebsiteViews.swift AurinTests/
           xcodegen generate
           xcrun simctl boot "$UDID" || xcrun simctl bootstatus "$UDID" -b
           xcrun simctl bootstatus "$UDID" -b
           xcrun simctl status_bar "$UDID" override --time "9:41" --batteryState charged --batteryLevel 100 --wifiBars 3 --cellularMode active --cellularBars 4
           export TEST_RUNNER_SITE_LOCALES="$(cat ../scripts/site-locales/locales.txt)"
-          xcodebuild -quiet -project Aurin.xcodeproj -scheme AurinSmoke -configuration Debug \
-            -destination "id=$UDID" -derivedDataPath build -parallel-testing-enabled NO \
-            -resultBundlePath screens.xcresult -retry-tests-on-failure -test-iterations 2 \
-            -only-testing:AurinUITests/WebsiteScreens CODE_SIGNING_ALLOWED=NO test
+          capture() {
+            xcodebuild -quiet -project Aurin.xcodeproj -scheme "$1" -configuration Debug \
+              -destination "id=$UDID" -derivedDataPath build -parallel-testing-enabled NO \
+              -resultBundlePath "$2.xcresult" -retry-tests-on-failure -test-iterations 2 \
+              "-only-testing:$3" CODE_SIGNING_ALLOWED=NO test
+          }
+          capture Aurin views AurinTests/WebsiteViews
+          if [ "$ONLY" != views ]; then capture AurinSmoke screens AurinUITests/WebsiteScreens; fi
       # xcodebuild -quiet names only the failed test, not why.
       - name: Say what failed
         if: failure()
         working-directory: ios-native
-        run: xcrun xcresulttool get test-results summary --path screens.xcresult || true
+        run: for r in views screens; do xcrun xcresulttool get test-results summary --path "$r.xcresult" || true; done
       - name: Prepare web images
+        env:
+          ONLY: ${{ inputs.only }}
         run: python3 scripts/site-locales/export.py
       - name: Save raw iPhone screens and web versions for review
         if: always()
