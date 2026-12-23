@@ -31,5 +31,5 @@ export async function reopenDraft(db, id, from, today) {
 // "Show proposal": the answer of the decision "reopen".
 export async function showProposal(db, row, draft, today) {
   if (row.status !== 'draft' && !await reopenDraft(db, row.id, 'rejected', today)) throw new Error(L('Tenhle návrh už neplatí. Požádej o nový.', 'This proposal is no longer valid. Ask for a new one.'));
-  return { status: 'ok', reopened: true, message: L('Návrh je znovu otevřený.', 'The proposal is open again.'), action: draft.action };
+  return { status: 'ok', reopened: true, message: L('Návrh je znovu otevřený.', 'The proposal is open again.'), action: { ...draft.action, draftId: row.id } };
 }

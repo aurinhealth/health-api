@@ -40,7 +40,9 @@ async function round(id, has) {
   assert.equal((await decide(id, 'reject')).code, 200);
   assert.equal((await decide(id, 'confirm')).code, 409, 'a refused proposal plans nothing and says so');
   assert.equal(has(), false);
-  assert.equal((await decide(id, 'reopen')).reopened, true);
+  const open = await decide(id, 'reopen');
+  assert.equal(open.reopened, true);
+  assert.equal(open.action.draftId, id, 'the card can be confirmed again');
   const again = await decide(id, 'confirm');
   assert.equal(again.code, 200, again.message);
   assert.equal(has(), true);
