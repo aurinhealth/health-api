@@ -76,7 +76,7 @@ struct AwayDates: Codable, Equatable, Identifiable {
 @Observable
 final class HouseholdPeople {
     static let shared = HouseholdPeople()
-    static let peopleKey = "household.people.v1"
+    nonisolated static let peopleKey = "household.people.v1"
     static let awayKey = "household.away.v1"
     static let setUpKey = "household.setUp"
 

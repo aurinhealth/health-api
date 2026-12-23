@@ -154,7 +154,7 @@ struct MacroLine: View {
 }
 
 /// Fifty dots for the part of this meal's carbs, protein or fat, the grams under them.
-struct MacroDots: View {
+struct MealMacroDots: View {
     let title: String
     let grams: Double
     let target: Double?

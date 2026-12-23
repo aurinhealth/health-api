@@ -351,7 +351,7 @@ struct TimerRing: View {
             TickRing(fraction: fraction, size: 150, ticks: 60, length: 9, width: 2)
             VStack(spacing: 0) {
                 Text(verbatim: label).scaledFont(14, weight: .semibold, cap: .denseCap).foregroundStyle(Palette.muted)
-                Text(verbatim: text).font(Typo.number(38)).monospacedDigit().dynamicTypeSize(...Typo.denseCap).foregroundStyle(Palette.ink)
+                Text(verbatim: text).font(Typo.number(38)).monospacedDigit().dynamicTypeSize(...DynamicTypeSize.denseCap).foregroundStyle(Palette.ink)
             }
             .lineLimit(1).minimumScaleFactor(0.5).padding(.horizontal, 22)
         }

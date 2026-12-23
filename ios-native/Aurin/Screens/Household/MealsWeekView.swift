@@ -95,32 +95,38 @@ struct MealsWeekContent: View {
                 let on = day == date, group = pot[day]
                 let first = i == 0 || pot[days[i - 1]] != group, last = i == days.count - 1 || pot[days[i + 1]] != group
                 Button { withMotion(.snappy) { date = day } } label: {
-                    VStack(spacing: 3) {
-                        Text(verbatim: Fmt.weekdayShort(day)).scaledFont(13, cap: .denseCap)
-                            .foregroundStyle(on ? Palette.onButton : group != nil ? MealLook.onMint : Palette.muted)
-                        Text(verbatim: Fmt.dayNumber(day)).font(Typo.number(23)).dynamicTypeSize(...Typo.denseCap)
-                            .foregroundStyle(on ? Palette.onButton : cooks.contains(day) ? MealLook.onMint : Palette.ink)
-                            .overlay(alignment: .bottom) {
-                                if cooks.contains(day), !on { Rectangle().fill(MealLook.onMint).frame(height: 1.5).offset(y: 2) }
-                            }
-                    }
-                    .lineLimit(1).minimumScaleFactor(0.7)
-                    .frame(maxWidth: .infinity, minHeight: 56)
-                    .background { if on { RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Palette.button).padding(.horizontal, 2) } }
-                    .background {
-                        if group != nil {
-                            UnevenRoundedRectangle(topLeadingRadius: first ? 18 : 0, bottomLeadingRadius: first ? 18 : 0,
-                                                   bottomTrailingRadius: last ? 18 : 0, topTrailingRadius: last ? 18 : 0, style: .continuous)
-                                .fill(MealLook.batch).padding(.leading, first ? 1.5 : 0).padding(.trailing, last ? 1.5 : 0)
-                        }
-                    }
-                    .contentShape(Rectangle())
+                    dayCell(day, on: on, cooks: cooks.contains(day), pot: group != nil, first: first, last: last)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(Fmt.weekdayDayMonth(day) + (cooks.contains(day) ? ", " + L10n.tr("Den vaření") : ""))
                 .accessibilityAddTraits(on ? .isSelected : [])
             }
         }
+    }
+
+    /// One day of the strip; `pot`: it eats from a batch, `first` and `last` round the batch's capsule.
+    private func dayCell(_ day: String, on: Bool, cooks: Bool, pot: Bool, first: Bool, last: Bool) -> some View {
+        let quiet = pot ? MealLook.onMint : Palette.muted, plain = cooks ? MealLook.onMint : Palette.ink
+        return VStack(spacing: 3) {
+            Text(verbatim: Fmt.weekdayShort(day)).scaledFont(13, cap: .denseCap)
+                .foregroundStyle(on ? Palette.onButton : quiet)
+            Text(verbatim: Fmt.dayNumber(day)).font(Typo.number(23)).dynamicTypeSize(...DynamicTypeSize.denseCap)
+                .foregroundStyle(on ? Palette.onButton : plain)
+                .overlay(alignment: .bottom) {
+                    if cooks, !on { Rectangle().fill(MealLook.onMint).frame(height: 1.5).offset(y: 2) }
+                }
+        }
+        .lineLimit(1).minimumScaleFactor(0.7)
+        .frame(maxWidth: .infinity, minHeight: 56)
+        .background { if on { RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Palette.button).padding(.horizontal, 2) } }
+        .background {
+            if pot {
+                let left: CGFloat = first ? 18 : 0, right: CGFloat = last ? 18 : 0
+                UnevenRoundedRectangle(topLeadingRadius: left, bottomLeadingRadius: left, bottomTrailingRadius: right, topTrailingRadius: right, style: .continuous)
+                    .fill(MealLook.batch).padding(.leading, first ? 1.5 : 0).padding(.trailing, last ? 1.5 : 0)
+            }
+        }
+        .contentShape(Rectangle())
     }
 
     @ViewBuilder private var dayLine: some View {

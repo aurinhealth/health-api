@@ -109,9 +109,9 @@ struct PlannedMealView: View {
                 }
                 .padding(.top, 10)
                 HStack(alignment: .top, spacing: 18) {
-                    MacroDots(title: "Sacharidy", grams: dish?.eatCarbs ?? simple?.carbs ?? 0, target: target?.carbs, color: Palette.carbs)
-                    MacroDots(title: "Bílkoviny", grams: dish?.eatProtein ?? simple?.protein ?? 0, target: target?.protein, color: Palette.protein)
-                    MacroDots(title: "Tuky", grams: dish?.eatFat ?? simple?.fat ?? 0, target: target?.fat, color: Palette.fat)
+                    MealMacroDots(title: "Sacharidy", grams: dish?.eatCarbs ?? simple?.carbs ?? 0, target: target?.carbs, color: Palette.carbs)
+                    MealMacroDots(title: "Bílkoviny", grams: dish?.eatProtein ?? simple?.protein ?? 0, target: target?.protein, color: Palette.protein)
+                    MealMacroDots(title: "Tuky", grams: dish?.eatFat ?? simple?.fat ?? 0, target: target?.fat, color: Palette.fat)
                 }
                 .padding(16).cardSurface(cornerRadius: 22).padding(.top, 14)
             }

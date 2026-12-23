@@ -1008,7 +1008,9 @@ struct NextMealRow: View {
     private var planned: Bool { meal.recipe != nil || meal.simple != nil }
 
     private var detail: String {
-        let kcal = (((planned ? meal.recipe?.eatKcal ?? meal.simple?.kcal : nil) ?? meal.suggestion?.kcal ?? 0) / 10).rounded() * 10
+        let dish: Double? = meal.recipe?.eatKcal ?? meal.simple?.kcal
+        let exact: Double = dish ?? meal.suggestion?.kcal ?? 0
+        let kcal = (exact / 10).rounded() * 10
         return [(MealTimes.chosen(meal.type) ?? meal.time).nilIfBlank, L10n.f("kolem %@ kcal", Fmt.int(kcal))].compactMap { $0 }.joined(separator: ", ")
     }
 

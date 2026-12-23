@@ -16,6 +16,32 @@ struct ShoppingListView: View {
     @State private var sharing = false
 
     var body: some View {
+        screen
+            .refreshable { await load() }
+            .task(id: model.dataRevision) { await load() }
+            .onAppear { reminders.startObserving { await pull() } }
+            .onDisappear { reminders.stopObserving() }
+            .onChange(of: store.checked) { _, _ in push() }
+            .onChange(of: store.have) { _, _ in push() }
+            .alert(L10n.tr("Přidat položku"), isPresented: $adding) {
+                TextField(L10n.tr("Co koupit"), text: $newItem)
+                Button(L10n.tr("Přidat")) { withMotion { store.add(model, newItem) } }
+                Button(L10n.tr("Zrušit"), role: .cancel) {}
+            }
+            .alert(L10n.tr("Seznam Aurin už v Připomínkách je"), isPresented: duplicateList) {
+                Button(L10n.tr("Použít ho")) { choose(existing: true) }
+                Button(L10n.tr("Vytvořit nový")) { choose(existing: false) }
+            } message: { Text("Aurin upravuje jen svoje položky. Tvoje vlastní nechá být.") }
+            .sheet(item: $amount) { HaveSheet(line: $0, store: store) }
+            .sheet(isPresented: $asking) { allow }
+            .sheet(isPresented: $sharing) { ListShareSheet(text: store.shareText).presentationDetents([.medium, .large]) }
+    }
+
+    private var duplicateList: Binding<Bool> {
+        Binding(get: { reminders.pendingDuplicateListPrompt }, set: { reminders.pendingDuplicateListPrompt = $0 })
+    }
+
+    private var screen: some View {
         DetailScreen(glow: Palette.Glow.food, title: L10n.tr("Nákupní seznam"),
                      info: ChromeAction(systemImage: "square.and.arrow.up", label: L10n.tr("Sdílet seznam"), enabled: store.left > 0) { sharing = true }) {
             VStack(alignment: .leading, spacing: 0) {
@@ -43,24 +69,6 @@ struct ShoppingListView: View {
                 }
             }
         }
-        .refreshable { await load() }
-        .task(id: model.dataRevision) { await load() }
-        .onAppear { reminders.startObserving { await pull() } }
-        .onDisappear { reminders.stopObserving() }
-        .onChange(of: store.checked) { _, _ in push() }
-        .onChange(of: store.have) { _, _ in push() }
-        .alert(L10n.tr("Přidat položku"), isPresented: $adding) {
-            TextField(L10n.tr("Co koupit"), text: $newItem)
-            Button(L10n.tr("Přidat")) { withMotion { store.add(model, newItem) } }
-            Button(L10n.tr("Zrušit"), role: .cancel) {}
-        }
-        .alert(L10n.tr("Seznam Aurin už v Připomínkách je"), isPresented: Binding(get: { reminders.pendingDuplicateListPrompt }, set: { reminders.pendingDuplicateListPrompt = $0 })) {
-            Button(L10n.tr("Použít ho")) { choose(existing: true) }
-            Button(L10n.tr("Vytvořit nový")) { choose(existing: false) }
-        } message: { Text("Aurin upravuje jen svoje položky. Tvoje vlastní nechá být.") }
-        .sheet(item: $amount) { HaveSheet(line: $0, store: store) }
-        .sheet(isPresented: $asking) { allow }
-        .sheet(isPresented: $sharing) { ShareText(text: store.shareText).presentationDetents([.medium, .large]) }
     }
 
     private func load() async {
@@ -320,7 +328,7 @@ struct ShoppingListView: View {
 }
 
 /// The list as plain text for Messages, Notes and others.
-private struct ShareText: UIViewControllerRepresentable {
+private struct ListShareSheet: UIViewControllerRepresentable {
     let text: String
     func makeUIViewController(context: Context) -> UIActivityViewController { UIActivityViewController(activityItems: [text], applicationActivities: nil) }
     func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
