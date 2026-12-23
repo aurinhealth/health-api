@@ -228,7 +228,7 @@ import { saveWeek } from "./week-save.js";
 import { handleTrainingEditsApi, handleThresholdApi } from "./routes-training.js";
 import { missedWorkout, missedWorkoutView, missedDecisions } from "./missed-workout.js";
 import { handleFoodApi, queueFoodGoogleSafely } from "./routes-food.js";
-import { handleRecipesApi, recipesOn, recipeIndex, recipeMarks, mealPlan, saveMealPlan } from "./recipes.js";
+import { handleRecipesApi, recipesOn, recipeIndex, planningProfile, recipeMarks, mealPlan, saveMealPlan } from "./recipes.js";
 import { foodWorkouts, workoutHistory } from "./food-workouts.js";
 import { planMeals, cookPeriod } from "./meal-plan.js";
 import { handleCycleApi } from "./routes-cycle.js";
@@ -4453,6 +4453,8 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
   async function suggestRecipes(env,built,profile,date,hard=false,training=null,giFriendly=false){
     const index=env.FOOD_CATALOG_R2?await recipeIndex(env.FOOD_CATALOG_R2):null;
     if(!index)return;
+    // Throws when the profile can't be read: no recipes rather than recipes without "I don't eat".
+    profile=await planningProfile(env.DB,env.USER_ID,profile);
     const often=profile?.cookOften||'twice',start=cookPeriod(date,often).start;
     const [marks,stored]=await Promise.all([recipeMarks(env.DB,env.USER_ID),mealPlan(env.DB,env.USER_ID,start)]);
     const style=profile?.dietStyle;
@@ -4527,7 +4529,7 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
     const together=readDaysTogether(env.DB,env.USER_ID,shiftDate(start,-1),shiftDate(start,9),dayStartUtc);
     try{
       const read=path=>app.fetch(new Request('https://internal'+path,{headers:internalAuth}),env,ctx).then(r=>r.ok?r.json():{}).catch(()=>({}));
-      const [profile,setup,index,marks,health]=await Promise.all([
+      const [profile,setup,library,marks,health]=await Promise.all([
         dashboardProfile(env).catch(()=>null),
         env.DB.prepare('SELECT training_json FROM user_setup WHERE user_id=?').bind(env.USER_ID).first().catch(()=>null),
         env.FOOD_CATALOG_R2?recipeIndex(env.FOOD_CATALOG_R2).catch(()=>null):null,
@@ -4535,6 +4537,9 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
         start===today?googleHealthFor(env,ctx,today).catch(()=>({})):Promise.resolve({})
       ]);
       let levels={};try{levels=JSON.parse(setup?.training_json||'{}').experienceBySport||{};}catch{}
+      // The profile can't be read: the week comes without recipes, never with recipes that ignore "I don't eat".
+      let index=library,eater=profile;
+      if(index)try{eater=await planningProfile(env.DB,env.USER_ID,profile);}catch(error){index=null;console.error('Meal plan failed',error.message);}
       const often=profile?.cookOften||'twice',style=profile?.dietStyle;
       const periodStarts=[...new Set(dates.map(d=>cookPeriod(d,often).start))];
       const storedEntries=await Promise.all(periodStarts.map(async s=>[s,await mealPlan(env.DB,env.USER_ID,s)]));
@@ -4555,7 +4560,7 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
         if(index){
           const pStart=cookPeriod(date,often).start,stored=storedByPeriod.get(pStart)||{};
           const longest=(built.workouts||[]).filter(w=>w.status!=='missed').sort((a,b)=>(b.minutes||0)-(a.minutes||0))[0]||null;
-          const fresh=planMeals(index,built,{diet:profile?.dietEating||null,exclude:cleanAvoid(profile?.dietAvoid).join(','),keto:style==='keto',lowerCarb:style==='lower_carb',giFriendly:Boolean(carbLoad&&!carbLoad.suppressedByDiet),region:profile?.foodRegion||(lang()==='en'?'intl':'cz'),marks,seed:`${env.USER_ID}`,meals:profile?.recipeMeals??null,date,often,stored,hard:Boolean(b.hardDay),training:longest});
+          const fresh=planMeals(index,built,{diet:eater?.dietEating||null,exclude:cleanAvoid(eater?.dietAvoid).join(','),keto:style==='keto',lowerCarb:style==='lower_carb',giFriendly:Boolean(carbLoad&&!carbLoad.suppressedByDiet),region:profile?.foodRegion||(lang()==='en'?'intl':'cz'),marks,seed:`${env.USER_ID}`,meals:profile?.recipeMeals??null,date,often,stored,hard:Boolean(b.hardDay),training:longest});
           if(Object.keys(fresh).length){
             storedByPeriod.set(pStart,{...stored,...fresh});
             freshByPeriod.set(pStart,{...(freshByPeriod.get(pStart)||{}),...fresh});

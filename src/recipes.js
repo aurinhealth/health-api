@@ -70,6 +70,10 @@ export function excluded(index, value) {
   return { allergens, keys };
 }
 
+// An allergen the recipe has or may have (the brand decides, check_label in the
+// recipe). An index built before "maybe" doesn't know, so it counts as may have.
+const mayHave = (r, allergen) => r.allergens.includes(allergen) || !r.maybe || r.maybe.includes(allergen);
+
 export function filterRecipes(index, { slot, diet, exclude, q, keto, lowerCarb, region } = {}) {
   diet = diet ? String(diet).trim().toLowerCase() : null;
   if (diet && !DIETS.includes(diet)) throw bad(L(`Neznámá dieta „${diet}“.`, `Unknown diet "${diet}".`));
@@ -79,7 +83,7 @@ export function filterRecipes(index, { slot, diet, exclude, q, keto, lowerCarb, 
   return index.recipes.filter(r => (!slot || r.slot === slot) && fitsDiet(r.diet, diet)
     && (!region || !r.region || r.region === 'intl' || r.region === region)
     && (!keto || r.keto) && (!lowerCarb || r.lowerCarb || r.keto)
-    && !r.allergens.some(a => ex.allergens.has(a)) && !r.ingredients.some(k => ex.keys.has(k))
+    && ![...ex.allergens].some(a => mayHave(r, a)) && !r.ingredients.some(k => ex.keys.has(k))
     && words.every(w => index.searchText.get(r.id).includes(w)));
 }
 
@@ -92,21 +96,37 @@ const row = r => ({ id: r.id, title: pick(r.title), slot: r.slot, region: r.regi
   difficulty: r.difficulty, allergens: r.allergens, kcal: r.kcal, protein: r.protein, carbs: r.carbs, fat: r.fat });
 
 // What of the user's "I don't eat" list (profile dietAvoid) a recipe has:
-// allergen and group keys as they are (the app names them), an ingredient by its name.
+// allergen and group keys as they are (the app names them), an ingredient by its
+// name. An allergen it only may have counts too.
 export function avoidHits(index, r, avoid = []) {
   index.names ??= new Map(index.ingredients.map(i => [i.k, i]));
   const hits = [];
   for (const t of avoid) {
-    if (ALLERGENS.includes(t)) { if (r.allergens.includes(t)) hits.push(t); }
+    if (ALLERGENS.includes(t)) { if (mayHave(r, t)) hits.push(t); }
     else if (Object.hasOwn(index.groups || {}, t)) { if (index.groups[t].some(k => r.ingredients.includes(k))) hits.push(t); }
     else if (r.ingredients.includes(t)) { const n = index.names.get(t); hits.push(n ? (lang() === 'en' ? n.en : n.cs) : t); }
   }
   return hits;
 }
+// The user's saved profile, null for a new user. It throws when it can't be
+// read: without the "I don't eat" list no recipe may look safe.
+async function savedProfile(db, userId) {
+  const row = await db.prepare('SELECT profile_json FROM dashboard_profile WHERE user_id = ? AND id = 1').bind(userId).first();
+  return row ? JSON.parse(row.profile_json || 'null') : null;
+}
 async function dietAvoid(db, userId) {
   if (!db) return [];
-  const row = await Promise.resolve().then(() => db.prepare("SELECT json_extract(profile_json, '$.dietAvoid') AS avoid FROM dashboard_profile WHERE user_id = ? AND id = 1").bind(userId).first()).catch(() => null);
-  try { const list = JSON.parse(row?.avoid || '[]'); return Array.isArray(list) ? list.map(String) : []; } catch { return []; }
+  const list = (await savedProfile(db, userId))?.dietAvoid;
+  return Array.isArray(list) ? list.map(String) : [];
+}
+// The profile for planning recipes, with the diet and "I don't eat" read for
+// sure. The day's own profile read turns a failure into "no profile", which
+// would plan meals without the filter; here it throws and nothing is planned.
+export async function planningProfile(db, userId, profile) {
+  const saved = await savedProfile(db, userId);
+  if (!saved) return profile;
+  if (!profile) throw new Error('Profile unavailable');
+  return { ...profile, dietEating: saved.dietEating, dietAvoid: saved.dietAvoid };
 }
 
 export async function recipeDetail(bucket, index, id) {
@@ -198,7 +218,8 @@ export async function handleRecipesApi(request, env, url, session = {}) {
   if (!session.signedIn) return json({ message: L('Přihlas se do aplikace.', 'Sign in to the app.') }, 401);
   if (marks && request.method === 'GET') return json({ status: 'ok', ...await recipeMarks(env.DB, env.USER_ID) });
   const bucket = env.FOOD_CATALOG_R2, index = bucket ? await recipeIndex(bucket).catch(() => null) : null;
-  if (!index) return json({ message: L('Recepty teď nejdou načíst.', "Recipes can't be loaded right now.") }, 503);
+  const unavailable = () => json({ message: L('Recepty teď nejdou načíst.', "Recipes can't be loaded right now.") }, 503);
+  if (!index) return unavailable();
   // Swap: { start, meal, id } puts that dish on the meal for the period (null
   // gives the period a new pick).
   if (plan) {
@@ -237,7 +258,8 @@ export async function handleRecipesApi(request, env, url, session = {}) {
     try {
       found = filterRecipes(index, { slot, diet: p.get('diet'), exclude: p.get('exclude'), q: p.get('q'), keto: p.get('keto') === 'true', lowerCarb: p.get('lowerCarb') === 'true', region: p.get('region') });
     } catch (error) { if (error.status === 400) return json({ message: error.message }, 400); throw error; }
-    const page = found.slice(from, from + limit), avoid = await dietAvoid(env.DB, env.USER_ID);
+    const page = found.slice(from, from + limit), avoid = await dietAvoid(env.DB, env.USER_ID).catch(() => null);
+    if (!avoid) return unavailable();
     // A recipe with something from "I don't eat" says so (it is never suggested, but the library shows it).
     const shown = r => { const hits = avoidHits(index, r, avoid); return { ...row(r), ...(hits.length ? { avoid: hits } : {}) }; };
     return json({ status: 'ok', version: index.version, total: found.length, recipes: page.map(shown), next: from + limit < found.length ? String(from + limit) : null });
@@ -255,6 +277,8 @@ export async function handleRecipesApi(request, env, url, session = {}) {
     const en = known?.en || index.ingredients.find(i => i.k.startsWith('u:') && (lang() === 'en' ? i.en : i.cs) === item.untracked)?.en || '';
     if (PANTRY.test(en) && !/\bin oil\b/i.test(en)) item.pantry = true;
   }
-  const hits = avoidHits(index, index.byId.get(String(id)), await dietAvoid(env.DB, env.USER_ID));
+  const avoid = await dietAvoid(env.DB, env.USER_ID).catch(() => null);
+  if (!avoid) return unavailable();
+  const hits = avoidHits(index, index.byId.get(String(id)), avoid);
   return json({ status: 'ok', version: index.version, recipe: { ...recipe, ...(hits.length ? { avoid: hits } : {}) } });
 }

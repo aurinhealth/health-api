@@ -24,13 +24,13 @@ import { ALLERGENS } from '../src/recipes.js';
 // Foods people often just don't eat ("I don't eat", NAVRH.md): ticked as one
 // row, they stand for every ingredient whose English name matches.
 export const GROUPS = {
-  pork: /\b(pork|bacon|ham|prosciutto|pancetta|chorizo|salami|lard|sausage)\b/i,
+  pork: /\b(pork|bacon|ham|gammon|prosciutto|pancetta|guanciale|chorizo|salami|pepperoni|mortadella|lard|sausages?|frankfurters?|wieners?|hot dogs?)\b/i,
   beef: /\b(beef|steak|veal)\b/i,
   mushrooms: /\b(mushrooms?|champignons?|shiitake|porcini|chanterelles?)\b/i,
   offal: /\b(liver|kidneys?(?! beans?)|offal|tripe|giblets?)\b/i,
   coriander: /\b(coriander|cilantro)\b/i,
   olives: /\bolives?\b(?! oil)/i,
-  spicy: /\b(chil(l)?i|chilies|jalape(n|ñ)o|cayenne|sriracha|harissa|gochujang|hot sauce|sambal)\b/i
+  spicy: /\b(chil(l)?i|chilies|jalape(n|ñ)o|cayenne|sriracha|harissa|gochujang|hot sauce|sambal|hot paprika|curry paste)\b/i
 };
 
 const fold = s => String(s || '').normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
@@ -52,6 +52,7 @@ export function build(recipes, { extra = [] } = {}) {
     if (!DIETS.includes(r.diet?.eating)) problems.push(`${r.id}: diet ${r.diet?.eating}`);
     if (!REGIONS.includes(r.region)) problems.push(`${r.id}: region ${r.region}`);
     for (const a of r.allergens || []) if (!ALLERGENS.includes(a)) problems.push(`${r.id}: allergen ${a}`);
+    for (const a of r.check_label || []) if (!ALLERGENS.includes(a)) problems.push(`${r.id}: check_label ${a}`);
     const keys = new Set();
     for (const item of (r.components || []).flatMap(c => c.items || [])) {
       const k = keyOf(item);
@@ -73,7 +74,10 @@ export function build(recipes, { extra = [] } = {}) {
     const n = r.nutrition_per_serving || {};
     index.push({
       id: r.id, region: r.region, slot: r.slot, title: r.title, diet: r.diet.eating, keto: !!r.diet.keto, lowerCarb: !!r.diet.lower_carb,
-      allergens: r.allergens || [], ingredients: [...keys].sort(), cuisine: r.cuisine || null, minutes: r.total_min ?? r.time_min ?? null,
+      allergens: r.allergens || [],
+      // Allergens some brands of a shop-bought ingredient contain (recipes.js: such a recipe is not offered to who avoids them).
+      maybe: (r.check_label || []).filter(a => !(r.allergens || []).includes(a)),
+      ingredients: [...keys].sort(), cuisine: r.cuisine || null, minutes: r.total_min ?? r.time_min ?? null,
       difficulty: r.difficulty ?? null, role: r.training_role || null,
       // Days it keeps in the fridge, and whether it can be frozen (batch cooking, meal-plan.js).
       fridgeDays: r.meal_prep?.fridge_days ?? 0, freezer: !!r.meal_prep?.freezer,

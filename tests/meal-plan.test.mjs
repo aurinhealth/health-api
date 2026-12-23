@@ -4,7 +4,7 @@ import { pickRecipe, planMeals, cookPeriod, portion, portionReason, FIT } from '
 import { withLang } from '../src/lang.js';
 
 const r = (id, slot, kcal, o = {}) => ({ id, slot, kcal, carbs: Math.round(kcal / 8), protein: 30, fat: 15, minutes: 20, diet: 'everything',
-  allergens: [], ingredients: [], keto: false, lowerCarb: false, title: { cs: `Recept ${id}`, en: `Recipe ${id}` }, ...o });
+  allergens: [], maybe: [], ingredients: [], keto: false, lowerCarb: false, title: { cs: `Recept ${id}`, en: `Recipe ${id}` }, ...o });
 function indexOf(recipes) {
   return { version: 'v', recipes, groups: { pork: ['usda_sr_legacy:1'] }, byId: new Map(recipes.map(x => [x.id, x])),
     searchText: new Map(recipes.map(x => [x.id, x.title.en.toLowerCase()])) };
