@@ -12,9 +12,10 @@ import { handleHouseholdApi, getUserHouseholdContext, saveHouseholdMealPlan } fr
 import { planCooking, isCookDay } from '../src/cook-plan.js';
 import { shift } from '../src/cook-days.js';
 import { cookGuide, timersOf, heatOf, scaleText } from '../src/cook-guide.js';
+import { localToday } from '../src/user-time.js';
 
 const sql = name => readFileSync(new URL(name, import.meta.url), 'utf8');
-const TODAY = new Date().toISOString().slice(0, 10), WEEKDAY = (new Date(TODAY + 'T12:00:00Z').getUTCDay() + 6) % 7;
+const TODAY = localToday(), WEEKDAY = (new Date(TODAY + 'T12:00:00Z').getUTCDay() + 6) % 7;
 
 const dish = (id, o = {}) => ({
   id, region: 'intl', slot: 'dinner', title: { cs: `Kuře ${id}`, en: `Chicken ${id}` }, diet: { eating: 'everything', keto: false, lower_carb: false }, allergens: [],

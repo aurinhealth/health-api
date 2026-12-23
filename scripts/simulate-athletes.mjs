@@ -1,13 +1,14 @@
 #!/usr/bin/env node
 // One hundred invented athletes, twelve weeks of plans each, and a list of what makes no sense.
-//   node scripts/simulate-athletes.mjs [--athletes 100] [--weeks 12] [--seed 1] [--only 3,17] [--out folder] [--no-food] [--start 2027-05-03]
+//   node scripts/simulate-athletes.mjs [--athletes 100] [--weeks 12] [--seed 1] [--only 3,17] [--out folder] [--no-food] [--start 2027-05-03] [--situations]
 // Runs only the app's own functions on this computer: the network is blocked (a call stops the run), no AI,
 // no real person's data. The same seed gives the same result. Twelve
-// winter weeks by default (rides and runs indoors without a forecast); --start with a Monday in May gives summer. Findings are candidates for a coach, not verdicts.
+// winter weeks by default (rides and runs indoors without a forecast); --start with a Monday in May gives summer. --situations: other people, each with one thing the hundred do not meet
+// (injury, shifts, a race moved, a plan joined late, …), best with --weeks 16. Findings are candidates for a coach, not verdicts.
 import { Worker, isMainThread, parentPort, workerData } from "node:worker_threads";
 import { availableParallelism } from "node:os";
 import { mkdirSync, writeFileSync } from "node:fs";
-import { cohort, label } from "./athlete-sim/cohort.mjs";
+import { cohort, situations, label } from "./athlete-sim/cohort.mjs";
 import { RULES } from "./athlete-sim/checks.mjs";
 
 if (!isMainThread) {
@@ -23,7 +24,7 @@ if (!isMainThread) {
 } else {
   const arg = (name, fallback) => { const i = process.argv.indexOf("--" + name); return i < 0 ? fallback : process.argv[i + 1]; };
   const only = arg("only", "").split(",").filter(Boolean).map(Number), weeks = Number(arg("weeks", 12)), started = Date.now();
-  const people = cohort(Number(arg("athletes", 100)), Number(arg("seed", 1))).filter(a => !only.length || only.includes(a.id)), queue = [...people], results = [];
+  const people = (process.argv.includes("--situations") ? situations(Number(arg("seed", 1))) : cohort(Number(arg("athletes", 100)), Number(arg("seed", 1)))).filter(a => !only.length || only.includes(a.id)), queue = [...people], results = [];
   let network = 0;
   await Promise.all(Array.from({ length: Math.min(4, availableParallelism(), people.length) }, () => new Promise((resolve, reject) => {
     const worker = new Worker(new URL(import.meta.url), { workerData: { weeks, start: arg("start", undefined), calories: !process.argv.includes("--no-food") }, execArgv: ["--no-warnings"] });

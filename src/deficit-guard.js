@@ -37,12 +37,13 @@ export const mondayOf = date => { const d = new Date(date + 'T12:00:00Z'); d.set
 // young and pregnant: under 18, or a pregnancy in the coach's memory;
 // skip: "Skip this week"; race: the main race close or just behind;
 // fast: weight dropping faster than 1 % a week; low: little food logged.
-export function deficitStop({ date, age, memories = [], skipWeek, eventDate, weeklyRateKg, samples = 0, weightKg, loggedKcal = [], floor }) {
+export function deficitStop({ date, age, memories = [], skipWeek, eventDate, planRaceDates = [], weeklyRateKg, samples = 0, weightKg, loggedKcal = [], floor }) {
   if (Number(age) > 0 && Number(age) < 18) return 'young';
   if (memories.some(m => PREGNANCY_WORDS.test(String(m)))) return 'pregnant';
   if (skipWeek && skipWeek === mondayOf(date)) return 'skip';
-  if (/^\d{4}-\d{2}-\d{2}$/.test(String(eventDate || ''))) {
-    const left = days(date, eventDate);
+  // The main race of the profile, or a race of a training plan.
+  for (const race of [eventDate, ...planRaceDates]) if (/^\d{4}-\d{2}-\d{2}$/.test(String(race || ''))) {
+    const left = days(date, race);
     if (left <= RACE_AHEAD_DAYS && left >= -RACE_RECOVERY_DAYS) return 'race';
   }
   if (Number(samples) >= 4 && Number(weightKg) > 0 && Number(weeklyRateKg) < -FAST_LOSS_SHARE * Number(weightKg)) return 'fast';

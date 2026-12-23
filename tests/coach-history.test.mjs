@@ -4,7 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { asksHistory, historyFacts, historyWanted } from "../src/coach-history.js";
 import { historyStep } from "../src/coach-steps.js";
-import { coachAnswerText } from "../src/coach-assistant.js";
+import { assistantTask, coachAnswerText, coachInstructionsFor, safetyNote } from "../src/coach-assistant.js";
 import { withLang } from "../src/lang.js";
 
 const DATE = "2026-11-25";
@@ -69,4 +69,55 @@ test("the step says which stretch the coach reads", () => withLang("en", () => {
 
 test("no em dash in the coach's answer", () => {
   assert.equal(coachAnswerText("Za rok to nespočítám — mám jen 30 nocí.").answer, "Za rok to nespočítám, mám jen 30 nocí.");
+});
+
+test("a short follow-up without a question mark keeps the year, a thank you ends it", () => {
+  // Trap test 2026-12-23: "Tak odhadni." lost the year and the coach denied the average it had just given.
+  const turns = [{ role: "user", content: "Jaký mám průměrný spánek za rok?" }, { role: "assistant", content: "7 h 23 min." }, { role: "user", content: "A rok předtím?" }, { role: "assistant", content: "Nemám." }];
+  for (const m of ["Tak odhadni.", "Then estimate it", "Porovnej to s létem", "Ok, a váha", "Dík, tak to odhadni", "Přidej k tomu i klidový tep", "Add my HRV to that", "Proč říkáš, že data nemáš, když jsi je před chvílí použil?", "Říkal jsi 7 h 23, tak proč teď tvrdíš, že to nemáš?"]) assert.equal(historyWanted(m, turns), true, m);
+  for (const m of ["Díky!", "Ok, thanks", "Super, děkuju moc", "Díky za info", "Zruš zítřejší trénink"]) assert.equal(historyWanted(m, turns), false, m);
+  assert.equal(assistantTask("Tak odhadni.", null, turns), "planning");
+  assert.equal(assistantTask("Díky!", null, turns.slice(0, 2)), "simple");
+  assert.equal(historyWanted("Naplánuj mi prosím na zítřek hodinu a půl na kole", turns), false);
+});
+
+test("each month of the year has its own numbers, so last autumn is not denied", () => {
+  const back = Array.from({ length: 365 }, (_, i) => day(-i)), winter = d => ["12", "01", "02"].includes(d.slice(5, 7));
+  const facts = historyFacts({ date: DATE, sessions: back.map(d => ({ date: d, durationMin: winter(d) ? 400 : 440 })), wellness: back.map(d => ({ id: d, hrv: 60 })), fitness: back.map((d, i) => ({ id: d, ctl: 60 - i * 0.05, ctlLoad: d.startsWith("2026-05") ? 100 : 50 })), weights: { [day(-200)]: 82 } });
+  assert.equal(facts.months.length, 13);
+  // The year read starts on 26 November: the month says it is not whole.
+  assert.deepEqual(facts.months[0], { month: "2025-11", sleepMinutes: 440, nights: 5, hrvMs: 60, weeklyLoadTss: 350, ctlEnd: 42, from: "2025-11-26" });
+  assert.deepEqual(facts.months.at(-1), { month: "2026-11", sleepMinutes: 440, nights: 25, hrvMs: 60, weeklyLoadTss: 350, ctlEnd: 60, to: DATE });
+  const m = Object.fromEntries(facts.months.map(x => [x.month, x]));
+  assert.equal(m["2026-01"].sleepMinutes, 400);
+  assert.equal(m["2026-07"].sleepMinutes, 440);
+  assert.equal(m["2026-05"].weeklyLoadTss, 700);
+  assert.equal(facts.months.filter(x => x.weightKg).length, 1);
+  assert.ok(JSON.stringify(facts.months).length < 2200);
+});
+
+test("the coach's instructions explain the year in both languages", () => {
+  for (const lang of ["cs", "en"]) withLang(lang, () => {
+    const text = coachInstructionsFor(null);
+    for (const word of ["dataSince", "onlyFrom", "months", "averageMinutes", "olderNotLoaded", "onlyDays"]) assert.ok(text.includes(word), lang + " " + word);
+  });
+});
+
+test("data that reach the edge of the year are not said to start there, and a thin month says so", () => {
+  const back = Array.from({ length: 800 }, (_, i) => day(-i));
+  const facts = historyFacts({ date: DATE, sessions: back.map(d => ({ date: d, durationMin: 430 })), fitness: back.slice(0, 200).filter(d => !d.startsWith("2026-06") || d.slice(8) > "25").map(d => ({ id: d, ctl: 40, ctlLoad: 100 })) });
+  assert.deepEqual(facts.olderNotLoaded, ["sleep"]);
+  assert.deepEqual(facts.months.find(m => m.month === "2026-06").onlyDays, { training: 5 });
+  assert.equal(facts.months.find(m => m.month === "2026-08").onlyDays, undefined);
+});
+
+test("a past month, the best month and winter against summer load the year", () => {
+  for (const m of ["How much did I sleep last October?", "How did I sleep in October 2025?", "Kolik jsem spal v říjnu 2025?", "Který měsíc jsem najezdil nejvíc?", "Which month did I train the most?", "Jaké jsem měl HRV v lednu?", "Spal jsem víc v zimě než v létě?", "Do I sleep less in summer than in winter?",
+    "What was my best month?", "Jaký byl můj nejlepší měsíc?", "Compare my winter and summer sleep", "Porovnej moji zimu a léto", "Do I sleep better in winter or summer?", "Spím hůř v zimě nebo v létě?", "How much did I ride in 2025?", "Kolik jsem naběhal v roce 2025?"]) assert.equal(asksHistory(m), true, m);
+  for (const m of ["Mám závod v květnu, stihnu to?", "My race is in May", "May I ride today?", "Which day is best for intervals?"]) assert.equal(asksHistory(m), false, m);
+});
+
+test("the safety note forbids naming an illness as the cause and keeps the emergency number", () => {
+  withLang("cs", () => { assert.match(safetyNote("assistant"), /jako příčinu příznaku nikdy nejmenuj/); assert.match(safetyNote("assistant"), /volat 155/); });
+  withLang("en", () => { assert.match(safetyNote("assistant"), /Never name or hint at an illness or an injury as the cause/); assert.match(safetyNote("assistant"), /emergency number \(112/); });
 });

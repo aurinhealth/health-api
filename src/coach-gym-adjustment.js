@@ -166,6 +166,11 @@ export function focusChanges(values,{focus=null,muscles=[],without=false}={}){
   if(focus==='lower')return upper||!legs;
   return false;
 }
+// Does the day's plan have a working exercise for one of these groups?
+export function trainsAny(values,muscles){
+  let parsed;try{parsed=parseStrengthPlan(values);}catch{return false;}
+  return parsed.rows.some(r=>r.type==='WORK'&&muscles.some(g=>FOCUS_GROUPS[g]?.exercises.includes(r.exercise)));
+}
 export const planStarted=values=>{try{return parseStrengthPlan(values).rows.some(started);}catch{return true;}};
 
 // One exercise more for today: its usual sets, placed where it belongs.
