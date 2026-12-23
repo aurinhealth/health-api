@@ -17,30 +17,33 @@ final class HealthWriteOwnerTests: XCTestCase {
     override func tearDown() async throws { defaults.removePersistentDomain(forName: suite) }
 
     private func signIn(_ id: Int) { defaults.set(id, forKey: AvatarStore.idKey) }
-    private func keep(_ prefs: SyncPrefs) throws { defaults.set(try JSONEncoder().encode(prefs), forKey: "appleHealth.export") }
+    /// The one set for the whole phone, as an older version kept it.
+    private func keepOld() throws { defaults.set(try JSONEncoder().encode(on), forKey: "appleHealth.export") }
 
-    func testAnotherAccountsRestoredSettingsWriteNothing() throws {
+    func testEachAccountHasItsOwnSwitches() {
         signIn(1)
-        try keep(on)
-        AppleHealthExport.claimWrites(defaults)
-        XCTAssertEqual(AppleHealthExport.savedPrefs(defaults), on)
+        XCTAssertTrue(AppleHealthExport.keep(on, defaults))
         signIn(2)
         XCTAssertEqual(AppleHealthExport.savedPrefs(defaults), .off)
+        XCTAssertTrue(AppleHealthExport.keep(.off, defaults))
         // Back on this iPhone, the first account goes on.
         signIn(1)
         XCTAssertEqual(AppleHealthExport.savedPrefs(defaults), on)
     }
 
-    func testAnUpdateKeepsWritingForTheSignedInAccount() throws {
+    func testAnUpdateKeepsWritingForTheSignedInAccountOnly() throws {
         signIn(1)
-        try keep(on)
+        try keepOld()
         AppleHealthExport.adoptWrites(defaults)
         XCTAssertEqual(AppleHealthExport.savedPrefs(defaults), on)
+        signIn(2)
+        AppleHealthExport.adoptWrites(defaults)
+        XCTAssertEqual(AppleHealthExport.savedPrefs(defaults), .off)
     }
 
     func testAnUpdateDoesNotAdoptWritingWhenAnotherAccountConnectedAppleHealth() throws {
         signIn(2)
-        try keep(on)
+        try keepOld()
         defaults.set("1", forKey: "appleHealth.owner")
         AppleHealthExport.adoptWrites(defaults)
         XCTAssertEqual(AppleHealthExport.savedPrefs(defaults), .off)
@@ -50,16 +53,11 @@ final class HealthWriteOwnerTests: XCTestCase {
         XCTAssertEqual(AppleHealthExport.savedPrefs(defaults), .off)
     }
 
-    func testAnAccountNotConfirmedYetCannotSwitchOn() {
+    func testAnUnknownAccountCannotSwitchOn() {
+        XCTAssertFalse(AppleHealthExport.keep(on, defaults))
         signIn(1)
         defaults.set(true, forKey: AppModel.accountUncheckedKey)
-        XCTAssertFalse(AppleHealthExport.claimWrites(defaults))
-        XCTAssertFalse(AppleHealthExport.ownsWrites(defaults))
-    }
-
-    func testNobodySignedInWritesNothing() throws {
-        try keep(on)
-        AppleHealthExport.claimWrites(defaults)
+        XCTAssertFalse(AppleHealthExport.keep(on, defaults))
         XCTAssertEqual(AppleHealthExport.savedPrefs(defaults), .off)
     }
 
@@ -85,6 +83,9 @@ final class HealthWriteOwnerTests: XCTestCase {
         XCTAssertEqual(AppleHealthExport.merged(server, before: prefs(.some(["sleep"]), forward: ["wahoo"]), next: prefs(.some([]), forward: [])),
                        prefs(.some([]), workouts: true, forward: []))
         XCTAssertEqual(AppleHealthExport.merged(prefs(.all), before: .off, next: prefs(.some(["weight"]))).health, .all)
+        // One type off here leaves the rest of another iPhone's "all".
+        XCTAssertEqual(AppleHealthExport.merged(prefs(.all), before: prefs(.some(["weight"])), next: .off).health,
+                       .some(AppleHealthExport.healthTypes.filter { $0 != "weight" }))
         // Weight switched on here without signal goes with the next change.
         XCTAssertEqual(AppleHealthExport.merged(server, before: prefs(.some(["weight"])), next: prefs(.some(["weight", "water"]))).health, .some(["sleep", "weight", "water"]))
     }

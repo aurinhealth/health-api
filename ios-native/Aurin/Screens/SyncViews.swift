@@ -19,8 +19,6 @@ final class SyncSettingsStore {
     var working: String?
     let demo: Bool
     private let api: APIClient
-    /// The account's copy of Apple Health's switches, with what its other iPhones switched on.
-    private var appleOnServer: SyncPrefs?
 
     init(api: APIClient, demo: Bool) {
         self.api = api
@@ -41,7 +39,6 @@ final class SyncSettingsStore {
             remember()
             // Apple Health's switches are this iPhone's and this account's own; the server only turns off.
             if let apple = destination("apple") {
-                appleOnServer = apple.prefs
                 showApple(limitedBy: apple.prefs)
             }
         } catch {
@@ -65,28 +62,29 @@ final class SyncSettingsStore {
                 return
             }
             guard !demo else { return }
-            guard AppleHealthExport.claimWrites() else {
+            var local = prefs
+            local.backfill = nil
+            local.consent = nil
+            guard AppleHealthExport.shared.setPrefs(local) else {
                 message = L10n.tr("Server neodpověděl.")
                 replace(id, prefs: before)
                 return
             }
-            var local = prefs
-            local.backfill = nil
-            local.consent = nil
-            AppleHealthExport.shared.setPrefs(local)
-            if let appleOnServer { sent = AppleHealthExport.merged(appleOnServer, before: before, next: prefs) }
         }
         guard !demo else { return }
         working = id
         defer { working = nil }
         do {
+            // On top of the account's copy as it is now: another iPhone may have changed it.
+            if id == "apple", let server = try await api.syncOverview().destinations.first(where: { $0.id == "apple" }) {
+                sent = AppleHealthExport.merged(server.prefs, before: before, next: prefs)
+            }
             let saved = try await api.saveSyncPrefs(id, sent)
             if let i = destinations.firstIndex(where: { $0.id == id }) {
                 destinations[i].prefs = saved.prefs
                 destinations[i].missingScopes = saved.missingScopes
             }
             if id == "apple" {
-                appleOnServer = saved.prefs
                 showApple(limitedBy: saved.prefs)
             }
             message = nil
@@ -107,6 +105,7 @@ final class SyncSettingsStore {
     }
 
     private func showApple(limitedBy server: SyncPrefs) {
+        guard !AppModel.accountUnconfirmed else { replace("apple", prefs: .off); return }
         let here = AppleHealthExport.limited(AppleHealthExport.shared.prefs, by: server)
         if here != AppleHealthExport.shared.prefs { AppleHealthExport.shared.setPrefs(here) }
         replace("apple", prefs: here)

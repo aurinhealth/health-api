@@ -18,6 +18,7 @@ final class SettingsBackupTests: XCTestCase {
         XCTAssertFalse(SettingsBackup.kept("appleHealth.owner.staging"))
         // Nor which data Aurin writes to Apple Health on this phone.
         XCTAssertFalse(SettingsBackup.kept("appleHealth.export"))
+        XCTAssertFalse(SettingsBackup.kept("appleHealth.export.1"))
         XCTAssertFalse(SettingsBackup.kept("heartRateSensorID"))
         XCTAssertFalse(SettingsBackup.kept("liveWorkout.checkpoint"))
         XCTAssertFalse(SettingsBackup.kept("push.sentToken"))

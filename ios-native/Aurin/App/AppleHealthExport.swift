@@ -29,8 +29,14 @@ final class AppleHealthExport {
 
     @ObservationIgnored private let store = HKHealthStore()
     @ObservationIgnored private var askingNutrients = false
-    /// This iPhone's switches, per server. They belong to the account in writerKey and never leave the phone.
-    private static var prefsKey: String { ServerChoice.current == .live ? "appleHealth.export" : "appleHealth.export.staging" }
+    /// This iPhone's switches, one set per account and server. iOS keeps its permission through a sign-out,
+    /// so only what the account itself switched on here may write, never the server's copy. They never leave
+    /// the phone and stay when the account signs out: it finds them as they were.
+    private static func prefsKey(_ account: Int) -> String {
+        (ServerChoice.current == .live ? "appleHealth.export." : "appleHealth.export.staging.") + String(account)
+    }
+    /// One set for the whole phone, before it was the account's.
+    private static let oldPrefsKey = "appleHealth.export"
     /// The water of Aurin's own drinks: each by its share of water (hydrationMl),
     /// not plain water alone, which wrote 0 ml for tea or juice (app audit F16).
     static func waterOf(_ drinks: [FoodSnapshot.Drink]) -> Double {
@@ -38,10 +44,6 @@ final class AppleHealthExport {
     }
 
     private static let writtenKey = "appleHealth.written"
-    /// The account that switched writing on on this iPhone, per server (as AppleHealth.ownerKey). iOS keeps
-    /// its permission through a sign-out, so only this account's own switch may write, never the server's copy.
-    /// It stays with the switches when the account signs out: it finds them as they were when it comes back.
-    private static var writerKey: String { ServerChoice.current == .live ? "appleHealth.exportOwner" : "appleHealth.exportOwner.staging" }
     private static let viaGoogleKey = "appleHealth.viaGoogle"
 
     static let healthTypes = ["weight", "nutrition", "water", "sleep", "heartRate", "restingHR", "spO2", "respiration", "steps"]
@@ -66,39 +68,30 @@ final class AppleHealthExport {
         viaGoogle = Set(UserDefaults.standard.stringArray(forKey: Self.viaGoogleKey) ?? [])
     }
 
-    private static func account(_ defaults: UserDefaults) -> String? {
-        (defaults.object(forKey: AvatarStore.idKey) as? Int).map(String.init)
+    private static func account(_ defaults: UserDefaults) -> Int? { defaults.object(forKey: AvatarStore.idKey) as? Int }
+
+    /// Once after the update: the signed-in account goes on writing, unless Apple Health
+    /// is connected here for someone else.
+    static func adoptWrites(_ defaults: UserDefaults = .standard) {
+        guard ServerChoice.current == .live, let account = account(defaults), let old = defaults.data(forKey: oldPrefsKey) else { return }
+        defaults.removeObject(forKey: oldPrefsKey)
+        if let reader = defaults.string(forKey: "appleHealth.owner"), reader != String(account) { return }
+        if defaults.data(forKey: prefsKey(account)) == nil { defaults.set(old, forKey: prefsKey(account)) }
     }
 
-    /// The signed-in account switched writing on on this iPhone.
-    static func ownsWrites(_ defaults: UserDefaults = .standard) -> Bool {
-        guard let account = account(defaults) else { return false }
-        return defaults.string(forKey: writerKey) == account
+    static func savedPrefs(_ defaults: UserDefaults = .standard) -> SyncPrefs {
+        guard let account = account(defaults), let data = defaults.data(forKey: prefsKey(account)),
+              let saved = try? JSONDecoder().decode(SyncPrefs.self, from: data) else { return .off }
+        return saved
     }
 
     /// false when this iPhone does not know the signed-in account yet.
     @discardableResult
-    static func claimWrites(_ defaults: UserDefaults = .standard) -> Bool {
-        guard !defaults.bool(forKey: AppModel.accountUncheckedKey), let account = account(defaults) else { return false }
-        defaults.set(account, forKey: writerKey)
+    static func keep(_ prefs: SyncPrefs, _ defaults: UserDefaults = .standard) -> Bool {
+        guard !defaults.bool(forKey: AppModel.accountUncheckedKey), let account = account(defaults),
+              let data = try? JSONEncoder().encode(prefs) else { return false }
+        defaults.set(data, forKey: prefsKey(account))
         return true
-    }
-
-    /// An iPhone that wrote before there was an owner: the signed-in account goes on, unless
-    /// Apple Health is connected here for someone else; then its switches go.
-    static func adoptWrites(_ defaults: UserDefaults = .standard) {
-        guard ServerChoice.current == .live, defaults.string(forKey: writerKey) == nil,
-              defaults.data(forKey: prefsKey) != nil, let account = account(defaults) else { return }
-        if let reader = defaults.string(forKey: "appleHealth.owner"), reader != account {
-            defaults.removeObject(forKey: prefsKey)
-        } else {
-            defaults.set(account, forKey: writerKey)
-        }
-    }
-
-    static func savedPrefs(_ defaults: UserDefaults = .standard) -> SyncPrefs {
-        guard ownsWrites(defaults), let data = defaults.data(forKey: prefsKey), let saved = try? JSONDecoder().decode(SyncPrefs.self, from: data) else { return .off }
-        return saved
     }
 
     /// The server only turns off here: disconnecting Wahoo or Google ended their workouts (a new
@@ -125,7 +118,9 @@ final class AppleHealthExport {
         if case .some(let old) = before.health, case .some(let new) = next.health {
             switch server.health {
             case .some(let kept): out.health = .some(changed(kept, old, new))
-            case .all: if old.allSatisfy(new.contains) { out.health = .all }
+            case .all:
+                let off = old.filter { !new.contains($0) }
+                out.health = off.isEmpty ? .all : .some(healthTypes.filter { !off.contains($0) })
             }
         }
         return out
@@ -137,9 +132,12 @@ final class AppleHealthExport {
         prefs = Self.savedPrefs()
     }
 
-    func setPrefs(_ next: SyncPrefs) {
+    /// The account's switch on this iPhone; false when the account is not known yet.
+    @discardableResult
+    func setPrefs(_ next: SyncPrefs) -> Bool {
+        guard Self.keep(next) else { return false }
         prefs = next
-        if let data = try? JSONEncoder().encode(next) { UserDefaults.standard.set(data, forKey: Self.prefsKey) }
+        return true
     }
 
     /// From Zdroje dat → Google Health → Aurin posílá: what really goes there (connected,
@@ -160,7 +158,7 @@ final class AppleHealthExport {
     /// Done workouts go to Apple Health (not when they go to Google Health).
     var writesWorkouts: Bool { prefs.pushActivities && !viaGoogle.contains("activities") }
 
-    /// Signing out or another account: the next one writes only after its own switch here (ownsWrites).
+    /// Signing out or another account: the next one writes only after its own switch here (savedPrefs).
     /// The switches stay on the phone for the account they belong to.
     func reset() {
         prefs = .off
@@ -174,7 +172,7 @@ final class AppleHealthExport {
     /// The health data were paused: the account switches writing on again.
     func forgetSwitches() {
         prefs = .off
-        UserDefaults.standard.removeObject(forKey: Self.prefsKey)
+        if let account = Self.account(.standard) { UserDefaults.standard.removeObject(forKey: Self.prefsKey(account)) }
     }
 
     /// The types iOS is asked to let Aurin write, for these preferences.
@@ -390,6 +388,8 @@ final class AppleHealthExport {
         guard let list = try? await api.forwardedWorkouts() else { return }
         defaults.set(Date(), forKey: Self.forwardedAtKey)
         for item in list {
+            // The list is the account's: what only another iPhone has switched on is left for that one.
+            guard (prefs.forward ?? []).contains(where: { item.key.hasPrefix($0 + ":") }) else { continue }
             guard let start = Self.serverTime.date(from: item.start), item.minutes > 0 else { continue }
             let end = start.addingTimeInterval(TimeInterval(item.minutes * 60))
             let status: String
