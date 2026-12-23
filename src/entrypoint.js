@@ -96,7 +96,7 @@ import { athleteThresholds, rideFtpFor } from "./intervals-athlete.js";
 import { grantedExtras } from "./google-scopes.js";
 import { renderForEnvironment, MAX_MINUTES } from "./workout-model.js";
 import { plannedEventWorkout } from "./planned-detail.js";
-import { getWeekPlan, saveWeekPlan, addWeekSport, addWeekEvent, resetWeekPlan, planWeekRoles, freeMinutes, roleTime, usualFor, roleFor, ROLE_FOCUS, weekTargets, targetFor, weekLoadsBefore, hrvWeekTrendDown, hrvTrend, hrvSourceRows, weeklyRunCap, weeklyRideCap, capRideLength, capRunVolume, committedRunMinutes, playedCheck } from "./week-planner.js";
+import { getWeekPlan, saveWeekPlan, addWeekSport, addWeekEvent, resetWeekPlan, planWeekRoles, freeMinutes, roleTime, usualFor, roleFor, ROLE_FOCUS, weekTargets, targetFor, weekLoadsBefore, hrvWeekTrendDown, hrvTrend, hrvSourceRows, weeklyRunCap, weeklyRideCap, capRideLength, noviceSports, hardLegSets, HARD_LEG_SETS, capRunVolume, committedRunMinutes, playedCheck } from "./week-planner.js";
 import { availabilityOn, longestFree, ownLength, trainingBudget, parseTimeWindow, validDay as validTrainingDay } from './training-availability.js';
 import { saveCalendarFree, clearCalendarFree, pruneCalendarFree } from './calendar-free.js';
 import { getCheckin, readinessCheckin, saveCheckin, feelingOf, journalSickReturn } from './morning-checkin.js';
@@ -105,7 +105,7 @@ import { getChecks, upcomingTest } from './threshold-check.js';
 import { saveSportChoice, sportExclusion, suggestedSports } from './sport-choice.js';
 import { getAthleteState, updateAthleteState, explicitPreference, assertTrainingAllowed, proactiveAdvice, memoryList, pastMemoryList, memoryCheck, memoryChanges, memorySaves, usedMemories, healthMemorySince, statusCheck, pausedSports } from './athlete-state.js';
 import { recentNotes, earlierToday, chatSummary, coachNoteDays, queueDayNote, summarizeChatStart, forgetNote, usersWithNotesDue, runCoachNotes } from './coach-notes.js';
-import { planWorkoutsFit, FREE_PLANS, planWholeWeek, triRaceDay, openWaterMinutes, TRI_RACES, planSports, chosenSports, savePlanState, planChoice, planUndo, missedSession, planSessionsLeft, proposalView, phaseLabel, planWeek, planWorkoutId, planSessionFor, planChanges, planEase, levelShift, systemOf, planTemplates, templateSummary, planSummary, planStart, planDays, startPlan, stopPlan, getTemplate, planName, planEdit, planWeekDays, planPreview, planCompletion, finishedPlan, closePlanResult } from './training-plans.js';
+import { planWorkoutsFit, easeNovice, FREE_PLANS, planWholeWeek, triRaceDay, openWaterMinutes, TRI_RACES, planSports, chosenSports, savePlanState, planChoice, planUndo, missedSession, planSessionsLeft, proposalView, phaseLabel, planWeek, planWorkoutId, planSessionFor, planChanges, planEase, levelShift, systemOf, planTemplates, templateSummary, planSummary, planStart, planDays, startPlan, stopPlan, getTemplate, planName, planEdit, planWeekDays, planPreview, planCompletion, finishedPlan, closePlanResult } from './training-plans.js';
 import { capWeekTargets, estimatedTargets, weekProposal, withoutPlannedFrom, withoutPlannedOn, replanAffects, environmentFor, openWaterDue, activityHistoryEstimate, indoorMinutes, sessionsOn, sportOf } from './adaptive-week.js';
 import { chatLibraryQuery, askedSession } from './chat-ask.js';
 import { keepBackLimits, proposeWeekAI, adjustByChip, adjustByText, guardSessionChange, coachEases, kindOfSystem, KINDS, FOCUS_OF, WEEK_SPORTS, MIN_MINUTES } from './week-ai.js';
@@ -1539,7 +1539,7 @@ async function computeWeekTargets(env,ctx,start,prefs,{original=false,calendar=f
   // The forecast decides outdoor or indoor (and so the length) unless the athlete chose.
   const weather=await weatherLoading;
   const history=await historyLoading,runCap=weeklyRunCap(history,start),rideCap=weeklyRideCap(history,start,{ctl,today});
-  const plan=await planLoading;
+  const plan=await planLoading,novice=noviceSports(history,start,{ctl,beginner:plan.beginner,today});
   const hrvDown=hrvWeekTrendDown(hrvSourceRows(wellness,(await healthLoading)?.wellness,start),start),event=plan.plan?null:athleteFocus(await dashboardProfile(env).catch(()=>null),today).event,eventDate=event?.date||null,taperDays=event?.taperDays??7;
   const build=p=>{
     const roles=planWeekRoles(prefs.days,{...p.roles,...roleTime(prefs,start)});
@@ -1552,7 +1552,7 @@ async function computeWeekTargets(env,ctx,start,prefs,{original=false,calendar=f
       return plan.plan&&t.status!=='ok'?estimatedTargets(roles,start,asOf,of,history):t;
     };
     const {targets,past}=plan.plan?planWholeWeek(make,p.apply,start,today):{targets:p.apply(make(today)),past:[]};
-    const out=planWorkoutsFit(capWeekTargets(capRideLength(capRunVolume(targets,runCap,runCommitted),rideCap),prefs,[],weather));
+    const out=planWorkoutsFit(capWeekTargets(capRideLength(capRunVolume(easeNovice(targets,novice),runCap,runCommitted),rideCap),prefs,[],weather));
     return past.length?{...out,past}:out;
   };
   // Monday: the plan follows the trend of the week before (planTrendCheck); changed, the week is built again.
@@ -1658,15 +1658,17 @@ async function planResult(env,ctx,today){
   const next=planTemplates().filter(t=>t.sport===plan.sport&&t.id!==template.id&&!t.race).slice(0,2).map(t=>({id:t.id,name:t.name,goal:t.goal}));
   return {id:plan.id,templateId:template.id,name:template.name,sport:plan.sport,startDate:plan.firstDay||plan.startDate,endDate:plan.endDate,ftpStart:plan.sport==='swim'?null:plan.start?.ftp??null,ftpEnd:plan.sport==='swim'?null:Number(thresholds.ftp)||null,...(plan.sport==='swim'&&plan.start?.css&&Number(thresholds.swimCss)>0?{cssStart:plan.start.css,cssEnd:Math.round(Number(thresholds.swimCss))}:{}),ctlStart:plan.start?.ctl??null,ctlEnd:ctl,sessionsDone:doneDates.length,sessionsPlanned:plan.start?.sessions??null,minutesDone:Math.round(minutes),minutesPlanned:plan.start?.minutes??null,completion,weeks:templateSummary(template,template.choose?planSports(plan):null).weeks,next};
 }
-// A yellow or red morning: the plan offers to ease today's hard session
+// Hard leg sets of the two days before a date (week-planner.js hardLegSets), a read of those days' sets.
+const recentLegSets=(db,date)=>db.prepare("SELECT exercise,rpe FROM strength_sets WHERE user_id=? AND workout_date>=? AND workout_date<? AND completed=1 AND type='WORK'").bind(db.userId,shiftDate(date,-2),date).all().then(r=>hardLegSets(r.results)).catch(()=>0);
+// A yellow or red morning, or heavy legs from the gym: the plan offers to ease today's hard session
 // (training-plans.js planEase) and changes nothing by itself. Checked once a
 // day; the offer is kept with the plan until it is answered or the day ends.
 // Returns it for Today's card, or null.
-async function planEaseCheck(env,ctx,date,readiness){
+async function planEaseCheck(env,ctx,date,readiness,legSets=0){
   const targets=await computeWeekTargets(env,ctx,mondayOfDate(date)).catch(()=>null),plan=(await syncedPlans(env,date).catch(()=>({}))).active;
   if(!plan||plan.easeChecked===date||plan.pauseFrom||plan.proposal)return null;
   const done=await planSportDates(env,plan,date,shiftDate(date,1)).catch(()=>[]),hrv=readiness?.components?.hrv;
-  const ease=!done.length&&targets?planEase(plan,targets,date,readiness.zone,{hrv:hrv?.value,low:hrv?.low,high:hrv?.high,sleep:readiness?.night?.durationMin}):null;
+  const ease=!done.length&&targets?planEase(plan,targets,date,readiness?.zone,{hrv:hrv?.value,low:hrv?.low,high:hrv?.high,sleep:readiness?.night?.durationMin,legSets}):null;
   await savePlanState(env.DB,{...plan,ease,easeChecked:date});
   return ease?{...proposalView(ease,plan,date),raw:ease}:null;
 }
@@ -4399,7 +4401,8 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       let asked=proposal;
       if(isToday&&synced.active&&synced.active.easeChecked!==date&&!synced.active.pauseFrom&&!synced.active.proposal){
         const readiness=readinessFor({date,google:health?.wellness||[],intervals:fitness?.wellness||[],sessions:sleep?.sessions||[],profile:profile||{},checkin});
-        if(['yellow','red'].includes(readiness?.zone)){const ease=await planEaseCheck(env,ctx,date,readiness).catch(()=>null);if(ease&&!asked)asked=ease;}
+        const legSets=await recentLegSets(env.DB,date);
+        if(['yellow','red'].includes(readiness?.zone)||legSets>=HARD_LEG_SETS){const ease=await planEaseCheck(env,ctx,date,readiness,legSets).catch(()=>null);if(ease&&!asked)asked=ease;}
       }
       const trainingPlan=summary?.started?{name:summary.name,week:summary.week,weeksCount:summary.weeksCount,phaseLabel:summary.phaseLabel,raceDate:summary.raceDate,paused:summary.paused,canUndo:Boolean(active.undo),...(Number.isInteger(sessionsLeft)&&!summary.paused?{sessionsLeft}:{}),proposal:asked?{type:asked.type,title:asked.title,text:asked.text,options:asked.options,days:asked.days||null,button:asked.button,...(asked.headline?{headline:asked.headline,keep:asked.keep}:{}),...(asked.chart?{chart:asked.chart}:{})}:null}:null;
       // Connected services that need the user (access refused, Google permissions missing), shown at the top of Today.
@@ -5211,7 +5214,7 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
 async function defaultDayCoach(env,inputs,date,sport,{prefs,plan,targets}){
   const chip=prefs?targetFor(targets,date,sport):null,planned=chip?.plan||null;
   const focus=(planned?({quality:systemOf(sport,planned.family),test:'threshold',long:'long_endurance',easy:'endurance',recovery:'recovery'})[planned.kind]:null)||roleFor(prefs,date,sport,plan?.roles)?.focus||null;
-  return buildCyclingCoachV2({...inputs,availabilityMinutes:trainingBudget(prefs,date,chip?.minutes||null),ownLength:ownLength(prefs,date,sport),...await capabilitiesWithLevel(env.DB,sport).then(c=>({capabilities:c.capabilities,experience:c.level})),sport,goal:focus?{focus}:null});
+  return buildCyclingCoachV2({...inputs,availabilityMinutes:trainingBudget(prefs,date,chip?.minutes||null),ownLength:ownLength(prefs,date,sport),...await capabilitiesWithLevel(env.DB,sport).then(c=>({capabilities:c.capabilities,experience:c.level})),sport,goal:focus?{focus,...(planned?{plan:true}:{})}:null});
 }
 // A planned event's workout as the watch and the files get it: its library
 // workout in its place (indoor or outdoor), else the event itself, with the
@@ -5534,7 +5537,7 @@ async function handleWorkoutsApi(request,env,ctx,url,session,internalAuth){
       // "Upravit s AI" in the week plan sends insisted: the athlete's own change
       // passes the load rules like a chat card asked for again; red and illness
       // still hold (Petr 2026-10-27: "chci intervaly" gave the same ride).
-      const goalOf=focus=>body.phase||focus?{...(body.phase?{phase:String(body.phase)}:{}),...(focus?{focus}:{}),...(focus&&focus===askedFocus?{asked:true,...(body.fromCoach===true||body.insisted===true?{chat:true,...(body.insisted===true?{insisted:true}:{})}:{})}:{})}:null;
+      const goalOf=focus=>body.phase||focus?{...(body.phase?{phase:String(body.phase)}:{}),...(focus?{focus}:{}),...(planned?{plan:true}:{}),...(focus&&focus===askedFocus?{asked:true,...(body.fromCoach===true||body.insisted===true?{chat:true,...(body.insisted===true?{insisted:true}:{})}:{})}:{})}:null;
       const coachInputs={...await loadCoachInputs(env,ctx,internalAuth,date),athleteState:await getAthleteState(env.DB).catch(()=>null),availabilityMinutes,ownLength:userInitiated||ownLength(prefs,date,genSport),...await capabilitiesWithLevel(env.DB,genSport).then(c=>({capabilities:c.capabilities,experience:c.level,runBase:c.runBase})),sport:genSport};
       let coach=buildCyclingCoachV2({...coachInputs,goal:goalOf(roleFocus)});
       // A hard kind asked for on a red morning gives way to the coach's own choice.

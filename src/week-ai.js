@@ -240,7 +240,7 @@ export function keepBackLimits(items, limits) {
     const i = limits.dates.indexOf(x.date), cap = i < 0 ? null : limits.caps[i], minutes = Number(x.minutes) || 0;
     if (x.sport === "gym") return cap != null && minutes > cap ? { ...x, minutes: cap } : x;
     let key = ["tempo", "sweet_spot", "threshold", "vo2max"].includes(x.role);
-    if (key && keys > 0) { keys--; key = false; }
+    if (key && keys > 0 && !limits.novice?.includes(x.sport)) { keys--; key = false; }
     // The first day back is easy whatever the AI called it, as in the rules' week.
     const long = cap != null && (x.role === "long" || (limits.first[i] && x.role !== "recovery"));
     // A brick is no exception: a day back or a beginner's week has no hard brick either.

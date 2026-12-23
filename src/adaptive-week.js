@@ -1,10 +1,10 @@
 import { L, isImperial, num, plural } from './lang.js';
 import { availabilityOn, parseTimeWindow } from './training-availability.js';
-import { planWeekRoles, roleTime, weekTargets, roleTss, ROLE_LABELS, ROLE_FOCUS, SHARE, weekLoadsBefore, weeklyRunCap, capRunVolume, weeklyRideCap, capRideLength, committedRunMinutes, isRunActivity, hrvWeekTrendDown, hrvSourceRows } from './week-planner.js';
+import { planWeekRoles, roleTime, weekTargets, roleTss, ROLE_LABELS, ROLE_FOCUS, SHARE, weekLoadsBefore, weeklyRunCap, capRunVolume, weeklyRideCap, capRideLength, noviceSports, NOVICE_CTL, committedRunMinutes, isRunActivity, hrvWeekTrendDown, hrvSourceRows } from './week-planner.js';
 import { timeZone } from "./user-time.js";
 import { weatherKitConfigured, weatherKitWeek, weatherKitHours } from "./weatherkit.js";
 import { triathlonSplit } from "./triathlon-split.js";
-import { planSports } from "./training-plans.js";
+import { planSports, easeNovice, noviceLine } from "./training-plans.js";
 import { openDays } from "./week-open-days.js";
 import { pausedSports } from "./athlete-state.js";
 import { isHardSession } from "./session-intensity.js";
@@ -412,15 +412,17 @@ export function weekProposal({ prefs, start, today, week = {}, fitness = {}, sta
   // The daily coach's rules hold for the week too (training review 2026-12-18, point 13):
   // the easy days back after being ill (illness-return.js) have no key session and
   // a capped length, and after a long illness the week after them has at most one;
-  // a beginner (fitness under 15 or not known yet) gets no intervals, as the coach gives none.
+  // a beginner gets no intervals until they start, as the coach gives none.
   const weekDates = Array.from({ length: 7 }, (_, i) => shift(start, i));
   const backOn = weekDates.map(d => d >= today ? returnDay(state, d) : null);
   const backWeek = backOn.some(b => b != null);
   const longIllness = state?.recoveredAt && easyDaysAfterIllness(state) === LONG_ILLNESS_EASY_DAYS;
   const afterLongIllness = !backWeek && longIllness && start < shift(String(state.recoveredAt).slice(0, 10), LONG_ILLNESS_EASY_DAYS + 7);
-  const doneBefore = (history || week.days || []).filter(d => d?.date < start && d.date >= shift(start, -28)).reduce((n, d) => n + (d.daily?.training?.completed || []).length, 0);
-  const novice = ctl ? ctl < 15 : doneBefore < 4;
-  const readiness = backWeek || novice ? 'red' : afterLongIllness && formReadiness === 'green' ? 'yellow' : formReadiness;
+  // Sport by sport, until its intervals start (week-planner.js noviceIn), the same rule as on the day.
+  const novices = noviceSports(history || week.days || [], start, { ctl, beginner: plan?.beginner, today }), weekSports = ['ride', 'run', 'swim'].filter(s => proposedPrefs.days.some(d => (d || []).includes(s)));
+  const novice = weekSports.length > 0 && weekSports.every(s => novices[s]), low = !(Number(ctl) >= NOVICE_CTL);
+  const shownNovices = Object.fromEntries(Object.entries(novices).filter(([s]) => weekSports.includes(s)));
+  const readiness = backWeek || novice ? 'red' : (afterLongIllness || low) && formReadiness === 'green' ? 'yellow' : formReadiness;
   const roleOptions = { ...(split?.weak ? { avoid: split.learning, prefer: split.strong } : {}), ...(plan?.roles || {}), ...roleTime(proposedPrefs, start) };
   const roles = planWeekRoles(proposedPrefs.days, { readiness, ...roleOptions });
   // An easy day back has no long session either: day 1 is recovery, the others endurance.
@@ -429,10 +431,11 @@ export function weekProposal({ prefs, start, today, week = {}, fitness = {}, sta
   // One line when the state takes key sessions the week would have had.
   const keyCount = list => list.reduce((n, d) => n + d.items.filter(x => x.role === 'quality').length, 0);
   if (readiness !== 'green' && keyCount(planWeekRoles(proposedPrefs.days, { ...roleOptions, readiness: 'green' })) > keyCount(roles)) {
-    const why = backWeek || afterLongIllness ? L('Návrat po nemoci', 'Back after being ill') : novice && formReadiness === 'green' ? L('Začínáš', 'You are starting out') : tsb != null && tsb < -20 ? L('Forma ', 'Form ') + String(tsb).replace('-', '−') : L('Poslední dny je tělo unavené', 'Your body has been tired the last few days');
+    const why = backWeek || afterLongIllness ? L('Návrat po nemoci', 'Back after being ill') : (novice || low) && formReadiness === 'green' ? L('Začínáš', 'You are starting out') : tsb != null && tsb < -20 ? L('Forma ', 'Form ') + String(tsb).replace('-', '−') : L('Poslední dny je tělo unavené', 'Your body has been tired the last few days');
     warnings.push({ text: why + (readiness === 'yellow' ? L(': tento týden jen jeden klíčový trénink.', ': just one key session this week.') : L(': tento týden žádný klíčový trénink, jen lehké.', ': no key sessions this week, only easy ones.')) });
   }
-  const withPlan = t => plan?.apply ? plan.apply(t) : t;
+  if (Object.keys(shownNovices).length && !backWeek) warnings.push({ text: noviceLine(shownNovices) });
+  const withPlan = t => easeNovice(plan?.apply ? plan.apply(t) : t, novices);
   // Running this week so far (done, and planned still ahead or today) counts against the weekly running cap.
   const runOf = list => (list || []).filter(isRunActivity).reduce((m, a) => m + (Number(a.durationHours) || 0) * 60, 0);
   const runCommitted = existing.reduce((n, d) => n + committedRunMinutes(d.date, today, runOf(d.daily?.training?.planned), runOf(d.daily?.training?.completed)), 0);
@@ -446,12 +449,12 @@ export function weekProposal({ prefs, start, today, week = {}, fitness = {}, sta
   if (proposedPrefs.bricks?.length) targets = { ...targets, items: (targets.items || []).map(x => own(x) ? ownBrick(x, proposedPrefs.bricks, start, split) : x) };
   targets = capWeekTargets(capRideLength(targets, weeklyRideCap(history || week.days || [], start, { ctl, today })), proposedPrefs, existing, weather);
   // A plan's own sessions follow too (a ride plan's long ride on an easy day, a triathlon plan's key
-  // sessions): no key session in a back or beginner's week, no long one on an easy day back, and a
+  // sessions): no key session in a back week, no long one on an easy day back, and a
   // capped length takes its load down with it.
   // The week after a long illness's easy days keeps one key session, the first.
-  let keysLeft = backWeek || novice ? 0 : afterLongIllness ? 1 : Infinity;
+  let keysLeft = backWeek ? 0 : afterLongIllness ? 1 : Infinity;
   // The same limits hold for the AI's week (week-ai.js keepBackLimits).
-  const limits = keysLeft === Infinity ? null : { dates: weekDates, caps: backOn.map(b => b == null ? null : b === 0 ? FIRST_DAY_MINUTES[0] : EASY_DAY_MINUTES[0]), first: backOn.map(b => b === 0), keys: keysLeft };
+  const limits = keysLeft === Infinity && !Object.keys(shownNovices).length ? null : { novice: Object.keys(shownNovices), dates: weekDates, caps: backOn.map(b => b == null ? null : b === 0 ? FIRST_DAY_MINUTES[0] : EASY_DAY_MINUTES[0]), first: backOn.map(b => b === 0), keys: keysLeft };
   if (keysLeft !== Infinity) targets = { ...targets, items: targets.items.map(x => {
     const b = backOn[weekDates.indexOf(x.date)], cap = b == null ? null : b === 0 ? FIRST_DAY_MINUTES[0] : EASY_DAY_MINUTES[0];
     let key = ['quality', 'test'].includes(x.plan?.kind) || x.role === 'quality';
