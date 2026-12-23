@@ -24,10 +24,15 @@ struct ThisWeek {
     let doneMinutes: Int
     let ahead: [WeekSession]
 
+    /// By its type or its name, as the server counts (src/app-training.js).
+    private static func isHike(_ session: WeekSession) -> Bool {
+        ((session.type ?? "") + " " + session.title).range(of: "hike|túra", options: [.regularExpression, .caseInsensitive]) != nil
+    }
+
     init(_ training: TrainingSnapshot) {
         let now = training.date, monday = ChartBuckets.monday(now), sessions = training.sessions ?? []
         // The server's count leaves out a walk that was not planned; a hike counts.
-        let finished = sessions.filter { $0.status == "done" && ($0.sport != "walk" || $0.plannedId != nil || $0.type == "Hike") }
+        let finished = sessions.filter { $0.status == "done" && ($0.sport != "walk" || $0.plannedId != nil || Self.isHike($0)) }
         let open = sessions.filter { $0.status == "planned" && $0.date >= now }
         today = now
         done = training.thisWeek.done

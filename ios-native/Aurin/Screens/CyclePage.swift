@@ -8,6 +8,8 @@ struct CyclePage: View {
     @State private var chosen = AppModel.localDate(Date())
     @State private var showsMonth = false
     @State private var logging: CycleDay?
+    /// The cycle didn't load and none is kept.
+    @State private var failed = false
 
     var body: some View {
         OpenedPage(title: "Cyklus", line: Fmt.weekdayDayMonthShort(chosen), tint: .cycle, coach: CoachEntry(view: "health"), openLine: { showsMonth = true }) {
@@ -19,6 +21,8 @@ struct CyclePage: View {
                 if !cycle.enabled {
                     OpenedCard { CycleRows(settings: cycle.settings, length: nil) }.padding(.top, 24)
                 }
+            } else if failed {
+                OpenedCard { RetryRow(message: L10n.pick("Cyklus se nepodařilo načíst.", "Your cycle didn’t load."), retry: load) }.padding(.top, 24)
             } else {
                 ProgressView().padding(.top, 60)
             }
@@ -27,13 +31,17 @@ struct CyclePage: View {
         .sheet(item: $logging) { day in
             CycleLogSheet(date: day.date, flow: day.flow, symptoms: day.symptoms, pill: day.pill == "pause" ? nil : day.pill)
         }
-        .task {
-            await model.loadCycle()
-            guard model.cycle?.enabled == true else { return }
-            let first = ISODay.monthStart(AppModel.localDate(Date()))
-            await model.loadCycleMonths([-1, 1].map { String(ISODay.addMonths(first, $0).prefix(7)) })
-            if model.health == nil { await model.refreshHealth() }
-        }
+        .task { await load() }
+    }
+
+    private func load() async {
+        await model.loadCycle()
+        guard !Task.isCancelled else { return }
+        failed = model.cycle == nil
+        guard model.cycle?.enabled == true else { return }
+        let first = ISODay.monthStart(AppModel.localDate(Date()))
+        await model.loadCycleMonths([-1, 1].map { String(ISODay.addMonths(first, $0).prefix(7)) })
+        if model.health == nil { await model.refreshHealth() }
     }
 }
 
@@ -274,9 +282,11 @@ struct CycleStrip: View {
     @Binding var chosen: String
     private let step: CGFloat = 52
 
-    /// The loaded months, at least the two weeks around today.
+    /// The loaded days of last month, this one and the next, at least the two
+    /// weeks around today. An older month opened in the calendar is not joined on.
     private var dates: [String] {
-        let all = days.logged.keys
+        let first = ISODay.monthStart(days.today), start = ISODay.addMonths(first, -1), end = ISODay.addMonths(first, 2)
+        let all = days.logged.keys.filter { $0 >= start && $0 < end }
         let from = min(all.min() ?? days.today, ISODay.shift(days.today, -7)), to = max(all.max() ?? days.today, ISODay.shift(days.today, 7))
         return ISODay.range(from, to)
     }

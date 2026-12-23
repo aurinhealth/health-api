@@ -41,6 +41,16 @@ final class ApprovedWidgetTests: XCTestCase {
         XCTAssertNil(EnergyBar.words(today: 300, usual: nil))
     }
 
+    /// One value off its range in its own words, several by their names.
+    func testBodyValuesNameEveryValueOff() {
+        func dial(_ id: HealthValue, _ label: String, _ state: MetricState) -> HealthMonitorCard.Dial {
+            HealthMonitorCard.Dial(id: id, label: label, value: 1, text: "1", unit: "", low: 0, high: 2, state: state)
+        }
+        let hrv = dial(.hrv, "HRV", .off(above: true)), pulse = dial(.restingHR, "Tep v klidu", .off(above: true)), breath = dial(.respiration, "Dech", .within)
+        XCTAssertEqual(HealthMonitorCard.title([hrv, breath]), "HRV " + MetricState.off(above: true).words)
+        XCTAssertEqual(HealthMonitorCard.title([pulse, hrv, breath]), "Outside your usual range: " + L10n.tr("Tep v klidu") + ", HRV")
+    }
+
     func testMusclesWord() {
         XCTAssertEqual(MuscleFatigue.freshWord(1), "group fresh")
         XCTAssertEqual(MuscleFatigue.freshWord(5), "groups fresh")

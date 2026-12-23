@@ -64,8 +64,11 @@ struct DailyTarget {
                 let planned = item.kind == "planned"
                 let time = item.minutes.flatMap { $0 > 0 ? Fmt.duration(Int($0.rounded())) : nil }
                 let burn = Fmt.int(item.kcal) + " kcal"
+                // Usual movement already covers a part of some workouts.
+                let part = item.counted < item.kcal - 1
                 let note = [planned ? L10n.pick("V plánu", "Planned") : nil, time,
-                            planned ? nil : String(format: L10n.pick("spáleno %@", "%@ burned"), burn)].compactMap { $0 }.joined(separator: ", ")
+                            planned ? nil : part ? String(format: L10n.pick("počítá se %@ z %@", "%@ of %@ counted"), Fmt.int(item.counted), burn)
+                                : String(format: L10n.pick("spáleno %@", "%@ burned"), burn)].compactMap { $0 }.joined(separator: ", ")
                 rows.append((planned ? .planned : .done, TargetSourceCard.workoutName(item, planned: planned), note, item.counted, item.type))
             }
         } else {
@@ -316,12 +319,16 @@ struct DailyTargetContent: View {
     @ViewBuilder private func weekCard(_ week: FoodWeek) -> some View {
         // The same numbers as on the week's own page.
         if let goal = week.target, let page = WeekPage(week, live: [food.date: food], answers: answers, today: model.demo ? nil : AppModel.localDate(Date())) {
-            let over = week.over ?? 0
+            let eaten = page.balance.days.reduce(0) { $0 + $1.eaten }, left = page.balance.leftThisWeek
+            let over = left > 0 ? 0 : max(0, eaten - goal)
             NavigationLink(value: AppRoute.foodWeek) {
                 OpenedCard {
                     linkTitle(L10n.tr("Tento týden"))
-                    big(Fmt.int(over > 0 ? over : page.balance.leftThisWeek), "kcal " + (over > 0 ? L10n.pick("navíc", "over") : L10n.pick("zbývá", "left"))).padding(.top, 4)
-                    Text(verbatim: String(format: L10n.pick("Snědeno %@ z %@", "%@ eaten of %@"), Fmt.int(week.eaten), Fmt.int(goal))).font(Typo.small).foregroundStyle(Palette.muted)
+                    big(Fmt.int(over > 0 ? over : left), "kcal " + (over > 0 ? L10n.pick("navíc", "over") : L10n.pick("zbývá", "left"))).padding(.top, 4)
+                    // The goal only when the three numbers add up: a day not counted leaves the rest smaller.
+                    Text(verbatim: over > 0 || abs(eaten + left - goal) < 1
+                        ? String(format: L10n.pick("Snědeno %@ z %@", "%@ eaten of %@"), Fmt.int(eaten), Fmt.int(goal))
+                        : String(format: L10n.pick("Zatím snědeno %@", "%@ eaten so far"), Fmt.int(eaten))).font(Typo.small).foregroundStyle(Palette.muted)
                     HStack(alignment: .bottom, spacing: 0) {
                         ForEach(page.days, id: \.date) { day in tube(day) }
                     }

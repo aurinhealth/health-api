@@ -217,7 +217,15 @@ struct DebtBars: View {
 struct SleepDebtPage: View {
     @Environment(AppModel.self) private var model
 
-    var body: some View {
+    @ViewBuilder var body: some View {
+        if model.health == nil {
+            LoadingScreen(message: model.healthError) { await model.refreshHealth() }
+        } else {
+            page
+        }
+    }
+
+    private var page: some View {
         DetailScreen(glow: Palette.Glow.today, title: L10n.tr("Spánkový dluh"), coach: model.health.map { .sleep(line: nil, date: $0.date) }) {
             if let health = model.health, health.sleep.debt != nil {
                 SleepDebtContent(health: health)

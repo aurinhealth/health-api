@@ -111,6 +111,8 @@ final class AppModel {
     var nightDetails: [String: NightDetail] = [:]
     /// What the journal's habits go with, for readiness (Patterns.swift): nil until loaded.
     var patterns: JournalImpact?
+    /// The day they were loaded on: a new morning changes them.
+    var patternsDay: String?
     /// Svaly (MuscleViews.swift): loaded by the widgets, the screen and the
     /// gym builder, whichever comes first.
     var muscleFatigue: MuscleFatigue?

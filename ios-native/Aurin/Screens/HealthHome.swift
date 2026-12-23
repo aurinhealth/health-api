@@ -597,6 +597,13 @@ struct HealthMonitorCard: View {
         }
     }
 
+    private static func isAbove(_ state: MetricState?) -> Bool {
+        switch state {
+        case .off(above: true), .far(above: true): return true
+        default: return false
+        }
+    }
+
     /// Oxygen's state for the card and its detail alike: never above, and
     /// within anywhere inside the widened band.
     static func oxygenState(_ state: MetricState?, value: Double, band: ClosedRange<Double>?) -> MetricState? {
@@ -617,10 +624,14 @@ struct HealthMonitorCard: View {
         return (top - 3)...top
     }
 
-    /// The card's sentence: the first value off its range in the detail's own
-    /// words, else all within; no threshold of its own (tester's D-ZDRAVI-3).
+    /// The card's sentence: the value off its range in the detail's own words,
+    /// several by their names, else all within; no threshold of its own (tester's D-ZDRAVI-3).
     static func title(_ dials: [Dial]) -> String {
-        if let off = dials.first(where: { $0.state != nil && $0.state != .within }), let state = off.state {
+        let outside = dials.filter { $0.state != nil && $0.state != .within }
+        if outside.count > 1 {
+            return String(format: L10n.pick("Mimo obvyklé rozmezí: %@", "Outside your usual range: %@"), outside.map { L10n.tr($0.label) }.joined(separator: ", "))
+        }
+        if let off = outside.first, let state = off.state {
             return L10n.tr(off.label) + " " + state.words
         }
         if !dials.isEmpty, dials.allSatisfy({ $0.state == .within }) {
@@ -677,7 +688,8 @@ struct HealthMonitorCard: View {
     /// A row opens its detail as Today's dials do (RouteLink's style): a plain
     /// link inside the widget's context menu did not open on the phone (TF 671).
     private func valueLink(_ d: Dial) -> some View {
-        let off = d.state != nil && d.state != .within
+        // HRV over its range is no warning; the dot stands past the band all the same.
+        let off = d.state != nil && d.state != .within && !(d.id == .hrv && Self.isAbove(d.state))
         // Large text: the bar goes under the name and the number.
         let large = typeSize.isAccessibilitySize
         let layout = large ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 12))

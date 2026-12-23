@@ -37,7 +37,14 @@ extension AppModel {
     func loadPatterns() async {
         if demo { patterns = DemoJournal.impact(metric: "readiness"); return }
         guard JournalSwitch.isOn else { return }
-        if let loaded = try? await api.journalImpact(metric: "readiness") { patterns = loaded }
+        let account = scope
+        guard let loaded = try? await api.journalImpact(metric: "readiness"), stillSignedIn(account) else { return }
+        keepPatterns(loaded)
+    }
+
+    func keepPatterns(_ loaded: JournalImpact) {
+        patterns = loaded
+        patternsDay = Self.localDate(Date())
     }
 }
 
@@ -76,12 +83,13 @@ struct PatternsPage: View {
 
     private func load() async {
         if model.demo { impact = DemoJournal.impact(metric: metric); return }
+        let account = model.scope
         do {
             let loaded = try await model.api.journalImpact(metric: metric)
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, model.stillSignedIn(account) else { return }
             impact = loaded
             error = nil
-            if metric == "readiness" { model.patterns = loaded }
+            if metric == "readiness" { model.keepPatterns(loaded) }
         } catch {
             if !Task.isCancelled { self.error = error.localizedDescription }
         }
@@ -134,7 +142,7 @@ struct PatternsContent: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, 22)
             }
-            Text(verbatim: L10n.tr("Srovnávám rána po dnech s ✓ a s ✕ za posledních 90 dní, bez dnů nemoci.") + " " + L10n.tr("Návyk porovnám, až má 5 dní s ano a 5 s ne.") + " " + L10n.tr("Spojené neznamená způsobené."))
+            Text(verbatim: L10n.pick("Porovnávám rána po dnech s návykem a bez něj. Každá skupina potřebuje aspoň 5 dní.", "We compare mornings after days with and without each habit. Each group needs at least 5 days.") + " " + L10n.tr("Spojené neznamená způsobené."))
                 .scaledFont(14).foregroundStyle(Palette.muted)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, 4).padding(.top, 14)

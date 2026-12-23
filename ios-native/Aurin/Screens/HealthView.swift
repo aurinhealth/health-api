@@ -125,7 +125,7 @@ struct HealthContent: View {
             }
         }
         .task { if model.cycle == nil { await model.loadCycle() } }
-        .task { if model.patterns == nil { await model.loadPatterns() } }
+        .task { if model.patterns == nil || (!model.demo && model.patternsDay != AppModel.localDate(Date())) { await model.loadPatterns() } }
         // Cycle tracking is a widget of the board, under Body (D-ZDRAVI-20),
         // so it moves and goes like the others (TestFlight 620.1).
         .onChange(of: model.cycle?.enabled == true, initial: true) { _, on in

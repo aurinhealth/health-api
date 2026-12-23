@@ -692,7 +692,11 @@ struct PanelWidget: View {
             if let h = data.health { TonightWidget(tonight: h.sleep.tonight, size: item.size) }
         case .steps:
             if let t = data.today {
-                if data.panel == .today && item.size == .medium { TodayStepsCard(steps: t.steps) } else { StepsWidget(steps: t.steps, size: item.size) }
+                if data.panel == .today && item.size == .medium {
+                    TodayStepsCard(steps: t.steps, strong: StepsSummary(t)?.strongHours)
+                } else {
+                    StepsWidget(steps: t.steps, size: item.size, strong: StepsSummary(t)?.strongHours)
+                }
             }
         case .activeCalories:
             if let value = data.training?.activeCalories { ActiveCaloriesWidget(active: value, size: item.size) }

@@ -111,7 +111,7 @@ struct JournalWeek: View {
     private func day(_ d: JournalWeekDay) -> some View {
         let future = d.state == "future"
         return VStack(spacing: 5) {
-            Text(verbatim: Fmt.weekdayShort(d.date)).scaledFont(13, cap: .denseCap).foregroundStyle(Palette.muted)
+            Text(verbatim: Fmt.weekdayBrief(d.date)).scaledFont(13, cap: .denseCap).foregroundStyle(Palette.muted)
             Text(verbatim: String(Int(d.date.suffix(2)) ?? 0)).scaledFont(15, weight: future ? .regular : .semibold, cap: .denseCap)
                 .foregroundStyle(future ? Palette.muted : Palette.ink)
             ring(d.state)
@@ -189,6 +189,8 @@ struct JournalWidgetFace: View {
                 .scaledFont(14).foregroundStyle(Palette.muted)
         }
         .accessibilityElement(children: .combine)
+        // Without "Doplnit" the whole card opens the journal.
+        .accessibilityAddTraits(open > 0 ? [] : .isButton)
     }
 
     @ViewBuilder private var button: some View {

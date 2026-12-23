@@ -9,14 +9,17 @@ struct StepHourBars: View {
     let hourly: [Double]
     var from = 6
     var height: CGFloat = 46
+    /// The hours in full colour, as on the Steps page; nil: the busiest one.
+    var strong: Set<Int>? = nil
 
     var body: some View {
-        let shown = Array(hourly.dropFirst(from)), most = shown.max() ?? 0, best = shown.firstIndex(of: most)
+        let shown = Array(hourly.dropFirst(from)), most = shown.max() ?? 0
+        let strong = strong ?? Set(hourly.firstIndex(of: most).map { [$0] } ?? [])
         HStack(alignment: .bottom, spacing: 0) {
             ForEach(shown.indices, id: \.self) { i in
                 let value = shown[i]
                 Capsule()
-                    .fill(value > 0 ? Palette.Data.good.opacity(i == best ? 1 : 0.35) : Palette.track)
+                    .fill(value > 0 ? Palette.Data.good.opacity(strong.contains(from + i) ? 1 : 0.35) : Palette.track)
                     .frame(maxWidth: 9)
                     .frame(height: value > 0 && most > 0 ? 5 + (height - 5) * value / most : 4)
                     .padding(.horizontal, 1)

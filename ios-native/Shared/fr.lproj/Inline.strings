@@ -332,3 +332,8 @@
 "group fresh" = "groupe frais";
 "groups fresh" = "groupes frais";
 "The line is your sleep need." = "La ligne est ton besoin de sommeil.";
+"Your cycle didn’t load." = "Ton cycle n’a pas pu être chargé.";
+"We compare mornings after days with and without each habit. Each group needs at least 5 days." = "Nous comparons les matins après des jours avec et sans chaque habitude. Chaque groupe demande au moins 5 jours.";
+"%@ eaten so far" = "%@ mangées jusqu’ici";
+"%@ of %@ counted" = "%@ sur %@ comptées";
+"Outside your usual range: %@" = "Hors de ta plage habituelle : %@";

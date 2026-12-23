@@ -391,15 +391,27 @@ struct JournalDayEditor: View {
             }
             .padding(.leading, 12).padding(.trailing, 10)
             .frame(minHeight: 64)
-            if item.isYesNo, item.answer == 1, item.follow?.isEmpty == false, item.fromData != true {
-                JournalFollowUps(item: item) { extra in Task { await saveExtra(item, extra) } }
-                    .padding(.leading, 64).padding(.trailing, 12).padding(.bottom, 12)
-            }
+            followUps(item)
+        }
+    }
+
+    /// How long and when, after the user's own Yes.
+    @ViewBuilder private func followUps(_ item: JournalItem) -> some View {
+        if item.isYesNo, item.answer == 1, item.follow?.isEmpty == false, item.fromData != true {
+            JournalFollowUps(item: item) { extra in Task { await saveExtra(item, extra) } }
+                .padding(.leading, 64).padding(.trailing, 12).padding(.bottom, 12)
         }
     }
 
     /// A habit the day's data can fill in; what they haven't yet is asked here too.
     private func dataRow(_ item: JournalItem) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            dataAnswer(item)
+            followUps(item)
+        }
+    }
+
+    private func dataAnswer(_ item: JournalItem) -> some View {
         HStack(spacing: 12) {
             JournalPicture(item: item)
             name(item, value: item.isAnswered ? JournalLists.dataValue(item) : L10n.pick("Doplní se samo", "Fills in by itself"), strong: false)

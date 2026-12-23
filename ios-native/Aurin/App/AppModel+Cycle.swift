@@ -60,6 +60,9 @@ extension AppModel {
         let response = try await api.saveCycleDay(body)
         cycle = response
         keepCycleMonth(response)
+        // A day logged from another month's page shows at once.
+        let month = String(date.prefix(7))
+        if month != response.month, cycleMonths[month] != nil { await loadCycleMonths([month]) }
         await afterCycleChange()
     }
 
@@ -71,8 +74,9 @@ extension AppModel {
     }
 
     private func afterCycleChange() async {
-        // What was logged moves the forecast in the other months too.
-        await loadCycleMonths(cycleMonths.keys.filter { $0 != cycle?.month }.sorted())
+        // What was logged moves the forecast in the other months too; the log doesn't wait for them.
+        let others = cycleMonths.keys.filter { $0 != cycle?.month }.sorted()
+        if !others.isEmpty { scope.task { [weak self] in await self?.loadCycleMonths(others) } }
         await refresh()
         if health != nil { await refreshHealth() }
     }

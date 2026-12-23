@@ -249,9 +249,6 @@ extension AppModel {
         WeekTarget.keep("")
         weekBehind = false
         cycle = nil
-        cycleMonths = [:]
-        nightDetails = [:]
-        patterns = nil
         cycleHealthSynced = false
         cycleConsentAsk = false
         cycleConsentAsked = false
@@ -344,6 +341,10 @@ extension AppModel {
         musclesAt = nil
         pastStrain = [:]
         weekRecalc = nil
+        cycleMonths = [:]
+        nightDetails = [:]
+        patterns = nil
+        patternsDay = nil
     }
 
     /// The gym's day on this phone belongs to the account: the kept proposal,

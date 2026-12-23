@@ -94,6 +94,7 @@ struct TodayFoodCard: View {
 /// (concept point 8). Without hours, the week's bars as before.
 struct TodayStepsCard: View {
     let steps: TodaySnapshot.Steps
+    var strong: Set<Int>? = nil
 
     var body: some View {
         Card {
@@ -104,7 +105,7 @@ struct TodayStepsCard: View {
             }
             if let hourly = steps.hourly, hourly.count == 24 {
                 VStack(spacing: 5) {
-                    StepHourBars(hourly: hourly, from: 0, height: 64)
+                    StepHourBars(hourly: hourly, from: 0, height: 64, strong: strong)
                     HStack(spacing: 0) {
                         ForEach([0, 6, 12, 18], id: \.self) { hour in
                             Text(verbatim: ClockText.format(minutes: hour * 60)).frame(maxWidth: .infinity, alignment: .leading)

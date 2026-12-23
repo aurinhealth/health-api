@@ -74,6 +74,7 @@ struct FoodWidget: View {
 struct StepsWidget: View {
     let steps: TodaySnapshot.Steps
     var size: WidgetSize = .medium
+    var strong: Set<Int>? = nil
 
     var body: some View {
         Card {
@@ -84,7 +85,7 @@ struct StepsWidget: View {
             } chart: { height in
                 if let hourly = steps.hourly, hourly.count == 24 {
                     // From six in the morning, or from midnight for a night shift.
-                    StepHourBars(hourly: hourly, from: hourly.prefix(6).reduce(0, +) > 500 ? 0 : 6, height: height)
+                    StepHourBars(hourly: hourly, from: hourly.prefix(6).reduce(0, +) > 500 ? 0 : 6, height: height, strong: strong)
                 } else {
                     weekChart(height: height)
                 }

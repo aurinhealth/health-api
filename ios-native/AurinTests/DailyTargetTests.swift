@@ -29,7 +29,7 @@ final class DailyTargetTests: XCTestCase {
         let parts = DailyTarget.parts(food.targetParts, week: 0)
         XCTAssertEqual(parts.map(\.kind), [.base, .done, .planned])
         XCTAssertEqual(parts.map(\.kcal).reduce(0, +), try XCTUnwrap(food.target))
-        XCTAssertEqual(plain(parts[1].note), "42 min, 520 kcal burned")
+        XCTAssertEqual(plain(parts[1].note), "42 min, 200 of 520 kcal counted")
         XCTAssertEqual(plain(parts[2].note), "Planned, 45 min")
         XCTAssertEqual(DailyTarget.parts(food.targetParts, week: -120).last?.kcal, -120)
         // A goal set by hand has no breakdown.

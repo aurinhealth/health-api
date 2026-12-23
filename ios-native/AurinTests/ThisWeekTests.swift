@@ -21,6 +21,8 @@ final class ThisWeekTests: XCTestCase {
     private func training(_ sessions: [WeekSession]) -> TrainingSnapshot {
         var training = DemoData.training
         training.sessions = sessions
+        training.thisWeek = TrainingSnapshot.ThisWeek(done: sessions.filter { $0.status == "done" }.count, planned: sessions.filter { $0.status == "planned" }.count,
+                                                      doneLoad: 0, plannedLoad: 0)
         return training
     }
 
@@ -55,6 +57,11 @@ final class ThisWeekTests: XCTestCase {
                                       session("m", "run", "2026-10-07", 60, "missed"), session("o", "run", "2026-10-06", 60, "planned")]))
         XCTAssertEqual(week.days.flatMap(\.parts).map(\.id), ["h"])
         XCTAssertEqual(week.doneMinutes, 90)
+        // Also by its name alone.
+        var named = session("n", "walk", "2026-10-06", 80, type: "Walk")
+        named = WeekSession(id: named.id, kind: named.kind, status: named.status, date: named.date, time: nil, title: "Ranní túra", sport: named.sport,
+                            type: named.type, minutes: named.minutes, tss: nil, activityId: nil, eventId: nil)
+        XCTAssertEqual(ThisWeek(training([named])).doneMinutes, 80)
         XCTAssertNil(week.aheadText)
         XCTAssertEqual(ThisWeek(training([])).note, "No workouts yet")
         XCTAssertTrue(ThisWeek(training([])).isEmpty)
