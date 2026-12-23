@@ -481,7 +481,7 @@ test('language dialog links only to published translations of this page',async()
 const STAGING='https://staging.aurin.health';
 const newHome=async path=>worker.fetch(new Request(STAGING+path),{},{waitUntil(){}});
 
-test('the new homepage is on staging only, tells one day in order and loads only files that exist',async()=>{
+test('the new homepage is on staging only, has its chapters in order and loads only files that exist',async()=>{
   for(const path of ['/','/cs/']){
     const live=await (await worker.fetch(new Request('https://aurin.health'+path),{},{waitUntil(){}})).text();
     assert.doesNotMatch(live,/site\/home\//,'aurin.health keeps today’s overview');
@@ -491,21 +491,21 @@ test('the new homepage is on staging only, tells one day in order and loads only
     assert.ok(html.includes('<html lang="'+lang+'"'));
     assert.doesNotMatch(html,/["(]\/site\/app\//,'its own pictures, so today’s page keeps its own');
     const ids=[...html.matchAll(/<section(?: class="[^"]*")? id="([a-z]+)"/g)].map(m=>m[1]);
-    assert.deepEqual(ids,['today','ridge','week','run','food','muscles','coach','training','health','alarm','horizon','devices','privacy','faq','end']);
+    assert.deepEqual(ids,['today','week','muscles','coach','training','health','food','age','devices','privacy','faq','get']);
     // Every link inside the page has its target.
     for(const [,id] of html.matchAll(/href="(?:\/cs)?\/?#([a-z]+)"/g))assert.ok(html.includes('id="'+id+'"'),'#'+id);
     const files=new Set([...html.matchAll(/["(]\/site\/([^"?)]+)/g)].map(m=>m[1]));
-    for(const name of ['home.css','home.js'])for(const [,file] of readFileSync(new URL('../public/site/home/'+name,import.meta.url),'utf8').matchAll(/\/site\/([\w./-]+\.\w+)/g))files.add(file);
+    for(const name of ['home.css','home.js','still.css'])for(const [,file] of readFileSync(new URL('../public/site/home/'+name,import.meta.url),'utf8').matchAll(/\/site\/([\w./-]+\.\w+)/g))files.add(file);
     for(const file of files)assert.ok(existsSync(new URL('../public/site/'+file,import.meta.url)),file);
-    // The phones show the app in the page's language, in both looks.
+    // The phones show the app in the page's language.
     const shots=[...files].filter(f=>f.startsWith('home/app/'));
-    assert.ok(shots.length>=30,'screens: '+shots.length);
+    assert.ok(shots.length>=14,'screens: '+shots.length);
     for(const shot of shots)assert.equal(shot.startsWith('home/app/cs/'),lang==='cs',shot);
     assert.doesNotMatch(html,/undefined|\[object/);
     assert.doesNotMatch(html.replace(/<style[\s\S]*?<\/style>/g,''),/·/);
     assert.doesNotMatch(html,/unlimited|neomezen|waitlist|TestFlight|[$€]\s?\d|\d\s?Kč/i);
   }
-  for(let i=0;i<72;i++)assert.ok(existsSync(new URL(`../public/site/home/muscles/f${String(i).padStart(2,'0')}.webp`,import.meta.url)),'frame '+i);
+  for(const day of ['f','fri','sat'])for(let i=0;i<72;i++)assert.ok(existsSync(new URL(`../public/site/home/muscles/${day}${String(i).padStart(2,'0')}.webp`,import.meta.url)),day+i);
 });
 
 test('the new homepage allows only its own script and offers the other language and the App Store',async()=>{
@@ -527,37 +527,28 @@ test('the new homepage allows only its own script and offers the other language 
 });
 
 test('the new homepage tells the sample day of the app',async()=>{
-  const demo=readFileSync(new URL('../ios-native/Aurin/Data/DemoData.swift',import.meta.url),'utf8');
-  const today=JSON.parse(demo.replaceAll('\r','').match(/json = """\n([\s\S]*?)\n    """/)[1]);
-  const km=demo.match(/"minutes": 42,.*?"distanceKm": ([0-9.]+)/)[1];
-  const slept=`${Math.floor(today.sleep.minutes/60)}&nbsp;h ${today.sleep.minutes%60}&nbsp;min`;
-  for(const [path,distance] of [['/',km],['/cs/',km.replace('.',',')]]){
-    const html=await (await newHome(path)).text();
-    assert.ok(html.includes(slept),slept);
-    assert.ok(html.includes('<span>'+distance+'</span> <em>km</em>'),distance);
-    assert.match(html,new RegExp((path==='/'?'readiness is ':'Připravenost je ')+today.readiness.score+'\\b'));
-  }
-});
-
-test('the numbers beside the phone on a computer add up and match the app’s sample day',async()=>{
   const {homeCopy}=await import('../src/site-home-copy.js');
   const demo=readFileSync(new URL('../ios-native/Aurin/Data/DemoData.swift',import.meta.url),'utf8');
   const today=JSON.parse(demo.replaceAll('\r','').match(/json = """\n([\s\S]*?)\n    """/)[1]);
+  const [,run,km]=demo.match(/"minutes": (42),.*?"distanceKm": ([0-9.]+)/);
   const minutes=text=>+(text.match(/(\d+) h/)?.[1]||0)*60+ +(text.match(/(\d+) min/)?.[1]||0);
   const number=text=>+text.replace(/&nbsp;|[^\d]/g,'');
-  for(const {desk,food,gym} of [homeCopy.en,homeCopy.cs]){
-    assert.equal(minutes(desk.today[0][1]),today.sleep.minutes);
-    assert.equal(minutes(desk.sleep[2][1]),+demo.match(/"inBedMinutes": (\d+)/)[1]);
-    assert.equal(desk.stages.reduce((sum,[,time])=>sum+minutes(time),0),today.sleep.minutes);
-    const workouts=desk.week.flatMap(([,...list])=>list);
-    for(const [,name,time,length] of workouts)assert.equal(minutes(time),length,name);
-    assert.equal(workouts.length,8);
-    // Monday to Wednesday and this morning's run.
-    assert.match(desk.done,/4 (?:of|z) 8/);
-    const target=number(food.sum[4]);
-    assert.equal(food.sum.slice(1,4).reduce((sum,[,kcal])=>sum+number(kcal),0),target);
-    assert.equal(desk.food.reduce((sum,[,kcal])=>sum+number(kcal),0),target);
-    assert.equal(desk.gym.length,number(gym.facts[0]));
-    assert.equal(desk.gym.reduce((sum,[,sets])=>sum+ +sets[0],0),number(gym.facts[1]));
+  // The time of day in minutes, both as 10:10 PM and 22:10.
+  const clock=text=>{const [,h,m,half]=text.match(/(\d+):(\d+) ?(AM|PM)?/);return (half?h%12+(half==='PM'?12:0):+h)*60+ +m;};
+  for(const lang of ['en','cs']){
+    const t=homeCopy[lang],slept=`${Math.floor(today.sleep.minutes/60)} h ${today.sleep.minutes%60} min`;
+    assert.equal(+t.readiness[1],today.readiness.score);
+    assert.ok(t.phones.today.includes(slept)&&t.phones.sleep.includes(slept),slept);
+    // The parts of sleep without Awake are the whole night's sleep.
+    assert.equal(t.sleep.stages.slice(1).reduce((sum,[,time])=>sum+minutes(time),0),today.sleep.minutes);
+    // The chart runs from falling asleep to getting up: all four stages together.
+    assert.equal((clock(t.sleep.to)-clock(t.sleep.from)+1440)%1440,t.sleep.stages.reduce((sum,[,time])=>sum+minutes(time),0));
+    assert.ok(t.week.run[1].startsWith(lang==='cs'?km.replace('.',','):km));
+    assert.equal(t.week.run[2],run);
+    assert.equal(t.food.parts.reduce((sum,[,kcal])=>sum+number(kcal),0),number(t.food.sum));
+    // Bedtime leaves the time in bed the text asks for; home.js counts with the same.
+    const [,hours,rest]=t.sleep.need.replaceAll('&nbsp;',' ').match(/ (9) h (\d+) min/),inBed=hours*60+ +rest;
+    assert.equal((clock(t.sleep.alarm[1])-clock(t.sleep.bed[1])+1440)%1440,inBed);
+    assert.ok(readFileSync(new URL('../public/site/home/home.js',import.meta.url),'utf8').includes('+alarm.value-'+inBed));
   }
 });
