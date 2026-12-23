@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { recoveryWeek, weekLoadsBefore } from "../src/week-planner.js";
-import { holdWeek, weekProposal } from "../src/adaptive-week.js";
+import { holdWeek, recentlyIll, weekProposal, withHeld } from "../src/adaptive-week.js";
 import { holdProposal, planChoice, planTrend, planUndo, proposalView } from "../src/training-plans.js";
 
 const shift = (d, n) => new Date(Date.parse(d + "T12:00:00Z") + n * 86400000).toISOString().slice(0, 10);
@@ -39,7 +39,7 @@ test("running grows by a tenth at most", () => {
   assert.ok(hold.targets.items.reduce((n, x) => n + x.minutes, 0) <= 121);
 });
 
-const plan = { templateId: "ride-ftp", sport: "ride", startDate: shift(monday, -7) }, offer = { from: 180, to: 255, goal: 260, minutes: 60 };
+const plan = { templateId: "ride-ftp", sport: "ride", startDate: shift(monday, -7) }, offer = { from: 180, to: 255, goal: 260, minutes: 60, sessions: { [monday + "|ride|0"]: 90 } };
 
 test("the plan offers it on Monday: Apply holds for this week, Keep asks no sooner than in three weeks", () => {
   const next = planTrend(plan, monday, { hold: offer }), view = proposalView(next.proposal, plan, monday);
@@ -47,7 +47,7 @@ test("the plan offers it on Monday: Apply holds for this week, Keep asks no soon
   assert.equal(view.headline, "Udržet kondici?");
   assert.match(view.text, /69 %.*60 min/);
   const applied = planChoice(next, next.proposal, "ok", { today: monday });
-  assert.deepEqual(applied.holds, [monday]);
+  assert.deepEqual(applied.holds, { [monday]: offer.sessions });
   assert.equal(planUndo(applied).holds ?? null, null);
   const kept = planChoice(next, next.proposal, "keep", { today: monday });
   assert.equal(kept.holds, undefined);
@@ -70,4 +70,23 @@ test("a paused state is named in words", () => {
   const text = status => weekProposal({ prefs: { days: [["ride"], [], [], [], [], [], []], availability: free }, start: monday, today: monday, state: { status } }).warnings.at(-1).text;
   for (const s of ["sick", "injured", "on_break"]) assert.doesNotMatch(text(s), new RegExp(s));
   assert.match(text("sick"), /nemoc/);
+});
+
+test("the lengths taken on Monday last the whole week; the athlete's own changes and the key session stay", () => {
+  const week = [item(1, "quality", 60), item(3, "endurance", 45), item(5, "long", 75)], { sessions } = holdWeek(targets(week), prefs), at = (list, d) => list.items.find(x => x.date === shift(monday, d)).minutes;
+  // Friday: the rest of the week worked out again, with most of the load done.
+  const friday = withHeld(targets([item(5, "long", 70)], { committed: 200 }), sessions, prefs);
+  assert.equal(at(friday, 5), 90);
+  assert.equal(at(withHeld(targets(week), sessions, prefs, { [shift(monday, 3)]: { minutes: 45 } }), 3), 45);
+  assert.equal(at(withHeld(targets([item(3, "quality", 60)]), sessions, prefs), 3), 60, "a key session moved onto that day");
+  assert.equal(at(withHeld(targets(week), sessions, { ...prefs, availability: free.map(() => ({ minutes: 80 })) }), 3), 80, "less time now");
+});
+
+test("no offer over a proposal still waiting, nor right after an illness; planned sessions take their time", () => {
+  assert.equal(holdProposal({ ...plan, proposal: { type: "return" } }, monday, offer), null);
+  assert.equal(recentlyIll({ recoveredAt: shift(monday, -1) }, monday), true);
+  assert.equal(recentlyIll({ recoveredAt: shift(monday, -20) }, monday), false);
+  const swim = [{ date: shift(monday, 3), daily: { training: { planned: [{ type: "Swim", durationHours: .75 }], completed: [] } } }];
+  const hold = holdWeek(targets([item(1, "quality", 60), item(3, "endurance", 45), item(5, "long", 75)]), prefs, swim);
+  assert.ok(hold.targets.items[1].minutes <= 75);
 });

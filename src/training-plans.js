@@ -1564,9 +1564,9 @@ const TREND = ["lighter", "harder", "back", "race", "hold"];
 // (Petr 2026-12-23). Kept as it is, it asks again in three weeks at the soonest.
 export function holdProposal(plan, monday, hold = null) {
   const pw = hold ? planWeek(plan, monday) : null;
-  if (!pw || plan.pauseFrom || EASY_PHASES.includes(pw.spec.phase) || pw.spec.light || pw.spec.returning || pw.spec.race || pw.pulled || plan.holds?.includes(monday)) return null;
+  if (!pw || plan.proposal || plan.pauseFrom || EASY_PHASES.includes(pw.spec.phase) || pw.spec.light || pw.spec.returning || pw.spec.race || pw.pulled || plan.holds?.[monday]) return null;
   if (plan.holdKept && daysBetween(plan.holdKept, monday) < 21) return null;
-  return { type: "hold", weekStart: monday, minutes: hold.minutes, share: Math.round(hold.from / hold.goal * 100), keeps: hold.to >= hold.goal * .95 };
+  return { type: "hold", weekStart: monday, minutes: hold.minutes, sessions: hold.sessions, share: Math.round(hold.from / hold.goal * 100), keeps: hold.to >= hold.goal * .95 };
 }
 export function planTrend(plan, monday, data = {}) {
   // Last week's proposal not answered is gone: this Monday looks again.
@@ -1663,7 +1663,7 @@ export function planChoice(plan, proposal, choice, { today, date = null } = {}) 
     Object.assign(out, { ...(swap ? { templateId: swap, startDate: shorterStart(plan, proposal.to), firstDay: null, pulled: null, stepUp: null } : {}),
       ...restart(plan, proposal.to), raceKm: proposal.to, target: null, raceAsked: { km: proposal.to, at: proposal.weekStart, once: true } });
   } else if (proposal.type === "hold" && choice === "ok") {
-    out.holds = [...(plan.holds || []).filter(d => d >= shift(proposal.weekStart, -28)), proposal.weekStart];
+    out.holds = { [proposal.weekStart]: proposal.sessions };
   } else if (proposal.type === "back" && choice === "ok") {
     out.stepUp = null;
   }

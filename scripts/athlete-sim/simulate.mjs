@@ -3,7 +3,7 @@
 // (entrypoint.js coach/week and workouts/generate, strength-gateway.js, index.js analysis/daily), without the network.
 import { createD1 } from "../../tests/helpers/d1.mjs";
 import legacy from "../../src/index.js";
-import { weekProposal, holdWeek, RESTED_TSB } from "../../src/adaptive-week.js";
+import { weekProposal, holdWeek, recentlyIll, RESTED_TSB } from "../../src/adaptive-week.js";
 import { NOVICE_CTL, hardLegSets, weeklyRideCap, weeklyRunCap, planRoleOptions, recoveryWeek, weekLoadsBefore, hrvWeekTrendDown } from "../../src/week-planner.js";
 import { getTemplate, holdProposal, planStart, planDays, planWeek, planQuality, planLoad, planSports, applyPlan, planPause, planChoice, planWorkoutsFit, planSessionFor, gymPhaseFor, systemOf, levelShift, planEase, raceProposal } from "../../src/training-plans.js";
 import { buildCyclingCoachV2 } from "../../src/cycling-coach-v2.js";
@@ -141,7 +141,7 @@ export async function simulate(a, { weeks = 12, calories = true, start: first = 
         : { plan: null, pw: null, roles: a.who.includes("+") ? { mainSport: a.who.split("+") } : FOCUS[main] || main === "gym" ? { mainSport: main } : {}, load: null, apply: t => t };
       const p = weekProposal({ prefs, start, today, week: { days: history.filter(d => d.date >= shift(start, -7)) }, fitness: { wellness: a.data ? wellness : [] }, health: {}, state, focus: athleteFocus(profile, today), history: history.slice(-84), plan: { ...planFor, beginner: { run: levels.run === "beginner", swim: levels.swim === "beginner" } } });
       // Monday: the plan offers a week that keeps the fitness, the athlete takes it (planTrendCheck).
-      if (plan && !plan.pauseFrom && today === start && !plan.holds?.includes(start) && ctl - atl >= RESTED_TSB) {
+      if (plan && !plan.pauseFrom && today === start && !plan.holds?.[start] && !recentlyIll(state, start) && ctl - atl >= RESTED_TSB) {
         const hold = holdProposal(plan, start, holdWeek(p.targets, p.prefs));
         if (hold) { plan = planChoice(plan, hold, "ok", { today }); holds.push({ date: start, minutes: hold.minutes, share: hold.share }); return propose(today); }
       }

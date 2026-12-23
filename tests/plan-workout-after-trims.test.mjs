@@ -20,7 +20,7 @@ test("a plan session cut to 75 min gets the plan's workout of that length", () =
 test("the week targets pick the workouts after all cuts", () => {
   const src = readFileSync(new URL("../src/entrypoint.js", import.meta.url), "utf8");
   assert.match(src, /const capped=capWeekTargets\(capRideLength\(capRunVolume\(/);
-  assert.match(src, /const out=planWorkoutsFit\([^\n]*holdWeek\(capped,prefs\)\?\.targets\|\|capped:capped\)/);
+  assert.match(src, /const out=planWorkoutsFit\(withHeld\(capped,/);
 });
 
 test("a ride made shorter indoors, or by a few minutes, also gets a workout of its length", () => {

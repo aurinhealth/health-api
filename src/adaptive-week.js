@@ -199,10 +199,13 @@ export const indoorCut = (sport, minutes, outside) => (sport === 'run' ? L('Běh
 // no room for at least a tenth more. The key sessions, the swims and lengths chosen by hand stay.
 // Rested: the form is fresh or neutral, not only above zero (a week that holds the fitness ends just under it).
 export const RESTED_TSB = -5;
+// Days off for an illness freshen the form too: no longer week in the two weeks after one.
+export const recentlyIll = (state, day) => Boolean(state?.recoveredAt) && shift(String(state.recoveredAt).slice(0, 10), 14) > day;
 const HOLD_BELOW = .9, HOLD_GAIN = .1, HOLD_ROLES = ['endurance', 'long'];
 // What the library's rides really give of the week's estimate (scripts/simulate-athletes.mjs, 100 athletes, 12 weeks); runs and swims match it.
 const RIDE_GIVES = { recovery: .8, endurance: .82, long: .9, quality: .78 };
-export function holdWeek(targets, prefs) {
+export const holdKey = x => x.date + '|' + x.sport + '|' + (x.slot || 0);
+export function holdWeek(targets, prefs, days = []) {
   const goal = Number(targets?.base) || 0;
   if (targets?.status !== 'ok' || targets.recovery || targets.rampHold || goal < NOVICE_CTL * 7) return null;
   const items = targets.items.map(x => ({ ...x })), real = x => (Number(x.tss) || 0) * (x.sport === 'ride' ? RIDE_GIVES[x.role] || 1 : 1), sum = list => list.reduce((n, x) => n + real(x), 0), from = Math.round((targets.committed || 0) + sum(items));
@@ -213,12 +216,12 @@ export function holdWeek(targets, prefs) {
   const longest = sport => Math.max(0, ...items.filter(x => x.sport === sport && x.role === 'long').map(x => x.minutes));
   const limitOf = x => {
     if (x.chosenMinutes || x.brick || x.maxMinutes != null || !['ride', 'run'].includes(x.sport) || !HOLD_ROLES.includes(x.role) || ['quality', 'test'].includes(x.plan?.kind)) return 0;
-    const free = availabilityOn(prefs, x.date).minutes, others = items.filter(y => y !== x && y.date === x.date).reduce((n, y) => n + y.minutes, 0);
+    const free = availabilityOn(prefs, x.date).minutes, others = items.filter(y => y !== x && y.date === x.date).reduce((n, y) => n + y.minutes, 0) + sessionsOn(days.find(d => d.date === x.date)).reduce((n, a) => n + (Number(a.durationHours) || 0) * 60, 0);
     const single = (x.sport === 'ride' ? targets.rideCap?.single : cap?.single) || Infinity, inside = x.environment === 'indoor' ? INDOOR_LIMITS[x.sport].max : Infinity;
     // An easy session stays an easy day: at most two hours, and never longer than the week's long one.
     return Math.min(free == null ? Infinity : free - others, single, inside, x.role === 'long' ? 300 : Math.min(120, longest(x.sport) || 120));
   };
-  const load = new Map(items.map(x => [x, x.tss / x.minutes])), gives = new Map(items.map(x => [x, real(x) / x.minutes])), start = new Map(items.map(x => [x, x.minutes]));
+  const gives = new Map(items.map(x => [x, real(x) / x.minutes])), start = new Map(items.map(x => [x, x.minutes]));
   let total = from, added = 0;
   while (total < goal) {
     // The one stretched least so far goes first, so no session carries it all.
@@ -228,11 +231,20 @@ export function holdWeek(targets, prefs) {
     if (x.sport === 'run') runRoom -= 5;
   }
   if (total - from < from * HOLD_GAIN) return null;
-  return { from, to: Math.round(total), goal, minutes: added, targets: { ...targets, held: true, items: items.map(x => {
-    if (x.minutes === start.get(x)) return x;
-    const { outdoorMinutes, planMinutes: _planMinutes, ...rest } = x, was = outdoorMinutes ? indoorCut(x.sport, start.get(x), outdoorMinutes) : null, cut = outdoorMinutes > x.minutes ? indoorCut(x.sport, x.minutes, outdoorMinutes) : '';
-    return { ...rest, tss: Math.round(x.minutes * load.get(x)), ...(cut ? { outdoorMinutes } : {}), ...(was && x.reason ? { reason: x.reason.replace(was, cut).trim() } : {}) };
-  }) } };
+  const sessions = Object.fromEntries(items.filter(x => x.minutes > start.get(x)).map(x => [holdKey(x), x.minutes]));
+  return { from, to: Math.round(total), goal, minutes: added, sessions, targets: withHeld(targets, sessions, prefs) };
+}
+// The week with the lengths the athlete took on Monday (`sessions`: { "date|sport|slot": minutes },
+// holdWeek), the same every day of the week. A length changed since by hand stays, and so does a key session.
+export function withHeld(targets, sessions, prefs, edits = null) {
+  if (!sessions || targets?.recovery || !targets?.items) return targets;
+  return { ...targets, items: targets.items.map(x => {
+    const free = availabilityOn(prefs, x.date).minutes, others = targets.items.filter(y => y !== x && y.date === x.date).reduce((n, y) => n + y.minutes, 0);
+    const minutes = Math.min(Number(sessions[holdKey(x)]) || 0, free == null ? Infinity : free - others);
+    if (!(minutes > x.minutes) || x.chosenMinutes || Number(edits?.[x.date]?.minutes) > 0 || edits?.[x.date]?.easy || !HOLD_ROLES.includes(x.role) || ['quality', 'test', 'race'].includes(x.plan?.kind)) return x;
+    const { outdoorMinutes, planMinutes: _planMinutes, ...rest } = x, was = outdoorMinutes ? indoorCut(x.sport, x.minutes, outdoorMinutes) : null, cut = outdoorMinutes > minutes ? indoorCut(x.sport, minutes, outdoorMinutes) : '';
+    return { ...rest, minutes, tss: Math.round(x.tss * minutes / x.minutes), ...(cut ? { outdoorMinutes } : {}), ...(was && x.reason ? { reason: x.reason.replace(was, cut).trim() } : {}) };
+  }) };
 }
 const weekdayOf = date => (new Date(date + 'T12:00:00Z').getUTCDay() + 6) % 7;
 // Without fitness data: the open chips as long as the sport's usual session in
@@ -492,10 +504,13 @@ export function weekProposal({ prefs, start, today, week = {}, fitness = {}, sta
   targets = capWeekTargets(capRideLength(targets, weeklyRideCap(history || week.days || [], start, { ctl, today })), proposedPrefs, existing, weather);
   // Rested, with time to spare, yet too light to keep the fitness: without a plan this proposal is the offer itself,
   // a plan asks first on Monday (training-plans.js "hold") and its answer holds here too.
-  const rested = tsb != null && tsb >= RESTED_TSB && readiness === 'green', holding = (plan?.plan ? plan.plan.holds?.includes(start) : rested && !backWeek && !afterLongIllness) ? holdWeek(targets, proposedPrefs) : null;
-  if (holding) {
-    targets = holding.targets;
-    if (!plan?.plan) warnings.push({ text: L('Tělo je odpočaté, proto je týden o ', 'Your body is rested, so the week is ') + holding.minutes + L(' min delší. Takhle si kondici udržíš.', ' min longer. This keeps your fitness.') });
+  if (plan?.plan) targets = withHeld(targets, plan.plan.holds?.[start], proposedPrefs, plan.plan.edits);
+  else if (tsb != null && tsb >= RESTED_TSB && readiness === 'green' && !recentlyIll(state, start)) {
+    const holding = holdWeek(targets, proposedPrefs, existing);
+    if (holding) {
+      targets = holding.targets;
+      warnings.push({ text: L('Tělo je odpočaté, proto je týden o ', 'Your body is rested, so the week is ') + holding.minutes + L(' min delší. Takhle si kondici udržíš.', ' min longer. This keeps your fitness.') });
+    }
   }
   // A plan's own sessions follow too (a ride plan's long ride on an easy day, a triathlon plan's key
   // sessions): no key session in a back week, no long one on an easy day back, and a
