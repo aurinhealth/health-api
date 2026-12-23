@@ -833,7 +833,6 @@ struct MinimizedGymBar: View {
         return (state.exercise + ", " + state.setLabel, state.load)
     }
 
-    @ViewBuilder
     /// The exercise and its set. Not the seconds: the bar ticks and VoiceOver would read them over and over.
     private func spoken(resting: Bool) -> String {
         let words = lines(resting: resting)
@@ -843,6 +842,7 @@ struct MinimizedGymBar: View {
         return parts.joined(separator: ", ")
     }
 
+    @ViewBuilder
     private func clock(resting: Bool, at now: Date) -> some View {
         if resting, let end = gym.restEnd {
             Text(verbatim: Self.clock(Int(end.timeIntervalSince(now).rounded(.up))))
