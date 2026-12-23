@@ -68,6 +68,31 @@ final class APIClientStatusTests: XCTestCase {
             XCTAssertTrue(Outbox.isNoConnection(error))
         }
     }
+
+    /// "Ask the coach something" in the first days ticks with an answer, from the
+    /// AI or from the data, not with a question the server refused.
+    func testFirstDaysCoachRowTicksOnlyWithAnAnswer() async throws {
+        FirstDays.start()
+        defer { FirstDays.forget() }
+        var ticked: Bool { UserDefaults.standard.bool(forKey: FirstDays.coachKey) }
+
+        StubServer.answer = .status(402, body: #"{"message":"Aurin Pro"}"#)
+        do { for try await _ in api.askCoach("Ahoj", chatId: nil, view: "today") {}; XCTFail("no error") } catch {}
+        XCTAssertFalse(ticked, "refused")
+
+        StubServer.answer = .status(200, body: #"{"status":"failed","message":"Try again."}"#)
+        _ = try await api.dataAnswer(intent: "weight", range: nil, chatId: nil, ghost: false)
+        XCTAssertFalse(ticked, "the data did not load")
+
+        StubServer.answer = .status(200, body: #"{"card":{"intent":"weight","value":"82.5 kg","sentence":"Today."}}"#)
+        _ = try await api.dataAnswer(intent: "weight", range: nil, chatId: nil, ghost: false)
+        XCTAssertTrue(ticked, "answered from the data")
+
+        FirstDays.start()
+        StubServer.answer = .status(200, body: #"{"answer":"Ahoj"}"#)
+        for try await _ in api.askCoach("Ahoj", chatId: nil, view: "today") {}
+        XCTAssertTrue(ticked, "answered by the coach")
+    }
 }
 
 private final class Flag: @unchecked Sendable {
