@@ -327,13 +327,14 @@ export function planWeekRoles(days = [], { readiness = "green", quality = null, 
     const lost = qualityDays.filter(i => i < from);
     for (const i of lost) delete role[i];
     const kept = qualityDays.filter(i => i >= from);
-    for (const i of mine) if (kept.length < qualityDays.length && !role[i] && kept.every(q => apart(q, i) >= 2)) { kept.push(i); role[i] = "quality"; }
+    const refill = list => { for (const i of mine) if (list.length < qualityDays.length && !role[i] && list.every(q => apart(q, i) >= 2)) { list.push(i); role[i] = "quality"; } };
+    refill(kept);
     kept.sort((a, b) => a - b);
     const rest = kept.slice(1), other = mine.filter(i => rest.every(q => apart(q, i) >= 2));
     testDay = kept.find(roomForAll) ?? other.find(i => i !== long && roomForAll(i)) ?? kept.find(roomOn) ?? other.filter(roomOn).sort((a, b) => Number(a === long) - Number(b === long) || a - b)[0] ?? null;
     if (!kept.includes(testDay)) {
       if (kept.length) delete role[kept[0]];
-      if (testDay != null) role[testDay] = "quality";
+      if (testDay != null) { role[testDay] = "quality"; if (from) refill([...rest, testDay]); }
     }
   }
   for (const i of endurance) if (!role[i]) role[i] = ["quality", "long"].includes(role[before(i)]) || match(i) || match(i - 1) ? "recovery" : "endurance";

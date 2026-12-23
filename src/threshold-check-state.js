@@ -91,14 +91,20 @@ export async function thresholdCheckState(env,ctx,today){
     if(!pw?.spec.q[0]?.test)continue;
     const prefs=plans.get(monday),roles=prefs?planWeekRoles(prefs.days,{...await options,...roleTime(prefs,monday)}):[];
     const i=roles.findIndex(d=>d.items.some(x=>x.sport===active.sport&&x.role==='quality'&&(!x.test||x.test.on)));
-    // On the day the athlete moved it to; a check already scheduled on the old day follows.
+    // On the day the athlete moved it to. A check the plan made (result.planDate; the athlete's own has none) follows
+    // each later move, to today too, and goes when the test is skipped.
     const planned=i>=0?shiftDate(monday,i):null,testDate=planned&&planMovedDate(live,planned),c=checks[active.sport];
-    const follows=c?.status==='scheduled'&&c.testDate===planned&&testDate!==planned;
-    if(!testDate||testDate<=today||testDate>shiftDate(today,10))continue;
+    const byPlan=['scheduled','dismissed'].includes(c?.status)&&c.result?.planDate&&mondayOfDate(c.result.planDate)===monday,follows=byPlan&&c.testDate!==testDate;
+    if(planned&&!testDate&&byPlan&&c.status==='scheduled'){
+      await saveCheck(env.DB,active.sport,{...c,status:'dismissed',testDate:null});
+      checks[active.sport]={...c,status:'dismissed',testDate:null,updatedAt:today};
+    }
+    if(!testDate||testDate<today||testDate===today&&!follows||testDate>shiftDate(today,10))continue;
     if(c&&!follows&&(['scheduled','measured'].includes(c.status)||String(c.updatedAt||'').slice(0,10)>=shiftDate(testDate,-14)))continue;
     const testId=testFor(active.sport,Number(thresholds.ftp)>0);
-    await saveCheck(env.DB,active.sport,{status:'scheduled',testId,testDate,estimate:estimates[active.sport]});
-    checks[active.sport]={sport:active.sport,status:'scheduled',testId,testDate,estimate:estimates[active.sport]};
+    const check={status:'scheduled',testId,testDate,estimate:estimates[active.sport],result:{planDate:planned}};
+    await saveCheck(env.DB,active.sport,check);
+    checks[active.sport]={sport:active.sport,...check};
   }
   const offers=[],scheduled=[],results=[],manual=[];
   // Swimming has no estimate from the data: a swimmer without a CSS gets the

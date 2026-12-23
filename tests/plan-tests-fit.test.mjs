@@ -7,7 +7,7 @@ import { capRideLength, planRoleOptions, planWeekRoles, saveWeekPlan, weekTarget
 import { generateStrengthPlan } from "../src/strength-generator.js";
 import { capWeekTargets } from "../src/adaptive-week.js";
 import { weekRoleOptions } from "../src/plan-context.js";
-import { getChecks } from "../src/threshold-check.js";
+import { getChecks, saveCheck } from "../src/threshold-check.js";
 import { thresholdCheckState } from "../src/threshold-check-state.js";
 import { createD1 } from "./helpers/d1.mjs";
 import { reviewDay } from "../src/coach-review.js";
@@ -68,6 +68,7 @@ test("a plan started midweek has its test on a day left, the same in the week an
   const three = [[], ["ride"], [], ["ride"], [], [], ["ride"]];
   assert.deepEqual(kinds(week(null, { on: three, firstDay: at(2) })), { 3: "test", 6: "easy" });
   for (const today of [start, at(2)]) assert.deepEqual(kinds(week(null, { firstDay: at(2), today })), { 3: "test", 5: "quality", 6: "easy" }, today);
+  assert.deepEqual(kinds(week([30, 45, 90, 120, 90, 45, 30], { on: [["ride"], ["ride"], ["ride"], ["ride"], [], ["ride"], ["ride"]], firstDay: at(3) })), { 3: "test", 5: "quality", 6: "recovery" });
   for (const today of [start, at(2)]) assert.deepEqual(kinds(week(short, { firstDay: at(2), today })), { 3: "quality", 5: "test", 6: "easy" }, today);
 });
 
@@ -93,10 +94,17 @@ test("the scheduled threshold check is on the plan's test day and follows the at
   await startPlan(db, { templateId: "ride-ftp", startDate: start }, today);
   await thresholdCheckState(env, { waitUntil() {} }, today);
   assert.equal(await saved(), at(5));
-  const active = await activePlan(db, today);
-  await savePlanState(db, { ...active, edits: { [at(5)]: { to: at(6) } } });
-  await thresholdCheckState(env, { waitUntil() {} }, today);
-  assert.equal(await saved(), at(6));
+  const edit = async (edits, day = today) => { await savePlanState(db, { ...await activePlan(db, today), edits }); await thresholdCheckState(env, { waitUntil() {} }, day); return saved(); };
+  assert.equal(await edit({ [at(5)]: { to: at(6) } }), at(6));
+  assert.equal(await edit({ [at(5)]: { to: at(4) } }), at(4), "moved again");
+  assert.equal(await edit({}), at(5), "taken back");
+  assert.equal(await edit({ [at(5)]: { to: at(3) } }, at(3)), at(3), "to today");
+  assert.equal(await edit({ [at(5)]: { skip: true } }), null);
+  assert.equal((await getChecks(db)).ride.status, "dismissed");
+  assert.equal(await edit({}), at(5), "back in the plan");
+  // A day the athlete chose for the test stays.
+  await saveCheck(db, "ride", { status: "scheduled", testId: "test-ride-ftp20", testDate: at(2) });
+  assert.equal(await edit({ [at(5)]: { to: at(6) } }), at(2));
   assert.equal(planMovedDate({ edits: { [at(1)]: { to: at(5) } } }, at(5)), at(1), "swapped by the other one's move");
   assert.equal(planMovedDate({ edits: { [at(1)]: { skip: true } } }, at(1)), null);
 });
