@@ -34,7 +34,7 @@ import {applyEnergyBudget} from './energy-budget.js';
 import { hasWeekChange, withWeekChange, withWeekChanges } from './food-week-change.js';
 import {buildToday,todayUnavailable,todayWorkouts} from './app-today.js';
 import {withIdempotency,requestIdOf,keepAnswer} from './idempotency.js';
-import {buildTraining, weekStart, eventPlan} from './app-training.js';
+import {buildTraining, weekStart, eventPlan, proposalStrain} from './app-training.js';
 import {buildCalendar,walkWindows} from './app-calendar.js';
 import {buildYear,hasHistory,yearRange} from './app-year.js';
 import {buildFound} from './setup-found.js';
@@ -203,6 +203,7 @@ import { DEFAULT_TIME_ZONE, validTimeZone, withTimeZone, storedTimeZone, remembe
 import { readDaysTogether } from "./day-reads.js";
 import { shiftDate, googleHealthFor, weekHealthDate, dashboardProfile, mondayOfDate, dayStartSql, mapLimit, userWeekStart } from "./dashboard-shared.js";
 import { recentCoachProposals, ensureCoachInboxTable } from "./coach-inbox.js";
+import { reopenDraft, showProposal } from "./coach-reopen.js";
 import { chatUndo, lastUndoInChat, chatConfirmation, confirmationOnly, openDraftsOfLastAnswer, confirmInChat, notConfirmedAgain, answerAsks } from "./coach-chat-confirm.js";
 import { recentWorkoutFeedback, reconcileWorkoutLibraryCompletions, matchScheduledActivity, writeIntervalsRpe } from "./library-workouts.js";
 import { planningHistory, triathlonHistory, planForWeek, planTrendCheck, syncedPlans, planSportDates, planSportMinutes, todayPlace, weekForecast, trainingGymPlans, gymSheetLogged, weightKg, gymPlanMinutes } from "./plan-context.js";
@@ -3880,6 +3881,7 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
         onProgress(L('Připravuji náhled tréninku…', 'Preparing the workout preview…'));
         if(gymCards.length>1&&gymCards.includes(a))a.block={gymDays:gymCards.filter(x=>x!==a).map(x=>x.date),weekSessions:gymCards.filter(x=>x!==a&&x.preview?.plan?.rows).map(x=>({date:x.date,rows:x.preview.plan.rows}))};
         a.preview=await workoutPreview(env,ctx,a).catch(error=>{console.error('Workout preview failed',error.message);return null;});
+        if(a.preview)a.preview.strain=proposalStrain(a,a.preview.workout);
         delete a.block;
       }
       // A proposed plan carries what its card shows: the weeks with their time,
@@ -3902,8 +3904,8 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       if(remembers||ghost)await queueDayNote(env.DB,date).catch(error=>console.error('Day note not queued',error.message));
       if(chat.more&&chatId&&chat.firstId&&!ghost)ctx.waitUntil(summarizeChatStart(env,chatId,chat.firstId).catch(error=>console.error('Chat summary failed',error.message)));
       const coachAllowance=await recordCoachMessage(env,chatId,claim).catch(error=>{console.error('Coach message not counted',error.message);return null;});
-      // Proposals from earlier days no longer show up as open.
-      await env.DB.prepare("UPDATE coach_inbox SET status='expired' WHERE user_id=? AND status='draft' AND created_at<? AND draft_json LIKE '%\"coach_action\"%'").bind(env.USER_ID,dayStartSql(date)).run().catch(error=>console.error('Draft expiry failed',error.message));
+      // Proposals from earlier days no longer show up as open, but one opened again for a coming day (coach-reopen.js).
+      await env.DB.prepare("UPDATE coach_inbox SET status='expired' WHERE user_id=? AND status='draft' AND created_at<? AND draft_json LIKE '%\"coach_action\"%' AND NOT (json_extract(draft_json,'$.reopened') IS 1 AND json_extract(draft_json,'$.action.date')>=?)").bind(env.USER_ID,dayStartSql(date),date).run().catch(error=>console.error('Draft expiry failed',error.message));
       // A workout card keeps the context its quick changes check (coach-quick-change.js).
       const quick=actions.some(a=>a.type==='workout')?quickSnapshot(coachCtx,date):null;
       // Each proposal points to the answer it came with (messageId), so a reopened chat shows it there.
@@ -4072,7 +4074,9 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
   if(url.pathname==='/app/api/activity/undo'&&request.method==='POST'){
     if(!session.signedIn)return Response.json({message:L('Přihlas se do dashboardu.', 'Sign in to the app.')},{status:401});
     if(request.headers.get('Origin')!==url.origin)return Response.json({message:L('Neplatný původ požadavku.', 'Invalid request origin.')},{status:403});
-    try{const body=await request.json().catch(()=>({}));const r=await undoActivityChange(env,body.token);await foodUndoGoogle(env,ctx,r);await bumpCacheVersion(env.DB);return Response.json(r,{headers:{'Cache-Control':'no-store'}});}
+    try{const body=await request.json().catch(()=>({}));const r=await undoActivityChange(env,body.token);await foodUndoGoogle(env,ctx,r);
+      r.reopened=await reopenUndone(env,r);
+      await bumpCacheVersion(env.DB);return Response.json(r,{headers:{'Cache-Control':'no-store'}});}
     catch(error){return Response.json({message:error.message},{status:error.status||400})}
   }
   if(url.pathname==='/app/api/assistant/action'&&request.method==='POST'){
@@ -4083,6 +4087,10 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       const row=await env.DB.prepare('SELECT * FROM coach_inbox WHERE user_id=? AND id=?').bind(env.USER_ID,Number(body.draftId)).first();
       if(!row)throw new Error(L('Návrh neexistuje.', 'The proposal doesn\'t exist.'));
       const draft=parseRenamed(row.draft_json);if(draft.kind!=='coach_action')throw new Error(L('Neplatný návrh.', 'Invalid proposal.'));
+      // "Ukázat návrh" after "Teď ne" (coach-reopen.js).
+      if(body.decision==='reopen')return Response.json(await showProposal(env.DB,row,draft,localToday()),{headers:{'Cache-Control':'no-store'}});
+      // Never "ok" for a confirm that plans nothing: only a confirmed one is already done.
+      if(body.decision==='confirm'&&['rejected','expired'].includes(row.status))throw new Error(L('Tenhle návrh už neplatí. Požádej o nový.', 'This proposal is no longer valid. Ask for a new one.'));
       if(row.status!=='draft'&&(row.status!=='applying'||body.decision==='adjust'))return Response.json({status:'ok',message:L('Návrh už byl vyřízen.', 'The proposal has already been handled.')});
       // Kratší, Delší, Lehčí, Těžší, Jiný den and Zpět: the card changes by rules,
       // without the AI and without counting as a message.
@@ -4192,11 +4200,14 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
             if(!preview.draftId)throw new Error(L('Gym plán se nepodařilo připravit. Požádej o nový návrh.', 'The gym plan couldn\'t be prepared. Ask for a new proposal.'));
             // Another focus (Chat v1): the new plan takes the place of the one the card was made against.
             const oldEvent=a.replace&&chatV1On(env)?await gymEventOn(env.DB,a.date).catch(()=>null):null;
+            // A gym on a day without any plan: Vrátit takes it off again. A cancelled plan underneath is not kept, so such a day gets no Vrátit.
+            const empty=!a.replace&&chatV1On(env)?await readGymPlan(env.DB,a.date,{includeCancelled:true}).then(async p=>!p.stored&&!p.cancelled?{event:await gymEventOn(env.DB,a.date)}:null).catch(()=>null):null;
             const confirmUrl=new URL('https://internal/app/api/gym/confirm'),saved=await handleDashboardApi(new Request(confirmUrl,{method:'POST',headers:{Origin:confirmUrl.origin,'Content-Type':'application/json'},body:JSON.stringify({draftId:preview.draftId,...(a.replace?{replaceSource:a.replace.source}:{})})}),env,ctx,confirmUrl,{signedIn:true});
             const savedBody=await saved.json().catch(()=>({}));if(!saved.ok)throw new Error(savedBody.message||L('Gym plán se nepodařilo uložit.', 'The gym plan couldn\'t be saved.'));
             result={...savedBody,preview};
             // The plan of the other focus can go back ("Vrátit"), its calendar event too.
             if(a.replace&&oldEvent)Object.assign(result,await gymUndo(env,draft,a.replace.source,(await readGymPlan(env.DB,a.date)).values,row.id,{event:JSON.parse(oldEvent.event_json)}));
+            else if(empty)Object.assign(result,await gymUndo(env,draft,null,(await readGymPlan(env.DB,a.date)).values,row.id,{added:true,...(empty.event?{event:JSON.parse(empty.event.event_json)}:{})}));
           }else{
             if(!preview.workout?.id)throw new Error(L('Trénink se nepodařilo připravit. Požádej o nový návrh.', 'The workout couldn\'t be prepared. Ask for a new proposal.'));
             result={...await scheduleWorkoutInIntervals(env,env.DB,{workoutId:preview.workout.id,date:a.date,confirm:true,environment:preview.environment||preview.workout.environment||'outdoor'}),preview};
@@ -5313,10 +5324,15 @@ async function pickDetails(env,ctx,ranked,date,gymPlan,{ai=true,aiBudgetMs=null}
 // went back is said even when another part could not (activity-chat-edits.js).
 // A food back from a coach card goes to Google Health again (routes-food.js).
 async function foodUndoGoogle(env,ctx,r){if(r?.foodId!=null&&ctx)await queueFoodGoogleSafely(env,ctx,r.foodId);}
+// The undone workout is a proposal again, so its card can be confirmed once more (coach-reopen.js).
+async function reopenUndone(env,r){
+  if(!r?.draftId||!['gym_plan','planned'].includes(r.kind))return false;
+  return reopenDraft(env.DB,r.draftId,'confirmed',localToday()).catch(error=>{console.error('Proposal not reopened',error.message);return false;});
+}
 async function undoTokens(env,last,ctx=null){
   const done=[],failed=[];
   const keys=[],settings=[];
-  for(const token of last.tokens||[last.token])await undoActivityChange(env,token).then(async r=>{done.push(r?.proposal||last.proposal);if(r?.activityKey)keys.push(r.activityKey);
+  for(const token of last.tokens||[last.token])await undoActivityChange(env,token).then(async r=>{done.push(r?.proposal||last.proposal);if(r?.activityKey)keys.push(r.activityKey);await reopenUndone(env,r);
     // A phone setting (units, language, a notification) the app puts back itself, as after the card's Vrátit (audit K10).
     if(r?.kind==='app_setting'||r?.kind==='notify_off')settings.push({type:r.kind,draftId:r.draftId??null,...(r.setting?{setting:r.setting}:{}),...(r.notifyKind?{notifyKind:r.notifyKind}:{})});
     await foodUndoGoogle(env,ctx,r);},error=>failed.push(error.message));
@@ -5347,6 +5363,7 @@ async function adjustCoachDraft(env,ctx,row,draft,body){
     if(next.sport==='gym'&&!next.trim&&['easier','harder'].includes(chip))next.preview=await scaledGymPreview(env,a.preview,next.loadStep-(a.loadStep||0));
     else{
       next.preview=await workoutPreview(env,ctx,next);
+      next.preview.strain=proposalStrain(next,next.preview.workout);
       if(next.sport==='gym'&&!next.trim&&next.loadStep)next.preview=await scaledGymPreview(env,next.preview,next.loadStep);
       if(!previewFollows(chip,a,next))throw new Error(chip==='harder'?L('Těžší trénink pro tenhle den generátor nepřipravil.', 'The generator didn\'t prepare a harder session for this day.'):L('Lehčí trénink se nepodařilo připravit.', 'Could not prepare an easier session.'));
     }
