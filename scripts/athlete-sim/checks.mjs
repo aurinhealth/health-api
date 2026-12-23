@@ -1,5 +1,7 @@
 // What a coach would call nonsense, looked for in every simulated week. Each rule returns findings
 // { rule, athlete, date, detail }; the thresholds are deliberately wide, so a hit is worth reading.
+import { intervalStart } from "../../src/week-planner.js";
+
 const by = (list, key) => list.reduce((m, x) => ((m[key(x)] ||= []).push(x), m), {});
 const sum = (list, f) => list.reduce((n, x) => n + (f(x) || 0), 0);
 export const MUSCLES = ["chest", "back", "quads", "hamstrings", "glutes", "shoulders", "side_delts", "biceps", "triceps", "calves", "core"];
@@ -13,7 +15,7 @@ export const RULES = {
   detraining: "Fitness (CTL) down by 15 % or more over the twelve weeks without a break or illness",
   stagnation: "The week in weeks 10 to 12 no longer than in weeks 1 to 3 (10 % at most), time to spare",
   hard_row: "Three or more hard endurance days in a row",
-  beginner_hard: "Intervals for a beginner without a plan",
+  beginner_hard: "Intervals for a beginner before three weeks with two sessions of the sport",
   run_jump: "Weekly running up by more than 30 % and 30 min over the best of the four weeks before",
   long_run_jump: "One run longer by more than 15 % and 10 min than any in the 30 days before",
   recovery_not_lighter: "A recovery week not at least 10 % lighter than the week before",
@@ -52,6 +54,9 @@ export function check(sim) {
   const { athlete: a, days, weeks, errors } = sim, out = [], hit = (rule, date, detail) => out.push({ rule, athlete: a.id, date, detail });
   const flat = days.flatMap(d => d.sessions.map(s => ({ ...s, date: d.date, day: d }))), endurance = flat.filter(s => s.sport !== "gym"), gym = flat.filter(s => s.sport === "gym");
   const shift = (d, n) => new Date(Date.parse(d + "T12:00:00Z") + n * 86400000).toISOString().slice(0, 10);
+  const monday = d => shift(d, -((new Date(d + "T12:00:00Z").getUTCDay() + 6) % 7));
+  const datesOf = sport => [...sim.before.filter(d => d.sports?.includes(sport)).map(d => d.date), ...days.filter(d => d.sessions.some(s => s.sport === sport && s.done)).map(d => d.date)];
+  const noviceEarly = s => !intervalStart(datesOf(s.sport), monday(s.date)).ready;
   for (const e of errors) hit("error", e.date, `${e.where}: ${e.message}`);
   for (const d of days) {
     const total = sum(d.sessions, s => s.minutes);
@@ -63,7 +68,7 @@ export function check(sim) {
     if (!s.minutes) hit("empty_day", s.date, `${s.sport} ${s.role} ${s.chip} min has no workout`);
     if (s.role === "long" && s.hard && !/long|mp|progressive/.test(s.family || "")) hit("long_hard", s.date, `${s.sport} long ${s.chip} min came as ${s.name}`);
     if (s.planKind === "quality" && !s.hard && s.zone === "green") hit("key_softened", s.date, `${s.sport} plan quality ${s.chip} min came as ${s.name}`);
-    if (a.level === "beginner" && !a.plan && s.hard) hit("beginner_hard", s.date, `${s.sport} ${s.name}`);
+    if (a.level === "beginner" && s.sport !== "gym" && s.hard && s.role !== "race" && noviceEarly(s)) hit("beginner_hard", s.date, `${s.sport} ${s.name}`);
   }
   let row = 0;
   for (const d of days) { const h = d.sessions.filter(s => s.sport !== "gym" && s.hard && s.done); row = h.length ? row + 1 : 0; if (row === 3) hit("hard_row", d.date, h.map(s => s.sport + " " + s.name).join()); }

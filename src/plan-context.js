@@ -5,9 +5,10 @@ import { localDateTime } from "./user-time.js";
 import { gymTypes } from "./activity-type.js";
 import { unpairedGymDays } from "./manual-pairs.js";
 import { activityFromRow, dedupeActivities } from "./coach-reflection.js";
-import { getCapabilities } from "./workout-library.js";
+import { getCapabilities, ownLevel } from "./workout-library.js";
 import { athleteThresholds } from "./intervals-athlete.js";
 import { latestStoredWeight } from "./athlete-weight.js";
+import { trainingSetup } from "./onboarding.js";
 import { getWeekPlan, planWeekRoles, roleTime, planRoleOptions } from "./week-planner.js";
 import { availabilityOn } from "./training-availability.js";
 import { getAthleteState } from "./athlete-state.js";
@@ -42,7 +43,9 @@ export async function planForWeek(env,ctx,start){
     plan=(await reviewPlan(env.DB,plan,thisMonday,{keyDates,doneDates:await planSportDates(env,plan,last,thisMonday,{completedOnly:true}).catch(()=>[])}).catch(()=>({plan}))).plan;
   }
   const pw=plan&&!plan.pauseFrom?planWeek(plan,start):null;
-  if(!pw)return {plan:null,pw:null,roles:await weekRoleOptions(env,ctx,null,null),load:null,apply:t=>t};
+  // The sports the athlete is new to by level (week-planner.js noviceIn), once per data version.
+  const beginner=await cached(env,ctx,'beginner-sports',()=>trainingSetup(env.DB).then(t=>({run:ownLevel(t,'run')==='beginner',swim:ownLevel(t,'swim')==='beginner'}))).catch(()=>({}));
+  if(!pw)return {beginner,plan:null,pw:null,roles:await weekRoleOptions(env,ctx,null,null),load:null,apply:t=>t};
   // A triathlon plan: the capabilities of each of its sports.
   const tri=plan.sport==='triathlon',capabilitiesOf=()=>tri?Promise.all(planSports(plan).map(s=>getCapabilities(env.DB,s).catch(()=>({})))).then(list=>Object.fromEntries(planSports(plan).map((s,i)=>[s,list[i]]))):getCapabilities(env.DB,plan.sport).catch(()=>({}));
   const [thresholds,capabilities,weight,prefs]=await Promise.all([cached(env,ctx,'thresholds',()=>athleteThresholds(env)).catch(()=>({})),capabilitiesOf(),plan.sport==='ride'||tri?latestStoredWeight(env.DB).catch(()=>null):null,
@@ -51,8 +54,8 @@ export async function planForWeek(env,ctx,start){
   const options={thresholdPace:thresholds.runThresholdPace,hasPower:Number(thresholds.ftp)>0,shifts:capabilities,ftp:Number(thresholds.ftp)||null,weight:weightKg(weight),swimCss:thresholds.swimCss||null,...(prefs?{freeOn:date=>availabilityOn(prefs,date).minutes}:{})};
   // The same week of the plan as it was made, for what changed and why (planChanges).
   const base=planOriginal(plan),opw=planWeek(base,start);
-  return {plan,pw,thresholdPace:options.thresholdPace||null,ftp:options.ftp,weight:options.weight,roles:await weekRoleOptions(env,ctx,plan,pw),load:planLoad(pw),apply:t=>applyPlan(t,plan,start,options),
-    original:opw?{roles:planRoleOptions(base,planQuality(opw),planSports(base)),load:planLoad(opw),apply:t=>applyPlan(t,base,start,options)}:null};
+  return {beginner,plan,pw,thresholdPace:options.thresholdPace||null,ftp:options.ftp,weight:options.weight,roles:await weekRoleOptions(env,ctx,plan,pw),load:planLoad(pw),apply:(t,extra)=>applyPlan(t,plan,start,{...options,...extra}),
+    original:opw?{roles:planRoleOptions(base,planQuality(opw),planSports(base)),load:planLoad(opw),apply:(t,extra)=>applyPlan(t,base,start,{...options,...extra})}:null};
 }
 // The options planWeekRoles takes for a week (week-planner.js), the same for
 // every caller: a plan's week sets its quality days and its sport as the main

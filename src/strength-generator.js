@@ -8,6 +8,7 @@ import { assignIntensities } from './gym-intensity.js';
 import { L, isImperial, kgToLb } from './lang.js';
 import { DELOAD, HELD_NAME } from './gym-words.js';
 import { estimateStartingLoad, resolveLoad, progressionDecision, priorMuscleSets, EXERCISE_INTELLIGENCE } from "./strength-intelligence.js";
+import { HARD_LEG_SETS } from "./week-planner.js";
 import { normalizeExerciseName, exerciseAliases } from "./strength-normalization.js";
 import { painAreas } from './pain-words.js';
 import { withoutDisliked } from './exercise-feedback.js';
@@ -2230,6 +2231,11 @@ function buildStrengthPlan(context, options = {}) {
   // 90 minutes are not cut to an hour of 2 sets each (audit 2026-11-06, 6.4).
   const maxSets = Math.min(chosen.lighterDay ? 3 : 4, sessionLength > 0 && sessionLength <= 45 ? 2 : sessionLength > 0 && sessionLength <= 60 ? 3 : 4, experience === 'beginner' ? 3 : 4, goal === 'fitness' ? 3 : 4);
   let warmedUp = false;
+  // Before a key ride or run the big leg muscles get five sets at most in all, under the six hard sets that
+  // spoil it (week-planner.js HARD_LEG_SETS, Petr 2026-12-23); every exercise stays.
+  const BIG_LEGS = new Set(['quads', 'hamstrings', 'glutes']), weekKey = options.focusSource === 'week' && options.focus === 'upper';
+  const keyAhead = chosen.protectedLegs && !explicitLegs && (weekKey || nearRide.protect && !nearRide.past), bigLeg = ex => BIG_LEGS.has(EXERCISES[ex]?.muscle);
+  let legsLeft = keyAhead ? HARD_LEG_SETS - 1 : Infinity, legExercisesLeft = exercises.filter(bigLeg).length;
   for (const exercise of exercises) {
     const muscle=EXERCISES[exercise].muscle;
     // A big session of another sport in the last day (a 2-hour run, a 3-hour
@@ -2239,12 +2245,13 @@ function buildStrengthPlan(context, options = {}) {
     const sport=sportLoad.get(muscle)||0, leg=LEG_MUSCLES.has(muscle);
     const moderated=leg&&(explicitLegs?nearRide.protect:!chosen.protectedLegs&&sport>=1&&sport<1.5);
     const reducedDose=!moderated&&(leg?!explicitLegs&&(chosen.protectedLegs||sport>=1.5):sport>=1);
-    const cap=Math.min(reducedDose?Math.min(2,maxSets):moderated?Math.min(3,maxSets):maxSets,planPhase?.sets||4,coachSets.get(exercise)>=1?coachSets.get(exercise):4);
+    const cap=Math.min(reducedDose?Math.min(2,maxSets):moderated?Math.min(3,maxSets):maxSets,planPhase?.sets||4,coachSets.get(exercise)>=1?coachSets.get(exercise):4,bigLeg(exercise)?Math.max(1,legsLeft-(--legExercisesLeft)):4);
     // Legs next to hard endurance days keep their weight and its progression,
     // only with fewer sets (audit 2026-11-06, 6.2); other muscles go lighter.
     const work = workRows(exercise, historyMap, (reducedDose||moderated)&&!leg?factor*.9:factor, chosen.protectedLegs&&!explicitLegs, muscleLoad, volumeModifier, cap, athleteSex(context, options), context.date, firstSession, planPhase?.reps||null, goal, experience, context?.trainingSetup?.dumbbellWeights, afterBreak, parseFloat(String(planPhase?.rpe ?? '').replace(',', '.')) || null,
       // Fast lifting only on a day that would also allow jumps: no deload, spared or tired legs, lighter day or poor recovery.
       deload || chosen.protectedLegs || chosen.lighterDay || tiredLegs || recoveryScore < 55 ? '' : mainSport);
+    if (bigLeg(exercise)) legsLeft -= work.rows.length;
     // The third gym day in a row: about 30 % fewer sets, never under two.
     if (chosen.lighterDay && work.rows.length > 2) { work.rows.splice(Math.max(2, Math.round(work.rows.length * 0.7))); work.sets = work.rows.length; }
     const earlier = earlierLoad.get(exercise);

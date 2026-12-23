@@ -3,6 +3,7 @@ import { personalBaseline } from "./recovery-model.js";
 import { normalizeAvailability, ensureWeekOverrides, weekStartOf, validDay } from './training-availability.js';
 import {trainingHistory,starterPlan,experienceChoices} from './training-history.js';
 import { weekFree, withCalendarFree, ensureCalendarFree } from './calendar-free.js';
+import { strengthSetOptions } from './gym-set-options.js';
 import { MAX_MINUTES } from './workout-model.js';
 import { isOtherSport, typeName } from './activity-type.js';
 import { otherSportKind } from './strength-balance.js';
@@ -314,6 +315,13 @@ export function planWeekRoles(days = [], { readiness = "green", quality = null, 
     }
   }
   for (const i of endurance) if (!role[i]) role[i] = ["quality", "long"].includes(role[before(i)]) || match(i) || match(i - 1) ? "recovery" : "endurance";
+  // Legs stay fresh for ride/run intervals and long sessions, the day before too (not swim, which loads shoulders).
+  const legDay = i => (days[(i + 7) % 7] || []).some(s => s === "ride" || s === "run"), keyLegs = i => ["quality", "long"].includes(role[(i + 7) % 7]) && legDay(i);
+  const hardSoon = i => keyLegs(i) || keyLegs(i + 1) || matchNear(i) || practice(i) || practice(i + 1) || matches >= 2;
+  // Heavy legs go on an easy day after a key session, not in the two days before one (Petr 2026-12-23):
+  // heavy sets take about 48 h to recover. When no gym day has that room, one still gets them, the best placed.
+  const heavy = [0, 1, 2, 3, 4, 5, 6].filter(i => has(i, "gym") && !hardSoon(i));
+  const roomy = heavy.filter(i => !keyLegs(i + 2)), full = new Set(roomy.length ? roomy : heavy.sort((a, b) => Number(keyLegs(b - 1)) - Number(keyLegs(a - 1)) || a - b).slice(0, 1));
   return Array.from({ length: 7 }, (_, i) => {
     const items = [];
     const sports = sportsOf(i);
@@ -324,10 +332,7 @@ export function planWeekRoles(days = [], { readiness = "green", quality = null, 
       items.push({ sport, slot: slot(sport), role: r, label: ROLE_LABELS[r], share: shareOf(r, supporting(sport)), focus: ROLE_FOCUS[r] });
     });
     for (const _ of (days[i] || []).filter(s => s === "gym")) {
-      // Legs stay fresh for ride/run intervals and long sessions, the day before too (not swim, which loads shoulders).
-      const legDay = idx => (days[idx] || []).some(s => s === "ride" || s === "run");
-      const hardSoon = (["quality", "long"].includes(role[i]) && legDay(i)) || (["quality", "long"].includes(role[(i + 1) % 7]) && legDay((i + 1) % 7)) || matchNear(i) || practice(i) || practice(i + 1) || matches >= 2;
-      const r = hardSoon ? "gym_upper" : "gym_full";
+      const r = full.has(i) ? "gym_full" : "gym_upper";
       items.push({ sport: "gym", slot: slot("gym"), role: r, label: ROLE_LABELS[r], share: SHARE[r], focus: null });
     }
     return { weekday: i, items };
@@ -375,6 +380,11 @@ export function roleFor(prefs, date, sport, options = {}) {
 // load rules would make every week a recovery week, the gym's too (training
 // review 2026-12-18, point 13). A falling HRV still counts: it is the body, not the load.
 export const NOVICE_CTL = 15;
+// Hard leg sets: work sets of the big leg exercises, not calves or hips, and not one rated 6 or less.
+export const HARD_LEG_SETS = 6;
+const HARD_LEGS = /squat|dřep|drep|leg press|leg extension|leg curl|hip thrust|deadlift|mrtv|pendulum|lunge|výpad|vypad|step.?up|good morning/i;
+// One side of a one-sided exercise (gym-sides.js, a row for L and one for P) is half a set.
+export const hardLegSets = sets => Math.round((sets || []).filter(x => HARD_LEGS.test(String(x?.exercise || x?.name || "")) && !(Number(x?.rpe) > 0 && Number(x.rpe) <= 6)).reduce((n, x) => n + (strengthSetOptions(x).side ? .5 : 1), 0));
 export function recoveryWeek({ base, weekLoads = [], hrvDown = false }) {
   const loads = (weekLoads || []).map(Number).filter(Number.isFinite);
   if (hrvDown) return { recovery: true, reason: "hrv_trend" };
@@ -568,6 +578,30 @@ export function rideCapOf(rides = [], from, { ctl = null, today = null } = {}) {
   return { longest, single, novice };
 }
 export const weeklyRideCap = (history = [], weekStart, options = {}) => rideCapOf((history || []).flatMap(d => (d.daily?.training?.completed || []).filter(isRideActivity).map(a => ({ day: d.date, minutes: (Number(a.durationHours) || 0) * 60 }))), weekStart, options);
+// When a beginner's intervals start, one rule for the week and the day (Petr 2026-12-23): after three weeks with
+// at least two sessions of the sport, one weaker week among the last four allowed. `days`: the dates of the
+// sport's sessions. { ready, from }: from is the Monday they can start at the earliest.
+export function intervalStart(days = [], monday, today = null) {
+  const now = today && today < monday ? mondayOfWeek(today) : monday, set = [...new Set(days)];
+  const weeks = [1, 2, 3, 4].filter(k => set.filter(d => d >= dayShift(now, -7 * k) && d < dayShift(now, -7 * (k - 1))).length >= 2).length;
+  const from = dayShift(now, 7 * Math.max(0, 3 - weeks));
+  return { ready: from <= monday, from };
+}
+// Is the athlete new to the sport and still without intervals in the week of `monday`? null, or { from }.
+// Riding and running: fitness under 15 or unknown; running and swimming: the level Beginner (Profile), since a
+// fit cyclist is new to running and swimming is a skill; a swimmer also with fewer than 4 swims in 4 weeks.
+export function noviceIn(sport, { ctl = null, beginner = false, days = [], monday, today = null } = {}) {
+  const start = intervalStart(days, monday, today);
+  if (start.ready) return null;
+  const now = today && today < monday ? mondayOfWeek(today) : monday, few = new Set(days.filter(d => d < now && d >= dayShift(now, -28))).size < 4;
+  const fresh = sport === "swim" ? beginner || few : (sport === "run" && beginner) || !(Number(ctl) >= NOVICE_CTL);
+  return fresh ? { from: start.from } : null;
+}
+// The week's novice sports: { ride: { from }, … }. `history`: days with their done activities, `beginner`: { run, swim }.
+export function noviceSports(history = [], monday, { ctl = null, beginner = {}, today = null } = {}) {
+  const dates = re => (history || []).filter(d => (d.daily?.training?.completed || []).some(a => re.test(String(a?.type || a?.sport || "")))).map(d => d.date), RE = { ride: /ride|cycl|bike|biking/i, run: /run/i, swim: /swim/i };
+  return Object.fromEntries(Object.entries(RE).map(([s, re]) => [s, noviceIn(s, { ctl, beginner: Boolean(beginner?.[s]), days: dates(re), monday, today })]).filter(([, v]) => v));
+}
 export function capRideLength(targets, rideCap) {
   if (!rideCap || !targets?.items) return targets;
   return { ...targets, items: targets.items.map(x => x.sport !== "ride" || x.role === "race" || x.minutes <= rideCap.single ? x : { ...x, minutes: rideCap.single, tss: Math.round((Number(x.tss) || 0) * rideCap.single / x.minutes), capped: true, cappedFrom: x.cappedFrom ?? x.minutes }), rideCap };

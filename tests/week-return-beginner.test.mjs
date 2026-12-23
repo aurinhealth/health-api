@@ -66,7 +66,7 @@ test("a plan's own sessions follow too: no key session for a beginner, no long r
   const tri = planned("tri-sprint", "triathlon");
   const novice = weekProposal({ prefs: tri.prefs, start: tri.start, today: tri.start, fitness: fit(tri.start, 10), state: { status: "active" }, focus: { sport: "triathlon" }, triathlon: { year: null, levels: {} }, plan: tri.wrap });
   assert.ok(novice.items.length > 0);
-  assert.ok(novice.items.every(x => !["quality", "test"].includes(x.plan?.kind) && x.role !== "quality"), JSON.stringify(novice.items.map(x => [x.role, x.plan?.kind])));
+  assert.ok(novice.items.every(x => x.plan?.family === "swim-technique" || !["quality", "test"].includes(x.plan?.kind) && x.role !== "quality"), JSON.stringify(novice.items.map(x => [x.role, x.plan?.kind])));
   const back = { status: "active", sickFrom: shift(tri.start, -12), recoveredAt: shift(tri.start, -1) };
   const ill = weekProposal({ prefs: tri.prefs, start: tri.start, today: tri.start, fitness: fit(tri.start, 50), state: back, focus: { sport: "triathlon" }, triathlon: { year: null, levels: {} }, plan: tri.wrap });
   const easy = ill.items.filter(x => x.date <= shift(tri.start, 2) && !x.brick && x.sport !== "gym");

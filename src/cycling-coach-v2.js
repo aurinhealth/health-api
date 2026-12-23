@@ -2,7 +2,7 @@ import { classifyPlannedWorkout } from "./planned-workout.js";
 import { returnDay, FIRST_DAY_MINUTES, EASY_DAY_MINUTES } from "./illness-return.js";
 import { trainingStatus } from './training-status.js';
 import { intensityClass, isHardSession, isHardKind } from './session-intensity.js';
-import { recoveryWeek as recoveryWeek_, rideLimit, rideCapOf, mondayOfWeek, weekLoadsBefore, hrvWeekTrendDown, hrvSourceRows } from './week-planner.js';
+import { recoveryWeek as recoveryWeek_, rideLimit, rideCapOf, mondayOfWeek, noviceIn, HARD_LEG_SETS, hardLegSets, weekLoadsBefore, hrvWeekTrendDown, hrvSourceRows } from './week-planner.js';
 import { localToday, localDateTime, halfDay } from "./user-time.js";
 // "regenerace po posledních trénincích potrvá zhruba do 16. 10. odpoledne": half a
 // day, an estimate, never a clock time (Today audit 15).
@@ -96,6 +96,7 @@ function latestSleepMinutes(health,date){
   const recent=candidates.find(row=>{const age=diffDays(date,row.time);return age!=null&&age>=0&&age<=1});
   return recent?.minutes??null;
 }
+const startDay=d=>L(Number(d.slice(8))+". "+Number(d.slice(5,7))+".",new Date(d+"T12:00:00Z").toLocaleDateString("en-US",{day:"numeric",month:"short",timeZone:"UTC"}));
 function recentLowerGym(gym,date,lookbackDays=2){
   const rows=Array.isArray(gym?.history)?gym.history:[];
   return rows.filter(x=>{
@@ -300,6 +301,9 @@ export function buildCyclingCoachV2({date,daily,week,fitness,health,gym,preferen
   const wellnessSleep=(Array.isArray(fitness?.wellness)?fitness.wellness:[]).filter(r=>{const age=diffDays(signalDate,r.id);return age!=null&&age>=0&&age<=1&&n(r.sleepSecs)>7200;}).sort((a,b)=>String(b.id).localeCompare(String(a.id)))[0];
   // Leg work in the gym does not touch a swim.
   const lowerGym=swim?[]:recentLowerGym(gym,targetDate,2);
+  // Light leg work cancels nothing; from six hard sets in the two days before, the key session gets lighter
+  // (Petr 2026-12-23). In a training plan the athlete decides on the plan's card (training-plans.js planEase).
+  const legsHeavy=hardLegSets(lowerGym)>=HARD_LEG_SETS;
   const todayCompleted=completed.filter(a=>isoDate(a.date)===targetDate);
   const hard7=completed.filter(hardOf).length;
   const tss7=completed.reduce((s,a)=>s+n(a.tss,0),0);
@@ -366,7 +370,7 @@ export function buildCyclingCoachV2({date,daily,week,fitness,health,gym,preferen
   if(ramp!=null&&ramp>8)readinessReasons.push(L("rychlý růst tréninkové zátěže","training load rising fast"));
   if(hard7>=3)readinessReasons.push(W.hard3);
   else if(hard7===2)readinessReasons.push(W.hard2);
-  if(lowerGym.length)readinessReasons.push(L("nedávná lower-body silová zátěž","recent lower-body strength work"));
+  if(legsHeavy)readinessReasons.push(L("nedávná lower-body silová zátěž","recent lower-body strength work"));
   if(todayCompleted.length)readinessReasons.push(W.today);
   // Sick from the Journal (morning-checkin.js readinessCheckin), unless the
   // request brings its own number. The morning question's answer never acts
@@ -390,7 +394,12 @@ export function buildCyclingCoachV2({date,daily,week,fitness,health,gym,preferen
   // or by Auto without the lift from other sports) is new to running.
   // `experience`: capabilitiesWithLevel (workout-library.js); none = as before.
   const beginner=experience==="beginner";
-  const novice=swim?completedAll.length<4||beginner:run&&beginner?true:ctl!=null?ctl<15:completedAll.length<4;
+  // Three weeks with at least two sessions of the sport end it (week-planner.js noviceIn), the same rule as in the week.
+  const noviceRule=Array.isArray(returns?.sportDays?.[sport])?noviceIn(sport,{ctl,beginner,days:returns.sportDays[sport],monday:mondayOfWeek(targetDate),today:now}):undefined;
+  const novice=noviceRule!==undefined?Boolean(noviceRule):swim?completedAll.length<4||beginner:run&&beginner?true:ctl!=null?ctl<15:completedAll.length<4;
+  // Past the first weeks the intervals stay a step easier while the fitness is still low.
+  const starting=novice||(swim||run?beginner:false)||(ctl!=null&&ctl<15);
+  const noviceWhy=W.novice+(noviceRule?.from?L(" Intervaly začnou nejdřív "," Intervals start on ")+startDay(noviceRule.from)+L(", po třech týdnech s aspoň dvěma tréninky."," at the earliest, after three weeks with at least two sessions."):"");
 
   const plannedToday=planned.find(a=>isoDate(a.date)===targetDate)||daily?.training?.planned?.find(isSport)||null;
   const plannedInfo=plannedToday?classifyPlannedWorkout(plannedToday,sport):null;
@@ -508,7 +517,7 @@ export function buildCyclingCoachV2({date,daily,week,fitness,health,gym,preferen
       rationale.push(lastRide==null?W.none:W.off(lastRide));
     } else if(novice){
       kind="endurance";
-      rationale.push(W.novice);
+      rationale.push(noviceWhy);
     } else if(otherRecent||hardAll7>=3){
       kind="endurance";
       rationale.push(otherRecent
@@ -565,7 +574,9 @@ export function buildCyclingCoachV2({date,daily,week,fitness,health,gym,preferen
   // A hard ride or run the athlete asks for in the chat waits only for the
   // rides, runs and walks still recovering, not for the gym's muscles.
   const cardioRecovering=(recoveryTime?.causes||[]).some(c=>["ride","run","walk"].includes(c.kind)&&c.readyAt&&localDateTime(c.readyAt)>targetDate+"T18:00");
-  const waitsForRecovery=notRecovered&&(!chatAsked||cardioRecovering);
+  // Recovering from the gym alone: only heavy legs hold a key session, and in a plan the athlete decides (planEase).
+  const sessionCauses=(recoveryTime?.causes||[]).filter(c=>!["sleep","hrv","restingHR"].includes(c.kind)),gymOnly=sessionCauses.length>0&&sessionCauses.every(c=>c.kind==="gym"),gymHolds=!gymOnly||(legsHeavy&&!goal?.plan);
+  const waitsForRecovery=notRecovered&&(cardioRecovering||(!chatAsked&&gymHolds));
   // No ride in the data at all with a known fitness says nothing about a break.
   const offBreak=lastRide!=null&&lastRide>=7;
   if(["race","openers"].includes(kind)){
@@ -623,7 +634,7 @@ export function buildCyclingCoachV2({date,daily,week,fitness,health,gym,preferen
     // (morning-checkin.js journalSickReturn), a recommendation like R6.
     if(sickReturn&&!insisted&&(quality()||kind==="long_endurance")){kind="endurance";adaptations.push(L(sickReturn.day+". den z "+sickReturn.of+" po nemoci: lehce (doporučení, jde změnit na těžší)","day "+sickReturn.day+" of "+sickReturn.of+" after being sick: easy (a suggestion, you can ask for harder)"));}
     if(quality()&&!insisted){
-      const why=novice?W.novice:offBreak?W.off(lastRide):breakWeek?(breakGap>=28?L("po pauze delší než 4 týdny: intenzita až po 3 trénincích a týdnu","back after more than 4 weeks off: intensity after 3 sessions and a week"):L("po pauze delší než 2 týdny: intenzita až po 2 trénincích","back after more than 2 weeks off: intensity after 2 sessions")):lastHard!=null&&lastHard<2?W.recent:waitsForRecovery?recoveryWhy(halfDay(recoveryTime.readyAt)):otherRecent?L("tvrdý trénink druhého sportu byl před méně než 48 h","a hard session of the other sport was less than 48 h ago"):hard7>=2||hardAll7>=3?L("dodržen limit kvalitních dnů","quality-day limit respected"):lowerGym.length?W.gym:recoveryWeek&&!plannedInfo?.system?L("regenerační týden: bez intenzity","recovery week: no intensity"):null;
+      const why=novice?noviceWhy:offBreak?W.off(lastRide):breakWeek?(breakGap>=28?L("po pauze delší než 4 týdny: intenzita až po 3 trénincích a týdnu","back after more than 4 weeks off: intensity after 3 sessions and a week"):L("po pauze delší než 2 týdny: intenzita až po 2 trénincích","back after more than 2 weeks off: intensity after 2 sessions")):lastHard!=null&&lastHard<2?W.recent:waitsForRecovery?recoveryWhy(halfDay(recoveryTime.readyAt)):otherRecent?L("tvrdý trénink druhého sportu byl před méně než 48 h","a hard session of the other sport was less than 48 h ago"):hard7>=2||hardAll7>=3?L("dodržen limit kvalitních dnů","quality-day limit respected"):legsHeavy&&!goal?.plan?W.gym:recoveryWeek&&!plannedInfo?.system?L("regenerační týden: bez intenzity","recovery week: no intensity"):null;
       if(why){kind=recoveryWeek&&!plannedInfo?.system&&!novice&&!offBreak&&requestedMinutes<=75?"recovery":"endurance";adaptations.push(why);}
     }
     // The first day back and the rest of the first week alike: no long
@@ -721,7 +732,7 @@ export function buildCyclingCoachV2({date,daily,week,fitness,health,gym,preferen
   const capabilityLevel=n(capability?.level,3);
   const progressionOffset=(awaitingNight||noBodyData)&&readiness==="green"?0:readiness==="green"?.45:readiness==="yellow"?-.25:-1;
   const rampPenalty=ramp!=null&&ramp>8?-.5:0;
-  const targetDifficulty=Math.round(clamp(capabilityLevel+progressionOffset+(phase==="build"?.2:phase==="recovery"?-.6:phase==="taper"?-.5:0)+rampPenalty-(returning||novice?1:0),1,10)*10)/10;
+  const targetDifficulty=Math.round(clamp(capabilityLevel+progressionOffset+(phase==="build"?.2:phase==="recovery"?-.6:phase==="taper"?-.5:0)+rampPenalty-(returning||starting?1:0),1,10)*10)/10;
   const progressionAction=readiness==="red"?"deload":targetDifficulty>capabilityLevel+.1?"progress":targetDifficulty<capabilityLevel-.1?"regress":"maintain";
   const alternatives=[];
   if(kind!=="endurance") alternatives.push(workoutTemplate("endurance",Math.min(requestedMinutes,short?60:90),cadence,sport));
