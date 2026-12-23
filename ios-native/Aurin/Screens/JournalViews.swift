@@ -642,13 +642,29 @@ struct JournalFollowUps: View {
     var body: some View {
         VStack(spacing: 10) {
             ForEach(item.follow ?? [], id: \.key) { f in
-                HStack(spacing: 8) {
-                    Text(verbatim: f.label).font(Typo.small).foregroundStyle(Palette.muted)
-                    Spacer(minLength: 8)
-                    if f.kind == "chips" { chips(f) } else { stepper(f) }
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 8) {
+                        label(f).lineLimit(1)
+                        Spacer(minLength: 8)
+                        control(f)
+                    }
+                    // Large text: the control under its name.
+                    VStack(alignment: .leading, spacing: 6) {
+                        label(f)
+                        control(f)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
         }
+    }
+
+    private func label(_ f: JournalFollow) -> some View {
+        Text(verbatim: f.label).font(Typo.small).foregroundStyle(Palette.muted)
+    }
+
+    @ViewBuilder private func control(_ f: JournalFollow) -> some View {
+        if f.kind == "chips" { chips(f) } else { stepper(f) }
     }
 
     private func stepper(_ f: JournalFollow) -> some View {
@@ -671,7 +687,7 @@ struct JournalFollowUps: View {
                 } label: {
                     // The unit only on the chosen chip, so five chips fit one row ("70…").
                     Text(verbatim: JournalText.amount(option) + (on ? f.unit.map { " " + $0 } ?? "" : ""))
-                        .font(.footnote.weight(.medium)).lineLimit(1).fixedSize()
+                        .scaledFont(13, weight: .medium, cap: .denseCap).lineLimit(1).fixedSize()
                         .foregroundStyle(on ? Palette.onButton : Palette.ink)
                         .padding(.horizontal, 10).frame(height: 30)
                         .tapTarget(width: 44, height: 30)

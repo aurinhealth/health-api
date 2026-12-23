@@ -195,6 +195,7 @@ struct StepsContent: View {
     var yearFailed = false
     var counted: [String: Double] = [:]
     var retry: () -> Void = {}
+    @Environment(\.dynamicTypeSize) private var typeSize
     /// The bar tapped in the week, month or year.
     @State private var picked: Int?
 
@@ -285,8 +286,10 @@ struct StepsContent: View {
 
     private func hours(_ s: StepsSummary, _ hourly: [Double]) -> some View {
         let first = s.firstHour, strong = s.strongHours
+        // With larger text the evening's label would run into midnight's.
+        let evening = typeSize <= .xLarge
         let bars = (first..<24).map { hour in
-            StepsBars.Item(value: hourly[hour] > 0 ? hourly[hour] : nil, strong: strong.contains(hour), label: hour == 23 ? Self.midnight : hour % 6 == 0 && hour > 0 ? ClockText.format(minutes: hour * 60) : nil)
+            StepsBars.Item(value: hourly[hour] > 0 ? hourly[hour] : nil, strong: strong.contains(hour), label: hour == 23 ? Self.midnight : hour % 6 == 0 && hour > 0 && (hour != 18 || evening) ? ClockText.format(minutes: hour * 60) : nil)
         }
         return StepsBars(items: bars, barWidth: 10, height: 70)
             .accessibilityElement(children: .ignore)
@@ -637,7 +640,8 @@ struct StepsBars: View {
             let step = geo.size.width / CGFloat(max(items.count, 1))
             ForEach(Array(items.enumerated()), id: \.offset) { i, item in
                 if let label = item.label {
-                    let first = edges && i == 0, last = (edges || picked == nil) && i == items.count - 1
+                    // "6:00 AM" is wider than its place at the edge and ran out of the card.
+                    let first = i == 0 && (edges || picked == nil), last = (edges || picked == nil) && i == items.count - 1
                     Text(verbatim: label).scaledFont(13, cap: .denseCap).foregroundStyle(Palette.muted)
                         .fixedSize()
                         .frame(width: geo.size.width, alignment: first ? .leading : last ? .trailing : .center)

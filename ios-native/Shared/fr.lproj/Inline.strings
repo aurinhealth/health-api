@@ -317,7 +317,6 @@
 "Sleep debt shows after your first measured night." = "La dette de sommeil s’affiche après ta première nuit mesurée.";
 "Not measured" = "Non mesuré";
 "It adds up how much shorter the nights of the last 7 days were than your need. Naps count too, and a day with more sleep takes off an hour at most." = "On additionne ce qui a manqué à tes nuits des 7 derniers jours par rapport à ton besoin. Les siestes comptent aussi, et un jour avec plus de sommeil enlève une heure au maximum.";
-"Your sleep need" = "Ton besoin de sommeil";
 "Bedtime and alarm" = "Coucher et réveil";
 "Planned sleep" = "Sommeil prévu";
 "Plus %@ for falling asleep and waking during the night." = "Plus %@ pour t’endormir et les réveils de la nuit.";
@@ -332,3 +331,4 @@
 "The dot is the latest night with a measurement, the green band your usual range." = "Le point est la dernière nuit avec une mesure, la bande verte ta plage habituelle.";
 "group fresh" = "groupe frais";
 "groups fresh" = "groupes frais";
+"The line is your sleep need." = "La ligne est ton besoin de sommeil.";

@@ -263,13 +263,14 @@ struct SleepDebtContent: View {
     private func chart(_ nights: DebtNights, chosen: DebtNights.Night) -> some View {
         let tall: CGFloat = 164
         return VStack(alignment: .leading, spacing: 8) {
-            Text(verbatim: L10n.pick("Tvoje potřeba spánku", "Your sleep need")).scaledFont(13, weight: .semibold).foregroundStyle(Palette.ink)
             HStack(alignment: .top, spacing: 0) {
                 ForEach(nights.nights) { night in
                     let on = night.id == chosen.id
                     let share = nights.longest > 0 ? CGFloat(night.short ?? 0) / CGFloat(nights.longest) : 0
                     Button { withMotion(.easeOut(duration: 0.2)) { picked = night.date } } label: {
                         VStack(spacing: 6) {
+                            Text(verbatim: Fmt.weekdayBrief(night.date)).scaledFont(13, weight: on ? .bold : .regular, cap: .denseCap)
+                                .foregroundStyle(on ? Palette.ink : Palette.muted).lineLimit(1)
                             Rectangle().fill(Palette.Sleep.color.opacity(0.7)).frame(height: 2)
                             if share > 0 {
                                 RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Palette.Sleep.color.opacity(on ? 1 : 0.35))
@@ -278,8 +279,6 @@ struct SleepDebtContent: View {
                             Text(verbatim: night.short.map { String($0) + " min" } ?? "–")
                                 .scaledFont(12, weight: .semibold, cap: .denseCap).foregroundStyle(Palette.ink).lineLimit(1).minimumScaleFactor(0.7)
                             Spacer(minLength: 0)
-                            Text(verbatim: Fmt.weekdayBrief(night.date)).scaledFont(13, weight: on ? .bold : .regular, cap: .denseCap)
-                                .foregroundStyle(on ? Palette.ink : Palette.muted)
                         }
                         .frame(maxWidth: .infinity)
                         .frame(height: tall + 2 * min(label, 34) + 20)
@@ -291,6 +290,8 @@ struct SleepDebtContent: View {
                     .accessibilityAddTraits(on ? .isSelected : [])
                 }
             }
+            Text(verbatim: L10n.pick("Čára je tvoje potřeba spánku.", "The line is your sleep need.")).scaledFont(13).foregroundStyle(Palette.muted)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -311,10 +312,14 @@ struct SleepDebtContent: View {
     }
 
     private func line(_ title: String, _ value: String, link: Bool) -> some View {
-        HStack(spacing: 8) {
-            Text(verbatim: title).scaledFont(16).foregroundStyle(Palette.ink)
-            Spacer(minLength: 8)
-            Text(verbatim: value).scaledFont(16, weight: link ? .regular : .semibold).foregroundStyle(link ? Palette.muted : Palette.ink)
+        let name = Text(verbatim: title).foregroundStyle(Palette.ink)
+        let number = Text(verbatim: value).fontWeight(link ? .regular : .semibold).foregroundStyle(link ? Palette.muted : Palette.ink)
+        return HStack(spacing: 8) {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) { name.lineLimit(1); Spacer(minLength: 8); number.lineLimit(1) }
+                VStack(alignment: .leading, spacing: 2) { name; number }.frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .scaledFont(16)
             if link { RowChevron() }
         }
         .frame(minHeight: 44)

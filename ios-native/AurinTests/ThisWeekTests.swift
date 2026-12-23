@@ -36,8 +36,8 @@ final class ThisWeekTests: XCTestCase {
         XCTAssertEqual(week.days.map(\.date).first, "2026-10-05")
         XCTAssertEqual(week.days.map(\.parts.count), [1, 1, 1, 1, 1, 1, 1])
         XCTAssertEqual(week.done, 3)
-        XCTAssertEqual(week.note, "3 h 12 min completed, 4 planned")
-        XCTAssertEqual(week.aheadText, "Still planned: 4 workouts, 5 h 7 min.")
+        XCTAssertEqual(plain(week.note), "3 h 12 min completed, 4 planned")
+        XCTAssertEqual(plain(week.aheadText), "Still planned: 4 workouts, 5 h 7 min.")
         XCTAssertEqual(ThisWeek.word(1), "workout")
         XCTAssertEqual(ThisWeek.word(3), "workouts")
     }
@@ -45,8 +45,8 @@ final class ThisWeekTests: XCTestCase {
     func testDoneWorkoutsStandUnderThePlanned() {
         let week = ThisWeek(full)
         XCTAssertEqual(week.days[3].parts.map(\.id), ["e", "g", "f"])
-        XCTAssertEqual(week.note, "4 h 4 min completed, 2 planned")
-        XCTAssertEqual(week.aheadText, "Still planned: Gym (1 h 8 min), Ride (1 h 30 min).")
+        XCTAssertEqual(plain(week.note), "4 h 4 min completed, 2 planned")
+        XCTAssertEqual(plain(week.aheadText), "Still planned: Gym (1 h 8 min), Ride (1 h 30 min).")
     }
 
     /// As the server counts: a walk of its own isn't a workout, a hike is; a missed one isn't drawn.
@@ -92,4 +92,7 @@ final class ThisWeekTests: XCTestCase {
             .environment(AppModel(demo: true))
         }
     }
+
+    /// The app keeps a number with its unit by a no-break space.
+    private func plain(_ text: String?) -> String? { text?.replacingOccurrences(of: "\u{a0}", with: " ") }
 }

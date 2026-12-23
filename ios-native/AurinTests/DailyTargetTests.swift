@@ -29,8 +29,8 @@ final class DailyTargetTests: XCTestCase {
         let parts = DailyTarget.parts(food.targetParts, week: 0)
         XCTAssertEqual(parts.map(\.kind), [.base, .done, .planned])
         XCTAssertEqual(parts.map(\.kcal).reduce(0, +), try XCTUnwrap(food.target))
-        XCTAssertEqual(parts[1].note, "42 min, 520 kcal burned")
-        XCTAssertEqual(parts[2].note, "Planned, 45 min")
+        XCTAssertEqual(plain(parts[1].note), "42 min, 520 kcal burned")
+        XCTAssertEqual(plain(parts[2].note), "Planned, 45 min")
         XCTAssertEqual(DailyTarget.parts(food.targetParts, week: -120).last?.kcal, -120)
         // A goal set by hand has no breakdown.
         XCTAssertTrue(DailyTarget.parts(nil, week: 0).isEmpty)
@@ -82,4 +82,7 @@ final class DailyTargetTests: XCTestCase {
         .background(Palette.background)
         .environment(AppModel(demo: true))
     }
+
+    /// The app keeps a number with its unit by a no-break space.
+    private func plain(_ text: String?) -> String? { text?.replacingOccurrences(of: "\u{a0}", with: " ") }
 }

@@ -158,15 +158,16 @@ struct ZoneColumns: View {
 
     var body: some View {
         let most = max(parts.map(\.minutes).max() ?? 0, 1)
+        // Each column as wide as its word, so the three words keep one size.
         HStack(alignment: .bottom, spacing: 4) {
             ForEach(parts, id: \.name) { part in
                 VStack(spacing: 3) {
                     Text(verbatim: Fmt.int(part.minutes)).font(Typo.caption.weight(.semibold)).foregroundStyle(Palette.ink)
                     RoundedRectangle(cornerRadius: 4, style: .continuous).fill(part.color)
                         .frame(width: 20, height: max(height * part.minutes / most, 2))
-                    Text(verbatim: L10n.tr(part.name)).font(Typo.caption).foregroundStyle(Palette.muted).lineLimit(1).minimumScaleFactor(0.65)
+                    Text(verbatim: L10n.tr(part.name)).font(Typo.caption).foregroundStyle(Palette.muted).lineLimit(1).minimumScaleFactor(0.85)
                 }
-                .frame(maxWidth: .infinity)
+                if part.name != parts.last?.name { Spacer(minLength: 0) }
             }
         }
         .accessibilityHidden(true)

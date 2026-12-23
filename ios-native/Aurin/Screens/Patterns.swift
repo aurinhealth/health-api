@@ -89,6 +89,7 @@ struct PatternsPage: View {
 }
 
 struct PatternsContent: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
     @Binding var metric: String
     let impact: JournalImpact?
     let error: String?
@@ -139,25 +140,28 @@ struct PatternsContent: View {
                 .padding(.horizontal, 4).padding(.top, 14)
             if !patterns.unclear.isEmpty {
                 section(L10n.pick("Zatím bez jasného rozdílu", "No clear difference yet"))
-                OpenedCard {
-                    ForEach(Array(patterns.unclear.enumerated()), id: \.element.id) { i, item in
-                        if i > 0 { OpenedLine() }
+                cards {
+                    ForEach(patterns.unclear) { item in
                         RouteLink(route: .journalItem(item.key, metric)) {
-                            row(item.name, note: PatternsCurve.counts(item)) { RowChevron() }
+                            card(item.name, note: PatternsCurve.counts(item)) { EmptyView() }
                         }
                     }
                 }
             }
             if !patterns.waiting.isEmpty {
                 section(L10n.pick("Potřebuje víc dní", "Needs more days"))
-                OpenedCard {
-                    ForEach(Array(patterns.waiting.enumerated()), id: \.element.id) { i, item in
-                        if i > 0 { OpenedLine() }
-                        row(item.name, note: item.text) { progress(min(item.yes, item.no)) }
+                cards {
+                    ForEach(patterns.waiting) { item in
+                        card(item.name, note: item.text) { progress(min(item.yes, item.no)) }
                     }
                 }
             }
         }
+    }
+
+    /// Two cards beside each other, one under another with large text.
+    private func cards(@ViewBuilder _ content: () -> some View) -> some View {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12, alignment: .top), count: typeSize.isAccessibilitySize ? 1 : 2), spacing: 12, content: content)
     }
 
     private func section(_ title: String) -> some View {
@@ -166,18 +170,17 @@ struct PatternsContent: View {
             .padding(.horizontal, 4).padding(.top, 26).padding(.bottom, 10)
     }
 
-    private func row(_ title: String, note: String, @ViewBuilder _ end: () -> some View) -> some View {
-        HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 1) {
-                Text(verbatim: title).scaledFont(16, weight: .semibold).foregroundStyle(Palette.ink)
-                Text(verbatim: note).scaledFont(14).foregroundStyle(Palette.muted)
-            }
-            .fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 0)
-            end()
+    private func card(_ title: String, note: String, @ViewBuilder _ more: () -> some View) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(verbatim: title).scaledFont(15, weight: .semibold).foregroundStyle(Palette.ink)
+            Text(verbatim: note).scaledFont(14).foregroundStyle(Palette.muted)
+            more()
         }
-        .padding(.vertical, 9)
-        .frame(minHeight: 56)
+        .fixedSize(horizontal: false, vertical: true)
+        .multilineTextAlignment(.leading)
+        .padding(14)
+        .frame(maxWidth: .infinity, minHeight: 72, maxHeight: .infinity, alignment: .topLeading)
+        .cardSurface(cornerRadius: 20)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
     }
@@ -186,9 +189,10 @@ struct PatternsContent: View {
     private func progress(_ have: Int) -> some View {
         HStack(spacing: 4) {
             ForEach(0..<5, id: \.self) { i in
-                Circle().fill(i < have ? Palette.Data.good : Palette.ink.opacity(0.11)).frame(width: 8, height: 8)
+                Capsule().fill(i < have ? Palette.Data.good : Palette.ink.opacity(0.11)).frame(height: 6)
             }
         }
+        .padding(.top, 6)
         .accessibilityHidden(true)
     }
 }

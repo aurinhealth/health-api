@@ -960,7 +960,7 @@ struct VO2maxWidget: View {
     /// The small tile: the estimate, its change and the last estimates on a line.
     private var dial: some View {
         Card {
-            WidgetHeader(title: "VO2max, odhad", color: Palette.Data.good)
+            WidgetHeader(title: "VO2max", color: Palette.Data.good)
             VStack(alignment: .leading, spacing: 2) {
                 NumberText(value: Fmt.decimal(vo2.value, digits: 1), unit: "ml/kg/min")
                 Group {

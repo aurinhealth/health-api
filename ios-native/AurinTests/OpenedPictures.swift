@@ -12,7 +12,9 @@ enum OpenedPictures {
         let scene = try XCTUnwrap(ProStore.anchorScene())
         let width: CGFloat = 402
         for (suffix, style) in [("light", UIUserInterfaceStyle.light), ("dark", .dark)] {
+            // Without a fixed height the content takes its own, as in the app's scroll view: squeezed by a point the big numbers shrank.
             let view = content()
+                .fixedSize(horizontal: false, vertical: height == nil)
                 .frame(width: width)
                 .environment(\.openedPageMoves, false)
                 .environment(\.locale, L10n.locale)
@@ -32,7 +34,8 @@ enum OpenedPictures {
             RunLoop.main.run(until: Date().addingTimeInterval(0.4))
             controller.view.layoutIfNeeded()
             let format = UIGraphicsImageRendererFormat()
-            format.scale = 2
+            // A taller picture than this comes out black in twice the size.
+            format.scale = size.height > 2400 ? 1 : 2
             let image = UIGraphicsImageRenderer(size: size, format: format).image { _ in
                 _ = controller.view.drawHierarchy(in: CGRect(origin: .zero, size: size), afterScreenUpdates: true)
             }

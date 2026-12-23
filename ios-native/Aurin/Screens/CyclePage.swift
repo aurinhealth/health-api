@@ -148,8 +148,9 @@ struct CycleContent: View {
         let color = ahead.pause ? Palette.Cycle.violet : Palette.Cycle.rose
         let dates = CycleDays.weeks(ahead)
         return LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 0), count: 7), spacing: 8) {
-            ForEach(dates.prefix(7), id: \.self) { date in
-                Text(verbatim: String(Fmt.weekdayBrief(date).prefix(1))).scaledFont(12, cap: .denseCap).foregroundStyle(Palette.muted)
+            // The weekdays have their own ids: with the dates' the grid took the first week for them and left it out.
+            ForEach(0..<7, id: \.self) { i in
+                Text(verbatim: String(Fmt.weekdayBrief(dates[i]).prefix(1))).scaledFont(12, cap: .denseCap).foregroundStyle(Palette.muted)
             }
             ForEach(dates, id: \.self) { date in
                 let on = date >= ahead.from && date <= ahead.to
