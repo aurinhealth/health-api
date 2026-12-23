@@ -703,8 +703,9 @@ export const openSignup = env => String(env?.OPEN_SIGNUP || "").trim() === "true
 
 // New accounts one caller (an IPv4 address or an IPv6 /64, ip-rate-limit.js) may open by open sign-up, so
 // one machine cannot make free accounts in bulk to use up the AI (ai-total.js).
-// Invited addresses and the owner are not counted.
-export const NEW_ACCOUNT_LIMITS = { hour: 3, day: 5 };
+// Invited addresses and the owner are not counted. Mobile operators and offices put many people
+// behind one address, so the limit leaves them room on a launch day (Petr 2026-12-23, before 3 and 5).
+export const NEW_ACCOUNT_LIMITS = { hour: 10, day: 20 };
 // And a whole IPv6 /48 (callerSite): a free tunnel /48 is 65,536 /64s, while a mobile operator gives
 // each phone its own /64 from a shared block, so the site's cap is looser than one caller's.
 export const SITE_ACCOUNT_LIMITS = { hour: 20, day: 40 };

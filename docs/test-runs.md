@@ -28,7 +28,7 @@ first, then its own skill.
   account (last, only an account you created). On a 429 wait the stated time (at most 2 minutes, once),
   then continue with the sessions you already hold; never retry in a loop, never switch to another
   address to get around the limit.
-- **Reuse accounts.** A brand-new account counts against a separate limit (3 an hour, 5 a day per
+- **Reuse accounts.** A brand-new account counts against a separate limit (10 an hour, 20 a day per
   network), so do not invent new addresses. The test server keeps its accounts: use the fixed names
   `sample01@test.aurin.health` to `sample04@…` (with data) and `gemini01@…` to `gemini03@…` (empty
   until used) again and again; only the account you delete at the end of a whole-app run is new
