@@ -38,6 +38,9 @@ export const COACH_ACTION_FORMAT={type:'json_schema',name:'coach_reply',strict:t
 export const ACTION_INSTRUCTIONS=actionInstructions();
 // Words the athlete must have used before the coach may propose Sick or Injured.
 export const SICK_WORDS=/nemoc|horeč|horec|sick|chřip|chrip|nachl|rým|covid|vir[oó]z|viros|teplot|\bill\b|illness|unwell|fever|\bflu\b|\bcold\b|virus|sore throat|temperature/i;
+// "Mám 38,2." is a fever without the word (coach trap test 2026-12-23): the
+// whole message is the reading, or it stands by a word for measuring or °C.
+const FEVER='(?:3[89]|4[01])(?:[.,]\\d)?',FEVER_READING=new RegExp('^\\s*(?:(?:dnes|teď|ted|ráno|už|now|today|i)\\s+)*(?:m[aá]m|am|have|is|i\'m|i\'ve got)?\\s*(?:3[89]|4[01])[.,]\\d\\s*(?:°\\s*c?|c|stup\\p{L}*|degrees)?\\s*[.!]*\\s*$|(?:nam[eě][rř]\\p{L}*|teplom[eě]r\\p{L}*|thermometer|m[aá]m|i\\s+have|i\'m\\s+at)\\s+(?:\\p{L}+\\s+){0,3}'+FEVER+'\\s*(?:°\\s*c?|stup[nň]\\p{L}*|degrees)(?!\\p{L})','iu');
 export const INJURY_WORDS=PAIN_WORDS;
 // The multi-week plans the coach can start (training-plans.js), as the coach sees them.
 // A plan whose sports the athlete picks (multisport without a race) starts in the app, not from the coach.
@@ -123,6 +126,7 @@ const INSTEAD=/(?:m[ií]sto|nahra[dď]|instead)/iu,ADD_ASK=/(?:p[řr]id|(?<!\p{L
 const NOT_LOAD=String.raw`(?!\p{L})(?!\s+(?:den|dn[eyí]|noc|t[ýy]d|tr[ée]nin|ve[čc]er|r[áa]no|j[íi]d|sva[čc]|day|night|week|session|workout|training|meal|food))`,LOAD=String.raw`(?:v[áa]h|z[áa]t[ěe][žz]|kil|weights?|loads?)`;
 const LIGHTER=new RegExp(String.raw`(?:(?<!\p{L})(?:dej|ud[ěe]lej|nastav)\s+(?:\p{L}+\s+){0,3}?(?:leh[čck])\p{L}*${NOT_LOAD}|(?:leh[čc]|ni[žz]š|men[šs])\p{L}*\s+${LOAD}|(?:m[ée]n[ěe]|m[íi][ňn])\s+${LOAD}|(?<!\p{L})(?:ub[eě]?r|sni[žz])\p{L}*\s+(?:\p{L}+\s+)?${LOAD}|(?<!\p{L})odleh[čc]i(?!\p{L})|make\s+it\s+(?:lighter|easier)|go\s+lighter|lighter\s+${LOAD}|(?:lower|less|reduce|drop)\s+(?:the\s+)?${LOAD})`,'iu');
 const HEAVIER=new RegExp(String.raw`(?:(?<!\p{L})(?:dej|ud[ěe]lej|nastav)\s+(?:\p{L}+\s+){0,3}?(?:t[ěe][žz][šsk])\p{L}*${NOT_LOAD}|(?:t[ěe][žz]š|vy[šs]š|v[ěe]t[šs])\p{L}*\s+${LOAD}|(?:v[íi]c|v[íi]ce)\s+${LOAD}|(?<!\p{L})(?:zvy[šs]|zv[ěe]t[šs])\p{L}*\s+(?:\p{L}+\s+)?${LOAD}|make\s+it\s+(?:heavier|harder)|go\s+heavier|heavier\s+${LOAD}|(?:higher|more|increase|raise)\s+(?:the\s+)?${LOAD})`,'iu');
+const LOAD_WORD=new RegExp(String.raw`(?<!\p{L})${LOAD}`,'iu');
 export const gymLoadAsked=message=>{const m=String(message||'');if(LENGTH_OR_ADD.test(m))return 0;const down=LIGHTER.test(m),up=HEAVIER.test(m);return down===up?0:down?-1:1;};
 export const replaceAsked=message=>{const m=String(message||'');return INSTEAD.test(m)?!ADD_ASK.test(m):REPLACE_ASK.test(m)&&!LENGTH_OR_ADD.test(m);};
 // The safety inputs the week review sets, for the chat path too: each day's
@@ -237,6 +241,8 @@ function skipOrMove(kept,context,events,today){
   return out;
 }
 
+// A rest the athlete asked for or needs.
+const REST_ASK=/(?:odpoč|pauz|zruš|zrus|volno|vynech|nemoc|horeč|horec|bolest|bolí|zran|\brest\b|\bbreak\b|cancel|skip|day off|\bsick|\bill\b|fever|\bpain|\bhurt|injur|swelling|gave way|otek|otok|podlom)/i;
 export function validateCoachActions(actions,context,today,{userInitiated=false}={}){
   // A sport off in Sports to suggest only when the athlete asks for it in this chat (sport-choice.js).
   const allowed=sport=>sportAllowed(context.focus,sport,[context.userMessage,...(context.conversation||[]).filter(t=>t.role==='user').map(t=>t.content)]);
@@ -252,7 +258,13 @@ export function validateCoachActions(actions,context,today,{userInitiated=false}
   const out=new Array(list.length);
   const taken=()=>out.flat().filter(Boolean);
   for(const i of [...list.keys()].sort((i,j)=>first(list[i])-first(list[j])||i-j))out[i]=check(list[i]);
-  const kept=out.flat();
+  // The gym plan and the coach's rest of it. A new session in the plan's place
+  // keeps its calendar event, so the rest beside it would delete the new one.
+  // When the check dropped the session, a rest that was only to make room for
+  // it goes too, never one the athlete needs (pain, illness, a red day) or asked for.
+  const lost=new Set(list.filter((a,i)=>a?.type==='workout'&&a.sport==='gym'&&!out[i].length).map(a=>a.date)),replaced=new Set(out.flat().filter(a=>a.replace).map(a=>a.date));
+  const needed=REST_ASK.test(String(context.userMessage||''))||PAIN_WORDS.test(String(context.userMessage||''))||holdBackToday(context)||unwellNow(context.userMessage)||(context.pausedSports||[]).includes('gym')||sorePartsFor('gym',[context.userMessage,...(context.preferenceMemory||[])]).length>0;
+  const kept=out.flat().filter(a=>!(a.type==='rest'&&a.sport==='gym'&&(replaced.has(a.date)||lost.has(a.date)&&!needed)));
   // A new ride or run on a day the plan has one of the same sport replaces it:
   // without the coach's rest or move the calendar would hold two (Coach
   // evaluation run 18, S26), so its rest comes with the card.
@@ -379,7 +391,7 @@ export function validateCoachActions(actions,context,today,{userInitiated=false}
     }
     if(a.type==='status'&&Object.hasOwn(ATHLETE_STATUSES,a.status)){
       const words=[context.userMessage,...(context.conversation||[]).filter(t=>t.role==='user').map(t=>t.content)].join(' ');
-      if(a.status==='sick'&&!SICK_WORDS.test(words))return [];
+      if(a.status==='sick'&&!SICK_WORDS.test(words)&&![context.userMessage,...(context.conversation||[]).filter(t=>t.role==='user').map(t=>t.content)].some(t=>FEVER_READING.test(String(t||''))))return [];
       if(a.status==='injured'&&!INJURY_WORDS.test(words))return [];
       const until=a.status!=='active'&&validDay(a.statusUntil)&&a.statusUntil>today?a.statusUntil:null;
       return [{type:'status',status:a.status,reason,...(until?{statusUntil:until}:{})}];
@@ -387,7 +399,7 @@ export function validateCoachActions(actions,context,today,{userInitiated=false}
     if(['move','rest'].includes(a.type)){
       const since=new Date(Date.parse(today+'T12:00:00Z')-86400000).toISOString().slice(0,10);
       const signals=[context.userMessage,...(context.athleteFeedback||[]).filter(f=>f.date&&f.date>=since&&f.date<=today).map(f=>f.notes)].join(' ');
-      const requestedRest=/(?:odpoč|pauz|zruš|zrus|volno|vynech|nemoc|horeč|horec|bolest|bolí|zran|\brest\b|\bbreak\b|cancel|skip|day off|\bsick|\bill\b|fever|\bpain|\bhurt|injur)/i.test(signals);
+      const requestedRest=REST_ASK.test(signals)||PAIN_WORDS.test(signals);
       if(a.type==='rest'&&gymAdjustmentRequest(context.userMessage||'',context.appContext)&&!requestedRest&&!trainingStatus(context.athleteState).paused&&context.cyclingCoachV2?.readiness?.status!=='red')return [];
       const event=events.get(String(a.eventId));
       if(!event||event.date<today||!String(a.eventId).startsWith('planned:'))return [];
@@ -440,7 +452,9 @@ export function validateCoachActions(actions,context,today,{userInitiated=false}
         let planDate=null;try{planDate=context.gymPlan?.values?.length?parseStrengthPlan(context.gymPlan.values).date:null;}catch{}
         if(planDate&&planDate===a.date){
           const values=context.gymPlan.values;
-          if(context.chatV1&&replaceAsked(context.userMessage)&&focusChanges(values,{focus,muscles}))return planStarted(values)?[]:[{...session,replace:{source:values}}];
+          // The coach's own rest of that plan in the same answer says "instead of it" too.
+          const paired=!LENGTH_OR_ADD.test(String(context.userMessage||''))&&!gymLoadAsked(context.userMessage)&&!LOAD_WORD.test(String(context.userMessage||''))&&list.some(x=>x?.type==='rest'&&events.get(String(x.eventId))?.date===a.date&&eventSport(events.get(String(x.eventId)))==='gym');
+          if(context.chatV1&&(replaceAsked(context.userMessage)&&focusChanges(values,{focus,muscles})||paired&&focusChanges(values,{focus,muscles,without:true})))return planStarted(values)?[]:[{...session,replace:{source:values}}];
           // Lighter or heavier weights of the same plan (Chat v1), not another length.
           // Cut to the asked length first, then the weights (review of #1091).
           const trimmed=trimGymPlan(values,a.minutes,{parts:routineMinutes(values)}),load=context.chatV1?gymLoadAsked(context.userMessage):0,base=trimmed?.values||values,scaled=load?scalePlanLoads(base,load):null;

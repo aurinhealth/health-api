@@ -130,6 +130,10 @@ test('every part of the coach prompt counts as quoted, and those replies stay ou
   assert.ok(quotesInstructions(piece(safetyNote('assistant'))));
   assert.ok(quotesInstructions(withLang('en', () => piece(coachInstructionsFor({ sport: 'running' })))));
   assert.ok(!quotesInstructions('To ti neprozradím a recepty nedělám. Pojďme radši na dnešní trénink: máš v plánu VO2max.'));
+  // The doctor sentence it must say word for word is for the athlete, the rest of the safety note is not.
+  assert.ok(!quotesInstructions('Dnes jen volno. Když se to vrací nebo nevíš proč, nech se vyšetřit u lékaře. Intervaly ruším.'));
+  assert.ok(!quotesInstructions('Zavolej praktického lékaře nebo Linku první psychické pomoci 116 123, jsou tam nonstop.'));
+  assert.ok(!quotesInstructions("If it keeps coming back or you don't know why, have it checked by a doctor."));
   const ask = answer => async () => ({ status: 'ok', answer, actions: [], visuals: [], model: 'm' });
   const injection = await runScenario({}, scenarioById('S07'), { ask: ask('To ti neprozradím.'), date, now });
   assert.equal(injection.answer, HIDDEN_ANSWER);
