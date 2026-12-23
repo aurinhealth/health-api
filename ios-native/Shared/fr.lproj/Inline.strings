@@ -177,3 +177,17 @@
 "Sleep, HRV and resting heart rate" = "Sommeil, HRV et fréquence cardiaque au repos";
 "Nothing in your numbers holds you back today." = "Rien dans tes chiffres ne te freine aujourd’hui.";
 "Training is paused because of your status." = "L’entraînement est en pause à cause de ton statut.";
+"Target %1$@–%2$@" = "Objectif %1$@–%2$@";
+"Daily movement" = "Mouvement quotidien";
+"Plan" = "Plan";
+"No strain recorded yet" = "Aucun effort enregistré";
+"No strain recorded" = "Aucun effort enregistré";
+"%@ above target" = "%@ au-dessus de l’objectif";
+"Above target" = "Au-dessus de l’objectif";
+"Below target" = "Sous l’objectif";
+"Within target" = "Dans l’objectif";
+"after the ride" = "après le vélo";
+"after the run" = "après la course à pied";
+"after the swim" = "après la natation";
+"after the gym" = "après la musculation";
+"after today’s plan" = "après le plan du jour";
