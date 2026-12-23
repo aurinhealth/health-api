@@ -841,25 +841,17 @@ struct FormWidget: View {
         if size == .small { dial } else { full }
     }
 
-    /// The small tile (Training concept a-hlavni): the form on a dial from
-    /// −30 to +30, the usual range as its band, the number in the middle.
+    /// The small tile: the form in words and on a line with zero.
     private var dial: some View {
-        let usual = Self.usual(form.series)
-        return Card {
-            DialTileTitle(title: "Forma")
-            // The detail's colour (606: amber here, green there): fresher than usual is
-            // no warning, more tired amber, far below red; the range itself neutral.
-            let color = usual.map { FormDetailContent.color(FormDetailContent.state(form.form, $0)) } ?? Palette.green
-            RangeDial(value: form.form, scale: -30...30, band: usual, size: 118, lineWidth: 7, tint: color,
-                      spoken: L10n.tr("Forma") + " " + Fmt.signed(form.form) + ", " + form.label) {
-                Text(Fmt.signed(form.form)).font(Typo.number(32)).foregroundStyle(color)
+        Card {
+            WidgetHeader(title: "Forma", color: Palette.Data.load)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(verbatim: Fmt.signed(form.form)).font(Typo.number(34)).foregroundStyle(Palette.ink)
+                Text(verbatim: FormScale.words(form.form)).font(Typo.caption).foregroundStyle(Palette.muted).lineLimit(2).fixedSize(horizontal: false, vertical: true)
             }
-            .frame(maxWidth: .infinity)
-            .padding(.bottom, -18)
-            Text(verbatim: usual.map { L10n.f("obvykle %@ až %@", Fmt.signed($0.lowerBound), Fmt.signed($0.upperBound)) } ?? form.label)
-                .font(Typo.caption).foregroundStyle(Palette.muted).lineLimit(1).minimumScaleFactor(0.8)
-                .frame(maxWidth: .infinity)
+            FormScale(form: form.form)
         }
+        .accessibilityElement(children: .combine)
         .accessibilityHint("Otevře detail formy a kondice")
     }
 
@@ -961,46 +953,31 @@ struct VO2maxWidget: View {
     var today: String? = nil
     var size: WidgetSize = .small
 
-    /// The FRIEND bands of the athlete's age and sex (Health's VO2max), for the small dial.
-    var bands: FriendBands? = nil
-
     var body: some View {
         if size == .small { dial } else { full }
     }
 
-    /// The small tile (Training concept a-hlavni): the estimate on a dial, the
-    /// band of its age group green, the number and its unit in the middle.
+    /// The small tile: the estimate, its change and the last estimates on a line.
     private var dial: some View {
-        let value = vo2.value
-        let edges = bands.map { [$0.p25 - ($0.p50 - $0.p25), $0.p25, $0.p50, $0.p75, $0.p90, $0.p90 + ($0.p90 - $0.p75)] }
-            ?? [value - 6, value - 3, value + 3, value + 6]
-        let i = max(0, min(edges.count - 2, (edges.firstIndex { $0 > value } ?? edges.count - 1) - 1))
-        return Card {
-            DialTileTitle(title: "VO2max, odhad")
-            // Without the age group's bands the dot would always sit in the middle and say nothing.
-            RangeDial(value: bands == nil ? nil : value, scale: edges[0]...edges[edges.count - 1], band: bands == nil ? nil : edges[i]...edges[i + 1],
-                      size: 118, lineWidth: 7, tint: Palette.green,
-                      spoken: "VO2max " + Fmt.decimal(value, digits: 1) + " ml/kg/min") {
-                VStack(spacing: 0) {
-                    Text(verbatim: Fmt.decimal(value, digits: 1)).font(Typo.number(30)).foregroundStyle(Palette.green)
-                    Text(verbatim: "ml/kg/min").font(Typo.tiny).foregroundStyle(Palette.muted)
+        Card {
+            WidgetHeader(title: "VO2max, odhad", color: Palette.Data.good)
+            VStack(alignment: .leading, spacing: 2) {
+                NumberText(value: Fmt.decimal(vo2.value, digits: 1), unit: "ml/kg/min")
+                Group {
+                    if let change = vo2.change, change != 0 {
+                        Text(L10n.f(change > 0 ? "o %@ výš za 4 týdny" : "o %@ níž za 4 týdny", Fmt.decimal(abs(change))))
+                    } else if vo2.change != nil {
+                        Text("Stejně jako před 4 týdny")
+                    } else {
+                        // Nothing 4 weeks back to compare with: say whose estimate it is, never "the same".
+                        Text(verbatim: vo2.caption)
+                    }
                 }
+                .font(Typo.caption).foregroundStyle(Palette.muted).lineLimit(2).fixedSize(horizontal: false, vertical: true)
             }
-            .frame(maxWidth: .infinity)
-            .padding(.bottom, -18)
-            Group {
-                if let change = vo2.change, change != 0 {
-                    Text(L10n.f(change > 0 ? "o %@ výš za 4 týdny" : "o %@ níž za 4 týdny", Fmt.decimal(abs(change))))
-                } else if vo2.change != nil {
-                    Text("Stejně jako před 4 týdny")
-                } else {
-                    // Nothing 4 weeks back to compare with: say whose estimate it is, never "the same".
-                    Text(verbatim: vo2.caption)
-                }
-            }
-            .font(Typo.caption).foregroundStyle(Palette.ink).lineLimit(1).minimumScaleFactor(0.8)
-            .frame(maxWidth: .infinity)
+            if vo2.series.count > 1 { DotLine(values: vo2.series.suffix(7).map(\.value)) }
         }
+        .accessibilityElement(children: .combine)
     }
 
     private var full: some View {
@@ -1061,8 +1038,29 @@ struct ActiveCaloriesWidget: View {
     var size: WidgetSize = .medium
 
     var body: some View {
+        if size == .small { small } else { full }
+    }
+
+    private var small: some View {
         Card {
-            WidgetHeader(title: "Aktivní výdej", color: Palette.rust)
+            WidgetHeader(title: "Aktivní výdej", color: Palette.Data.load)
+            VStack(alignment: .leading, spacing: 2) {
+                NumberText(value: Fmt.int(active.today), unit: "kcal")
+                if let words = EnergyBar.words(today: active.today, usual: active.usual) {
+                    Text(verbatim: words).font(Typo.caption).foregroundStyle(Palette.muted).lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                }
+                if let excluded = active.excluded, excluded > 0 {
+                    Text(L10n.f("bez %@ navíc z hodinek", Fmt.int(excluded))).font(Typo.caption).foregroundStyle(Palette.muted).lineLimit(2)
+                }
+            }
+            EnergyBar(today: active.today ?? 0, usual: active.usual)
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private var full: some View {
+        Card {
+            WidgetHeader(title: "Aktivní výdej", color: Palette.Data.load)
             SizedWidgetBody(size: size, mediumChart: 52) {
                 NumberText(value: Fmt.int(active.today), unit: "kcal")
                 if let excluded = active.excluded, excluded > 0 {
@@ -1073,7 +1071,7 @@ struct ActiveCaloriesWidget: View {
                 }
             } chart: { height in
                 BarChart(values: active.week.map(\.value),
-                         styles: active.week.indices.map { i in BarStyle(fill: i == active.week.count - 1 ? Palette.rust : Palette.rust.opacity(0.3)) },
+                         styles: active.week.indices.map { i in BarStyle(fill: i == active.week.count - 1 ? Palette.Data.load : Palette.Data.load.opacity(0.35)) },
                          hi: max(active.week.map(\.value).max() ?? 1, active.usual ?? 0),
                          target: active.usual,
                          labels: active.week.map { Fmt.weekdayShort($0.date) },
@@ -1101,7 +1099,7 @@ struct ZonesWidget: View {
                     NumberText(value: Fmt.int(week.counted), unit: L10n.f("z %@", "150 min"))
                     Text(week.status).font(Typo.caption).foregroundStyle(week.statusColor).lineLimit(1)
                 }
-                ProgressLine(fraction: week.counted / TrainingSnapshot.ZoneWeek.whoTarget, color: Palette.rust)
+                ZoneColumns(week: week)
             } else if let weeks = zones.weeks, let week = weeks.last {
                 WidgetHeader(title: "Aktivní minuty v zónách", color: Palette.rust, trailing: L10n.tr("tento týden"))
                 HStack(alignment: .bottom, spacing: 12) {
@@ -1272,22 +1270,5 @@ struct ZoneBar: View {
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(parts.map { L10n.tr($0.0) + " " + Fmt.int($0.1 / total * 100) + Fmt.percentSign }.joined(separator: ", "))
-    }
-}
-
-/// A dial tile's name in small capitals with the chevron, as Load balance and
-/// Muscle freshness (Training concept a-hlavni).
-struct DialTileTitle: View {
-    let title: String
-
-    var body: some View {
-        HStack(alignment: .firstTextBaseline) {
-            Text(verbatim: L10n.tr(title).uppercased(with: Fmt.locale))
-                .font(.caption2.weight(.medium)).tracking(1.6).foregroundStyle(Palette.muted).lineLimit(1)
-                // "VO2MAX, ESTIMATE" is cut on a half-width tile; it shrinks a little instead, and "estimate" stays (MDR).
-                .allowsTightening(true).minimumScaleFactor(0.7)
-            Spacer(minLength: 4)
-            Image(systemName: "chevron.right").scaledFont(11, weight: .semibold, cap: .denseCap).foregroundStyle(Palette.muted)
-        }
     }
 }

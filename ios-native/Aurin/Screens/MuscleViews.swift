@@ -263,17 +263,19 @@ struct MusclesView: View {
     @ViewBuilder private func content(_ data: MuscleFatigue) -> some View {
         let headline = data.freshnessHeadline
         let groups = data.freshnessGroups
-        VStack(spacing: 6) {
+        VStack(alignment: .leading, spacing: 4) {
             Text("Čerstvost svalů, odhad").font(Typo.caption).foregroundStyle(Palette.muted)
-            Text(verbatim: headline.title).font(Typo.heading(40, relativeTo: .largeTitle)).foregroundStyle(Palette.ink)
-                .fixedSize(horizontal: false, vertical: true)
-            if let note = headline.note {
-                Text(verbatim: note).font(Typo.small).foregroundStyle(Palette.secondary)
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(verbatim: String(data.freshnessCount(.fresh))).font(Typo.number(56))
+                Text(verbatim: MuscleFatigue.freshWord(data.freshnessCount(.fresh))).font(Typo.number(26))
             }
+            .foregroundStyle(Palette.ink).lineLimit(1).minimumScaleFactor(0.6)
+            Text(verbatim: [headline.title, headline.note].compactMap { $0 }.map { Fmt.oneStop($0 + ".") }.joined(separator: " "))
+                .scaledFont(16).foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true)
         }
-        .multilineTextAlignment(.center)
-        .frame(maxWidth: .infinity)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.top, 22)
+        .accessibilityElement(children: .combine)
 
         Card {
             MuscleFigurePair(colors: data.freshnessColors, spacing: 22) { id in model.push(.muscle(id)) }

@@ -148,13 +148,6 @@ final class TodayRedesignTests: XCTestCase {
         XCTAssertTrue(dials.strain.note?.hasPrefix("target ") ?? false)
     }
 
-    /// Activity: the running total through the day stops at the current hour.
-    func testStepsDayTotals() {
-        let hourly = Array(repeating: 100.0, count: 24)
-        XCTAssertEqual(StepsDayLine.totals(hourly, through: 2), [100, 200, 300])
-        XCTAssertEqual(StepsDayLine.totals(hourly, through: 30).count, 24)
-    }
-
     /// Weather sheet: the time of the forecast only when it is old (DATA-4).
     func testWeatherTimeOnlyWhenStale() {
         let now = ISO8601DateFormatter().date(from: "2026-11-20T12:00:00Z")!
@@ -176,13 +169,11 @@ final class TodayRedesignTests: XCTestCase {
         XCTAssertNil(WeatherDetails.remaining(day, today: "2026-10-09", hour: 8))
     }
 
-    /// Tapwright 2026-11-19: no "−0.0", and a debt past 6 h stretches its strip.
-    func testSignedZeroAndDebtScale() {
+    /// Tapwright 2026-11-19: no "−0.0".
+    func testSignedZero() {
         XCTAssertFalse(Fmt.signed(-0.04, digits: 1).hasPrefix("−"))
         XCTAssertFalse(Fmt.signed(-0.0, digits: 1).hasPrefix("+"))
         XCTAssertTrue(Fmt.signed(-0.06, digits: 1).hasPrefix("−"))
         XCTAssertTrue(Fmt.signed(2).hasPrefix("+"))
-        XCTAssertEqual(DebtStrip.scaleHours(200), 6)
-        XCTAssertEqual(DebtStrip.scaleHours(430), 8)
     }
 }

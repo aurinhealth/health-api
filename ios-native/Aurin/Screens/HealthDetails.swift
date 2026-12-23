@@ -64,7 +64,7 @@ struct SleepDetailContent: View {
         VStack(alignment: .leading, spacing: 0) {
             switcher.padding(.top, 8)
             if let night = summary {
-                arc(night).padding(.top, 6)
+                hero(night).padding(.top, 10)
                 ThreeCells(cells: [("Usnutí", night.start ?? "–"), ("Probuzení", night.end ?? "–"), ("V posteli", night.inBed.map { TodayDials.length($0) } ?? "–")])
                     .padding(.top, 18)
                 stages(night).padding(.top, 28)
@@ -96,15 +96,18 @@ struct SleepDetailContent: View {
             if isLast {
                 tonight(sleep.tonight).padding(.top, 28)
                 if let debt = sleep.debt {
-                    Card {
-                        HStack(alignment: .firstTextBaseline) {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("Spánkový dluh").font(.body).foregroundStyle(Palette.ink)
-                                Text(verbatim: Self.debtNights(debt.nights)).font(Typo.caption).foregroundStyle(Palette.muted)
+                    RouteLink(route: .sleepDebt) {
+                        Card {
+                            HStack(alignment: .firstTextBaseline) {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("Spánkový dluh").font(.body).foregroundStyle(Palette.ink)
+                                    Text(verbatim: Self.debtNights(debt.nights)).font(Typo.caption).foregroundStyle(Palette.muted)
+                                }
+                                Spacer()
+                                Text(verbatim: TodayDials.length(Double(debt.minutes))).font(Typo.number(28)).foregroundStyle(Palette.ink)
+                                    .accessibilityLabel(Fmt.hoursMinutesSpoken(Double(debt.minutes)))
+                                RowChevron()
                             }
-                            Spacer()
-                            Text(verbatim: TodayDials.length(Double(debt.minutes))).font(Typo.number(28)).foregroundStyle(Palette.ink)
-                                .accessibilityLabel(Fmt.hoursMinutesSpoken(Double(debt.minutes)))
                         }
                     }
                     .padding(.top, 12)
@@ -200,16 +203,8 @@ struct SleepDetailContent: View {
         return DateFormatters.make(L10n.isEnglish ? "EEE, MMM d" : "EEEEEE d. M.", locale: Fmt.locale, timeZone: TimeZone(identifier: "UTC")!, template: L10n.isEnglish).string(from: day)
     }
 
-    /// The night as a green arc on a dial from 20:00 to 10:00, the times at
-    /// its ends, the length and how far from the need in the middle.
-    private func arc(_ night: Summary) -> some View {
-        let from = 20.0 * 60, to = 34.0 * 60
-        let band: ClosedRange<Double>? = {
-            // Minutes after midnight, a time before noon counted into the next day as the server does.
-            let late = { (m: Double) in m < 12 * 60 ? m + 24 * 60 : m }
-            guard let bed = night.bed.map(late), let wake = night.wake.map(late), wake > bed else { return nil }
-            return min(max(bed, from), to)...min(max(wake, from), to)
-        }()
+    /// The night's length, how far from its need and its stages from falling asleep to waking.
+    private func hero(_ night: Summary) -> some View {
         // The night's own need; an earlier night without one gets no comparison.
         let need = (health.sleep.need(on: date) ?? (isLast ? health.sleep.need : nil)).map(Double.init)
         let gap = night.minutes.flatMap { m in need.map { Int(($0 - m).rounded()) } }
@@ -217,27 +212,16 @@ struct SleepDetailContent: View {
             g > 0 ? L10n.f("o %@ méně než %@", Fmt.duration(g), Fmt.duration(Int(need)))
                 : g < 0 ? L10n.f("o %@ víc než %@", Fmt.duration(-g), Fmt.duration(Int(need))) : L10n.f("přesně %@", Fmt.duration(Int(need)))
         }
-        return RangeDial(value: nil, scale: from...to, band: band, bandColor: Palette.green, ends: (ClockText.format(minutes: 20 * 60), ClockText.format(minutes: 10 * 60)), size: 220,
-                         spoken: [L10n.tr("Spánek"), Fmt.hoursMinutesSpoken(night.minutes), note].compactMap { $0 }.joined(separator: ", ")) {
-            VStack(spacing: 2) {
-                Text("Spánek").font(Typo.caption).foregroundStyle(Palette.muted)
-                Text(verbatim: night.minutes.map { Fmt.hoursMinutesLong($0) } ?? "–").font(Typo.number(36)).foregroundStyle(Palette.ink)
+        return Card {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(verbatim: night.minutes.map { Fmt.duration(Int($0.rounded())) } ?? "–").font(Typo.number(52)).foregroundStyle(Palette.ink)
                     .lineLimit(1).minimumScaleFactor(0.6)
-                if let note { Text(verbatim: note).font(Typo.caption).foregroundStyle(Palette.muted) }
+                    .accessibilityLabel(Fmt.hoursMinutesSpoken(night.minutes))
+                if let note { Text(verbatim: note).scaledFont(15).foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true) }
             }
-            .padding(.horizontal, 30)
-        }
-        .frame(maxWidth: .infinity)
-        .overlay(alignment: .top) {
-            // The night's own times at the ends of its arc.
-            HStack {
-                Text(verbatim: night.start ?? "")
-                Spacer()
-                Text(verbatim: night.end ?? "")
+            if let segments = shownDetail?.night?.segments, !segments.isEmpty {
+                NightStages(segments: segments, stages: night.stages, start: night.start, end: night.end)
             }
-            .font(Typo.tiny.weight(.medium)).foregroundStyle(Palette.muted)
-            .frame(width: 250)
-            .accessibilityHidden(true)
         }
     }
 
@@ -248,14 +232,6 @@ struct SleepDetailContent: View {
             Card {
                 if failed && shownDetail == nil && isLast {
                     RetryRow(message: "Průběh noci se nepodařilo načíst.", retry: retry)
-                } else if let segments = shownDetail?.night?.segments, !segments.isEmpty {
-                    Hypnogram(segments: segments)
-                    HStack {
-                        Text(verbatim: night.start ?? "").font(Typo.tiny).foregroundStyle(Palette.faint)
-                        Spacer()
-                        Text(verbatim: night.end ?? "").font(Typo.tiny).foregroundStyle(Palette.faint)
-                    }
-                    .padding(.leading, 56)
                 }
                 StageTotals(stages: stages, wakeups: shownDetail?.night?.stats?.wakeups, usual: isLast ? health.sleep.night?.usual : nil)
             }
@@ -412,43 +388,12 @@ enum StageStyle {
     static let labels = ["AWAKE": "Bdění", "REM": "REM", "LIGHT": "Lehký", "DEEP": "Hluboký"]
     static func color(_ type: String) -> Color {
         switch type {
-        // Greens as concept 5 (Petr 2026-11-20: no purple on Today's pages).
-        case "DEEP": return Color(light: 0x1F6B52, dark: 0x8FE6C4)
-        case "LIGHT": return Color(light: 0xB9DCCB, dark: 0x3E6B5A)
-        case "REM": return Color(light: 0x5FA585, dark: 0x5FC79E)
-        default: return Color(light: 0xE0A46A, dark: 0xE0A46A)
+        // One set everywhere (Petr 22 Dec 2026, `app-widgets`).
+        case "DEEP": return Color(light: 0x4A3BC4, dark: 0x7D5FF5)
+        case "LIGHT": return Color(light: 0x3D7FE6, dark: 0x4B9BF0)
+        case "REM": return Color(light: 0x12A594, dark: 0x22A38C)
+        default: return Color(light: 0xE0701A, dark: 0xDB7A2E)
         }
-    }
-}
-
-/// Stages through the night, one row per stage.
-struct Hypnogram: View {
-    let segments: [NightDetail.Segment]
-
-    var body: some View {
-        let end = max(segments.map(\.e).max() ?? 1, 1)
-        HStack(alignment: .top, spacing: 8) {
-            VStack(alignment: .leading, spacing: 0) {
-                ForEach(StageStyle.order, id: \.self) { type in
-                    Text(StageStyle.labels[type] ?? type).font(Typo.tiny).foregroundStyle(Palette.muted).frame(height: 22, alignment: .leading)
-                }
-            }
-            .frame(width: 48, alignment: .leading)
-            GeometryReader { geo in
-                ZStack(alignment: .topLeading) {
-                    ForEach(segments.indices, id: \.self) { i in
-                        let s = segments[i], row = CGFloat(StageStyle.order.firstIndex(of: s.type) ?? 2)
-                        RoundedRectangle(cornerRadius: 3)
-                            .fill(StageStyle.color(s.type))
-                            .frame(width: max(1.5, geo.size.width * (s.e - s.s) / end), height: 16)
-                            .offset(x: geo.size.width * s.s / end, y: row * 22 + 3)
-                    }
-                }
-            }
-            .frame(height: 88)
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Fáze spánku během noci")
     }
 }
 

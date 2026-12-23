@@ -55,6 +55,8 @@ enum AppRoute: Hashable {
     case weekPlan
     /// Training › This week: its workouts by day (ThisWeek.swift).
     case thisWeek
+    /// Health → Sleep debt: the seven nights against their needs.
+    case sleepDebt
     case dayReview
     case insights
     /// Trénink → Svaly: how tired each muscle is (MuscleViews.swift).
@@ -93,7 +95,7 @@ enum AppRoute: Hashable {
     /// The tab a deep link (aurin://open/sleep) opens the route on.
     var tab: AppTab {
         switch self {
-        case .readiness, .sleep, .metric, .weight, .cycle, .aurinAge: return .health
+        case .readiness, .sleep, .sleepDebt, .metric, .weight, .cycle, .aurinAge: return .health
         case .sleepSettings, .dayReview, .steps, .strain, .recoveryTime, .stretch, .coachPick, .journal, .journalImpact, .journalItem: return .today
         default: return .training
         }
@@ -162,6 +164,7 @@ enum AppRoute: Hashable {
         case "muscle" where parts.count > 1: guard Self.isMuscleId(parts[1]) else { return nil }; self = .muscle(parts[1])
         case "muscle-group" where parts.count > 1: guard Self.isMuscleId(parts[1]) else { return nil }; self = .muscleGroup(parts[1])
         case "cycle": self = .cycle
+        case "sleep-debt": self = .sleepDebt
         case "journal": self = .journal(parts.count > 1 && Self.isDay(parts[1]) ? parts[1] : AppModel.shift(AppModel.localDate(Date()), by: -1) ?? AppModel.localDate(Date()))
         case "my-workouts": self = .myWorkouts
         case "friend-workouts": self = .friendWorkouts
@@ -244,6 +247,7 @@ struct RouteScreen: View {
         case .liveGym(let date, let repeatLast): LiveGymView(date: date, repeatLast: repeatLast)
         case .weekPlan: WeekPlanView()
         case .thisWeek: ThisWeekPage()
+        case .sleepDebt: SleepDebtPage()
         case .dayReview: DayReviewView()
         case .insights: InsightsView()
         case .muscles: MusclesView()

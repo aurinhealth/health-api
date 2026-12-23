@@ -96,104 +96,28 @@ struct TodayStepsCard: View {
     let steps: TodaySnapshot.Steps
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            SectionLabel(text: "Pohyb").padding(.leading, 4)
-            Card {
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text(verbatim: Fmt.int(steps.today)).font(Typo.number(34)).foregroundStyle(Palette.ink).layoutPriority(1)
-                    Text(verbatim: L10n.f("z %@ kroků", Fmt.int(steps.goal))).font(Typo.caption).foregroundStyle(Palette.muted)
-                        .lineLimit(1).minimumScaleFactor(0.8)
-                    Spacer(minLength: 8)
-                    Image(systemName: "chevron.right").scaledFont(12, weight: .semibold).foregroundStyle(Palette.faint)
-                        .accessibilityHidden(true)
-                }
-                if let hourly = steps.hourly, hourly.count == 24 {
-                    StepsDayLine(hourly: hourly, goal: steps.goal, hour: steps.hour)
-                        .frame(height: 110)
-                        .accessibilityHidden(true)
-                } else {
-                    ProgressLine(fraction: steps.goal > 0 ? (steps.today ?? 0) / steps.goal : 0, color: Palette.ink, height: 6)
-                }
+        Card {
+            WidgetHeader(title: "Kroky", color: Palette.Data.good)
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(verbatim: Fmt.int(steps.today)).font(Typo.number(44)).foregroundStyle(Palette.ink).layoutPriority(1)
+                Text(verbatim: StepHourBars.note(steps)).font(Typo.small).foregroundStyle(Palette.muted).lineLimit(1).minimumScaleFactor(0.8)
             }
-            .accessibilityElement(children: .combine)
+            if let hourly = steps.hourly, hourly.count == 24 {
+                VStack(spacing: 5) {
+                    StepHourBars(hourly: hourly, from: 0, height: 64)
+                    HStack(spacing: 0) {
+                        ForEach([0, 6, 12, 18], id: \.self) { hour in
+                            Text(verbatim: ClockText.format(minutes: hour * 60)).frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                    }
+                    .font(Typo.caption).foregroundStyle(Palette.muted)
+                    .accessibilityHidden(true)
+                }
+            } else {
+                ProgressLine(fraction: steps.goal > 0 ? (steps.today ?? 0) / steps.goal : 0, color: Palette.Data.good, height: 8)
+            }
         }
+        .accessibilityElement(children: .combine)
         .accessibilityIdentifier("today.steps")
-    }
-}
-
-/// The day's steps adding up from midnight to now in green, as the steps
-/// page, the goal as a dashed line with its number, half of it as a faint
-/// line, and the hours 0, 6, 12 and 18 under it.
-struct StepsDayLine: View {
-    let hourly: [Double]
-    let goal: Double
-    /// The current hour (nil: a past day, the whole day drawn).
-    let hour: Int?
-
-    /// The running total at the end of each hour up to `last`.
-    static func totals(_ hourly: [Double], through last: Int) -> [Double] {
-        var sum = 0.0
-        return hourly.prefix(max(0, min(23, last)) + 1).map { sum += $0; return sum }
-    }
-
-    var body: some View {
-        let last = hour ?? 23
-        let totals = Self.totals(hourly, through: last)
-        let top = max(goal * 1.3, (totals.last ?? 0) * 1.1, 1)
-        VStack(spacing: 6) {
-            GeometryReader { geo in
-                let w = geo.size.width, h = geo.size.height
-                let x = { (i: Int) in w * CGFloat(i + 1) / 24 }
-                let y = { (v: Double) in h * (1 - CGFloat(v / top)) }
-                ZStack(alignment: .topLeading) {
-                    // The goal with its number and one faint line at half of it,
-                    // so the curve can be read (Petr 2026-11-22, build 611).
-                    if goal > 0 {
-                        Path { p in
-                            p.move(to: CGPoint(x: 0, y: y(goal / 2)))
-                            p.addLine(to: CGPoint(x: w, y: y(goal / 2)))
-                        }
-                        .stroke(Palette.hairline, lineWidth: 1)
-                        Text(verbatim: Fmt.int(goal / 2)).font(Typo.tiny).foregroundStyle(Palette.faint)
-                            .fixedSize()
-                            .frame(width: w, alignment: .trailing)
-                            .position(x: w / 2, y: y(goal / 2) - 10)
-                        Path { p in
-                            p.move(to: CGPoint(x: 0, y: y(goal)))
-                            p.addLine(to: CGPoint(x: w, y: y(goal)))
-                        }
-                        .stroke(Palette.muted, style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
-                        Text(verbatim: L10n.f("cíl %@", Fmt.int(goal))).font(Typo.tiny).foregroundStyle(Palette.muted)
-                            .fixedSize()
-                            .frame(width: w, alignment: .trailing)
-                            .position(x: w / 2, y: max(8, y(goal) - 10))
-                    }
-                    Path { p in
-                        p.move(to: CGPoint(x: 0, y: h))
-                        for (i, v) in totals.enumerated() { p.addLine(to: CGPoint(x: x(i), y: y(v))) }
-                    }
-                    .stroke(Palette.green, style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
-                    Path { p in
-                        p.move(to: CGPoint(x: 0, y: h))
-                        p.addLine(to: CGPoint(x: w, y: h))
-                    }
-                    .stroke(Palette.hairline, lineWidth: 1)
-                    if let end = totals.last, hour != nil {
-                        Circle().fill(Palette.card).overlay(Circle().strokeBorder(Palette.green, lineWidth: 2))
-                            .frame(width: 9, height: 9)
-                            .position(x: x(totals.count - 1), y: y(end))
-                    }
-                }
-            }
-            // Each hour's label starts under its hour.
-            GeometryReader { geo in
-                ForEach([0, 6, 12, 18], id: \.self) { h in
-                    Text(verbatim: ClockText.format(minutes: h * 60)).font(Typo.tiny).foregroundStyle(Palette.muted)
-                        .fixedSize()
-                        .offset(x: geo.size.width * CGFloat(h) / 24)
-                }
-            }
-            .frame(height: 14)
-        }
     }
 }

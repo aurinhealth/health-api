@@ -179,7 +179,7 @@ enum WidgetKind: String, CaseIterable, Identifiable {
         case .journal: return "Deník"
         case .patterns: return PatternsText.title
         case .cycle: return "Cyklus"
-        case .healthMonitor: return "Health monitor"
+        case .healthMonitor: return L10n.pick("Tělesné hodnoty", "Body values")
         case .night: return "Spánek a dnešní noc"
         case .body: return "Tělo"
         case .foodDay: return "Snězeno dnes"
@@ -579,7 +579,8 @@ struct PanelWidget: View {
         case .skinTemp: return .metric(.temperature)
         case .oxygen: return .metric(.oxygen)
         case .vo2max: return .vo2max
-        case .sleep, .sleepDebt: return .sleep
+        case .sleep: return .sleep
+        case .sleepDebt: return .sleepDebt
         case .bedtime: return .sleepSettings
         case .form: return .form
         case .thisWeek: return .thisWeek
@@ -620,7 +621,7 @@ struct PanelWidget: View {
         case .vo2max:
             // Aurin's own estimate when Health has it, the number the detail shows.
             if let training = data.training, let value = (model.health?.vo2max).map(TrainingSnapshot.VO2max.init(aurin:)) ?? training.vo2max {
-                VO2maxWidget(vo2: value, today: training.date, size: item.size, bands: model.health?.vo2max?.compared)
+                VO2maxWidget(vo2: value, today: training.date, size: item.size)
             }
         case .respiration:
             if let value = data.health?.respiration { RespirationWidget(respiration: value, size: item.size) }
@@ -686,7 +687,7 @@ struct PanelWidget: View {
         case .sleep:
             if let h = data.health { SleepWidget(sleep: h.sleep, size: item.size) }
         case .sleepDebt:
-            if let debt = data.health?.sleep.debt { SleepDebtWidget(debt: debt, size: item.size) }
+            if let h = data.health, let debt = h.sleep.debt { SleepDebtWidget(sleep: h.sleep, debt: debt, date: h.date, size: item.size) }
         case .bedtime:
             if let h = data.health { TonightWidget(tonight: h.sleep.tonight, size: item.size) }
         case .steps:
@@ -715,7 +716,7 @@ struct PanelWidget: View {
         case .healthMonitor:
             if let h = data.health { HealthMonitorCard(health: h).allowsHitTesting(linked) }
         case .night:
-            if let h = data.health { SleepNightCard(sleep: h.sleep, date: h.date).allowsHitTesting(linked) }
+            if let h = data.health { SleepNightCard(sleep: h.sleep).allowsHitTesting(linked) }
         case .body:
             if let h = data.health { BodyCard(health: h).allowsHitTesting(linked) }
         case .cycle:

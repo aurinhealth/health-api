@@ -250,6 +250,7 @@ extension AppModel {
         weekBehind = false
         cycle = nil
         cycleMonths = [:]
+        nightDetails = [:]
         patterns = nil
         cycleHealthSynced = false
         cycleConsentAsk = false

@@ -74,78 +74,33 @@ struct FoodWidget: View {
 struct StepsWidget: View {
     let steps: TodaySnapshot.Steps
     var size: WidgetSize = .medium
-    /// The hours shown in the day chart.
-    private let hours = Array(6...22)
 
     var body: some View {
         Card {
-            WidgetHeader(title: "Pohyb", color: Palette.amberBar)
+            WidgetHeader(title: "Kroky", color: Palette.Data.good)
             SizedWidgetBody(size: size) {
-                Text(Fmt.int(steps.today)).font(Typo.number(34)).foregroundStyle(Palette.ink).lineLimit(1)
-                Text(L10n.f("kroků z %@", Fmt.int(steps.goal)) + percent).font(Typo.caption).foregroundStyle(Palette.amber)
-                    .lineLimit(1).minimumScaleFactor(0.8)
+                Text(verbatim: Fmt.int(steps.today)).font(Typo.number(34)).foregroundStyle(Palette.ink).lineLimit(1)
+                Text(verbatim: StepHourBars.note(steps)).font(Typo.caption).foregroundStyle(Palette.muted).lineLimit(1).minimumScaleFactor(0.8)
             } chart: { height in
                 if let hourly = steps.hourly, hourly.count == 24 {
-                    VStack(spacing: 6) {
-                        dayChart(hourly, height: height)
-                        if size != .small { ChartLegend(items: Self.dayLegend(steps)) }
-                    }
+                    // From six in the morning, or from midnight for a night shift.
+                    StepHourBars(hourly: hourly, from: hourly.prefix(6).reduce(0, +) > 500 ? 0 : 6, height: height)
                 } else {
                     weekChart(height: height)
                 }
             }
         }
-    }
-
-    /// Running total through the day: past hours filled, the current hour
-    /// highlighted, the rest of the day dashed at the usual level.
-    private func dayChart(_ hourly: [Double], height: CGFloat) -> some View {
-        let now = steps.hour ?? 23
-        let total = hourly.indices.map { h in hourly[0...h].reduce(0, +) }
-        let values = hours.map { h in h <= now ? total[h] : max(total[now], steps.usual?[h] ?? total[now]) }
-        let styles = hours.map { h in
-            h < now ? BarStyle(fill: Palette.sand) : h == now ? BarStyle(fill: Palette.amberBar) : BarStyle(fill: Palette.amberBar, dashed: true)
-        }
-        return BarChart(values: values, styles: styles,
-                        hi: max(steps.goal * 1.05, values.max() ?? 0),
-                        target: steps.goal,
-                        labels: hours.map { [6, 10, 14, 18, 22].contains($0) ? String($0) : "" },
-                        highlighted: hours.firstIndex(of: now),
-                        spacing: size == .small ? 1.5 : 2.5,
-                        height: height,
-                        targetTag: goalTag)
-    }
-
-    /// What the day chart's bars are: the steps so far, and the dashed ones
-    /// the usual total by each hour still to come.
-    static func dayLegend(_ steps: TodaySnapshot.Steps) -> [ChartLegend.Item] {
-        var items: [ChartLegend.Item] = [.init(color: Palette.sand, text: L10n.tr("kroky zatím"), mark: .bar)]
-        if steps.usual?.count == 24, (steps.hour ?? 23) < 22 {
-            items.append(.init(color: Palette.amberBar.opacity(0.55), text: L10n.tr("obvykle do té hodiny"), mark: .dashedBar))
-        }
-        return items
+        .accessibilityElement(children: .combine)
     }
 
     private func weekChart(height: CGFloat) -> some View {
         BarChart(values: steps.week.map(\.value),
-                 styles: steps.week.indices.map { i in
-                     i == steps.week.count - 1 ? BarStyle(fill: Palette.amberBar)
-                         : BarStyle(fill: steps.week[i].value >= steps.goal ? Palette.amberBar.opacity(0.75) : Palette.sand)
-                 },
+                 styles: steps.week.indices.map { i in BarStyle(fill: i == steps.week.count - 1 ? Palette.Data.good : Palette.Data.good.opacity(0.35)) },
                  hi: max(steps.goal * 1.15, steps.week.map(\.value).max() ?? 0),
                  target: steps.goal,
                  labels: steps.week.map { Fmt.weekdayShort($0.date) },
                  highlighted: steps.week.count - 1,
-                 height: height,
-                 targetTag: goalTag)
-    }
-
-    /// "cíl" over "10 000" beside the dashed line.
-    private var goalTag: (name: String, value: String) { (name: L10n.tr("cíl"), value: Fmt.int(steps.goal)) }
-
-    private var percent: String {
-        guard let today = steps.today, steps.goal > 0 else { return "" }
-        return ", " + Fmt.int(today / steps.goal * 100) + Fmt.percentSign
+                 height: height)
     }
 }
 

@@ -421,84 +421,64 @@ struct ReadinessDetailContent: View {
 
 // MARK: - Sleep widgets
 
+/// The night: its length, how far from the need and the stages under it.
 struct SleepWidget: View {
-    @Environment(AppModel.self) private var model
     let sleep: HealthSnapshot.Sleep
     var size: WidgetSize = .medium
 
     var body: some View {
         Card {
-            WidgetHeader(title: "Spánek", color: Palette.indigo)
-            SizedWidgetBody(size: size) {
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    NumberText(value: sleep.night?.minutes.map(Fmt.hoursMinutesLong) ?? "–", spoken: Fmt.hoursMinutesSpoken(sleep.night?.minutes))
-                    Image(systemName: "chevron.right").scaledFont(11, weight: .semibold).foregroundStyle(Palette.faint)
-                }
-                if let index = sleep.night?.index {
-                    Text(L10n.f("index %@", String(index))).font(Typo.caption).foregroundStyle(Palette.indigo)
-                } else {
-                    // Without a watch or ring no night is coming (audit 14.2).
-                    Text(sleep.night != nil ? " " : model.noWearable ? "měří hodinky" : "dnešní noc chybí").font(Typo.caption).foregroundStyle(Palette.faint)
-                }
-            } chart: { height in
-                if !sleep.week.isEmpty {
-                    // The usual need (age or own goal), the one the week's debt counts
-                    // against, not last night's need with the day's strain (chart review 15).
-                    let need = Double(sleep.tonight.base)
-                    BarChart(values: sleep.week.map(\.value),
-                             styles: sleep.week.indices.map { i in BarStyle(fill: i == sleep.week.count - 1 ? Palette.indigo : Palette.lilac) },
-                             hi: max(need * 1.15, sleep.week.map(\.value).max() ?? 0),
-                             target: need,
-                             labels: sleep.week.map { Fmt.weekdayShort($0.date) },
-                             highlighted: sleep.week.count - 1,
-                             spacing: size == .small ? 3 : 4,
-                             height: height,
-                             targetTag: (name: L10n.tr("odhad potřeby"), value: Fmt.hoursMinutesLong(need)))
-                }
-            }
+            WidgetHeader(title: "Spánek", color: Palette.Sleep.color)
+            SleepNightFace(sleep: sleep, size: size)
         }
     }
 }
 
+/// The Sleep widget without its card, also on Health above tonight's plan.
+struct SleepNightFace: View {
+    @Environment(AppModel.self) private var model
+    let sleep: HealthSnapshot.Sleep
+    var size: WidgetSize = .medium
+
+    var body: some View {
+        let short = SleepShortfall.minutes(sleep)
+        VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                NumberText(value: sleep.night?.minutes.map { Fmt.duration(Int($0.rounded())) } ?? "–", size: size == .small ? 34 : 44, spoken: Fmt.hoursMinutesSpoken(sleep.night?.minutes))
+                // Without a watch or ring no night is coming (audit 14.2).
+                Text(verbatim: short.map { SleepShortfall.words($0) } ?? L10n.tr(model.noWearable ? "měří hodinky" : "dnešní noc chybí"))
+                    .font(size == .small ? Typo.caption : Typo.small).foregroundStyle(Palette.muted)
+                    .lineLimit(2).fixedSize(horizontal: false, vertical: true)
+            }
+            if let night = sleep.night, let segments = model.nightDetails[AppModel.nightKey(night)]?.night?.segments, !segments.isEmpty {
+                NightStrip(segments: segments, start: night.start, end: night.end, short: short ?? 0, height: size == .small ? 40 : size == .large ? 96 : 56)
+            } else if let night = sleep.night, let minutes = night.minutes {
+                // Without the stages: the night's length against the need.
+                ProgressLine(fraction: minutes / max(minutes + Double(short ?? 0), 1), color: Palette.Sleep.color, height: 8)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .task(id: sleep.night.map(AppModel.nightKey)) { if let night = sleep.night { await model.loadNight(night) } }
+    }
+}
+
+/// The week's debt and the seven shortfalls hanging from the need.
 struct SleepDebtWidget: View {
+    let sleep: HealthSnapshot.Sleep
     let debt: HealthSnapshot.Debt
+    /// The day Health shows: the last of the seven nights.
+    let date: String
     var size: WidgetSize = .small
 
     var body: some View {
         Card {
-            WidgetHeader(title: "Spánkový dluh", color: Palette.amberBar)
-            if size == .small {
+            WidgetHeader(title: "Spánkový dluh", color: Palette.Sleep.color)
+            SizedWidgetBody(size: size) {
                 NumberText(value: Fmt.duration(debt.minutes), spoken: Fmt.hoursMinutesSpoken(Double(debt.minutes)))
-                Text(nights).font(Typo.caption).foregroundStyle(Palette.faint)
-                DebtStrip(minutes: debt.minutes)
-            } else {
-                HStack(alignment: .firstTextBaseline, spacing: 12) {
-                    NumberText(value: Fmt.duration(debt.minutes), spoken: Fmt.hoursMinutesSpoken(Double(debt.minutes)))
-                    Spacer(minLength: 8)
-                    Text(nights).font(Typo.caption).foregroundStyle(Palette.faint)
-                }
-                DebtStrip(minutes: debt.minutes, height: 6)
+                Text(verbatim: L10n.plural("za %lld nocí", debt.nights)).font(Typo.caption).foregroundStyle(Palette.muted)
+            } chart: { height in
+                DebtBars(nights: DebtNights(sleep, to: date), height: height)
             }
-        }
-    }
-
-    private var nights: String { L10n.plural("za %lld nocí", debt.nights) }
-}
-
-/// The week's debt on a strip from 0 to 6 h, its ends labelled and in one
-/// colour: no red past 3 h that nothing explains (chart review 15). A debt
-/// over 6 h stretches the strip to its whole hour, so the bar isn't just full.
-struct DebtStrip: View {
-    let minutes: Int
-    var height: CGFloat = 4
-
-    static func scaleHours(_ minutes: Int) -> Int { max(6, Int((Double(minutes) / 60).rounded(.up))) }
-
-    var body: some View {
-        let hours = Self.scaleHours(minutes)
-        VStack(spacing: 4) {
-            ProgressLine(fraction: Double(minutes) / Double(hours * 60), color: Palette.amberBar, height: height)
-            ChartSpan(start: "0", end: "\(hours) h")
         }
     }
 }

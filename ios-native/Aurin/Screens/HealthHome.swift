@@ -521,9 +521,6 @@ struct CoachSentenceCard: View {
 struct HealthMonitorCard: View {
     let health: HealthSnapshot
     @Environment(\.dynamicTypeSize) private var typeSize
-    /// The dial grows with the number in it once the grid gives it room.
-    @ScaledMetric(relativeTo: .body) private var scaledDial: CGFloat = 54
-    private var dialSize: CGFloat { typeSize >= .xxxLarge ? min(max(scaledDial, 54), 110) : 54 }
 
     struct Dial: Identifiable {
         let id: HealthValue
@@ -635,22 +632,21 @@ struct HealthMonitorCard: View {
     var body: some View {
         let dials = Self.dials(health)
         VStack(alignment: .leading, spacing: 10) {
-            SectionLabel(text: "Health monitor")
+            SectionLabel(text: L10n.pick("Tělesné hodnoty", "Body values"))
             Card {
                 Text(verbatim: Self.title(dials)).font(Typo.heading(22, relativeTo: .title3)).foregroundStyle(Palette.ink)
                     .fixedSize(horizontal: false, vertical: true)
-                // All five in one row (concept 1, point 49); a grid only at the
-                // accessibility text sizes, where five no longer fit.
-                if typeSize >= .xxxLarge {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: max(76, dialSize + 8)), spacing: 8)], spacing: 12) { ForEach(dials) { dialLink($0) } }
-                } else {
-                    HStack(alignment: .top, spacing: 2) { ForEach(dials) { dialLink($0) } }
+                VStack(spacing: 0) {
+                    ForEach(Array(dials.enumerated()), id: \.element.id) { i, dial in
+                        if i > 0 { Rectangle().fill(Palette.hairline).frame(height: 1) }
+                        valueLink(dial)
+                    }
                 }
                 // "Last night" only when every dot is last night's (retest 611:
                 // Saturday's skin temperature under "Dot is last night" on Monday).
-                Text(verbatim: L10n.tr(dials.allSatisfy { $0.measured == nil || $0.measured == health.date }
-                                       ? "Tečka je minulá noc. Zelený oblouk je tvoje obvyklé rozmezí."
-                                       : "Tečka je poslední noc s měřením. Zelený oblouk je tvoje obvyklé rozmezí."))
+                Text(verbatim: dials.allSatisfy { $0.measured == nil || $0.measured == health.date }
+                    ? L10n.pick("Tečka je minulá noc, zelený pruh tvoje obvyklé rozmezí.", "The dot is last night, the green band your usual range.")
+                    : L10n.pick("Tečka je poslední noc s měřením, zelený pruh tvoje obvyklé rozmezí.", "The dot is the latest night with a measurement, the green band your usual range."))
                     .font(Typo.caption).foregroundStyle(Palette.muted)
                     .fixedSize(horizontal: false, vertical: true)
                 if let shown = readinessText {
@@ -678,23 +674,23 @@ struct HealthMonitorCard: View {
         return nil
     }
 
-    /// A dial opens its detail as Today's dials do (RouteLink's style): a plain
+    /// A row opens its detail as Today's dials do (RouteLink's style): a plain
     /// link inside the widget's context menu did not open on the phone (TF 671).
-    private func dialLink(_ d: Dial) -> some View {
-        RouteLink(route: d.id == .temperature ? AppRoute.metric(.temperature) : AppRoute.metric(HealthMetric(rawValue: d.id.rawValue) ?? .hrv)) {
-            VStack(spacing: 4) {
-                MiniDial(value: Self.drawn(d), low: d.low, high: d.high, off: d.state != nil && d.state != .within) {
-                    VStack(spacing: 0) {
-                        Text(verbatim: d.text).font(Typo.number(16))
-                            .foregroundStyle(d.state == nil ? Palette.ink : d.state == .within ? Palette.Status.good : Palette.amber).lineLimit(1).minimumScaleFactor(0.6)
-                        Text(verbatim: d.unit).font(.caption2).foregroundStyle(Palette.faint).lineLimit(1).minimumScaleFactor(0.6)
-                    }
-                }
-                .frame(width: dialSize, height: dialSize)
-                Text(verbatim: L10n.tr(d.label)).font(.caption2).foregroundStyle(Palette.muted).lineLimit(2).multilineTextAlignment(.center)
-                    .minimumScaleFactor(0.8)
+    private func valueLink(_ d: Dial) -> some View {
+        let off = d.state != nil && d.state != .within
+        // Large text: the bar goes under the name and the number.
+        let large = typeSize.isAccessibilitySize
+        let layout = large ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 12))
+        return RouteLink(route: d.id == .temperature ? AppRoute.metric(.temperature) : AppRoute.metric(HealthMetric(rawValue: d.id.rawValue) ?? .hrv)) {
+            layout {
+                Text(verbatim: L10n.tr(d.label)).scaledFont(15).foregroundStyle(Palette.ink)
+                    .lineLimit(2).minimumScaleFactor(0.8).frame(maxWidth: .infinity, alignment: .leading)
+                Text(verbatim: d.text + " " + d.unit).scaledFont(15, weight: .semibold).foregroundStyle(off ? Palette.amber : Palette.ink)
+                    .lineLimit(1).minimumScaleFactor(0.8).frame(width: large ? nil : 84, alignment: .leading)
+                RangeLine(value: Self.drawn(d), low: d.low, high: d.high, off: off).frame(width: large ? nil : 82, height: 16)
             }
-            .frame(maxWidth: .infinity)
+            .padding(.vertical, 8)
+            .frame(minHeight: 46)
             .contentShape(Rectangle())
         }
         .accessibilityElement(children: .ignore)
@@ -704,155 +700,55 @@ struct HealthMonitorCard: View {
     }
 }
 
-/// A 240° dial: the track, the usual range as a green arc, last night as a dot.
-struct MiniDial<Center: View>: View {
+/// A thin line with the usual range on it as a wider pale green band and the value as a dot.
+struct RangeLine: View {
     let value: Double
     let low: Double?
     let high: Double?
     var off = false
-    @ViewBuilder var center: Center
 
     var body: some View {
         GeometryReader { geo in
-            let side = min(geo.size.width, geo.size.height)
-            let lineWidth: CGFloat = 4
-            let r = side / 2 - lineWidth
-            let c = CGPoint(x: geo.size.width / 2, y: geo.size.height / 2)
-            let start = 150.0, sweep = 240.0
-            let span = (low != nil && high != nil && high! > low!) ? high! - low! : max(abs(value) * 0.2, 1)
-            let lo = (low ?? value - span) - span, hi = (high ?? value + span) + span
-            let at = { (v: Double) in start + sweep * min(1, max(0, (v - lo) / (hi - lo))) }
-            ZStack {
-                arc(c, r, start, start + sweep).stroke(Palette.track, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
-                if let low, let high, high > low {
-                    arc(c, r, at(low), at(high)).stroke(Palette.Status.good.opacity(0.75), style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
-                }
-                let a = at(value) * .pi / 180
-                Circle().fill(off ? Palette.Status.warn : Palette.ink)
-                    .overlay { Circle().stroke(Palette.card, lineWidth: 1.5) }
-                    .frame(width: 8, height: 8)
-                    .position(x: c.x + cos(a) * r, y: c.y + sin(a) * r)
-                center.position(c)
+            let band = low.flatMap { l in high.flatMap { h in h > l ? (l, h) : nil } }
+            let span = band.map { $0.1 - $0.0 } ?? max(abs(value) * 0.2, 1)
+            let lo = (band?.0 ?? value - span) - span, hi = (band?.1 ?? value + span) + span
+            let x = { (v: Double) in 5 + (geo.size.width - 10) * CGFloat(min(1, max(0, (v - lo) / (hi - lo)))) }
+            ZStack(alignment: .leading) {
+                Capsule().fill(Palette.track).frame(height: 4)
+                if let band { Capsule().fill(Palette.Data.good.opacity(0.32)).frame(width: x(band.1) - x(band.0), height: 10).offset(x: x(band.0)) }
+                Circle().fill(off ? Palette.Status.warn : Palette.Data.good).frame(width: 10, height: 10).offset(x: x(value) - 5)
             }
+            .frame(maxHeight: .infinity)
         }
-    }
-
-    private func arc(_ c: CGPoint, _ r: CGFloat, _ from: Double, _ to: Double) -> Path {
-        var p = Path()
-        p.addArc(center: c, radius: r, startAngle: .degrees(from), endAngle: .degrees(to), clockwise: false)
-        return p
+        .accessibilityHidden(true)
     }
 }
 
 // MARK: - Sleep
 
-/// Last night on a 20:00 to 10:00 half circle (Health's sleep card, concept 1).
-struct NightArc: View {
-    let sleep: HealthSnapshot.Sleep
-    /// The night's day, for its own need.
-    var date: String? = nil
-
-    private static func minutes(_ clock: String?) -> Double? {
-        guard let clock, clock.count >= 4 else { return nil }
-        let parts = clock.split(separator: ":").compactMap { Double($0) }
-        guard parts.count >= 2 else { return nil }
-        return parts[0] * 60 + parts[1]
-    }
-
-    /// Minutes after 20:00 on the 20:00 to 10:00 scale.
-    private static func onScale(_ m: Double) -> Double { (m - 20 * 60 + 24 * 60).truncatingRemainder(dividingBy: 24 * 60) }
-
-    var body: some View {
-        let night = sleep.night
-        let span = 14.0 * 60
-        let to = Self.minutes(night?.end).map(Self.onScale)
-        // Asleep before 20:00: the arc starts at the scale's start, not nowhere.
-        let from = Self.minutes(night?.start).map(Self.onScale).map { $0 > span && (to ?? span) <= span ? 0 : $0 }
-        return GeometryReader { geo in
-            let w = geo.size.width
-            // Room above the arc for a time label at its top (606 retest: 0:30 sat on the arc).
-            let r = min(w / 2 - 28, geo.size.height - 44)
-            let c = CGPoint(x: w / 2, y: geo.size.height - 18)
-            let angle = { (m: Double) in Angle.degrees(180 + 180 * min(1, max(0, m / span))) }
-            ZStack {
-                Path { p in p.addArc(center: c, radius: r, startAngle: .degrees(180), endAngle: .degrees(360), clockwise: false) }
-                    .stroke(Palette.track, style: StrokeStyle(lineWidth: 8, lineCap: .round))
-                if let from, let to, to > from {
-                    Path { p in p.addArc(center: c, radius: r, startAngle: angle(from), endAngle: angle(to), clockwise: false) }
-                        // Orange through gold to mint as the concept; the gold stop keeps the light middle from going olive (604 retest).
-                        .stroke(LinearGradient(colors: [Color(light: 0xEE8F3A, dark: 0xF2A35A), Color(light: 0xE3BE5C, dark: 0xE3D08A), Color(light: 0x3DBB8C, dark: 0x8FE6C4)],
-                                               startPoint: .leading, endPoint: .trailing),
-                                style: StrokeStyle(lineWidth: 8, lineCap: .round))
-                        .shadow(color: Color(light: 0x2FA57B, dark: 0x8FE6C4).opacity(0.35), radius: 6)
-                }
-                VStack(spacing: 2) {
-                    Text(verbatim: L10n.tr("Minulá noc").uppercased(with: Fmt.locale)).font(.caption2.weight(.medium)).tracking(1.6).foregroundStyle(Palette.muted)
-                    Text(verbatim: night?.minutes.map { Fmt.duration(Int($0)) } ?? "–").font(Typo.number(34)).foregroundStyle(Palette.ink)
-                    if let short = shortText { Text(verbatim: short).font(Typo.caption).foregroundStyle(Palette.muted) }
-                }
-                .position(x: c.x, y: c.y - r * 0.42)
-                // Falling asleep and waking at the ends of the night's arc (concept 1, point 54).
-                if let from, let to, to > from, let start = night?.start, let end = night?.end {
-                    let a = angle(from).radians, b = angle(to).radians
-                    let out = r + 18
-                    Text(verbatim: ClockText.format(start)).font(.caption2.weight(.medium)).foregroundStyle(Palette.muted)
-                        .position(x: c.x + cos(a) * out - 6, y: max(8, c.y + sin(a) * out))
-                    Text(verbatim: ClockText.format(end)).font(.caption2.weight(.medium)).foregroundStyle(Palette.muted)
-                        .position(x: c.x + cos(b) * out + 6, y: max(8, c.y + sin(b) * out))
-                }
-                // The scale ends sit under the arc, clear of its round caps (DES-11),
-                // and give way to a time of the night close to them (606 retest).
-                if (from ?? span) > 75 {
-                    Text(verbatim: ClockText.format(minutes: 20 * 60)).font(.caption2).foregroundStyle(Palette.faint).position(x: c.x - r, y: c.y + 14)
-                }
-                if (to ?? 0) < span - 75 {
-                    Text(verbatim: ClockText.format(minutes: 10 * 60)).font(.caption2).foregroundStyle(Palette.faint).position(x: c.x + r, y: c.y + 14)
-                }
-            }
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel([L10n.tr("Minulá noc"), night?.minutes.map { Fmt.hoursMinutesSpoken($0) }, shortText].compactMap { $0 }.joined(separator: ", "))
-    }
-
-    /// "6 min short of 7 h 30 min", or "reached your need".
-    private var shortText: String? {
-        guard let m = sleep.night?.minutes else { return nil }
-        let need = date.flatMap { sleep.need(on: $0) } ?? sleep.need
-        if m >= Double(need) { return L10n.tr("potřeba splněna") }
-        return L10n.f("%@ méně než %@", Fmt.duration(Int(Double(need) - m)), Fmt.duration(need))
-    }
-}
-
-/// Last night as an arc from falling asleep to waking on an evening-to-morning
-/// scale (the shared drawing with Today, evening to morning colours), the
-/// week's nights as dots against the need and tonight's plan in one row.
+/// Last night with its stages and tonight's plan in one row under it.
 struct SleepNightCard: View {
     let sleep: HealthSnapshot.Sleep
-    /// The day Health shows: its week is drawn, with this night circled.
-    var date: String? = nil
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            SectionLabel(text: "Spánek")
-            Card {
-                RouteLink(route: .sleep) {
-                    VStack(spacing: 6) {
-                        NightArc(sleep: sleep, date: date).frame(height: 156)
-                        week
-                    }
-                    .contentShape(Rectangle())
+        Card {
+            RouteLink(route: .sleep) {
+                VStack(alignment: .leading, spacing: 10) {
+                    WidgetHeader(title: "Spánek", color: Palette.Sleep.color)
+                    SleepNightFace(sleep: sleep)
                 }
-                Rectangle().fill(Palette.hairline).frame(height: 1)
-                RouteLink(route: .sleepSettings) {
-                    HStack(alignment: .firstTextBaseline) {
-                        Text("Dnes v noci").font(Typo.body).foregroundStyle(Palette.ink)
-                        Spacer(minLength: 8)
-                        Text(verbatim: tonight).font(Typo.caption).foregroundStyle(Palette.muted).multilineTextAlignment(.trailing)
-                        Image(systemName: "chevron.right").scaledFont(12, weight: .semibold, cap: .denseCap).foregroundStyle(Palette.faint)
-                    }
-                    .frame(minHeight: 44)
-                    .contentShape(Rectangle())
+                .contentShape(Rectangle())
+            }
+            Rectangle().fill(Palette.hairline).frame(height: 1)
+            RouteLink(route: .sleepSettings) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text("Dnes v noci").font(Typo.body).foregroundStyle(Palette.ink)
+                    Spacer(minLength: 8)
+                    Text(verbatim: tonight).font(Typo.caption).foregroundStyle(Palette.muted).multilineTextAlignment(.trailing)
+                    Image(systemName: "chevron.right").scaledFont(12, weight: .semibold, cap: .denseCap).foregroundStyle(Palette.faint)
                 }
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
             }
         }
     }
@@ -863,59 +759,6 @@ struct SleepNightCard: View {
         case let (bed?, wake?): return L10n.f("v posteli do %@, budík %@", ClockText.format(bed), ClockText.format(wake))
         case let (bed?, nil): return L10n.f("v posteli do %@", ClockText.format(bed))
         default: return L10n.f("potřeba %@", Fmt.duration(t.need))
-        }
-    }
-
-    private var week: some View {
-        let last = date ?? sleep.week.last?.date ?? AppModel.localDate(Date())
-        // This week Monday to Sunday (concept 1, point 54): the last night is
-        // circled, nights still to come stay empty.
-        let monday = ISODay.shift(last, -ISODay.weekdayIndex(last))
-        let days = (0..<7).map { ISODay.shift(monday, $0) }
-        let byDay = Dictionary(sleep.week.map { ($0.date, $0.value) }, uniquingKeysWith: { _, b in b })
-        let reached = Self.reached(sleep)
-        return WeekDots(days: days, nights: byDay, last: last, reached: reached,
-                        full: days.filter(reached.contains).count, count: days.filter { byDay[$0] != nil }.count)
-    }
-
-    /// The nights that reached their own need (the widget counts them the same way).
-    static func reached(_ sleep: HealthSnapshot.Sleep) -> Set<String> {
-        Set(sleep.week.filter { $0.value >= Double($0.need ?? sleep.need) }.map(\.date))
-    }
-
-    private struct WeekDots: View {
-        let days: [String]
-        let nights: [String: Double]
-        let last: String
-        let reached: Set<String>
-        let full: Int
-        let count: Int
-
-        var body: some View {
-            VStack(spacing: 6) {
-                HStack(spacing: 14) {
-                    ForEach(Array(days.enumerated()), id: \.element) { i, day in
-                        VStack(spacing: 4) {
-                            dot(day)
-                            Text(verbatim: String(Fmt.weekdaysFromMonday[i].prefix(1)).uppercased(with: Fmt.locale)).font(.caption2)
-                                .foregroundStyle(day == last ? Palette.ink : Palette.faint)
-                        }
-                    }
-                }
-                if count > 0 {
-                    Text(verbatim: L10n.f("%@ ze %@ nocí s plnou potřebou", String(full), String(count))).font(Typo.caption).foregroundStyle(Palette.muted)
-                }
-            }
-            .accessibilityElement(children: .combine)
-        }
-
-        private func dot(_ day: String) -> some View {
-            // Full need green, a shorter night grey, no night an empty ring.
-            let colour = nights[day] == nil ? Color.clear : reached.contains(day) ? Palette.Status.good : Palette.muted
-            return Circle().fill(colour).frame(width: 8, height: 8)
-                .overlay { if nights[day] == nil { Circle().stroke(Palette.faint, lineWidth: 1) } }
-                .overlay { if day == last { Circle().stroke(Palette.ink, lineWidth: 1.2).frame(width: 14, height: 14) } }
-                .frame(width: 14, height: 14)
         }
     }
 }

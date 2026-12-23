@@ -107,6 +107,8 @@ final class AppModel {
     var cycle: CycleResponse?
     /// The loaded months of the cycle by "YYYY-MM", for the strip of days.
     var cycleMonths: [String: [CycleDay]] = [:]
+    /// The timelines of the nights on the Sleep widget (SleepPictures.swift), by day and length.
+    var nightDetails: [String: NightDetail] = [:]
     /// What the journal's habits go with, for readiness (Patterns.swift): nil until loaded.
     var patterns: JournalImpact?
     /// Svaly (MuscleViews.swift): loaded by the widgets, the screen and the

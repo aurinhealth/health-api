@@ -37,7 +37,7 @@ final class HealthAuditTests: XCTestCase {
     func testNightsCountAgainstTheirOwnNeed() throws {
         let h = try health(#""hrv":null,"restingHR":null,"respiration":null"#,
                            week: #"[{"date":"2026-12-08","value":450,"need":440},{"date":"2026-12-09","value":470,"need":500},{"date":"2026-12-10","value":470}]"#)
-        XCTAssertEqual(SleepNightCard.reached(h.sleep), ["2026-12-08"])
+        XCTAssertEqual(DebtNights(h.sleep, to: "2026-12-10").nights.filter { $0.short == 0 }.map(\.date), ["2026-12-08"])
         XCTAssertEqual(h.sleep.need(on: "2026-12-09"), 500)
         XCTAssertNil(h.sleep.need(on: "2026-12-01"))
     }
