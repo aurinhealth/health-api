@@ -85,7 +85,8 @@ extension AppModel {
         var account = known
         if account == nil { account = try? await api.account() }
         guard let account else { return }
-        if Self.accountUnconfirmed { checkAccount(account) }
+        let late = Self.accountUnconfirmed
+        if late { checkAccount(account) }
         let defaults = UserDefaults.standard
         defaults.set(account.name, forKey: AvatarStore.nameKey)
         defaults.set(account.email, forKey: AvatarStore.emailKey)
@@ -94,6 +95,8 @@ extension AppModel {
             // Water from the widget and Siri is written for this account.
             PendingDrinks.account = id
         }
+        // Another account's settings went only now: this one's own come back.
+        if late { await SettingsBackup.restore(api: api) }
         let shown = defaults.string(forKey: Self.displayNameKey)?.nilIfBlank ?? account.name ?? account.email
         if let first = shown?.trimmingCharacters(in: .whitespaces).first {
             defaults.set(String(first).uppercased(), forKey: Self.accountInitialKey)
@@ -109,6 +112,7 @@ extension AppModel {
         signingInWith = .google
         defer { signingInWith = nil }
         do {
+            await api.endLeftSession()
             try await auth.signIn()
             await signedIn()
             await refresh()
@@ -132,6 +136,7 @@ extension AppModel {
         let code = credential.authorizationCode.flatMap { String(data: $0, encoding: .utf8) }
         let name = credential.fullName.map { PersonNameComponentsFormatter().string(from: $0) }
         do {
+            await api.endLeftSession()
             try await api.appleLogin(identityToken: token, authorizationCode: code, nonce: nonce, name: name)
             await signedIn()
             await refresh()
@@ -145,6 +150,7 @@ extension AppModel {
     /// the app offers a passkey ("Příště přes Face ID") the next time it opens
     /// (PasskeyOfferLater), not between the sign-in and the setup.
     func signIn(email: String, code: String) async throws {
+        await api.endLeftSession()
         try await api.verifyEmailLogin(email: email, code: code)
         if ServerChoice.current.passkeys && !PasskeyService.mayHaveOne { PasskeyOfferLater.note() }
         await signedIn()
@@ -157,6 +163,7 @@ extension AppModel {
     func signInWithPasskey() async throws {
         signingInWith = .passkey
         defer { signingInWith = nil }
+        await api.endLeftSession()
         try await passkeys.signIn(api: api)
         await signedIn()
         await refresh()
@@ -208,22 +215,35 @@ extension AppModel {
     nonisolated static var accountUnconfirmed: Bool { UserDefaults.standard.bool(forKey: accountUncheckedKey) }
 
     /// The one place that decides about what the last account left on this
-    /// phone: another account's writes, photo, saved screens, cycle, pill and
-    /// Apple Health go (it turns Apple Health on itself); the same keeps them.
-    private func checkAccount(_ account: (name: String?, email: String?, id: Int?)) {
+    /// phone: another account's writes, photo, saved screens, gym day, settings, cycle,
+    /// pill and Apple Health go (it turns Apple Health on itself); the same keeps them.
+    func checkAccount(_ account: (name: String?, email: String?, id: Int?)) {
         let defaults = UserDefaults.standard
         defaults.removeObject(forKey: Self.accountUncheckedKey)
         // The photo outlasts a sign-out, so it is checked against its own account.
         AvatarStore.keep(forId: account.id, email: account.email)
         guard Self.anotherAccount(id: account.id, email: account.email, defaults: defaults) else { return }
-        writes.clear()
         AvatarStore.remove()
-        defaults.removeObject(forKey: Self.displayNameKey)
         AccountCaches.forget()
+        AccountFiles.removeTemporary()
         clearScreens()
+        forgetOwner()
+    }
+
+    /// What the next account on this phone must not find, send or resume:
+    /// signing out and signing in as someone else after an expired session.
+    private func forgetOwner() {
+        // Waiting writes belong to this account; the next one must not send them.
+        writes.clear()
+        // Apple Health was allowed for this account, not the next one.
         AppleHealth.shared.pause()
         forgetAccountData()
         forgetAlarmAndCalendar()
+        forgetGymDay()
+        // The next account looks for its own kept settings.
+        SettingsBackup.forget()
+        for key in [Self.displayNameKey, "coach.defaultGhost", "coach.followUpsOn", "coach.stepsOpen"] { UserDefaults.standard.removeObject(forKey: key) }
+        PendingDrinks.account = nil
     }
 
     /// The alarms and the calendar's workouts were the last account's: they
@@ -327,8 +347,9 @@ extension AppModel {
         pendingFoods = []
         pendingPhotos = [:]
         foodReady = nil
-        // Files the account left in tmp: its data export and replies to the coach.
+        // Files the account left in tmp: its data export, shared pictures and replies to the coach.
         APIClient.removeExports()
+        AccountFiles.removeTemporary()
         CoachReplyUpload.sweep()
         Reminders.cancelAll()
         WidgetBridge.clear()
@@ -369,18 +390,8 @@ extension AppModel {
             AppleHealth.shared.hold()
             if UserDefaults.standard.string(forKey: AvatarStore.emailKey) != nil { UserDefaults.standard.set(true, forKey: Self.accountUncheckedKey) }
         } else {
-            // Waiting writes belong to this account; the next one must not send them.
-            writes.clear()
-            // Apple Health was allowed for this account, not the next one.
-            AppleHealth.shared.pause()
-            forgetAccountData()
-            forgetAlarmAndCalendar()
-            forgetGymDay()
-            // The next account looks for its own kept settings.
-            SettingsBackup.forget()
-            for key in [AvatarStore.nameKey, AvatarStore.emailKey, AvatarStore.idKey, Self.displayNameKey, Self.accountUncheckedKey,
-                        "coach.defaultGhost", "coach.followUpsOn", "coach.stepsOpen"] { UserDefaults.standard.removeObject(forKey: key) }
-            PendingDrinks.account = nil
+            forgetOwner()
+            for key in [AvatarStore.nameKey, AvatarStore.emailKey, AvatarStore.idKey, Self.accountUncheckedKey] { UserDefaults.standard.removeObject(forKey: key) }
             // The photo stays for this account's next sign-in (AvatarStore.keep).
         }
         notice = nil

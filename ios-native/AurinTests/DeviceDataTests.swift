@@ -67,6 +67,50 @@ final class DeviceDataTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: reply.path))
     }
 
+    func testSharedPicturesAndVideosGo() throws {
+        let tmp = FileManager.default.temporaryDirectory
+        let files = [AccountFiles.temporary("Aurin-today-2026-12-23.png"), AccountFiles.temporary("my-form-1.mov"),
+                     tmp.appending(path: "Aurin-today-2026-12-01.png"), tmp.appending(path: "my-form-2.mov")]
+        for file in files { try Data("x".utf8).write(to: file) }
+        AccountFiles.removeTemporary()
+        for file in files { XCTAssertFalse(FileManager.default.fileExists(atPath: file.path), file.lastPathComponent) }
+    }
+
+    func testAKeptValueMovesOutOfTheBackedUpSettings() throws {
+        let key = "test.accountFiles"
+        defer { AccountFiles.forget(key) }
+        UserDefaults.standard.set(Data("old".utf8), forKey: key)
+        XCTAssertEqual(AccountFiles.kept(key), Data("old".utf8))
+        XCTAssertNil(UserDefaults.standard.data(forKey: key))
+        XCTAssertEqual(AccountFiles.kept(key), Data("old".utf8))
+        let file = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appending(path: key + ".json")
+        XCTAssertEqual(try file.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup, true)
+        AccountFiles.forget(key)
+        XCTAssertNil(AccountFiles.kept(key))
+    }
+
+    /// Signing in as someone else after an expired session cleans as much as signing out.
+    func testAnotherAccountFindsNothingOfTheLastOne() {
+        let defaults = UserDefaults.standard
+        let keys = [AvatarStore.emailKey, AvatarStore.idKey, GeoPlace.recentKey, "coach.defaultGhost", "weekPlan.mode"]
+        let before = keys.map { defaults.object(forKey: $0) }
+        defer { for (key, value) in zip(keys, before) { defaults.set(value, forKey: key) } }
+        let model = AppModel(api: APIClient(baseURL: URL(string: "https://stub.test")!, protocols: [StubServer.self]), demo: true)
+        func leave() {
+            defaults.set("a@example.com", forKey: AvatarStore.emailKey)
+            defaults.set(1, forKey: AvatarStore.idKey)
+            defaults.set(Data("[]".utf8), forKey: GeoPlace.recentKey)
+            defaults.set(true, forKey: "coach.defaultGhost")
+            defaults.set("own", forKey: "weekPlan.mode")
+        }
+        leave()
+        model.checkAccount((name: nil, email: "a@example.com", id: 1))
+        XCTAssertNotNil(defaults.object(forKey: GeoPlace.recentKey), "the same account keeps its things")
+        XCTAssertEqual(defaults.string(forKey: "weekPlan.mode"), "own")
+        model.checkAccount((name: nil, email: "b@example.com", id: 2))
+        for key in keys.dropFirst(2) { XCTAssertNil(defaults.object(forKey: key), key) }
+    }
+
     func testDamagedOutboxCopiesGoWithTheAccount() throws {
         let folder = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
