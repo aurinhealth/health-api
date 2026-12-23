@@ -86,7 +86,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
                                             withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
         let content = notification.request.content
         let options: UNNotificationPresentationOptions
-        if Reminders.isPill(content.categoryIdentifier) || content.categoryIdentifier == IdleWorkout.categoryID {
+        if notification.request.identifier.hasPrefix("aurin-cook-") || Reminders.isPill(content.categoryIdentifier) || content.categoryIdentifier == IdleWorkout.categoryID {
             options = [.banner, .sound, .list]
         } else {
             // The server's pushes (the morning readiness, the coach), also while the

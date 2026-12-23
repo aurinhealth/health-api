@@ -42,5 +42,9 @@ enum AccountCaches {
         ThresholdCheckMemory.kept = nil
         GymHistoryCache.clear()
         ActivityDetailMemory.values = [:]
+        MealPlanStore.shared.reset()
+        MealPlanStore.shared.people.reset()
+        ShoppingStore.shared.reset()
+        CookingNow.shared.stop()
     }
 }
