@@ -105,6 +105,8 @@ final class AppModel {
     /// Cycle tracking (AppModel+Cycle.swift): nil until loaded, `available`
     /// false unless the profile's sex is female.
     var cycle: CycleResponse?
+    /// What the journal's habits go with, for readiness (Patterns.swift): nil until loaded.
+    var patterns: JournalImpact?
     /// Svaly (MuscleViews.swift): loaded by the widgets, the screen and the
     /// gym builder, whichever comes first.
     var muscleFatigue: MuscleFatigue?

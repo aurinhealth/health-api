@@ -258,7 +258,7 @@ struct RouteScreen: View {
         case .sharedWorkout(let id): SharedWorkoutView(id: id)
         case .planTemplate(let request): GymBuilderView(date: request.date ?? AppModel.localDate(Date()), template: request)
         case .journal(let date): JournalView(date: date)
-        case .journalImpact: JournalImpactView()
+        case .journalImpact: PatternsPage()
         case .journalItem(let key, let metric): JournalItemView(key: key, metric: metric)
         case .trainingPlan: TrainingPlanRouteView()
         case .load(let kind):

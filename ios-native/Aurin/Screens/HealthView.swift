@@ -125,6 +125,7 @@ struct HealthContent: View {
             }
         }
         .task { if model.cycle == nil { await model.loadCycle() } }
+        .task { if model.patterns == nil { await model.loadPatterns() } }
         // Cycle tracking is a widget of the board, under Body (D-ZDRAVI-20),
         // so it moves and goes like the others (TestFlight 620.1).
         .onChange(of: model.cycle?.enabled == true, initial: true) { _, on in
@@ -154,7 +155,7 @@ struct HealthContent: View {
             }
 
             WidgetBoard(panel: .health,
-                        data: WidgetData(panel: .health, today: page.map(\.today) ?? model.today, health: health, training: model.training, food: page.map(\.food) ?? model.food),
+                        data: WidgetData(panel: .health, today: page.map(\.today) ?? model.today, health: health, training: model.training, food: page.map(\.food) ?? model.food, patterns: model.patterns),
                         editing: $editing, editTitle: "Upravit přehled", editButtonBelow: true)
                 .padding(.top, editing ? 0 : 30)
 

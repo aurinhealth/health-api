@@ -50,6 +50,7 @@ struct OpenedTint {
     let right: Color
     let left: Color
 
+    static let patterns = OpenedTint(right: Color(light: 0xF0A95A, dark: 0xF0A95A), left: Color(light: 0x3FB6A0, dark: 0x3FB6A0))
     static let training = OpenedTint(right: Color(light: 0xF0A95A, dark: 0xF0A95A), left: Color(light: 0xF0A95A, dark: 0xF0A95A))
     static let steps = OpenedTint(right: Color(light: 0x3FB6A0, dark: 0x3FB6A0), left: Color(light: 0x7CC46A, dark: 0x7CC46A))
 }

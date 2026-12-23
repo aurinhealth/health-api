@@ -102,6 +102,8 @@ enum Palette {
     enum Data {
         /// Steps, within the usual range, done, better than usual.
         static let good = Color(light: 0x17916A, dark: 0x2FA67E)
+        /// Load, worse than usual.
+        static let load = Color(light: 0xE07B16, dark: 0xD98324)
     }
 
     /// The one zone palette (Petr 2026-11-15, set B), for heart-rate and power

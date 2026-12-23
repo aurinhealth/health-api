@@ -243,7 +243,7 @@ struct TrainingContent: View {
 
     private var boardWidgets: some View {
         WidgetBoard(panel: .training,
-                    data: WidgetData(panel: .training, today: model.today, health: model.health, training: training, food: model.food, planToast: toast),
+                    data: WidgetData(panel: .training, today: model.today, health: model.health, training: training, food: model.food, patterns: model.patterns, planToast: toast),
                     editing: $editing, editTitle: "Upravit přehled")
     }
 

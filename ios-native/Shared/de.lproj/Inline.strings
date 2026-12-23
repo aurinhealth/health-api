@@ -225,3 +225,15 @@
 "Still planned: %@." = "Noch geplant: %@.";
 "planned" = "geplant";
 "Last week" = "Letzte Woche";
+"No clear links yet" = "Noch nichts Klares";
+"1 clear link" = "1 klarer Zusammenhang";
+"%@ clear links" = "%@ klare Zusammenhänge";
+"1 habit tracked" = "1 Gewohnheit erfasst";
+"%@ habits tracked" = "%@ Gewohnheiten erfasst";
+"Patterns" = "Zusammenhänge";
+"Journal, last 90 days" = "Tagebuch, letzte 90 Tage";
+"No clear difference yet" = "Noch kein klarer Unterschied";
+"Needs more days" = "Braucht mehr Tage";
+"%@ with, %@ without" = "%@ mit, %@ ohne";
+"Worse" = "Schlechter";
+"Better" = "Besser";

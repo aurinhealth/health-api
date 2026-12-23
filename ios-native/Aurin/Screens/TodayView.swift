@@ -200,7 +200,7 @@ struct TodayContent: View {
 
     private var board: some View {
         WidgetBoard(panel: .today,
-                    data: WidgetData(panel: .today, today: today, health: page.map(\.health) ?? model.health, training: model.training, food: page.map(\.food) ?? model.food),
+                    data: WidgetData(panel: .today, today: today, health: page.map(\.health) ?? model.health, training: model.training, food: page.map(\.food) ?? model.food, patterns: model.patterns),
                     editing: $editing,
                     editTitle: "Upravit přehled")
     }
