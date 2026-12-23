@@ -4,7 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { asksHistory, historyFacts, historyWanted } from "../src/coach-history.js";
 import { historyStep } from "../src/coach-steps.js";
-import { assistantTask, coachAnswerText, coachInstructionsFor } from "../src/coach-assistant.js";
+import { assistantTask, coachAnswerText, coachInstructionsFor, safetyNote } from "../src/coach-assistant.js";
 import { withLang } from "../src/lang.js";
 
 const DATE = "2026-11-25";
@@ -112,6 +112,12 @@ test("data that reach the edge of the year are not said to start there, and a th
 });
 
 test("a past month, the best month and winter against summer load the year", () => {
-  for (const m of ["How much did I sleep last October?", "How did I sleep in October 2025?", "Kolik jsem spal v říjnu 2025?", "Který měsíc jsem najezdil nejvíc?", "Which month did I train the most?", "Jaké jsem měl HRV v lednu?", "Spal jsem víc v zimě než v létě?", "Do I sleep less in summer than in winter?"]) assert.equal(asksHistory(m), true, m);
+  for (const m of ["How much did I sleep last October?", "How did I sleep in October 2025?", "Kolik jsem spal v říjnu 2025?", "Který měsíc jsem najezdil nejvíc?", "Which month did I train the most?", "Jaké jsem měl HRV v lednu?", "Spal jsem víc v zimě než v létě?", "Do I sleep less in summer than in winter?",
+    "What was my best month?", "Jaký byl můj nejlepší měsíc?", "Compare my winter and summer sleep", "Porovnej moji zimu a léto", "Do I sleep better in winter or summer?", "Spím hůř v zimě nebo v létě?", "How much did I ride in 2025?", "Kolik jsem naběhal v roce 2025?"]) assert.equal(asksHistory(m), true, m);
   for (const m of ["Mám závod v květnu, stihnu to?", "My race is in May", "May I ride today?", "Which day is best for intervals?"]) assert.equal(asksHistory(m), false, m);
+});
+
+test("the safety note forbids naming an illness as the cause and keeps the emergency number", () => {
+  withLang("cs", () => { assert.match(safetyNote("assistant"), /jako příčinu příznaku nikdy nejmenuj/); assert.match(safetyNote("assistant"), /volat 155/); });
+  withLang("en", () => { assert.match(safetyNote("assistant"), /Never name or hint at an illness or an injury as the cause/); assert.match(safetyNote("assistant"), /emergency number \(112/); });
 });

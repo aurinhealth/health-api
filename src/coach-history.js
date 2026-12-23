@@ -20,9 +20,9 @@ const ASKS = /(?<!\p{L})(?:průměr\p{L}*|prumer\p{L}*|dlouhodob\p{L}*|vývoj\p{
 // One past month ("last October", "v říjnu 2025", "HRV v lednu?" in the past
 // tense), the month with the most training, or winter against summer.
 const MONTH = "(?:led(?:en|na|nu)|únor(?:a|u)?|břez(?:en|na|nu)|dub(?:en|na|nu)|květ(?:en|na|nu)|červ(?:en|na|nu)|červen(?:ec|ce|ci)|srp(?:en|na|nu)|září|říj(?:en|na|nu)|listopad(?:u)?|prosin(?:ec|ce|ci)|january|february|march|april|may|june|july|august|september|october|november|december)";
-const MONTHS = new RegExp([`(?<!\\p{L})(?:last|previous|loni|minul\\p{L}*|loňsk\\p{L}*)\\s+(?:v\\s+)?${MONTH}(?!\\p{L})`, `(?<!\\p{L})${MONTH}\\s+20\\d\\d`, `(?<!\\p{L})(?:kter\\p{L}*\\s+měsíc\\p{L}*|(?:which|what)\\s+month)`,
-  `(?<!\\p{L})(?:jsem|jsi|měl\\p{L}*|byl\\p{L}*|did|was|were|had)(?!\\p{L})[^.!?]{0,60}(?<!\\p{L})(?:v|in)\\s+${MONTH}(?!\\p{L})`, `(?<!\\p{L})v\\s+${MONTH}\\s+(?:jsem|měl|byl)`,
-  "(?<!\\p{L})(?:zim\\p{L}*|lét\\p{L}*)\\s+(?:\\p{L}+\\s+){0,3}?(?:než|proti|oproti)\\s+(?:v\\s+)?(?:zim|lét)", "(?<!\\p{L})(?:winter|summer)\\s+(?:\\p{L}+\\s+){0,3}?(?:than|vs|versus|against|to)\\s+(?:in\\s+)?(?:the\\s+)?(?:winter|summer)"].join("|"), "iu");
+const MONTHS = new RegExp([`(?<!\\p{L})(?:last|previous|loni|minul\\p{L}*|loňsk\\p{L}*)\\s+(?:v\\s+)?${MONTH}(?!\\p{L})`, `(?<!\\p{L})${MONTH}\\s+20\\d\\d`, `(?<!\\p{L})(?:kter\\p{L}*\\s+měsíc\\p{L}*|(?:which|what)\\s+month|(?:best|worst|hardest|biggest|strongest)\\s+(?:month|year)|(?:nejlepší|nejhorší|nejtěžší|nejsilnější)\\p{L}*\\s+(?:měsíc|rok))`,
+  `(?<!\\p{L})(?:jsem|jsi|měl\\p{L}*|byl\\p{L}*|did|was|were|had)(?!\\p{L})[^.!?]{0,60}(?<!\\p{L})(?:v|in)\\s+${MONTH}(?!\\p{L})`, `(?<!\\p{L})v\\s+${MONTH}\\s+(?:jsem|měl|byl)`, "(?<!\\p{L})(?:jsem|jsi|měl\\p{L}*|did|was|were|had)(?!\\p{L})[^.!?]{0,60}(?<!\\p{L})(?:v\\s+roce|in)\\s+20\\d\\d",
+  "(?<!\\p{L})(?:zim\\p{L}*|lét\\p{L}*)\\s+(?:\\p{L}+\\s+){0,3}?(?:než|proti|oproti|nebo|a)\\s+(?:v\\s+)?(?:zim|lét)", "(?<!\\p{L})(?:winter|summer)\\s+(?:\\p{L}+\\s+){0,3}?(?:than|vs|versus|against|to|and|or)\\s+(?:in\\s+)?(?:the\\s+)?(?:winter|summer)"].join("|"), "iu");
 export const asksHistory = message => ASKS.test(String(message || "")) || MONTHS.test(String(message || ""));
 // A follow-up needs the same year ("And my heart rate?", "Then estimate it."):
 // the short messages before it are walked back to the one about the history, or
