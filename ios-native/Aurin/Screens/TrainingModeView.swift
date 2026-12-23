@@ -83,7 +83,8 @@ struct TrainingModeView: View {
     /// An exercise removed just now (the card, a swipe or "…"): Undo over the
     /// pinned buttons for a few seconds, the same for every way (617 C7).
     @State private var lastRemoved: (name: String, day: GymDay, after: GymDay, id: UUID)?
-    static let undoRemoveSeconds: Double = 6
+    /// With VoiceOver long enough to get to it.
+    static var undoRemoveSeconds: Double { UIAccessibility.isVoiceOverRunning ? 20 : 6 }
     /// The exercise whose Moje poznámka is being written.
     @State private var noteFor: String?
     /// The barbell set whose plates are being loaded.
@@ -605,6 +606,7 @@ struct TrainingModeView: View {
                     // The thin dashes get a finger's height (44 pt) to tap.
                     .contentShape(Rectangle().inset(by: -20))
                     .onTapGesture { backToSet() }
+                    .accessibilityAddTraits(.isButton)
             }
         }
     }
@@ -902,7 +904,7 @@ struct TrainingModeView: View {
             }
             .padding(.leading, 16).padding(.trailing, 6).padding(.vertical, 4)
             .cardSurface(cornerRadius: 22)
-            .transition(.move(edge: .bottom).combined(with: .opacity))
+            .motionTransition(.move(edge: .bottom).combined(with: .opacity))
             .task(id: removed.id) {
                 try? await Task.sleep(for: .seconds(Self.undoRemoveSeconds))
                 if lastRemoved?.id == removed.id { withMotion(.snappy) { lastRemoved = nil } }

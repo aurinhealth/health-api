@@ -307,13 +307,13 @@ struct StretchTimerView: View {
                 Spacer(minLength: 0)
                 HStack(spacing: 14) {
                     Button { paused.toggle() } label: {
-                        Label(paused ? "Pokračovat" : "Pauza", systemImage: paused ? "play.fill" : "pause.fill")
+                        Label(paused ? L10n.tr("Pokračovat") : L10n.pick("Pauza", "Pause"), systemImage: paused ? "play.fill" : "pause.fill")
                             .font(Typo.bodyStrong).frame(maxWidth: .infinity).frame(height: 50)
                             .foregroundStyle(Palette.ink)
                             .overlay { Capsule().stroke(Palette.hairline, lineWidth: 1) }
                     }
                     Button { next() } label: {
-                        Label("Další", systemImage: "forward.fill")
+                        Label(L10n.pick("Další", "Next"), systemImage: "forward.fill")
                             .font(Typo.bodyStrong).frame(maxWidth: .infinity).frame(height: 50)
                             .foregroundStyle(Palette.onButton).background(Palette.button, in: Capsule())
                     }

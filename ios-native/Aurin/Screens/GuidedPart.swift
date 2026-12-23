@@ -174,7 +174,7 @@ struct GuidedPart: View {
             quiet(L10n.pick("Předchozí", "Previous")) { run.previous() }
                 .disabled(run.index == 0 && !run.turning).opacity(run.index == 0 && !run.turning ? 0.55 : 1)
             Button(action: toggle) {
-                Text(verbatim: paused ? L10n.tr("Pokračovat") : L10n.tr("Pauza")).scaledFont(18, weight: .semibold)
+                Text(verbatim: paused ? L10n.tr("Pokračovat") : L10n.pick("Pauza", "Pause")).scaledFont(18, weight: .semibold)
                     .foregroundStyle(paused ? Color(light: 0xFFFFFF, dark: 0x10382D) : TrainingLook.green)
                     .lineLimit(1).minimumScaleFactor(0.7)
                     .frame(maxWidth: .infinity, minHeight: 54)

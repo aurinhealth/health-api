@@ -269,7 +269,7 @@ struct GuidedCardio: View {
     private var buttons: some View {
         HStack(spacing: 8) {
             if live.canPause || paused {
-                quiet(paused ? L10n.tr("Pokračovat") : L10n.tr("Pauza"), wide: true) { if paused { live.resumeFromPause() } else { live.pause() } }
+                quiet(paused ? L10n.tr("Pokračovat") : L10n.pick("Pauza", "Pause"), wide: true) { if paused { live.resumeFromPause() } else { live.pause() } }
             }
             quiet(last ? L10n.tr("Hotovo") : L10n.pick("Přeskočit interval", "Skip interval"), wide: !live.canPause && !paused) {
                 if last { onEnd() } else { onSkipInterval(place.left) }
