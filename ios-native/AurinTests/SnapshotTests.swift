@@ -865,8 +865,11 @@ final class SnapshotTests: XCTestCase {
             NavigationStack { GymSessionView(date: AppModel.localDate(Date()), preview: plan, muscles: worked) }.environment(AppModel(demo: true))
         }
         // The approved overview at a phone's height, and an exercise's sets opened from it.
+        var whole = plan
+        whole.values[4] = [.string("Časový limit (min)"), .number(55)]
+        whole.values[5] = [.string("Rozcvička a protažení"), .string(#"{"warmup":{"minutes":8,"items":[{"id":"leg_swings","name":"Švihy nohou","seconds":30,"sides":true,"rounds":1}]},"stretching":{"minutes":5,"items":[{"id":"quad","name":"Kvadriceps","seconds":30,"sides":true,"rounds":1}]}}"#)]
         try render("training-overview", glow: Palette.Glow.training, height: 844, window: true) {
-            NavigationStack { GymSessionView(date: AppModel.localDate(Date()), preview: plan, muscles: worked) }.environment(AppModel(demo: true))
+            NavigationStack { GymSessionView(date: AppModel.localDate(Date()), preview: whole, muscles: worked) }.environment(AppModel(demo: true))
         }
         try render("training-overview-sets", height: 844, window: true) {
             GymOverviewSets(exercise: plan.exercises[0], last: nil, onTechnique: {}, onReplace: {}, onPlan: { _, _, _ in })
@@ -877,7 +880,7 @@ final class SnapshotTests: XCTestCase {
                                before: .init(date: AppModel.localDate(Date()), minutes: 75, other: 13), save: { _, _ in })
         }
         try render("training-shorten", height: 844, window: true) {
-            ShortenWorkoutSheet(day: plan, minutes: 75, other: 13, muscles: worked) { _ in }
+            ShortenWorkoutSheet(day: plan, minutes: 75, other: 13, muscles: worked) { _ in }.background(TrainingBackground())
         }
         // The builder's proposal in the planned detail's look: hero "Not saved yet", chips,
         // the coach's reasons, the same exercise cards, What you'll work, pinned Save to plan.
@@ -1059,6 +1062,36 @@ final class SnapshotTests: XCTestCase {
         }
     }
 
+    /// The guided warm-up and stretching (approved screens training-guided, training-figure).
+    func testGuidedParts() throws {
+        let warm = GymStretching(minutes: 4, items: [.init(id: "arm_circles", name: "Arm circles", seconds: 60, sides: false),
+                                                     .init(id: "leg_swings", name: "Leg swings", seconds: 30, sides: true),
+                                                     .init(id: "squat", name: "Bodyweight squat", seconds: 40, sides: false),
+                                                     .init(id: "easy_walk", name: "Easy walk", seconds: 180, sides: false),
+                                                     .init(id: "reverse_lunge", name: "Reverse lunges", seconds: 45, sides: true)])
+        let stretch = GymStretching(minutes: 4, items: ["lat", "cross_body", "chest", "hip_flexor", "quad"].map { .init(id: $0, name: $0, seconds: 30, sides: $0 != "chest") })
+        func show(_ name: String, _ routine: GymStretching, _ kind: GymRoutineKind, open: String, seconds: Int) throws {
+            let run = GuidedRun(routine)
+            run.open(open)
+            for _ in 0..<seconds { _ = run.second() }
+            try render(name, height: 800, window: true) {
+                VStack(alignment: .leading, spacing: 0) {
+                    GuidedHead(run: run, kind: kind) {}
+                    GuidedPart(run: run, kind: kind, after: "Bench Press", onItemDone: { _ in }, onClose: {})
+                }
+                .padding(.horizontal, 20).padding(.top, 12)
+                .background { TrainingBackground() }
+            }
+        }
+        try show("training-guided", warm, .warmup, open: "leg_swings", seconds: 7)
+        try show("training-guided-switch", warm, .warmup, open: "leg_swings", seconds: 26)
+        try show("training-guided-arms", warm, .warmup, open: "arm_circles", seconds: 20)
+        try show("training-guided-squat", warm, .warmup, open: "squat", seconds: 10)
+        try show("training-guided-easy_walk", warm, .warmup, open: "easy_walk", seconds: 4)
+        try show("training-guided-reverse_lunge", warm, .warmup, open: "reverse_lunge", seconds: 4)
+        for item in stretch.items { try show("training-guided-" + item.id, stretch, .stretching, open: item.id, seconds: 4) }
+    }
+
     /// The set's table, its rest and the exercise row (approved screen training-set).
     func testLiveSetParts() throws {
         let row = { (number: String, phase: GymSetRow.Phase, rir: Int?) in
@@ -1198,24 +1231,24 @@ final class SnapshotTests: XCTestCase {
         }
     }
 
-    /// The cardio running: heart rate, its zone against the target, time left (concept 08).
-    func testCardioLiveCard() throws {
-        try render("cardio-live", glow: Palette.Glow.gym, height: 460) {
-            CardioLiveCard(seconds: 378, countsDown: true, since: Date(), zoneLows: [95, 114, 123, 140, 158], target: 3, now: Date(), shownRate: 132)
-                .cardSurface(cornerRadius: 22)
-                .padding(20)
+    /// The cardio running: in the zone, too fast, too slow, without a heart rate (approved screen training-guided).
+    func testGuidedCardio() throws {
+        func show(_ name: String, rate: Double?, _ side: PaceAdvice.Side) throws {
+            try render(name, height: 800, window: true) {
+                VStack(alignment: .leading, spacing: 0) {
+                    CardioHead(at: 1, of: 3) {}
+                    GuidedCardio(machine: "exercise_bike", intervals: CardioIntervals(total: 600), seconds: 388, countsDown: true,
+                                 zoneLows: [95, 120, 140, 160, 175], target: 2, now: Date(), after: "Bench Press", onMachine: { _ in }, onTarget: { _ in },
+                                 onAddMinute: {}, onSkipInterval: { _ in }, onEnd: {}, shownRate: rate, shownAdvice: side)
+                }
+                .padding(.horizontal, 20).padding(.top, 12)
+                .background { TrainingBackground() }
+            }
         }
-    }
-
-    /// A stretch in the live workout: the hold, its side and time, how to do it (concept 08).
-    func testStretchInline() throws {
-        let item = GymStretching.Item(id: "hip", name: "Hip flexor stretch", seconds: 30, sides: true,
-                                      steps: ["Kneel on your left knee with the right foot in front.", "Push your hips forward and keep your chest tall.",
-                                              "Stay there and breathe. No bouncing."])
-        try render("stretch-live", glow: Palette.Glow.gym, height: 520) {
-            StretchTimerView(stretching: GymStretching(minutes: 2, items: [item]), kind: .stretching, onItemDone: { _ in }, onClose: {})
-                .padding(20)
-        }
+        try show("training-guided-cardio", rate: 131, .within)
+        try show("training-guided-cardio-fast", rate: 153, .over)
+        try show("training-guided-cardio-slow", rate: 109, .under)
+        try show("training-guided-cardio-effort", rate: nil, .within)
     }
 
     /// Edit cardio: the machine and the time (concept 08).

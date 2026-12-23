@@ -12,6 +12,8 @@ struct SheetFrame<Accessory: View, Content: View>: View {
     /// Its height follows the content; off for a sheet that should open full
     /// (the month, a long list).
     var fitted = true
+    /// The training mode's title (approved screens training-*): bold instead of the serif.
+    var bold = false
     @ViewBuilder var accessory: Accessory
     @ViewBuilder var content: Content
     @Environment(\.dismiss) private var dismiss
@@ -22,7 +24,8 @@ struct SheetFrame<Accessory: View, Content: View>: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 8) {
-                Text(verbatim: L10n.tr(title)).font(Typo.heading(30, relativeTo: .title)).foregroundStyle(Palette.ink)
+                Text(verbatim: L10n.tr(title)).font(bold ? .system(.title, weight: .bold) : Typo.heading(30, relativeTo: .title)).tracking(bold ? -0.8 : 0)
+                    .foregroundStyle(bold ? TrainingLook.ink : Palette.ink)
                     .lineLimit(2).minimumScaleFactor(0.7)
                     .accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 0)
@@ -54,7 +57,7 @@ struct SheetFrame<Accessory: View, Content: View>: View {
 }
 
 extension SheetFrame where Accessory == EmptyView {
-    init(title: String, fitted: Bool = true, @ViewBuilder content: () -> Content) {
-        self.init(title: title, fitted: fitted, accessory: { EmptyView() }, content: content)
+    init(title: String, fitted: Bool = true, bold: Bool = false, @ViewBuilder content: () -> Content) {
+        self.init(title: title, fitted: fitted, bold: bold, accessory: { EmptyView() }, content: content)
     }
 }
