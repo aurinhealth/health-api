@@ -1,145 +1,129 @@
-// The homepage "one day with Aurin" (approved 22 December 2026, `web-home` in aurin-domov design/schvalene.md):
-// the sample Thursday from waking up to bedtime. The landscape is drawn from that day's data and moves with the
-// scroll, the phones stand still and only the app inside them runs (Apple's marketing guidelines).
-// The look and the motion are in public/site/home/, the words in site-home-copy.js. Without JavaScript or with
-// reduced motion the page is complete and still.
+// The homepage (approved 23 December 2026, `web-home` in aurin-domov design/schvalene.md): the app shown as a product,
+// one chapter after another, on its sample Thursday. The phones stand still, nothing enters or leaves their screens
+// (Apple's marketing guidelines), and every screen is the app's own.
+// The look and the motion are in public/site/home/, the words in site-home-copy.js, the pictures come from
+// scripts/site-home-pictures.py. It has one look for light and dark mode. Without JavaScript the page is complete and still.
 import {homeCopy} from './site-home-copy.js';
 import {overviewCopy} from './site-overview-copy.js';
 
-// Goes up with every change of home.css or home.js, so a browser never mixes an old one with a new page.
-const VERSION = 5;
+// Goes up with every change of home.css, home.js or a picture, so a browser never mixes an old one with a new page.
+const VERSION = 6;
 export const HOME_SCRIPT = `/site/home/home.js?v=${VERSION}`;
 export const HOME_STYLES = `/site/home/home.css?v=${VERSION}`;
-// The rest between two sets, one screen every ten seconds.
-export const REST_SCREENS = Array.from({length: 9}, (_, i) => `training-rest-${i}`);
 
-const SLASH = ' &nbsp; / &nbsp; ';
-const STATUS_BAR = '<div class="sb" aria-hidden="true"><span>9:41</span><svg viewBox="0 0 64 14"><rect x="0" y="9" width="3.5" height="5" rx="1"/><rect x="5.5" y="6" width="3.5" height="8" rx="1"/><rect x="11" y="3" width="3.5" height="11" rx="1"/><rect x="16.5" y="0" width="3.5" height="14" rx="1"/><path d="M33 3.2a11 11 0 0 1 8 3.3l-1.5 1.5a9 9 0 0 0-13 0L25 6.5a11 11 0 0 1 8-3.3Zm0 4a7 7 0 0 1 5 2.1L36.6 11a5 5 0 0 0-7.2 0L28 9.3a7 7 0 0 1 5-2.1Zm0 4 1.8 1.8L33 14.8l-1.8-1.8Z"/><rect x="45" y="1.5" width="16" height="11" rx="3" fill="none" stroke="currentColor" stroke-width="1.2" opacity=".5"/><rect x="46.8" y="3.3" width="12.4" height="7.4" rx="1.6"/><rect x="62" y="5" width="1.6" height="4" rx=".8" opacity=".5"/></svg></div>';
+const SPORTS = ['ride', 'run', 'swim', 'gym'];
+// The sample week, Monday 5 to Sunday 11 October; Friday is free until the visitor confirms the coach's ride.
+const WEEK = [['gym'], ['ride'], ['run'], ['run', 'gym'], [], ['run'], ['swim']];
+// The night on the app's sleep chart, 0 at 11:33 PM and 912 at 7:02 AM: Awake, REM, Light, Deep.
+const NIGHT = [[150, 156, 577, 590, 812, 823, 906, 912], [126, 150, 321, 362, 532, 577, 752, 812, 886, 906],
+  [0, 24, 81, 126, 156, 203, 264, 321, 362, 427, 463, 532, 589, 670, 685, 752, 823, 886], [24, 81, 203, 264, 427, 463, 670, 685]];
+// The coach's chat, message by message: where each starts and ends on the screen, in per cent of its height.
+const CHAT = {en: [[13, 18], [19, 23], [23.6, 37], [38, 43.5], [44.4, 52.4], [52.6, 76], [77, 81]],
+  cs: [[13, 18], [19, 23], [23.6, 37], [38, 43.5], [44.4, 52.4], [52.6, 76], [77, 81]]};
 
-// The alarm's dial: 24 hours, midnight on top.
-const at = (r, turn) => [360 + r * Math.sin(turn * 2 * Math.PI), 360 - r * Math.cos(turn * 2 * Math.PI)].map(n => n.toFixed(2)).join(' ');
-const ticks = Array.from({length: 144}, (_, i) => `M${at(307, i / 144)}L${at(i % 6 ? 301 : 292, i / 144)}`).join('');
-const hour = (h, cs) => cs ? h : `${h % 12 || 12}${h % 6 ? '' : h < 12 ? ' AM' : ' PM'}`;
-const hours = cs => Array.from({length: 24}, (_, h) => {
-  const [x, y] = at(260, h / 24).split(' ');
-  return `<text x="${x}" y="${y}">${hour(h, cs)}</text>`;
-}).join('');
+const icon = sport => `<i class="ico ${sport}"></i>`;
 
 // `head` is the shared <head> content and `footer` the shared footer (site-pages.js).
 export function homeHtml({lang, store, storeUrl, head, footer, mark, devices}) {
   const cs = lang === 'cs', t = homeCopy[lang], shared = overviewCopy[lang];
-  const shots = cs ? '/site/home/app/cs' : '/site/home/app';
-  // The bedtime planner is dark in both looks.
-  const image = (name, dark = name + '-dark', extra = '') =>
-    `<picture${extra}><source media="(prefers-color-scheme:dark)" srcset="${shots}/${dark}.webp"><img src="${shots}/${name}.webp" alt="" width="600" height="1220" decoding="async"${name === 'today' ? ' fetchpriority="high"' : ' loading="lazy"'}></picture>`;
-  const screen = (id, name, {alt = false, dark, inside = '', picture} = {}) =>
-    `<div class="scr${alt ? ' alt' : ''}" id="${id}-screen" style="--s:url(${shots}/${name}.webp);--sd:url(${shots}/${dark || name + '-dark'}.webp)">${STATUS_BAR}<div class="capture">${picture || image(name, dark)}${inside}</div></div>`;
-  const phone = (label, screens) => `<div class="seat"><div class="phone" role="img" aria-label="${label}">${screens}</div></div>`;
-  const scene = (id, cls, length, body) => `<section id="${id}" class="${cls}" style="--n:${length}"><div class="stage"><div class="layout">\n${body}\n</div></div></section>`;
-  const direct = label => store ? `<a class="button" href="#download">${label}</a><noscript><a class="button direct" href="${storeUrl}">${label}</a></noscript>` : `<a class="button" href="#how">${t.see}</a>`;
-  const i = names => names.split(' ').map(c => `<i class="${c}"></i>`).join('');
-  // A computer has room for the app's numbers beside the phone; a phone's visitor reads them on the screen itself.
-  const figures = (cls, rows) => `<dl class="side ${cls}">${rows.map(([name, value, note]) => `<div><dt>${name}</dt><dd>${value.replace(/ /g, '&nbsp;')}${note ? `<small>${note}</small>` : ''}</dd></div>`).join('')}</dl>`;
-  const sport = {ride: 0, run: 1, swim: 2, gym: 3};
-  const calendar = `<div class="side plan"><p>${t.desk.done}</p><ol class="days" role="list">${t.desk.week.map(([day, ...list], n) => `<li${n === 3 ? ' class="now"' : ''}><h3>${day}</h3>${list
-    .map(([kind, name, time, minutes], k) => `<div class="${kind}${n < 3 || (n === 3 && !k) ? ' done' : ''}" style="--m:${minutes}"><b>${t.sports[sport[kind]]}</b><span>${name}</span><small>${time.replace(/ /g, '&nbsp;')}</small></div>`).join('')}</li>`).join('')}</ol></div>`;
-  const states = t.muscles.legend.map((state, n) => `<div><dt>${state}</dt><dd>${t.words.muscles.filter((m, k) => n === (k < 3 ? 0 : k === 3 ? 1 : 2))
-    .map(([name]) => name).filter((name, k) => n < 2 || [2, 3, 6, 9, 12].includes(k)).join('<br>')}</dd></div>`).join('');
+  const shot = name => `/site/home/app/${cs ? 'cs/' : ''}${name}.webp?v=${VERSION}`;
+  const image = (name, alt = '', extra = 'loading="lazy"') => `<img src="${shot(name)}" alt="${alt}" width="900" height="1957" decoding="async" ${extra}>`;
+  const phone = (cls, screens, buttons = '') => `<div class="phone ${cls}"><div class="screen">${screens}</div>${buttons}</div>`;
+  const head2 = ({title, text}) => `<h2>${title}</h2>\n<p>${text}</p>`;
+  const qr = `<img class="qr" src="/site/qr-app-store.svg" alt="${t.qr}" width="116" height="116">`;
+  const soon = `<span class="soon">${cs ? 'Brzy v App Storu' : 'Coming soon to the App Store'}</span>`;
+  const day = (list, n) => {
+    const name = t.week.days[n], date = n + 5;
+    if (n === 3) return `<li class="day th" data-s="run gym"><div><span>${t.week.today}</span><b>${date}</b></div><div class="cards">
+${['run', 'gym'].map(s => `<div class="card ${s}">${icon(s)}<div><h3>${t.week[s][0]}</h3>${t.week[s][1]}</div><strong>${t.week[s][2]}<small>min</small></strong></div>`).join('\n')}
+<div class="card why">${t.week.why}</div></div></li>`;
+    const [sport] = list;
+    return `<li class="day ${sport || 'open'}" data-s="${sport || ''}"><span>${name}</span><b>${date}</b>${sport ? icon(sport) : ''}<em>${!sport ? t.week.free : n === 5 ? t.week.long : t.sports[sport]}</em></li>`;
+  };
+  const stage = ([name, time], n) => `<div class="stage s${n}"><span>${name}</span><div class="trk">${NIGHT[n].map((x, k, all) => k % 2 ? '' :
+    `<i data-x="${(x / 912).toFixed(4)}" data-to="${(all[k + 1] / 912).toFixed(4)}" style="left:${(x / 9.12).toFixed(2)}%;width:${((all[k + 1] - x) / 9.12).toFixed(2)}%"></i>`).join('')}</div><b>${time}</b></div>`;
   const faq = shared.faq.map(([q, a], n) => [q, n ? a : t.watch]);
 
+  // Apple's badge has no Czech artwork here, so the Czech page has a button, as today's overview does.
   return `<!doctype html>
 <html lang="${lang}">
 <head>
 ${head}
 <link rel="stylesheet" href="${HOME_STYLES}">
-<noscript><style>
-.interactive,.clock input{display:none}
-.fact:first-child canvas{background:url(/site/home/fact0.webp) center/cover}
-.fact:last-child canvas{background:url(/site/home/fact1.webp) center/cover}
-@media(max-width:760px){a.button[href="#download"]{display:none!important}.button.direct{display:inline-flex!important}}
-</style></noscript>
+<noscript><link rel="stylesheet" href="/site/home/still.css?v=${VERSION}"></noscript>
 </head>
 <body id="top">
 <a class="skip" href="#main">${cs ? 'Přejít na obsah' : 'Skip to content'}</a>
-<canvas id="sky" aria-hidden="true"></canvas><div id="grain" aria-hidden="true"></div>
-<header class="wrap"><a class="logo" href="#top">${mark}<span translate="no">Aurin</span></a>
-<nav aria-label="${cs ? 'Hlavní navigace' : 'Main'}"><a href="#how">${t.nav[0]}</a><a href="#devices">${t.nav[1]}</a><a href="#faq">${t.nav[2]}</a><a href="${cs ? '/' : '/cs/'}" lang="${cs ? 'en' : 'cs'}" hreflang="${cs ? 'en' : 'cs'}">${cs ? 'English' : 'Česky'}</a>${direct(t.get)}</nav>
+<header class="bar"><a class="logo" href="#top">${mark}<span translate="no">Aurin</span></a>
+<nav aria-label="${cs ? 'Hlavní navigace' : 'Main'}">${['week', 'muscles', 'coach', 'training', 'health'].map((id, n) => `<a href="#${id}">${t.nav[n]}</a>`).join('')}</nav>
+<div><a href="${cs ? '/' : '/cs/'}" lang="${cs ? 'en' : 'cs'}" hreflang="${cs ? 'en' : 'cs'}">${cs ? 'English' : 'Česky'}</a>${store ? `<a class="pill" href="#get">${t.get}</a>` : ''}</div>
 </header>
-<main id="main" tabindex="-1"><div id="download"></div><div id="how"></div>
-${scene('today', 'scene', 1.84, `<div class="intro"><h1>${t.heading}</h1>
+<main id="main" tabindex="-1">
+<section id="today" class="pin" style="--len:300"><div class="scene">
+<div class="aura"></div><div class="horizon"></div>
+<div class="intro"><h1>${t.heading}</h1>
 <p>${t.lead}</p>
-<div class="sports">${t.sports.join(SLASH)}</div>
-<div class="download">${store ? `<a href="${storeUrl}"><img width="168" height="56" src="/site/badges/app-store-black.svg" alt="${cs ? 'Stáhnout v App Storu' : 'Download on the App Store'}"></a><img class="qr" src="/site/qr-app-store.svg" alt="${t.qr}" width="116" height="116">` : `<span class="soon">${cs ? 'Brzy v App Storu' : 'Coming soon to the App Store'}</span>`}</div>
-</div>
-<div class="morning"><b>${t.morning.kick.join(SLASH)}</b><h2>${t.morning.title}</h2>
-<p>${t.morning.text}</p><p class="explain">${t.morning.more}</p></div>
-${figures('now-facts', t.desk.today)}${figures('night-facts', t.desk.sleep)}
-${phone(t.phones.today, screen('today', 'today', {inside: '<span class="score"></span>' + i('ring ring ring write touch')}) + screen('sleep', 'sleep', {alt: true, inside: i('arc plot')}))}`)}
+<div class="first">${store ? `${qr}${cs ? `<a class="pill" href="${storeUrl}">Stáhnout v&nbsp;App Storu</a>` : `<a href="${storeUrl}"><img width="168" height="56" src="/site/badges/app-store-black.svg" alt="Download on the App Store"></a>`}` : soon}</div></div>
+<div class="dial"><canvas class="base" width="1600" height="1600" aria-hidden="true"></canvas><canvas class="lit" width="1600" height="1600" aria-hidden="true"></canvas>
+<div class="reading"><span>${t.readiness[0]}</span><b class="score">${t.readiness[1]}</b><em>${t.readiness[2]}</em><small>${t.readiness[3]}</small></div></div>
+${phone('', image('today', t.phones.today, 'fetchpriority="high"'))}
+${[['left', 'signals', 428], ['right', 'advice', 596]].map(([side, name, height]) => `<figure class="lift ${side}"><img src="${shot(name)}" alt="" width="1086" height="${height}" decoding="async"><figcaption><b>${t[name][0]}</b>${t[name][1]}</figcaption></figure>`).join('\n')}
+</div></section>
 
-${scene('ridge', 'scene wide', 1.35, `<div><b>${t.night.kick}</b><h2>${t.night.title}</h2>
-<div class="levels">${t.night.levels.map(l => `<span>${l}</span>`).join('')}</div><p>${t.night.text}</p></div>${figures('row', t.desk.stages)}`)}
+<section id="week"><div class="head">${head2(t.week)}</div>
+<ol class="days" role="list">${WEEK.map(day).join('\n')}</ol>
+<div class="tabs" role="group" aria-label="${t.week.show}">${SPORTS.map(s => `<button type="button" data-s="${s}" aria-pressed="false">${t.sports[s]}</button>`).join('')}</div></section>
 
-${scene('week', 'scene', 1.35, `<div><b>${t.week.kick}</b><h2>${t.week.title}</h2><p>${t.week.text}</p></div>
-${calendar}
-${phone(t.phones.week, screen('week-plan', 'week-plan'))}`)}
+<section id="muscles" class="pin" style="--len:280"><div class="scene">
+<div class="body"><div class="floor"></div><img class="m" src="/site/home/muscles/f00.webp" alt="${t.muscles.alt}" width="640" height="1000" loading="lazy"><img class="m legs" alt=""><img class="m legs" alt=""></div>
+<div class="words">${head2(t.muscles)}</div>
+<div class="cast"><div class="when">${t.muscles.days.map((d, n) => `<button type="button" aria-pressed="${!n}">${d}</button>`).join('')}<u></u></div>
+${t.muscles.rows.map(r => `<div class="row"><span>${r}</span><em>${t.words.state[0]}</em></div>`).join('')}
+<p class="verdict">${t.words.verdict[0]}</p></div>
+</div></section>
 
-${scene('run', 'scene wide', 1.46, `<div><b>${t.run.kick.join(SLASH)}</b><h2><span>${t.run.km}</span> <em>km</em></h2><p>${t.run.facts.join(SLASH)}</p></div>${figures('row', t.desk.run)}`)}
+<section id="coach"><div class="orb"></div>
+${phone('', image('coach', t.phones.coach), `<button type="button" aria-label="${t.coach.confirm}"></button><button type="button" aria-label="${t.coach.no}"></button>`)}
+<div class="words">${head2(t.coach)}
+<div class="result"><div class="answer">${t.words.coach[0]}</div><div class="mini" aria-hidden="true">${WEEK.map((list, n) => `<div class="${list[0] || 'open'}"><span>${t.week.days[n]}</span>${list[0] ? icon(list[0]) : ''}</div>`).join('')}</div>
+<small>${t.coach.pro}</small></div></div></section>
 
-${scene('food', 'scene', 1.35, `<div><b>${t.food.kick}</b><h2>${t.food.title}</h2><p>${t.food.text}</p><p class="more">${t.food.more}</p></div>
-${figures('row', t.desk.food)}
-<div class="sum"><b>${t.food.sum[0]}</b>${t.food.sum.slice(1, 4).map(([name, kcal]) => `<div>${name} <span>${kcal}</span></div>`).join('')}<strong>${t.food.sum[4]}</strong></div>
-${phone(t.phones.food, screen('food-day', 'food-day', {inside: '<span class="kcal"></span>' + i('tally earned planned bar-run bar-gym')}))}`)}
+<section id="training"><div class="words">${head2(t.gym)}
+<div class="cue">${t.words.gym[0]}</div><button type="button" class="again">${t.gym.again}</button></div>
+${phone('plan', image('gym-day', t.phones.plan))}
+${phone('live', `${image('training-set', t.phones.set)}<div class="pause" style="--clock:url(${shot('rest-clock')});--chip:url(${shot('rest-chip')})">${image('rest')}<i class="line"></i><i class="chip"></i><i class="fill"></i><i class="clock"></i></div>${image('training-set-2')}`, `<button type="button" class="done" aria-label="${t.gym.done}"></button>`)}</section>
 
-${scene('muscles', 'cut scene wide', 1.65, `<div class="copy"><b>${t.muscles.kick}</b><h2>${t.muscles.title}</h2><p>${t.muscles.text}</p>
-<div class="legend">${t.muscles.legend.map(l => `<span>${l}</span>`).join('')}</div></div>
-<figure><div class="fig"><img loading="lazy" src="/site/home/muscles/f00.webp" width="640" height="1000" style="height:auto" alt="${t.muscles.alt}"><canvas aria-hidden="true"></canvas></div>
-<figcaption hidden><button type="button" aria-label="${t.muscles.left}">←</button> ${t.muscles.hint} <button type="button" aria-label="${t.muscles.right}">→</button><output></output></figcaption></figure>
-<dl class="side states">${states}</dl>`)}
+<section id="health">${phone('', image('sleep', t.phones.sleep))}
+<div class="head">${head2(t.sleep)}</div>
+<div class="plot" tabindex="0" role="slider" aria-label="${t.sleep.read}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50" aria-valuetext="${t.sleep.stages.map(s => s.join(' ')).join(', ')}">${t.sleep.stages.map(stage).join('')}<div class="cursor"><b></b></div><div class="times"><span>${t.sleep.from}</span><span>${t.sleep.to}</span></div></div>
+<div class="alarm"><div><span>${t.sleep.alarm[0]}</span><b id="wake">${t.sleep.alarm[1]}</b></div>
+<label><input type="range" min="300" max="540" value="435" step="1" aria-label="${t.sleep.label}" aria-valuetext="${t.sleep.alarm[1]}"><span>${t.sleep.need}</span></label>
+<div><span>${t.sleep.bed[0]}</span><b id="bed">${t.sleep.bed[1]}</b></div></div></section>
 
-${scene('coach', 'cut scene wide', 1.67, `<div><b>${t.coach.kick}</b><div class="axis">
-<div class="fact"><canvas aria-hidden="true"></canvas><span>${t.coach.facts[0]}</span></div>
-<div class="orbit"><i></i><i></i></div>
-<div class="fact"><canvas aria-hidden="true"></canvas><span>${t.coach.facts[1]}</span></div></div>
-<h2>${t.coach.advice[0].map(w => `<span>${w}</span>`).join(' ')} <em>${t.coach.advice[1].map(w => `<span>${w}</span>`).join(' ')}</em></h2><small>${t.coach.small}</small></div>`)}
+<section id="food"><div class="words">${head2(t.food)}</div>
+<div class="target"><b class="sum">${t.food.sum}</b><small>${t.food.unit}</small><div class="stack"><i style="width:86.8%"></i><i style="width:7.5%"></i><i style="width:5.7%"></i></div>
+${t.food.parts.map(([name, kcal]) => `<div class="part"><span>${name}</span><b>${kcal}</b></div>`).join('')}</div>
+${phone('', image('food-day', t.phones.food))}</section>
 
-${scene('training', 'scene', 2, `<div><b>${t.gym.kick.join(SLASH)}</b><h2>${t.gym.title}</h2><p>${t.gym.text}</p><p>${t.gym.facts.join(SLASH)}</p></div>
-<div class="side sets"><b>${t.desk.gymTitle}</b>${figures('', t.desk.gym)}</div>
-${phone(t.phones.gym, screen('gym-day', 'gym-day', {inside: i('touch')}) + screen('training-set', 'training-set', {alt: true, inside: i('touch')})
-    + screen('training-rest', REST_SCREENS[0], {alt: true, picture: `<div class="rests">${REST_SCREENS.map((name, n) => image(name)
-      .replace('<img ', `<img class="${n ? '' : 'on'}" `)).join('')}</div>`}) + screen('training-set-2', 'training-set-2', {alt: true}))}`)}
-
-${scene('health', 'scene night', 1.2, `<div><b>${t.bed.kick.join(SLASH)}</b><h2>${t.bed.title}</h2><p>${t.bed.text}</p></div>
-${figures('row', t.desk.bed)}
-${phone(t.phones.bed, screen('bedtime', 'bedtime-dark', {dark: 'bedtime-dark', inside: i('track luna')}))}`)}
-
-${scene('alarm', 'scene night', 1, `<div><h2>${t.alarm.title}</h2><p><span class="interactive">${t.alarm.drag}</span> ${t.alarm.text}</p></div>
-<div class="clock"><input disabled aria-label="${t.alarm.label}" type="range" min="0" max="72" value="39" aria-valuetext="${t.alarm.times[0]}"><svg viewBox="0 0 720 720" aria-hidden="true">
-<defs><linearGradient id="arc" x1="0%" y1="0%" x2="95%" y2="65%"><stop stop-color="#ffb452"/><stop offset=".46" stop-color="#f8df99"/><stop offset="1" stop-color="#80ebba"/></linearGradient></defs>
-<circle cx="360" cy="360" r="329" fill="none" stroke="#bfd7d72f" stroke-width="26"/><path d="${ticks}" stroke="#dbefe6aa" stroke-width="2"/>
-<g fill="#e1eee9" text-anchor="middle" dominant-baseline="central">${hours(cs)}</g>
-<path class="sleepArc" fill="none" stroke="url(#arc)" stroke-width="27" stroke-linecap="round" d="M208.08 68.17A329 329 0 0 1 671.54 465.75"/>
-<g class="lunar" transform="translate(208.08 68.17)"><circle r="26" fill="#192b3a"/><path d="M-1 -15A15 15 0 1 0 14 6Q-5 8 -1 -15" fill="#ffefc2"/></g>
-<g class="solar" transform="translate(671.54 465.75)"><circle r="23" fill="#ffdf91" stroke="#fff4cc" stroke-width="4"/></g>
-<circle class="handle" cx="360" cy="360" r="329" stroke="transparent" stroke-width="54" fill="none" vector-effect="non-scaling-stroke" pointer-events="stroke"/></svg>${t.alarm.names.map((name, n) => `<b>${name}</b><output>${t.alarm.times[n]}</output>`).join('')}</div>`)}
-
-${scene('horizon', 'scene wide night', 1.22, `<div><b>${t.line.kick}</b><h2>${t.line.title}</h2></div><div class="key">${t.line.key.map(([a, b]) => `<span>${a}<br>${b}</span>`).join('')}</div>`)}
+<section id="age"><div class="blob"><canvas width="1000" height="1000" aria-hidden="true"></canvas><div class="years"><b>${t.age.number}</b><span>${t.age.label}</span></div></div>
+<div class="words">${head2(t.age)}</div>
+${phone('', image('health', t.phones.age))}</section>
 
 <div class="paper"><div class="wrap">
 <section id="devices"><h2>${shared.devices}</h2><p>${shared.night}</p>
 <div class="watches">${devices.map(([name, via]) => `<div><b>${name}</b>${via}</div>`).join('')}</div>
 <p>${t.send}</p></section>
-
 <section class="info" id="privacy"><div><h2>${shared.privacy}</h2><a class="link" href="${cs ? '/cs/privacy' : '/privacy'}">${cs ? 'Zásady ochrany soukromí' : 'Privacy policy'}</a></div>
 <div class="promises">${shared.promises.map(([h, p]) => `<div><h3>${h}</h3><p>${p}</p></div>`).join('')}</div></section>
-
 <section class="info" id="faq"><h2>${cs ? 'Časté otázky' : 'Common questions'}</h2><div>
 ${faq.map(([q, a]) => `<details><summary>${q}</summary><p>${a}</p></details>`).join('\n')}</div></section>
 </div></div>
 
-${scene('end', 'scene wide', 1, `<div class="wrap"><h2>${shared.end.replace(' class="g"', '')}</h2><p>${shared.endText}</p>${direct(t.getIphone)}</div>`)}
+<section id="get"><div class="horizon"></div><h2>${t.end.title}</h2>
+${store ? `<div class="store">${qr}<div><p>${t.end.scan}</p><a class="pill" href="${storeUrl}">${t.end.open}</a></div></div>` : soon}</section>
 </main>
 ${footer}
-<script type="application/json" id="words">${JSON.stringify(t.words).replace(/</g, '\\u003c')}</script>
+<script type="application/json" id="words">${JSON.stringify({...t.words, chat: CHAT[lang], empty: shot('coach-empty'), full: shot('coach'), ride: t.sports.ride}).replace(/</g, '\\u003c')}</script>
 <script src="${HOME_SCRIPT}"></script>
 </body></html>`;
 }
