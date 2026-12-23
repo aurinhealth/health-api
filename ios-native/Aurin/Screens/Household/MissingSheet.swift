@@ -248,7 +248,7 @@ struct MissingSheet: View {
         .accessibilityAdjustableAction { grams = $0 == .increment ? min(food.exact, grams + step) : max(0, grams - step) }
         let change = CookChange(ingredient: food.id, kind: .less, grams: grams)
         effect(change, session)
-        PrimaryButton(title: L10n.tr("Upravit recept"), busy: busy) { apply(change, session) }.disabled(busy || grams >= food.exact || grams <= 0)
+        PrimaryButton(title: L10n.tr("Přepočítat recept"), busy: busy) { apply(change, session) }.disabled(busy || grams >= food.exact || grams <= 0)
     }
 
     @ViewBuilder private func nothing(_ food: CookGuide.Ingredient, _ session: CookSession) -> some View {
@@ -301,7 +301,7 @@ struct MissingSheet: View {
             effect(change, session)
             Text("Vždy zkontroluj složení na obalu.").scaledFont(14).foregroundStyle(Palette.muted)
             AddLink2(title: L10n.f("Přidat na seznam: %@", food.name), added: added.contains(food.name)) { add(food, grams: food.exact) }
-            PrimaryButton(title: L10n.tr("Upravit recept"), busy: busy) { apply(change, session) }.disabled(busy)
+            PrimaryButton(title: L10n.tr("Přepočítat recept"), busy: busy) { apply(change, session) }.disabled(busy)
         }
     }
 

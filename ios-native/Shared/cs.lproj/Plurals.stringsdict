@@ -2003,5 +2003,185 @@
 			<string>%lld dní k dispozici</string>
 		</dict>
 	</dict>
+	<key>%lld porcí</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@n@</string>
+		<key>n</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld porce</string>
+			<key>few</key>
+			<string>%lld porce</string>
+			<key>many</key>
+			<string>%lld porce</string>
+			<key>other</key>
+			<string>%lld porcí</string>
+		</dict>
+	</dict>
+	<key>%lld kusů</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@n@</string>
+		<key>n</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld kus</string>
+			<key>few</key>
+			<string>%lld kusy</string>
+			<key>many</key>
+			<string>%lld kusu</string>
+			<key>other</key>
+			<string>%lld kusů</string>
+		</dict>
+	</dict>
+	<key>%lld stroužků</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@n@</string>
+		<key>n</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld stroužek</string>
+			<key>few</key>
+			<string>%lld stroužky</string>
+			<key>many</key>
+			<string>%lld stroužku</string>
+			<key>other</key>
+			<string>%lld stroužků</string>
+		</dict>
+	</dict>
+	<key>%lld plechovek</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@n@</string>
+		<key>n</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld plechovka</string>
+			<key>few</key>
+			<string>%lld plechovky</string>
+			<key>many</key>
+			<string>%lld plechovky</string>
+			<key>other</key>
+			<string>%lld plechovek</string>
+		</dict>
+	</dict>
+	<key>%lld osob</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@n@</string>
+		<key>n</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld osoba</string>
+			<key>few</key>
+			<string>%lld osoby</string>
+			<key>many</key>
+			<string>%lld osoby</string>
+			<key>other</key>
+			<string>%lld osob</string>
+		</dict>
+	</dict>
+	<key>%lld skrytých</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@n@</string>
+		<key>n</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld skrytý</string>
+			<key>few</key>
+			<string>%lld skryté</string>
+			<key>many</key>
+			<string>%lld skrytého</string>
+			<key>other</key>
+			<string>%lld skrytých</string>
+		</dict>
+	</dict>
+	<key>%lld vaření do zásoby</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@n@</string>
+		<key>n</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld vaření do zásoby</string>
+			<key>few</key>
+			<string>%lld vaření do zásoby</string>
+			<key>many</key>
+			<string>%lld vaření do zásoby</string>
+			<key>other</key>
+			<string>%lld vaření do zásoby</string>
+		</dict>
+	</dict>
+	<key>%lld rychlých receptů</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@n@</string>
+		<key>n</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld rychlý recept</string>
+			<key>few</key>
+			<string>%lld rychlé recepty</string>
+			<key>many</key>
+			<string>%lld rychlého receptu</string>
+			<key>other</key>
+			<string>%lld rychlých receptů</string>
+		</dict>
+	</dict>
+	<key>Změněno %lld jídel</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@n@</string>
+		<key>n</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>Změněno %lld jídlo</string>
+			<key>few</key>
+			<string>Změněna %lld jídla</string>
+			<key>many</key>
+			<string>Změněno %lld jídla</string>
+			<key>other</key>
+			<string>Změněno %lld jídel</string>
+		</dict>
+	</dict>
 </dict>
 </plist>

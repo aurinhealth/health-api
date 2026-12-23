@@ -80,7 +80,7 @@ struct AvoidChoice: View {
                 .accessibilityLabel(L10n.tr("Hledat surovinu"))
             if !found.isEmpty { cells(found.map { ($0.k, $0.name) }) }
             section(L10n.tr("Alergeny"), AvoidFood.allergens)
-            section(L10n.tr("Další"), AvoidFood.groups + AvoidFood.more.filter { chosen.contains($0) } + chosen.filter { $0.contains(":") })
+            section(L10n.tr("Další, co nejím"), AvoidFood.groups + AvoidFood.more.filter { chosen.contains($0) } + chosen.filter { $0.contains(":") })
         }
         .task { if index == nil, !model.demo { index = try? await model.api.recipeIndex() } }
     }

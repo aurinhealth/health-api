@@ -19,7 +19,7 @@ struct HouseholdPerson: Codable, Equatable, Identifiable, Hashable {
         var label: String {
             switch self {
             case .small: "Malá"
-            case .medium: "Střední"
+            case .medium: "Běžná"
             case .large: "Velká"
             }
         }

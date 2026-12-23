@@ -156,7 +156,7 @@ struct MealsSection: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             MealHeading(L10n.tr("Jídla"))
-            Text("Jím počítá jídlo do cíle. Recept k němu přidá postup vaření. Nech aspoň dvě jídla.").font(Typo.body).foregroundStyle(Palette.muted)
+            Text("Jíst počítá jídlo do cíle. Recept k němu přidá postup vaření. Nech aspoň dvě jídla.").font(Typo.body).foregroundStyle(Palette.muted)
                 .fixedSize(horizontal: false, vertical: true)
             ForEach(MealPlanSettings.Row.allCases) { row in
                 let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 6))
@@ -166,7 +166,7 @@ struct MealsSection: View {
                         Text(verbatim: L10n.tr(row.title)).scaledFont(16, weight: .semibold).foregroundStyle(Palette.ink).lineLimit(1).minimumScaleFactor(0.75)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    capsule("Jím", on: plan.eats(row), enabled: !plan.eats(row) || plan.canDrop(row), of: row) { plan.toggleMeal(row) }
+                    capsule("Jíst", on: plan.eats(row), enabled: !plan.eats(row) || plan.canDrop(row), of: row) { plan.toggleMeal(row) }
                     if row == .snacks {
                         Text("Jednoduché").scaledFont(14).foregroundStyle(Palette.muted).lineLimit(1).minimumScaleFactor(0.75).padding(.horizontal, 6)
                     } else {
@@ -339,7 +339,7 @@ struct PersonView: View {
         }
         .cardSurface(cornerRadius: 22)
         VStack(alignment: .leading, spacing: 10) {
-            MealHeading(L10n.tr("Porce"))
+            MealHeading(L10n.tr("Velikost porce"))
             FlowLayout(spacing: 8) {
                 if person.child {
                     ForEach(HouseholdPerson.Age.allCases, id: \.self) { age in size(age.label, on: person.age == age) { change { $0.age = age } } }
@@ -347,7 +347,7 @@ struct PersonView: View {
                     ForEach(HouseholdPerson.Size.allCases, id: \.self) { size in self.size(size.label, on: person.size == size) { change { $0.size = size } } }
                 }
             }
-            Text(verbatim: L10n.tr(person.child ? "Podíl z porce dospělého podle toho, kolik energie děti v tom věku potřebují." : "Střední je běžná porce dospělého. Váhu, výšku ani kalorie nepotřebujeme."))
+            Text(verbatim: L10n.tr(person.child ? "Podíl z porce dospělého podle toho, kolik energie děti v tom věku potřebují." : "Běžná je obvyklá porce dospělého. Váhu, výšku ani kalorie nepotřebujeme."))
                 .font(Typo.body).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
         }
         VStack(alignment: .leading, spacing: 10) {
@@ -531,9 +531,9 @@ struct MoveCookDaySheet: View {
     var body: some View {
         SheetFrame(title: "Přesunout den vaření") {
             VStack(alignment: .leading, spacing: 14) {
-                Text("Z").scaledFont(16, weight: .semibold).foregroundStyle(Palette.ink)
+                Text("Ze dne").scaledFont(16, weight: .semibold).foregroundStyle(Palette.ink)
                 strip(from, can: canFrom) { from = $0; to = nil }
-                Text("Na").scaledFont(16, weight: .semibold).foregroundStyle(Palette.ink)
+                Text("Na den").scaledFont(16, weight: .semibold).foregroundStyle(Palette.ink)
                 strip(to, can: canTo) { to = $0 }
                 if let from, let dish = store.week?.meal(from, "dinner")?.recipe {
                     HStack(spacing: 10) {

@@ -42,7 +42,7 @@ struct MyRecipesView: View {
                                 .fixedSize(horizontal: false, vertical: true).padding(.top, 18)
                         }
                         if !saved.isEmpty { group(L10n.tr("Uložené")) { rows(saved) } }
-                        if !own.isEmpty { group(L10n.tr("Vlastní")) { ownRows } }
+                        if !own.isEmpty { group(L10n.tr("Moje vlastní")) { ownRows } }
                         if !hidden.isEmpty { hiddenRows }
                     } else {
                         ProgressView().frame(maxWidth: .infinity).padding(.top, 60)

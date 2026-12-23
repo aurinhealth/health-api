@@ -225,7 +225,7 @@ struct MealsWeekContent: View {
                     HStack(spacing: 8) {
                         Text("Nákupní seznam").scaledFont(16).foregroundStyle(Palette.ink)
                         Spacer(minLength: 8)
-                        if shopping.answer != nil { Text(verbatim: L10n.f("zbývá %@", String(shopping.left))).font(Typo.body).foregroundStyle(Palette.muted) }
+                        if shopping.answer != nil { Text(verbatim: L10n.f("ještě %@", String(shopping.left))).font(Typo.body).foregroundStyle(Palette.muted) }
                         Image(systemName: "chevron.right").scaledFont(13, weight: .semibold, cap: .denseCap).foregroundStyle(Palette.muted)
                     }
                     .frame(minHeight: 50).contentShape(Rectangle())

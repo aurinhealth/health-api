@@ -234,7 +234,7 @@ struct PlannedMealView: View {
         .padding(.top, 30)
         if let steps = simple.steps {
             VStack(alignment: .leading, spacing: 10) {
-                MealHeading(L10n.tr("Příprava"))
+                MealHeading(L10n.tr("Příprava jídla"))
                 Text(verbatim: steps).font(Typo.body).foregroundStyle(Palette.secondary).fixedSize(horizontal: false, vertical: true)
                     .padding(18).frame(maxWidth: .infinity, alignment: .leading).cardSurface(cornerRadius: 22)
             }

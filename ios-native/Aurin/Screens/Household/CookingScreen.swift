@@ -118,7 +118,7 @@ struct CookingPages: View {
             }
         }
         .alert(L10n.tr("Odejít od vaření?"), isPresented: $leaving) {
-            Button(L10n.tr("Zůstat"), role: .cancel) {}
+            Button(L10n.tr("Vařit dál"), role: .cancel) {}
             Button(L10n.tr("Odejít"), role: .destructive, action: leave)
         } message: { Text("Časovače poběží dál. Vrátíš se přes Jídla tento týden.") }
     }
@@ -298,7 +298,7 @@ struct CookingPages: View {
                     Text("Zpět").scaledFont(17, weight: .semibold).foregroundStyle(Palette.ink).frame(maxWidth: 130, minHeight: 50).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                PrimaryButton(title: L10n.tr(isLast ? "Dokončit" : "Další")) {
+                PrimaryButton(title: L10n.tr(isLast ? "Dokončit" : "Další krok")) {
                     withMotion(.snappy) { if isLast { now.finish() } else { now.go(session.step + 1) } }
                 }
                 .disabled(needsHeat)
@@ -371,7 +371,7 @@ struct RunningTimer: View {
                 TimerRing(label: timer.label, text: done ? L10n.tr("Čas vypršel") : TimerChip.clock(left), fraction: timer.total > 0 ? left / timer.total : 0)
                 HStack(spacing: 8) {
                     if done {
-                        button("Hotovo", strong: false) { now.dismiss(timer.id) }
+                        button("Vypnout časovač", strong: false) { now.dismiss(timer.id) }
                     } else if timer.paused {
                         button("Pokračovat", strong: true) { now.resume(timer.id) }
                     } else {
