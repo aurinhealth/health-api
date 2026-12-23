@@ -7,7 +7,7 @@ import SwiftUI
 /// kcal over and for every goal (Petr 2026-11-12 and 2026-11-16, decision 1).
 struct FoodHero: View {
     let food: FoodSnapshot
-    /// The bar and its parts open the Calories detail (not in a picture of the screen).
+    /// The bar and its parts open Daily target (not in a picture of the screen).
     var linked = true
     /// No target yet: where the body details are set.
     var setTarget: () -> Void = {}
@@ -40,7 +40,7 @@ struct FoodHero: View {
             if let target = food.target, target > 0 {
                 Group {
                     if linked {
-                        NavigationLink { CaloriesDetailView(food: food) } label: { parts(target) }
+                        NavigationLink { DailyTargetPage(food: food) } label: { parts(target) }
                             .buttonStyle(.plain)
                             .accessibilityHint(L10n.tr("Otevře, z čeho se cíl skládá"))
                     } else {
