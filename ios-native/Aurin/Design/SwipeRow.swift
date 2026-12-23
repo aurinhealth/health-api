@@ -55,9 +55,11 @@ struct SwipeRow<Content: View>: View {
                 .onTapGesture { if offset != 0 { close() } }
         }
         .clipped()
-        .accessibilityAction(named: "Smazat") { delete() }
-        .accessibilityAction(named: "Upravit") { edit?() }
-        .accessibilityAction(named: "Vybrat") { select?() }
+        .accessibilityActions {
+            Button("Smazat") { delete() }
+            if let edit { Button("Upravit") { edit() } }
+            if let select { Button("Vybrat") { select() } }
+        }
     }
 
     private func close() {

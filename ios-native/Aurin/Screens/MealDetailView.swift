@@ -52,7 +52,7 @@ struct MealDetailView: View {
             if selecting {
                 BulkActionBar(count: selected.count, copy: { moving = "Kopírovat" }, move: { moving = "Přesunout" }, delete: { confirmDelete = true })
                     .padding(.horizontal, PageGrid.margin).padding(.bottom, 92)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                    .motionTransition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
         .navBarVisibility(.hidden)
@@ -310,9 +310,9 @@ struct FoodEntryCard: View {
                 }
             }
             HStack(spacing: 6) {
-                value(L10n.pick("S", "C"), entry.carbs, Palette.carbs, letter: Self.darkLetter)
-                value(L10n.pick("B", "P"), entry.protein, Palette.protein, letter: Self.darkLetter)
-                value(L10n.pick("T", "F"), entry.fat, Palette.fat, letter: Palette.onAccent)
+                value(L10n.pick("S", "C"), "Sacharidy", entry.carbs, Palette.carbs, letter: Self.darkLetter)
+                value(L10n.pick("B", "P"), "Bílkoviny", entry.protein, Palette.protein, letter: Self.darkLetter)
+                value(L10n.pick("T", "F"), "Tuky", entry.fat, Palette.fat, letter: Palette.onAccent)
             }
             Text(Self.extras(entry)).font(Typo.caption).foregroundStyle(Palette.muted)
         }
@@ -327,7 +327,7 @@ struct FoodEntryCard: View {
     /// 4.1:1 there in light mode, near black reads at 7.1:1 and 4.8:1 (audit 20.d1).
     private static let darkLetter = Color(hex: 0x0A0B0C)
 
-    private func value(_ text: String, _ grams: Double?, _ color: Color, letter: Color) -> some View {
+    private func value(_ text: String, _ name: String, _ grams: Double?, _ color: Color, letter: Color) -> some View {
         HStack(spacing: 4) {
             Text(verbatim: text).scaledFont(11, weight: .bold, cap: .denseCap).foregroundStyle(letter)
                 .frame(width: 18, height: 18).background(color, in: Circle())
@@ -335,6 +335,8 @@ struct FoodEntryCard: View {
         }
         .padding(.horizontal, 8).padding(.vertical, 5)
         .background(color.opacity(0.12), in: Capsule())
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(L10n.tr(name) + " " + Fmt.decimal(grams ?? 0, digits: (grams ?? 0) < 10 ? 1 : 0) + " g")
     }
 
     /// "150 g, Madeta".

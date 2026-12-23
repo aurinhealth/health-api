@@ -76,6 +76,7 @@ struct LiveStatsPanel: View {
             Text(title).font(.footnote).foregroundStyle(TrainingLook.muted).lineLimit(1).minimumScaleFactor(0.7)
             HStack(alignment: .lastTextBaseline, spacing: 4) {
                 Text(value).font(.title3.weight(.bold)).monospacedDigit().foregroundStyle(dim ? TrainingLook.muted : TrainingLook.ink).lineLimit(1).minimumScaleFactor(0.6)
+                    .accessibilityLabel(dim ? value + ", " + L10n.pick("poslední údaj", "last reading") : value)
                 if let unit { Text(unit).font(.caption2.weight(.medium)).foregroundStyle(TrainingLook.ink).lineLimit(1).minimumScaleFactor(0.7) }
             }
         }
@@ -230,6 +231,7 @@ struct GymRIRChoices: View {
 /// here, the offered weight, and a line that fills along the top. The only
 /// clock of the rest on the screen.
 struct LiveRestCell: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let end: Date
     let total: Int
     /// "Next set 3".
@@ -286,14 +288,14 @@ struct LiveRestCell: View {
                 Text(verbatim: L10n.tr("Odpočinek")).font(.caption.weight(.semibold)).foregroundStyle(TrainingLook.muted)
                 Text(verbatim: TrainingModeView.clock(left)).font(.system(.largeTitle, weight: .bold)).monospacedDigit().foregroundStyle(TrainingLook.title)
                     .lineLimit(1).minimumScaleFactor(0.6)
-                    .contentTransition(.numericText(countsDown: true))
-                    .animation(.snappy(duration: 0.25), value: left)
+                    .contentTransition(reduceMotion ? .identity : .numericText(countsDown: true))
+                    .animation(reduceMotion ? nil : .snappy(duration: 0.25), value: left)
                 if let cue, left <= 10 {
                     Text(verbatim: cue).font(.caption.weight(.semibold)).foregroundStyle(TrainingLook.ink).fixedSize(horizontal: false, vertical: true)
                 }
             }
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(L10n.f("Pauza, zbývá %@", TrainingModeView.clock(left)))
+            .accessibilityLabel(L10n.f("Pauza, zbývá %@", TrainingModeView.clock(left)) + (left <= 10 ? cue.map { ". " + $0 } ?? "" : ""))
         }
     }
 
@@ -538,6 +540,7 @@ struct StartCountdown: View {
     /// The sensor sheet is open: the count waits and starts again from 3.
     var paused = false
     @State private var left = 3
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         ZStack {
@@ -545,7 +548,7 @@ struct StartCountdown: View {
             VStack(spacing: 10) {
                 Text(verbatim: L10n.f("%@ začne za", title)).font(Typo.bodyStrong).foregroundStyle(Palette.secondary)
                 Text(verbatim: "\(left)").font(Typo.heading(120, relativeTo: .largeTitle)).monospacedDigit()
-                    .foregroundStyle(Palette.ink).contentTransition(.numericText(countsDown: true))
+                    .foregroundStyle(Palette.ink).contentTransition(reduceMotion ? .identity : .numericText(countsDown: true))
                 if let first {
                     Text(verbatim: first).font(Typo.heading(24, relativeTo: .title2)).foregroundStyle(Palette.ink)
                         .multilineTextAlignment(.center)
@@ -585,6 +588,7 @@ struct StartCountdown: View {
         .task(id: paused) {
             guard !paused else { return }
             left = 3
+            AccessibilityNotification.Announcement(L10n.f("%@ začne za", title) + " 3").post()
             while left > 0 {
                 try? await Task.sleep(for: .seconds(1))
                 guard !Task.isCancelled else { return }

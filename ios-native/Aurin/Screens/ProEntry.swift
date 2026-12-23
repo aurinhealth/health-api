@@ -261,7 +261,7 @@ struct ProEntryOverlay: View {
         let pale = Color(red: 1, green: 0.89, blue: 0.68), mint = Color(red: 0.56, green: 0.9, blue: 0.77)
         let ring = AngularGradient(colors: [pale, Palette.amber, mint, Palette.amber, pale], center: .center)
         return ZStack {
-            AurinOrb(mood: .locked, size: orb.width)
+            AurinOrb(mood: .locked, size: orb.width, alwaysMoves: true)
                 .opacity(1 - ProDemo.at(e, 0.1, 0.4))
             Circle().strokeBorder(ring, lineWidth: 7)
                 .frame(width: rim, height: rim)

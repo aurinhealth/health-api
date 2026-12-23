@@ -193,6 +193,7 @@ struct FoodWeekContent: View {
             answers = WeekDayAnswers.setting(day, counts: counts, in: answers)
             answered = (day, counts)
         }
+        AccessibilityNotification.Announcement(L10n.f(counts ? "%@ se počítá." : "%@ se nepočítá.", Fmt.weekdayTitle(day)) + " " + L10n.tr("Můžeš to vrátit.")).post()
     }
 
     private func undoLine(_ given: (day: String, counts: Bool)) -> some View {
@@ -206,7 +207,7 @@ struct FoodWeekContent: View {
                     answered = nil
                 }
             } label: {
-                Text("Vrátit").font(.subheadline.weight(.semibold)).foregroundStyle(WeekLook.green).frame(minWidth: 44, minHeight: 44)
+                Text("Vrátit").font(.subheadline.weight(.semibold)).foregroundStyle(WeekLook.green).frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
         }
@@ -323,10 +324,17 @@ private struct WeekEnergy: View {
                     .buttonStyle(.plain)
                     .accessibilityElement(children: .ignore)
                     .accessibilityAddTraits(.isButton)
-                    .accessibilityLabel(Fmt.weekdayTitle(day.date) + ", " + WeekWords.spoken(day, closed: balance.closed))
+                    .accessibilityLabel(Fmt.weekdayTitle(day.date) + ", " + WeekWords.spoken(day, closed: balance.closed) + training(day.date))
                     .accessibilityHint(L10n.tr(day.state == .empty && !balance.closed ? "Otevře zápis jídla" : "Otevře den"))
             }
         }
+    }
+
+    /// The violet top of a mountain in words: ", Ride +610 kcal".
+    private func training(_ date: String) -> String {
+        guard let day = page.days.first(where: { $0.date == date }), day.training > 0 else { return "" }
+        let sports = Set((day.workouts ?? []).map(\.sport))
+        return ", " + L10n.tr(sports.count == 1 ? sports.first ?? "Trénink" : "Trénink") + " +" + Fmt.int(day.training) + " kcal"
     }
 
     private func column(_ day: WeekBalance.Day) -> some View {
@@ -674,9 +682,8 @@ private struct WeekWater: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(verbatim: L10n.tr(page.balance.closed ? "Voda" : "Pití tento týden")).font(.headline)
-                    Text(verbatim: score.of == 0 ? L10n.tr("Zatím žádný den") : L10n.f(page.balance.closed ? "%@ z %@ dnů v cíli" : "%@ z %@ minulých dnů v cíli",
-                                                                                      Fmt.int(Double(score.met)), Fmt.int(Double(score.of))))
+                    Text(verbatim: page.balance.closed ? L10n.pick("Pití", "Water") : L10n.tr("Pití tento týden")).font(.headline)
+                    Text(verbatim: score.of == 0 ? L10n.tr("Zatím žádný den") : L10n.plural(page.balance.closed ? "%lld z %lld dnů v cíli" : "%lld z %lld minulých dnů v cíli", score.met, score.of))
                         .font(.title3.weight(.bold)).lineLimit(2).minimumScaleFactor(0.8)
                 }
                 Spacer(minLength: 8)

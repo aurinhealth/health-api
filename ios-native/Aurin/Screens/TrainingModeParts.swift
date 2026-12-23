@@ -409,7 +409,7 @@ struct GymSetRow: View {
     /// What VoiceOver calls the set: "Set 2", "Warm-up set", "Drop set".
     private var spokenSet: String {
         if drop { return L10n.tr("Drop série") }
-        if label == "W" { return L10n.tr("Zahřívací série") }
+        if label == "W" { return L10n.tr("Rozcvičovací série") }
         if label.isEmpty { return L10n.tr(side == "L" ? "Levá strana série" : "Pravá strana série") }
         let set = L10n.f("Série %@", label)
         guard let side else { return set }
@@ -428,7 +428,7 @@ struct GymSetRow: View {
                         .buttonStyle(.plain)
                         .tapTarget(width: labelWidth, height: 44)
                         .accessibilityLabel(spokenSet)
-                        .accessibilityHint(L10n.pick("Druh série", "Kind of set"))
+                        .accessibilityHint(L10n.pick("Druh série", "Set type"))
                 } else {
                     number
                 }
@@ -440,6 +440,8 @@ struct GymSetRow: View {
             // One line (Petr 2026-11-27): a long one ("222,5 × 12") smaller before it would be cut.
             Text(lastTime ?? "—").font(large ? Font.footnote.monospacedDigit() : .footnote).foregroundStyle(large ? TrainingLook.muted : Palette.faint).lineLimit(1).minimumScaleFactor(0.5)
                 .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityLabel(L10n.f("%@: %@", L10n.tr("Minule"), lastTime ?? ""))
+                .accessibilityHidden(lastTime == nil)
             if !noWeight {
                 field(kg, kgText, keyboard: .decimalPad, edit: $editKg, field: .kg, hint: kgHint)
                     .overlay { if large, !planOnly || onEdit != nil, focus != .kg { underline } }
@@ -476,7 +478,7 @@ struct GymSetRow: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel(L10n.tr(state == .done ? "Vrátit sérii" : "Série hotová"))
-            .accessibilityValue(spokenSet)
+            .accessibilityValue(spokenSet + (state == .current ? ", " + L10n.pick("právě teď", "now") : ""))
             }
         }
         .padding(.horizontal, large ? 8 : 10)
@@ -791,6 +793,7 @@ struct MinimizedGymBar: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(L10n.tr("Zpět do tréninku"))
+                .accessibilityValue(spoken(resting: resting))
                 if resting {
                     Button(action: skip) {
                         Text("Přeskočit").font(Typo.small.weight(.semibold)).foregroundStyle(Palette.ink)
@@ -831,6 +834,15 @@ struct MinimizedGymBar: View {
     }
 
     @ViewBuilder
+    /// The exercise and its set. Not the seconds: the bar ticks and VoiceOver would read them over and over.
+    private func spoken(resting: Bool) -> String {
+        let words = lines(resting: resting)
+        var parts = [words.title]
+        if let sub = words.sub { parts.append(sub) }
+        if resting { parts.append(L10n.tr("Pauza")) }
+        return parts.joined(separator: ", ")
+    }
+
     private func clock(resting: Bool, at now: Date) -> some View {
         if resting, let end = gym.restEnd {
             Text(verbatim: Self.clock(Int(end.timeIntervalSince(now).rounded(.up))))

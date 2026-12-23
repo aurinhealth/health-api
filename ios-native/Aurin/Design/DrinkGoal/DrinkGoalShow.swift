@@ -75,7 +75,7 @@ final class DrinkGoalShow {
             self.party = party
             // On the card the words need no window.
             if !(quiet && home != nil) { self.window = DrinkGoalWindow(party: party, show: self, scene: windowScene, main: main) }
-            AccessibilityNotification.Announcement(Units.volumeText(ml) + ". " + L10n.tr("Pitný cíl splněn")).post()
+            AccessibilityNotification.Announcement(Units.volumeText(ml) + ". " + L10n.tr("Cíl pití splněn")).post()
             try? await Task.sleep(for: .seconds(party.length))
             guard !Task.isCancelled else { return }
             self.close()
@@ -107,9 +107,10 @@ final class DrinkGoalShow {
         close()
     }
 
-    /// The words without the scene.
+    /// The words without the scene. With VoiceOver too: the goal is announced, and the
+    /// scene would hold the screen for seconds with nothing to hear.
     private static var still: Bool {
-        UIAccessibility.isReduceMotionEnabled || LowPower.shared.on || UserDefaults.standard.object(forKey: DrinkFigureKind.animateKey) as? Bool == false
+        UIAccessibility.isVoiceOverRunning || UIAccessibility.isReduceMotionEnabled || LowPower.shared.on || UserDefaults.standard.object(forKey: DrinkFigureKind.animateKey) as? Bool == false
     }
 
     private func close() {

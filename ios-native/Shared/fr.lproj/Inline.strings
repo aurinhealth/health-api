@@ -53,7 +53,7 @@
 "Neutral" = "Neutre";
 "Next" = "Suivant";
 "Next seven days" = "Sept prochains jours";
-"No equipment needed. Preview each move for instructions and a demo. Stop if a movement hurts." = "Aucun matériel nécessaire. L’aperçu montre les consignes et une démo pour chaque mouvement. Arrête si un mouvement fait mal.";
+"No equipment needed. Preview each move for instructions and a demo. Stop if a movement hurts." = "Aucun équipement nécessaire. L’aperçu montre les consignes et une démo pour chaque mouvement. Arrête si un mouvement fait mal.";
 "No rest now" = "Pas de repos en cours";
 "On selected days, Aurin builds a session from your training that morning. Manual plans take priority. Gym warm-ups and stretches have separate settings." = "Les jours choisis, Aurin prépare le matin une séance selon ton entraînement. Les séances planifiées à la main sont prioritaires. L’échauffement et les étirements en salle se règlent à part.";
 "Overwhelmed" = "Débordement";
@@ -72,7 +72,7 @@
 "Schedule saved." = "Planning enregistré.";
 "Schedule selected days" = "Planifier les jours choisis";
 "Shoulders and arms" = "Épaules et bras";
-"Skip today" = "Passer aujourd’hui";
+"Skip today" = "Sauter aujourd’hui";
 "Small" = "Petit";
 "Somewhat hard" = "Assez difficile";
 "Stressed" = "Stress";
@@ -90,6 +90,9 @@
 "Very unpleasant" = "Très désagréable";
 "W" = "O";
 "Wednesday" = "mercredi";
+"Water" = "Eau";
+"last reading" = "dernière mesure";
+"Pill planned" = "Pilule prévue";
 "Windy" = "Venteux";
 "exercise %1$@ of %2$@" = "exercice %1$@ sur %2$@";
 "last Friday" = "vendredi dernier";
@@ -112,9 +115,9 @@
 "until " = "jusqu’à ";
 
 /* The sample day (Data/DemoEnglish.swift). Workout and exercise names stay English: the app looks them up. */
-"80% chance of rain." = "80 % de risque de pluie.";
-"High of 14°, 30% chance of rain." = "14° au maximum, 30 % de risque de pluie.";
-"High of 8°, 60% chance of rain." = "8° au maximum, 60 % de risque de pluie.";
+"80% chance of rain." = "80 % de risque de pluie.";
+"High of 14°, 30% chance of rain." = "14° au maximum, 30 % de risque de pluie.";
+"High of 8°, 60% chance of rain." = "8° au maximum, 60 % de risque de pluie.";
 "Dry, high of 11°." = "Temps sec, 11° au maximum.";
 "Dry, high of 12°." = "Temps sec, 12° au maximum.";
 "Dry, high of 13°." = "Temps sec, 13° au maximum.";
@@ -172,10 +175,10 @@
 "Weight" = "Poids";
 "Food" = "Alimentation";
 "Workouts and plan" = "Entraînements et plan";
-"Fitness / fatigue / form" = "Condition / fatigue / forme";
+"Fitness / fatigue / form" = "Condition physique / fatigue / forme";
 "Thresholds, zones and weight" = "Seuils, zones et poids";
 "Sleep, HRV and resting heart rate" = "Sommeil, HRV et fréquence cardiaque au repos";
-"Nothing in your numbers holds you back today." = "Rien dans tes chiffres ne te freine aujourd’hui.";
+"Nothing in your numbers holds you back today." = "Rien dans tes valeurs ne te freine aujourd’hui.";
 "Training is paused because of your status." = "L’entraînement est en pause à cause de ton statut.";
 "%@ of %@" = "%@ sur %@";
 "%@ sets of %@" = "%@ séries de %@";
@@ -183,7 +186,7 @@
 "Solid" = "Solide";
 "Good start" = "Bon début";
 "All done" = "Tout est fait";
-"How did it feel?" = "C’était comment ?";
+"How did it feel?" = "C’était comment ?";
 "Also done" = "Aussi fait";
 "Your coach uses this for the next workout." = "Ton coach s’en sert pour la prochaine séance.";
 "Too easy" = "Trop facile";
@@ -192,7 +195,7 @@
 "Your starting point is saved. Next time you will see what changed." = "Ton point de départ est enregistré. La prochaine fois, tu verras ce qui a changé.";
 "%@ new records" = "%@ nouveaux records";
 "Like or avoid" = "Aimer ou éviter";
-"Estimated from your sets. Full bar: 6 hard sets." = "Estimé d’après tes séries. Barre pleine : 6 séries dures.";
+"Estimated from your sets. Full bar: 6 hard sets." = "Estimé d’après tes séries. Barre pleine : 6 séries difficiles.";
 "Ready around" = "Prêt vers";
 "Ready" = "Prêt";
 "After a few workouts you will also see when each muscle is ready again." = "Après quelques séances, tu verras aussi quand chaque muscle est de nouveau prêt.";
@@ -239,7 +242,7 @@
 "%@ of %@ steps" = "%@ pas sur %@";
 "%@ to go" = "Encore %@";
 "%@ to go." = "Encore %@.";
-"%@%% complete" = "%@ %% atteints";
+"%@%% complete" = "%@ %% atteints";
 "Best month" = "Meilleur mois";
 "By hour" = "Par heure";
 "Daily average" = "Moyenne par jour";
@@ -249,7 +252,7 @@
 "Last 7 days" = "7 derniers jours";
 "Most of your steps came from your workout." = "La plupart de tes pas viennent de ta séance.";
 "Most steps" = "Le plus de pas";
-"Most steps from %@: %@" = "Le plus de pas à partir de %@ : %@";
+"Most steps from %@: %@" = "Le plus de pas à partir de %@ : %@";
 "Other steps" = "Autres pas";
 "Since midnight" = "Depuis minuit";
 "The year did not load." = "L’année n’a pas pu être chargée.";
@@ -264,7 +267,7 @@
 "%@ completed" = "%@ effectuées";
 "%@ planned" = "%@ au programme";
 "No workouts yet" = "Pas encore de séance";
-"Still planned: %@." = "Encore au programme : %@.";
+"Still planned: %@." = "Encore au programme : %@.";
 "planned" = "au programme";
 "Last week" = "Semaine dernière";
 "No clear links yet" = "Rien de clair pour l’instant";
@@ -331,10 +334,10 @@
 "From your data" = "D’après tes données";
 "Fills in by itself" = "Se remplit tout seul";
 "changed by you" = "modifié par toi";
-"How is today going?" = "Comment se passe aujourd’hui ?";
-"How was yesterday?" = "Comment était hier ?";
-"How was %@?" = "Comment était %@ ?";
-"%@ is done" = "%@ : terminé";
+"How is today going?" = "Comment se passe aujourd’hui ?";
+"How was yesterday?" = "Comment était hier ?";
+"How was %@?" = "Comment était %@ ?";
+"%@ is done" = "%@ : terminé";
 "Daily target" = "Objectif du jour";
 "Body, goal and usual movement" = "Corps, objectif et activité habituelle";
 "%@ burned" = "%@ brûlées";
@@ -358,7 +361,7 @@
 "Sleep debt shows after your first measured night." = "La dette de sommeil s’affiche après ta première nuit mesurée.";
 "Not measured" = "Non mesuré";
 "It adds up how much shorter the nights of the last 7 days were than your need. Naps count too, and a day with more sleep takes off an hour at most." = "On additionne ce qui a manqué à tes nuits des 7 derniers jours par rapport à ton besoin. Les siestes comptent aussi, et un jour avec plus de sommeil enlève une heure au maximum.";
-"Bedtime and alarm" = "Coucher et réveil";
+"Bedtime and alarm" = "Coucher et alarme";
 "Planned sleep" = "Sommeil prévu";
 "Plus %@ for falling asleep and waking during the night." = "Plus %@ pour t’endormir et les réveils de la nuit.";
 "Fitness above fatigue" = "Condition au-dessus de la fatigue";
@@ -377,16 +380,16 @@
 "We compare mornings after days with and without each habit. Each group needs at least 5 days." = "Nous comparons les matins après des jours avec et sans chaque habitude. Chaque groupe demande au moins 5 jours.";
 "%@ eaten so far" = "%@ mangées jusqu’ici";
 "%@ of %@ counted" = "%@ sur %@ comptées";
-"Outside your usual range: %@" = "Hors de ta plage habituelle : %@";
+"Outside your usual range: %@" = "Hors de ta plage habituelle : %@";
 "Pick how it felt so the note is saved." = "Choisis ton ressenti pour enregistrer la note.";
 "Lighter than plan" = "Plus léger que prévu";
-"Kind of set" = "Type de série";
+"Set type" = "Type de série";
 "1 more rep" = "1 répétition de plus";
 "2 more reps" = "2 répétitions de plus";
 "3 more reps" = "3 répétitions de plus";
 "4 or more reps" = "4 répétitions ou plus";
 "No more reps" = "Aucune répétition de plus";
-"How many more could you do?" = "Combien aurais-tu pu en faire de plus ?";
+"How many more could you do?" = "Combien aurais-tu pu en faire de plus ?";
 "Settings" = "Réglages";
 "Reps in reserve" = "Répétitions en réserve";
 "Applied %@" = "%@ appliqué";
@@ -412,7 +415,7 @@
 "choose weight" = "choisir le poids";
 "%@ reps per side" = "%@ rép. par côté";
 "%@ reps" = "%@ rép.";
-"Done by %@" = "Fini à %@";
+"Done by %@" = "Fin vers %@";
 "Workout sections" = "Parties de la séance";
 "Coach proposal" = "Proposition du coach";
 "Before the start" = "Avant le départ";
@@ -430,7 +433,7 @@
 "Sections" = "Sections";
 "Other sections stay in place. Supersets stay together." = "Les autres sections restent. Les supersets restent ensemble.";
 "Keep" = "À garder";
-"Leave out today" = "À laisser de côté aujourd'hui";
+"Leave out today" = "À laisser de côté aujourd’hui";
 "No exercises" = "Aucun exercice";
 "The exercises do not fit this length next to the other sections." = "Les exercices ne tiennent pas dans cette durée avec les autres sections.";
 "Shorten to %@ min" = "Raccourcir à %@ min";

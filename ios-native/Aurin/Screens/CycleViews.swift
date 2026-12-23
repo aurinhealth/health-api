@@ -593,6 +593,7 @@ struct CycleCalendarView: View {
                     ForEach(days) { day in
                         Button { if day.date <= today { editing = day } } label: { dayCell(day) }
                             .buttonStyle(.plain)
+                            .accessibilityRemoveTraits(day.date > today ? .isButton : [])
                     }
                 }
             }
@@ -661,7 +662,27 @@ struct CycleCalendarView: View {
         }
         .frame(height: 42)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Fmt.dayMonth(day.date))
+        .accessibilityLabel(spoken(day))
+    }
+
+    /// What the colours and rings of a day say.
+    private func spoken(_ day: CycleDay) -> String {
+        let hormonal = model.cycle?.settings?.hormonal == true
+        var words = [Fmt.dayMonth(day.date)]
+        if day.date == today { words.append(L10n.tr("Dnes")) }
+        if day.flow > 0 {
+            words.append(CycleDays.spoken(.flow, hormonal: hormonal))
+        } else if day.ovulation == true {
+            words.append(CycleDays.spoken(.ovulation, hormonal: hormonal))
+        } else if day.forecast == true {
+            words.append(CycleDays.spoken(.expected, hormonal: hormonal))
+        }
+        if day.pill == "taken" {
+            words.append(CycleDays.spoken(.taken, hormonal: hormonal))
+        } else if day.pill == "planned" {
+            words.append(L10n.pick("Prášek naplánovaný", "Pill planned"))
+        }
+        return words.joined(separator: ", ")
     }
 
     private var weekdays: [String] {

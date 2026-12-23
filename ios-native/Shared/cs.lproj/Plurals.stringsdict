@@ -689,7 +689,7 @@
 			<key>NSStringFormatValueTypeKey</key>
 			<string>lld</string>
 			<key>few</key>
-			<string>%lld série</string>
+			<string>%lld sérií</string>
 			<key>many</key>
 			<string>%lld sérií</string>
 			<key>one</key>
@@ -1264,7 +1264,7 @@
 			<key>NSStringFormatValueTypeKey</key>
 			<string>lld</string>
 			<key>few</key>
-			<string>porce</string>
+			<string>porcí</string>
 			<key>many</key>
 			<string>porcí</string>
 			<key>one</key>
@@ -1881,6 +1881,46 @@
 			<string>%lld celé dny</string>
 			<key>other</key>
 			<string>%lld celých dnů</string>
+		</dict>
+	</dict>
+	<key>%lld z %lld dnů v cíli</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%lld z %#@n@</string>
+		<key>n</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld dne v cíli</string>
+			<key>few</key>
+			<string>%lld dnů v cíli</string>
+			<key>many</key>
+			<string>%lld dnů v cíli</string>
+			<key>other</key>
+			<string>%lld dnů v cíli</string>
+		</dict>
+	</dict>
+	<key>%lld z %lld minulých dnů v cíli</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%lld z %#@n@</string>
+		<key>n</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld minulého dne v cíli</string>
+			<key>few</key>
+			<string>%lld minulých dnů v cíli</string>
+			<key>many</key>
+			<string>%lld minulých dnů v cíli</string>
+			<key>other</key>
+			<string>%lld minulých dnů v cíli</string>
 		</dict>
 	</dict>
 </dict>
