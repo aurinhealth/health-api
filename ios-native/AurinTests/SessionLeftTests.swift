@@ -22,4 +22,9 @@ final class SessionLeftTests: XCTestCase {
         SessionKeychain.forgetLeft(host)
         XCTAssertNil(SessionKeychain.leftToEnd(host))
     }
+
+    func testOnlyTheServersYesOrAnEndedSessionCounts() {
+        for status in [200, 204, 401] { XCTAssertTrue(APIClient.endedSession(status), "\(status)") }
+        for status in [nil, 400, 403, 404, 429, 500, 503] { XCTAssertFalse(APIClient.endedSession(status), "\(status ?? 0)") }
+    }
 }

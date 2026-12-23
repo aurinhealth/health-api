@@ -104,7 +104,7 @@ final class FormCamera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, 
     func startRecording() {
         queue.async { [self] in
             guard configured, writer == nil else { return }
-            let file = FileManager.default.temporaryDirectory.appendingPathComponent("my-form-\(UUID().uuidString).mov")
+            let file = AccountFiles.temporary("my-form-\(UUID().uuidString).mov")
             guard let w = try? AVAssetWriter(outputURL: file, fileType: .mov) else { return }
             let settings = output.recommendedVideoSettingsForAssetWriter(writingTo: .mov)
             let input = AVAssetWriterInput(mediaType: .video, outputSettings: settings)
