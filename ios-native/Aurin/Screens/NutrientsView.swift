@@ -59,6 +59,7 @@ struct NutrientsContent: View {
     let date: String
     /// The tab shown: 0 main, 1 minerals, 2 vitamins.
     @State var section = 0
+    @Environment(AppModel.self) private var model
 
     private var isToday: Bool { date == AppModel.localDate(Date()) }
     private var averages: Bool { page.days > 1 }
@@ -89,8 +90,8 @@ struct NutrientsContent: View {
                     Text(verbatim: coverage).scaledFont(14, weight: .semibold).foregroundStyle(Palette.ink)
                         .fixedSize(horizontal: false, vertical: true).padding(.top, 12)
                 }
-                card(averages ? "Tento týden málo" : isToday ? "Dnes ještě chybí" : "Pod cílem", list.low)
-                card(averages ? "Tento týden dost" : isToday ? "Dnes už dost" : "Na cíli", list.full)
+                card(averages && isToday ? "Tento týden málo" : isToday ? "Dnes ještě chybí" : "Pod cílem", list.low)
+                card(averages && isToday ? "Tento týden dost" : isToday ? "Dnes už dost" : "Na cíli", list.full)
                 card("Drž pod limitem", list.limits)
                 card("Zatím bez hodnoty", list.missing)
                 if page.pro {
@@ -104,7 +105,11 @@ struct NutrientsContent: View {
 
     private func sentence(_ list: NutrientsList) -> String {
         let met = list.met
-        if met.of == 0 { return L10n.tr("Zatím tu nejsou žádné hodnoty.") }
+        if met.of == 0 {
+            // Fibre can miss its value while sugar and salt have theirs.
+            if !list.limits.isEmpty, let missing = list.missing.first { return missing.name + ": " + L10n.tr("Bez hodnoty") }
+            return L10n.tr("Zatím tu nejsou žádné hodnoty.")
+        }
         if met.of == 1 {
             let name = (list.low.first ?? list.full[0])
             return name.share >= NutrientsList.enough ? L10n.f("%@: cíl je splněný.", name.name) : L10n.f("%@: jídla pokrývají %@ %% cíle.", name.name, Fmt.int(name.share * 100))
@@ -118,7 +123,13 @@ struct NutrientsContent: View {
         if averages { return L10n.f("Průměr z %@ ze %@ dnů.", String(page.loggedDays ?? page.days), String(page.days)) }
         guard page.meals > 0 else { return nil }
         // Fibre, sugar and salt are on labels, the rest needs a food table.
-        let known = section == 0 ? page.items.filter { $0.group == "main" }.compactMap(\.count).min() ?? page.withMicros : page.withMicros
+        let main = section == 0 ? page.items.filter { $0.group == "main" && $0.count != nil } : []
+        if Set(main.compactMap(\.count)).count > 1 {
+            // They differ, so each one says its own.
+            return main.filter { ($0.count ?? 0) < page.meals && $0.known != false }
+                .map { $0.name + ": " + L10n.f("Hodnotu má %@ z %@ jídel.", String($0.count ?? 0), String(page.meals)) }.joined(separator: "\n").nilIfBlank
+        }
+        let known = main.first?.count ?? page.withMicros
         let without = page.meals - known
         if without <= 0 { return L10n.tr("Hodnoty mají všechna jídla.") }
         return without == 1 ? L10n.f("Jedno z %@ jídel nemá hodnoty živin.", String(page.meals)) : L10n.f("Bez hodnot živin: %@ z %@ jídel.", String(without), String(page.meals))
@@ -162,7 +173,7 @@ struct NutrientsContent: View {
     // MARK: Choices
 
     private func period(_ title: String, on: Bool, enabled: Bool, action: @escaping () -> Void) -> some View {
-        Button { withMotion(.easeOut(duration: 0.2), action) } label: {
+        Button { if enabled { withMotion(.easeOut(duration: 0.2), action) } else { Paywall.present(model) } } label: {
             HStack(spacing: 5) {
                 Text(verbatim: title)
                 if !enabled { Image(systemName: "lock").font(.caption2) }
@@ -176,7 +187,7 @@ struct NutrientsContent: View {
             .opacity(enabled ? 1 : 0.5)
         }
         .buttonStyle(.plain)
-        .disabled(!enabled)
+        .accessibilityHint(enabled ? "" : "Aurin Pro")
         .accessibilityAddTraits(on ? .isSelected : [])
     }
 
@@ -297,7 +308,10 @@ struct NutrientDetailView: View {
                 VStack(alignment: .leading, spacing: 0) {
                     NutrientsTopBar(title: detail?.name ?? "", back: { dismiss() })
                     if let detail {
-                        NutrientDetailContent(detail: detail, editTarget: { editing = detail })
+                        NutrientDetailContent(detail: detail, date: date, editTarget: { editing = detail })
+                        if let error {
+                            Text(error).font(Typo.small).foregroundStyle(Palette.rust).padding(.top, 16)
+                        }
                     } else if let error {
                         Text(error).font(Typo.body).foregroundStyle(Palette.muted).padding(.top, 24)
                     } else {
@@ -315,7 +329,7 @@ struct NutrientDetailView: View {
             catch { self.error = error.localizedDescription }
         }
         .nutrientTargetEditing($editing, saved: {
-            do { detail = try await model.api.nutrientDetail(key: key, date: date) }
+            do { detail = try await model.api.nutrientDetail(key: key, date: date); error = nil }
             catch { self.error = error.localizedDescription }
         }, failed: { error = $0 })
     }
@@ -373,10 +387,13 @@ extension View {
 
 struct NutrientDetailContent: View {
     let detail: NutrientDetail
+    /// The day it is of; nil is today.
+    var date: String? = nil
     /// Opens the Target sheet; nil shows no Target row.
     var editTarget: (() -> Void)? = nil
     @Environment(\.dynamicTypeSize) private var typeSize
 
+    private var isToday: Bool { date == nil || date == AppModel.localDate(Date()) }
     private var over: Bool { detail.limit && (detail.eaten ?? 0) > (detail.target ?? .infinity) }
 
     var body: some View {
@@ -392,7 +409,7 @@ struct NutrientDetailContent: View {
                 .padding(.top, 20)
             }
             if !detail.sources.isEmpty {
-                SectionLabel(text: "Dnes z").padding(.top, 26).padding(.bottom, 2)
+                SectionLabel(text: isToday ? "Dnes z" : "Zdroje").padding(.top, 26).padding(.bottom, 2)
                 list(detail.sources.map { ($0.name, NutrientItem.amount($0.amount) + " " + detail.unit) }, number: true)
             }
             NutrientHistorySection(detail: detail).padding(.top, 26)
@@ -413,7 +430,7 @@ struct NutrientDetailContent: View {
                 PlateTicks(share: share).stroke(over ? Palette.amberBar : detail.limit ? Palette.secondary : Palette.Data.good, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
                 Circle().fill(Palette.plate).padding(26)
                 VStack(spacing: 0) {
-                    Text(verbatim: L10n.tr("Dnes")).scaledFont(14, weight: .semibold, cap: .denseCap).foregroundStyle(Palette.muted)
+                    Text(verbatim: isToday ? L10n.tr("Dnes") : Fmt.weekdayDayMonthShort(date ?? "")).scaledFont(14, weight: .semibold, cap: .denseCap).foregroundStyle(Palette.muted)
                     Text(verbatim: NutrientItem.amount(detail.eaten ?? 0) + " " + detail.unit).font(Typo.number(30)).foregroundStyle(Palette.ink)
                 }
                 .lineLimit(1).minimumScaleFactor(0.5)

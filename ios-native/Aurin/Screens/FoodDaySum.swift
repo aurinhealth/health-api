@@ -48,10 +48,13 @@ struct FoodDaySum: Equatable {
 }
 
 /// The This week card of Food (approved screen `week-card`), from the same
-/// week as Food → Week, so both say the same.
+/// week as Food → Week. Once today is past its target the card counts it at
+/// once, as the Today card above does; the page counts it in the morning.
 struct FoodWeekSum: Equatable {
     enum Verdict: Equatable {
         case startsToday, onTrack, over(Double), under(Double), notLogged
+        /// Days are gone by, none of them logged to the end.
+        case noFullDay
         /// A week ahead: its targets added up.
         case planned(Double)
     }
@@ -83,7 +86,12 @@ struct FoodWeekSum: Equatable {
     let logged: Bool
 
     init(_ page: WeekPage) {
-        let days = page.balance.days.indices.map(page.day), now = page.balance.todayIndex
+        let now = page.balance.todayIndex
+        var days = page.balance.days.indices.map(page.day), balance = page.balance
+        if let now, days[now].eaten > days[now].goal * (1 + FoodDaySum.near), let tomorrow = page.tomorrow {
+            balance = tomorrow
+            for i in days.indices where i > now { days[i].added = tomorrow.days[i].added }
+        }
         let ahead = days.allSatisfy { $0.state == .ahead }
         let eaten = days.reduce(0) { $0 + $1.eaten }
         logged = eaten > 0
@@ -93,8 +101,9 @@ struct FoodWeekSum: Equatable {
 
         if ahead { verdict = .planned(days.reduce(0) { $0 + $1.goal }) }
         else if !logged { verdict = now == nil ? .notLogged : .startsToday }
-        else if page.balance.onTrack { verdict = .onTrack }
-        else { verdict = page.balance.difference > 0 ? .over(page.balance.difference.rounded()) : .under(-page.balance.difference.rounded()) }
+        else if balance.completeDays.isEmpty, now != 0 { verdict = .noFullDay }
+        else if balance.onTrack { verdict = .onTrack }
+        else { verdict = balance.difference > 0 ? .over(balance.difference.rounded()) : .under(-balance.difference.rounded()) }
 
         if ahead {
             advice = .planned

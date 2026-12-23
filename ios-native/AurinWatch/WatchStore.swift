@@ -312,7 +312,7 @@ extension WatchStore: WCSessionDelegate {
             WatchStore.shared.phoneNear = near
             // As didReceiveApplicationContext: the iPhone's sign-out (an empty
             // context) that came while the watch app was closed clears it too.
-            WatchAPI.store(signIn)
+            if WatchAPI.store(signIn) { GymStore.shared.accountChanged() }
             if let settings { WatchStore.shared.receive(settings: settings) }
             if let gym { GymStore.shared.received(gym) }
             if data != nil || empty { WatchStore.shared.receive(data) }
@@ -335,7 +335,7 @@ extension WatchStore: WCSessionDelegate {
         let empty = applicationContext.isEmpty
         Task { @MainActor in
             // No sign-in with Today: the iPhone signed out.
-            WatchAPI.store(signIn)
+            if WatchAPI.store(signIn) { GymStore.shared.accountChanged() }
             if let settings { WatchStore.shared.receive(settings: settings) }
             if let gym { GymStore.shared.received(gym) }
             if data != nil || empty { WatchStore.shared.receive(data) }

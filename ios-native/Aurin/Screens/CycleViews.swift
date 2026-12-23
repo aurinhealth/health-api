@@ -225,7 +225,8 @@ struct MissedPillCard: View {
     let pill: PillDay?
     let date: String
     @State private var saving = false
-    @AppStorage("cycle.pill.snoozedUntil") private var snoozedUntil: Double = 0
+    static let snoozedKey = "cycle.pill.snoozedUntil"
+    @AppStorage(MissedPillCard.snoozedKey) private var snoozedUntil: Double = 0
 
     var body: some View {
         // Checked again every minute while Today stays open.

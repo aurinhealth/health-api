@@ -2,8 +2,8 @@ import Foundation
 
 // The AI consent as the app shows it (Settings → Privacy & data → AI features,
 // src/consent.js): off, the coach's rows, its tile in "+" and the AI parts of
-// the screens hide, and the coach top right asks for the consent instead of
-// running into an error after a question. Read once a launch (GET /app/api/me)
+// the screens hide. The coach still opens and asks for the consent at the first
+// question for the AI (CoachView). Read once a launch (GET /app/api/me)
 // and set again when the athlete changes it.
 extension AppModel {
     nonisolated static let aiOffKey = "aiOff"

@@ -253,11 +253,13 @@ enum Paywall {
         } else {
             entry = spots.take()
         }
+        // The AI features off: the offer says what needs them and asks for them after the purchase.
+        let allowAI: (() async throws -> Void)? = model.aiOff && !model.demo ? { try await model.api.allowAI(); model.setAIOff(false) } : nil
         let host = UIHostingController(rootView: AnyView(EmptyView()))
         host.rootView = AnyView(PaywallView(close: { [weak host] in
             spots.leaving = false
             host?.dismiss(animated: true) { closed?() }
-        }, entry: entry).environment(model)
+        }, allowAI: allowAI, entry: entry).environment(model)
             // Outside the app's window root, so it takes the app's language here (the Gemini review:
             // with the app's language unlike the phone's, its words came in the phone's).
             .environment(\.locale, L10n.locale).tint(Palette.ink))

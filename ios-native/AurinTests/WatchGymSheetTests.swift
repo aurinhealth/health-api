@@ -216,5 +216,16 @@ final class WatchGymSheetTests: XCTestCase {
         gym.update(row: gym.exercises[1].lifts[0].row) { $0.kg = 80; $0.reps = 10; $0.done = true }
         XCTAssertEqual(gym.newRecords, [WatchGym.NewRecord(name: "Bench Press", title: gym.exercises[0].title, set: WatchGym.Last(kg: 62.5, reps: 8))])
     }
-}
 
+    /// A gym past midnight: the copy the watch's sets go to takes the iPhone's too.
+    func testAWorkoutPastMidnightKeepsTheIPhonesSets() {
+        let bridge = WatchBridge.shared, date = "2026-11-01", before = bridge.gymDays[date]
+        defer { bridge.gymDays[date] = before }
+        let older = day()
+        var newer = older
+        newer.appendExercise("Lat Pulldown", suggestion: GymSuggestion(warmups: [], work: [GymSuggestion.Planned(kg: 50, reps: 10)], line: ""))
+        bridge.gymDays[date] = older
+        bridge.gymSaved(newer, date: date)
+        XCTAssertEqual(bridge.gymDays[date]?.values, newer.values)
+    }
+}

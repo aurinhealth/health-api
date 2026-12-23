@@ -476,16 +476,16 @@ final class SnapshotTests: XCTestCase {
         // The approved states of the Today and This week cards (food-today, week-card).
         try render("food-today-states", glow: Palette.Glow.food) {
             VStack(spacing: 16) {
-                FoodHero(food: try! Self.day(2639, done: 550), linked: false)
+                FoodHero(food: try! Self.day(2639, done: 550, macros: [345, 143, 76]), linked: false)
                 FoodHero(food: try! Self.day(420, planned: 550), linked: false, next: DemoData.food.meals[3])
-                FoodHero(food: try! Self.day(3066, done: 550), linked: false)
+                FoodHero(food: try! Self.day(3066, done: 550, macros: [385, 158, 99]), linked: false)
                 FoodHero(food: try! Self.day(420), linked: false, next: DemoData.food.meals[3])
                 FoodActions(start: { _ in }, scan: {})
             }
             .padding(20).padding(.top, 30)
         }
         try render("food-week-states", glow: Palette.Glow.food) {
-            VStack(spacing: 16) { ForEach([[2500, 2510, 2490, 2639], [2500, 2510, 2490, 420], [2500, 2510, 2900, 3066], [0, 0, 0, 0]], id: \.self) { FoodWeekCard(sum: Self.week($0)) } }
+            VStack(spacing: 16) { ForEach([[2500, 2510, 2490, 2639], [2500, 2510, 2490, 420], [2490, 2490, 2488, 3066], [0, 0, 0, 0]], id: \.self) { FoodWeekCard(sum: Self.week($0)) } }
                 .padding(20).padding(.top, 30)
         }
         try render("nutrients-vitamins", glow: Palette.Glow.food) { NutrientsContent(page: DemoData.nutrients, week: .constant(false), date: "2026-10-08", section: 2).padding(20).padding(.top, 30).environment(AppModel(demo: true)) }
@@ -502,15 +502,15 @@ final class SnapshotTests: XCTestCase {
     }
 
     /// Today with a base of 2,100 kcal and one ride.
-    private static func day(_ kcal: Double, done: Double = 0, planned: Double = 0) throws -> FoodSnapshot {
+    private static func day(_ kcal: Double, done: Double = 0, planned: Double = 0, macros: [Int] = [66, 18, 9]) throws -> FoodSnapshot {
         let items = [("done", done), ("planned", planned)].filter { $0.1 > 0 }.map { #"{"kind":"\#($0.0)","type":"Ride","kcal":\#($0.1),"counted":\#($0.1)}"# }.joined(separator: ",")
-        return try JSONDecoder().decode(FoodSnapshot.self, from: Data(#"{"date":"\#(AppModel.localDate(Date()))","kcal":\#(kcal),"target":\#(2100 + done + planned),"trainingBonus":0,"sentence":null,"macros":{"carbs":{"eaten":66,"target":333},"protein":{"eaten":18,"target":150},"fat":{"eaten":9,"target":80}},"meals":[],"water":{"ml":0,"target":2600,"entries":0},"targetParts":{"base":2100,"workouts":\#(done),"planned":\#(planned),"items":[\#(items)]}}"#.utf8))
+        return try JSONDecoder().decode(FoodSnapshot.self, from: Data(#"{"date":"\#(AppModel.localDate(Date()))","kcal":\#(kcal),"target":\#(2100 + done + planned),"trainingBonus":0,"sentence":null,"macros":{"carbs":{"eaten":\#(macros[0]),"target":\#(done + planned > 0 ? 333 : 195)},"protein":{"eaten":\#(macros[1]),"target":150},"fat":{"eaten":\#(macros[2]),"target":80}},"meals":[],"water":{"ml":0,"target":2600,"entries":0},"targetParts":{"base":2100,"workouts":\#(done),"planned":\#(planned),"items":[\#(items)]}}"#.utf8))
     }
 
     /// Monday to Thursday as eaten, Thursday is today.
     private static func week(_ eaten: [Double]) -> FoodWeekSum {
         let days = (0..<7).map { i in FoodWeek.Day(date: String(format: "2026-10-%02d", 5 + i),
-                                                   target: i == 3 ? 2650 : 2500, eaten: i < eaten.count && eaten[i] > 0 ? eaten[i] : i == 3 ? 0 : nil) }
+                                                   target: i == 3 ? 2650 : 2500, eaten: i < eaten.count && eaten[i] > 0 ? eaten[i] : i == 3 ? 0 : nil, minimum: 1900) }
         return FoodWeekSum(WeekPage(FoodWeek(start: "2026-10-05", end: "2026-10-11", today: "2026-10-08", target: 17650, base: 17500, exercise: 150, eaten: eaten.reduce(0, +), days: days))!)
     }
 
@@ -784,6 +784,31 @@ final class SnapshotTests: XCTestCase {
         try render("finish-setup-en", height: 520) {
             FinishSetupCard(today: DemoData.today, lifts: true).padding(16).padding(.top, 30).environment(AppModel(demo: true)).environment(\.locale, L10n.locale)
         }
+        // The free plan of the main sport under the goal, while no plan runs (Petr 2026-12-23).
+        let plan = try JSONDecoder().decode(TrainingPlans.Template.self, from: Data("""
+        {"id":"run-5k-start","sport":"run","name":"Couch to 5 km","goal":"","description":"","level":"beginner","weeksCount":10,"days":[3,3],"weeks":[]}
+        """.utf8))
+        try render("finish-setup-plan-en", height: 580) {
+            FinishSetupCard(today: DemoData.today, lifts: true, freePlan: plan).padding(16).padding(.top, 30).environment(AppModel(demo: true)).environment(\.locale, L10n.locale)
+        }
+        XCTAssertEqual(FinishSetupCard.freePlanID(SportsChoice(kinds: ["run"], mains: ["run"])), "run-5k-start")
+        XCTAssertEqual(FinishSetupCard.freePlanID(SportsChoice(kinds: ["ride", "run", "swim"], mains: ["ride", "run", "swim"])), "tri-sprint")
+        XCTAssertNil(FinishSetupCard.freePlanID(SportsChoice(kinds: ["run"], mains: [])), "general fitness has no one sport")
+        // Pro with the AI features off: at the end of the setup, elsewhere, and the consent after the purchase.
+        let trialStore = ProStore(trialEligible: true)
+        try render("paywall-setup-end-ai-en", height: 759, window: true) {
+            PaywallView(close: {}, frozenTime: 3, step: 1, store: trialStore, allowAI: {}, setupEnd: true).environment(\.locale, L10n.locale)
+        }
+        try render("paywall-ai-off-en", height: 759, window: true) {
+            PaywallView(close: {}, frozenTime: 3, step: 1, store: trialStore, allowAI: {}).environment(\.locale, L10n.locale)
+        }
+        try render("ai-consent-page-en", height: 700, window: true) {
+            AIConsentPage(allow: {}, allowed: {}, notNow: {}).background(Palette.sheet).environment(\.locale, L10n.locale)
+        }
+        // Yearly paid once says how the free week ends free; the 12 payments do not promise it yet.
+        let yearly = ProOffer.plans(yearly: "1 990 Kč", monthly: "249 Kč", perMonth: nil, commitment: ProStore.Commitment(monthly: "179 Kč", total: "2 148 Kč"), trial: true)
+        let line = L10n.tr("Zruš aspoň 24 hodin před koncem zkoušky a nic nezaplatíš.")
+        XCTAssertEqual(yearly.map { $0.terms(trialDays: $0.trial).contains(line) }, [false, true, false])
         // Part Pro: Manage Subscription without Pro, and the banner on Today.
         try render("manage-free-en", height: 900, window: true) {
             NavigationStack { ManageFreePage().navigationTitle(L10n.tr("Správa předplatného")).navigationBarTitleDisplayMode(.inline) }
@@ -866,6 +891,21 @@ final class SnapshotTests: XCTestCase {
                                                    names[2]: ["upper_back": 1, "lats": 0.8, "biceps": 0.5], names[3]: ["side_delts": 1, "front_delts": 0.8, "triceps": 0.4]]
         try render("gym-planned", glow: Palette.Glow.training, height: 2200, window: true) {
             NavigationStack { GymSessionView(date: AppModel.localDate(Date()), preview: plan, muscles: worked) }.environment(AppModel(demo: true))
+        }
+        // The approved overview at a phone's height, and an exercise's sets opened from it.
+        try render("training-overview", glow: Palette.Glow.training, height: 844, window: true) {
+            NavigationStack { GymSessionView(date: AppModel.localDate(Date()), preview: plan, muscles: worked) }.environment(AppModel(demo: true))
+        }
+        try render("training-overview-sets", height: 844, window: true) {
+            GymOverviewSets(exercise: plan.exercises[0], last: nil, onTechnique: {}, onReplace: {}, onPlan: { _, _, _ in })
+        }
+        try render("training-edit", height: 844, window: true) {
+            EditExercisesSheet(day: plan, catalog: worked.map { GymCatalogExercise(name: $0.key, muscle: nil, sets: nil, reps: nil, note: nil, station: nil, stations: nil, muscles: $0.value) },
+                               load: ["chest": 1, "lats": 0.8, "quads": 1, "side_delts": 0.5],
+                               before: .init(date: AppModel.localDate(Date()), minutes: 75, other: 13), save: { _, _ in })
+        }
+        try render("training-shorten", height: 844, window: true) {
+            ShortenWorkoutSheet(day: plan, minutes: 75, other: 13, muscles: worked) { _ in }
         }
         // The builder's proposal in the planned detail's look: hero "Not saved yet", chips,
         // the coach's reasons, the same exercise cards, What you'll work, pinned Save to plan.
@@ -1941,9 +1981,9 @@ final class SnapshotTests: XCTestCase {
         }
         try render("paywall-plans", height: 844, window: true) { PaywallView(close: {}, frozenTime: 3, step: 1, store: ProStore()) }
         try render("paywall-plans-trial", height: 844, window: true) { PaywallView(close: {}, frozenTime: 3, step: 1, store: ProStore(trialEligible: true)) }
-        // The end of the first setup with the AI features left off: the note and "Povolit AI a začít týden zdarma",
+        // The end of the first setup with the AI features left off: the note that AI is optional,
         // at the safe-area height of a 6.1" iPhone (852 − 59 − 34).
-        try render("paywall-setup-end-ai", height: 759, window: true) { PaywallView(close: {}, frozenTime: 3, step: 1, store: ProStore(trialEligible: true), allowAI: {}) }
+        try render("paywall-setup-end-ai", height: 759, window: true) { PaywallView(close: {}, frozenTime: 3, step: 1, store: ProStore(trialEligible: true), allowAI: {}, setupEnd: true) }
         // "View more plans" (variant 8c): where the year can be paid monthly (CZ) and where it can't (US).
         // The App Store prices (Aurin.storekit): 1 990 Kč a year, 179 Kč a month for 12 months, 249 Kč a month.
         let czech = ProOffer.plans(yearly: "1 990 Kč", monthly: "249 Kč", perMonth: "166 Kč",

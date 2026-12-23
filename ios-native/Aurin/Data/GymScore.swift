@@ -133,7 +133,7 @@ enum GymGrade: Equatable {
 /// The working sets of today's workout as it began, so an exercise taken out
 /// on the way still counts as planned.
 enum GymPlanned {
-    private static let key = "gym.planned"
+    static let key = "gym.planned"
 
     /// 0 sets: an empty workout, filled on the way.
     static func save(_ sets: Int, toFailure: Int = 0, date: String, store: UserDefaults = .standard) {

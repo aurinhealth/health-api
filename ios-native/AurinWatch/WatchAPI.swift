@@ -22,17 +22,22 @@ enum WatchAPI {
 
     // MARK: - The sign-in
 
-    static func store(_ data: Data?) {
+    /// True when another account than the last one signed in on the iPhone.
+    static func store(_ data: Data?) -> Bool {
         // The account stays after the iPhone signs out: what the watch still
         // queues belongs to it.
-        if let account = data.flatMap(WatchSession.decode)?.account { UserDefaults.standard.set(account, forKey: accountKey) }
+        let last = UserDefaults.standard.object(forKey: accountKey) as? Int
+        let account = data.flatMap(WatchSession.decode)?.account
+        if let account { UserDefaults.standard.set(account, forKey: accountKey) }
+        let another = last != nil && account != nil && account != last
         let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service]
         SecItemDelete(query as CFDictionary)
-        guard let data else { return }
+        guard let data else { return another }
         var item = query
         item[kSecValueData as String] = data
         item[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
         SecItemAdd(item as CFDictionary, nil)
+        return another
     }
 
     static var session: WatchSession? {

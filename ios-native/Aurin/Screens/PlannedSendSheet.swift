@@ -282,7 +282,7 @@ struct PlannedSendSheet: View {
                 let data = try await model.api.plannedFile(eventId: id, format: format)
                 let name = session.title.folding(options: .diacriticInsensitive, locale: nil)
                     .components(separatedBy: CharacterSet.alphanumerics.inverted).filter { !$0.isEmpty }.joined(separator: "-")
-                let url = FileManager.default.temporaryDirectory.appendingPathComponent((name.isEmpty ? "workout" : name) + "." + format)
+                let url = AccountFiles.temporary((name.isEmpty ? "workout" : name) + "." + format)
                 try data.write(to: url, options: .atomic)
                 present(url)
             } catch {
@@ -293,6 +293,7 @@ struct PlannedSendSheet: View {
 
     private func present(_ url: URL) {
         let sheet = UIActivityViewController(activityItems: [url], applicationActivities: nil)
+        ShareExport.removeWhenDone(url, sheet)
         guard var top = UIApplication.shared.connectedScenes.compactMap({ ($0 as? UIWindowScene)?.keyWindow }).first?.rootViewController else { return }
         while let next = top.presentedViewController { top = next }
         sheet.popoverPresentationController?.sourceView = top.view

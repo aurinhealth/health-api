@@ -179,7 +179,7 @@ struct CoachSubject: Equatable {
 /// athlete closes it to log a set and opens it again, for the whole day's
 /// workout (also after the app was closed).
 enum WorkoutCoachChat {
-    private static let key = "workoutCoachChat"
+    static let key = "workoutCoachChat"
 
     static func id(for subject: CoachSubject) -> Int? {
         guard subject.kind == .workout, let date = subject.date,

@@ -8,9 +8,9 @@ import TipKit
 /// button. Never at the bottom, never beside or above a button of the page.
 /// Not on Settings, Weather and the add flows.
 ///
-/// With the AI turned off by its consent (AppModel.aiOff) a tap asks for the
-/// consent, it never opens a chat that answers with an error. Without Aurin Pro
-/// the chat shows the paywall as before.
+/// The chat opens for everyone, also with the AI off or without Aurin Pro: its
+/// questions answered from data need neither. The first question for the AI
+/// shows the Pro offer, then the AI consent (CoachView.send), never an error.
 struct CoachEntry: View {
     /// What the coach is asked about; nil asks about the screen's day.
     var subject: CoachSubject? = nil
@@ -28,7 +28,6 @@ struct CoachEntry: View {
     /// Optional: screen renders in the tests draw pages without the app.
     @Environment(AppModel.self) private var model: AppModel?
     @State private var open = false
-    @State private var consent = false
 
     var body: some View {
         HStack(spacing: 0) {
@@ -63,12 +62,11 @@ struct CoachEntry: View {
         .chromeShadow(0.08, radius: 6, y: 2)
         .fixedSize()
         .sheet(isPresented: $open) { CoachEntry.chat(subject: subject, view: view, date: model?.selectedDate) }
-        .sheet(isPresented: $consent) { AIConsentAsk { open = true } }
     }
 
     private func tap() {
         CoachEntryTip().invalidate(reason: .actionPerformed)
-        if let model, model.aiOff && !model.demo { consent = true } else { open = true }
+        open = true
     }
 
     /// The chat about the subject, or about the day.
@@ -128,25 +126,29 @@ struct AIConsentAsk: View {
     var accepted: () -> Void
 
     var body: some View {
+        AIConsentPage(allow: { try await model.api.allowAI() }, allowed: {
+            model.setAIOff(false)
+            dismiss()
+            // The consent sheet closes first, then the chat opens.
+            try? await Task.sleep(for: .milliseconds(450))
+            accepted()
+        }, notNow: { dismiss() })
+    }
+}
+
+/// The consent card with "Not now", the content of a sheet: from the
+/// coach's entry (AIConsentAsk) and after the purchase of Pro (PaywallView).
+struct AIConsentPage: View {
+    let allow: () async throws -> Void
+    let allowed: () async -> Void
+    let notNow: () -> Void
+
+    var body: some View {
         ScrollView {
-            VStack(spacing: 10) {
-                AIConsentCard(allow: { try await model.api.allowAI() }) {
-                    model.setAIOff(false)
-                    dismiss()
-                    // The consent sheet closes first, then the chat opens.
-                    try? await Task.sleep(for: .milliseconds(450))
-                    accepted()
-                }
-                Button { dismiss() } label: {
-                    Text("Teď ne").font(Typo.body).foregroundStyle(Palette.ink)
-                        .frame(maxWidth: .infinity).frame(height: 46)
-                        .overlay { Capsule().stroke(Palette.ink.opacity(0.18)) }
-                }
-                .buttonStyle(.plain)
-            }
-            .padding(24)
+            AIConsentCard(allow: allow, later: notNow, allowed: allowed).padding(24)
         }
-        .presentationDetents([.medium, .large])
+        // High enough for "Not now" under "Allow AI" on the smallest iPhone too.
+        .presentationDetents([.fraction(0.7), .large])
         .presentationBackground(Palette.sheet)
     }
 }

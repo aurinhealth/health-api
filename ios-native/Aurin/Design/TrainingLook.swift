@@ -46,6 +46,8 @@ enum TrainingLook {
     static let onCurrent = Color(light: 0x6B3B00, dark: 0xFFE2AB)
     static let currentRing = Color(light: 0xB96A00, dark: 0xFFC46B)
     static let superset = Color(light: 0x8C6AD4, dark: 0xB79BF0, alpha: 0.12, darkAlpha: 0.2)
+    /// A superset's name and the line that ties its rings.
+    static let pair = Color(light: 0x6544AD, dark: 0xC9B2FF)
     // The rest between two sets.
     static let rest = Color(light: 0xC9F2E0, dark: 0x1D4539)
     static let restEdge = Color(light: 0x8FDCBD, dark: 0x3C7A66)
@@ -126,13 +128,15 @@ extension View {
 
 /// The training mode's green main button.
 struct TrainingMainButton: ButtonStyle {
+    /// In a header: as wide as its word.
+    var small = false
     @Environment(\.isEnabled) private var enabled
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.headline)
+            .font(small ? .subheadline.weight(.semibold) : .headline)
             .foregroundStyle(Color(light: 0xFFFFFF, dark: 0x082E27))
-            .frame(maxWidth: .infinity).frame(minHeight: 54)
+            .frame(maxWidth: small ? nil : .infinity).frame(minHeight: small ? 44 : 54)
             .background(LinearGradient(colors: [Color(light: 0x075344, dark: 0xABF6DB), Color(light: 0x008467, dark: 0x74E2C6)],
                                        startPoint: .leading, endPoint: .trailing), in: Capsule())
             .opacity(enabled ? (configuration.isPressed ? 0.85 : 1) : 0.4)

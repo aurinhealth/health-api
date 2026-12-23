@@ -5,6 +5,8 @@ struct FoodView: View {
     @Environment(\.tabActions) private var actions
     @State private var adding: AddFoodTarget?
     @State private var scanning = false
+    /// The meal a scan goes to, from the Today card; nil: by the clock.
+    @State private var scanMeal: String?
 
     var body: some View {
         NavigationStack(path: model.path(.food)) {
@@ -16,8 +18,8 @@ struct FoodView: View {
         .task { await model.refreshIfStale(.food) }
         .sheet(item: $adding) { target in AddFoodSheet(meal: target.meal, start: target.start) }
         .fullScreenCover(isPresented: $scanning) {
-            BarcodeScanSheet(meal: MealSlot.now(slots: model.food?.mealSlots))
-                .onDisappear { model.addDay = nil }
+            BarcodeScanSheet(meal: scanMeal ?? MealSlot.now(slots: model.food?.mealSlots))
+                .onDisappear { model.addDay = nil; scanMeal = nil }
         }
     }
 
@@ -26,7 +28,7 @@ struct FoodView: View {
             ScreenBackground(glow: Palette.Glow.food)
             if let food = model.food {
                 PageScroll {
-                    FoodContent(food: food, add: { adding = AddFoodTarget(meal: $0) }, start: { adding = AddFoodTarget(meal: $0, start: $1) }, scan: { scanning = true })
+                    FoodContent(food: food, add: { adding = AddFoodTarget(meal: $0) }, start: { adding = AddFoodTarget(meal: $0, start: $1) }, scan: { scanMeal = $0; scanning = true })
                         .padding(.bottom, PageGrid.tabBottom)
                 }
                 .refreshable { await model.refreshFood() }
@@ -110,7 +112,7 @@ struct FoodContent: View {
         // A box moved from lunch to dinner shows where it will be eaten.
         (food.cooking == nil ? food : MealPlanStore.shared.arranged(food)).meals.first { $0.entries.isEmpty && ($0.suggestion?.kcal ?? 0) > 0 }
     }
-    var scan: () -> Void = {}
+    var scan: (String?) -> Void = { _ in }
     @Environment(\.tabActions) private var actions
     @State private var editing = false
     /// The month with a ring a day (redesign J, a-jidlo/001).
@@ -152,7 +154,7 @@ struct FoodContent: View {
             if page == nil && !editing {
                 VStack(alignment: .leading, spacing: 0) {
                     TabHeader(date: model.headerDay(food.date), month: { showMonth = true }, coach: actions.coach, settings: actions.settings) {
-                        HeaderIcon(systemImage: "barcode.viewfinder", label: "Skenovat čárový kód", action: scan)
+                        HeaderIcon(systemImage: "barcode.viewfinder", label: "Skenovat čárový kód") { scan(nil) }
                     }
                     WeekStrip(date: model.headerDay(food.date), ahead: true).padding(.top, 14)
                 }
@@ -195,7 +197,7 @@ struct FoodContent: View {
                 FoodHero(food: food, next: nextMeal, add: addNext, setTarget: actions.settings)
                 // Only where the meal plan is on (src/cook-plan.js).
                 if food.cooking != nil { MealsWeekRow(food: food) }
-                FoodActions(start: { start(quickMeal, $0) }, scan: scan)
+                FoodActions(start: { start(quickMeal, $0) }, scan: { scan(quickMeal) })
             }
             .padding(.top, 10)
         case .foodMacros:
@@ -213,7 +215,7 @@ struct FoodContent: View {
                             Image(systemName: "chevron.right").scaledFont(12, weight: .semibold, cap: .denseCap)
                         }
                         .foregroundStyle(Palette.green)
-                        .frame(minHeight: 44)
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
@@ -597,7 +599,7 @@ struct DrinksCard: View {
                 }
                 .padding(.horizontal, 14).padding(.vertical, 11)
                 .background(Palette.blue.opacity(0.14), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                .transition(.opacity.combined(with: .move(edge: .top)))
+                .motionTransition(.opacity.combined(with: .move(edge: .top)))
             }
             // Horko: today's ride or run outdoors on a hot day (src/heat-advice.js); the goal stays as it is.
             if let heat = water.heat { HeatLine(text: heat, compact: true) }
@@ -644,9 +646,9 @@ struct DrinksCard: View {
         let text = L10n.f("Přidáno: %@ %@", L10n.tr(DrinkKind.find(kind)?.label ?? kind).inSentence, Units.volumeText(Double(ml)))
         withMotion(.easeOut(duration: 0.2)) { added = (id, text) }
         let shown = adds
-        // The favourite's button is free again at once; the line goes after 4 s.
+        // The favourite's button is free again at once; the line goes after 4 s, with VoiceOver after 20 s.
         Task {
-            try? await Task.sleep(nanoseconds: 4_000_000_000)
+            try? await Task.sleep(for: .seconds(UIAccessibility.isVoiceOverRunning ? 20 : 4))
             if adds == shown { withMotion(.easeOut(duration: 0.2)) { added = nil } }
         }
         return true
@@ -1011,7 +1013,7 @@ struct NextMealRow: View {
         let dish: Double? = meal.recipe?.eatKcal ?? meal.simple?.kcal
         let exact: Double = dish ?? meal.suggestion?.kcal ?? 0
         let kcal = (exact / 10).rounded() * 10
-        return [(MealTimes.chosen(meal.type) ?? meal.time).nilIfBlank, L10n.f("kolem %@ kcal", Fmt.int(kcal))].compactMap { $0 }.joined(separator: ", ")
+        return [(MealTimes.chosen(meal.type) ?? meal.time).nilIfBlank.map(ClockText.format), L10n.f("kolem %@ kcal", Fmt.int(kcal))].compactMap { $0 }.joined(separator: ", ")
     }
 
     var body: some View {

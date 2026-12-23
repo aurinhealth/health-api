@@ -558,18 +558,18 @@ enum Reminders {
     /// `usual`: the time the pill is usually logged ("HH:MM", GET /app/api/cycle).
     static func storePill(_ settings: CycleSettings?, usual: String? = nil) {
         guard let settings, settings.contraception == "pill", let packStart = settings.packStart else {
-            UserDefaults.standard.removeObject(forKey: pillKey)
+            AccountFiles.forget(pillKey)
             return
         }
         let active = ["21+7": 21, "24+4": 24, "28": 28][settings.pillPack] ?? 21
         let stored = StoredPill(on: settings.pillReminder, minute: minutes(settings.pillReminderTime) ?? 21 * 60,
                                 inPause: settings.pillReminderInPause, packStart: packStart, active: active,
                                 missed: settings.pillMissed ?? true, usual: usual.flatMap(minutes))
-        if let data = try? JSONEncoder().encode(stored) { UserDefaults.standard.set(data, forKey: pillKey) }
+        if let data = try? JSONEncoder().encode(stored) { AccountFiles.keep(data, key: pillKey) }
     }
 
     static func storedPill() -> StoredPill? {
-        guard let data = UserDefaults.standard.data(forKey: pillKey) else { return nil }
+        guard let data = AccountFiles.kept(pillKey) else { return nil }
         return try? JSONDecoder().decode(StoredPill.self, from: data)
     }
 
@@ -633,7 +633,7 @@ enum Reminders {
 
     /// Signing out or another account: no pill of the last one, and none of its reminders.
     static func forgetPill() {
-        UserDefaults.standard.removeObject(forKey: pillKey)
+        AccountFiles.forget(pillKey)
         let ids = (0..<8).flatMap { [prefix + "pill.\($0)", legacyPrefix + "pill.\($0)"] } + [pillSnoozeId, "loadwise-pill-snooze"]
         UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: ids)
         UNUserNotificationCenter.current().getPendingNotificationRequests { requests in

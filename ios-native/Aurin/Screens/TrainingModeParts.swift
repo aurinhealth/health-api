@@ -295,7 +295,7 @@ struct GymSetTableHeader: View {
             Text(verbatim: L10n.pick("Minule", "Last")).lineLimit(1).minimumScaleFactor(0.8).frame(maxWidth: .infinity, alignment: .leading)
             if !noWeight { unit.frame(width: kgWidth) }
             Text("Opak.").lineLimit(1).fixedSize().frame(width: repsWidth)
-            if effort {
+            if effort, !planOnly {
                 Text(verbatim: "RIR").lineLimit(1).fixedSize().frame(width: 52)
                     .accessibilityLabel(L10n.pick("Opakování v rezervě", "Reps in reserve"))
                 // The tick's column has its own header (set screen v13).
@@ -442,11 +442,11 @@ struct GymSetRow: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             if !noWeight {
                 field(kg, kgText, keyboard: .decimalPad, edit: $editKg, field: .kg, hint: kgHint)
-                    .overlay { if large, focus != .kg { underline } }
+                    .overlay { if large, !planOnly || onEdit != nil, focus != .kg { underline } }
             }
             field(reps, repsText, keyboard: .numberPad, edit: $editReps, field: .reps, hint: repsHint).frame(width: repsWidth)
             if large {
-                reserve
+                if !planOnly { reserve }
             } else if let onIntensity {
                 Button(action: onIntensity) {
                     IntensityPill(letter: intensity, planned: planned)
@@ -502,6 +502,16 @@ struct GymSetRow: View {
         // Leaving the field keeps what was typed.
         .onChange(of: focus) { old, now in
             guard old != nil, now == nil, let onEdit, editKg != kg || editReps != reps else { return }
+            // A plan always has its numbers: a field left empty shows the old one.
+            if planOnly {
+                if editKg.isEmpty { editKg = kg }
+                if editReps.isEmpty { editReps = reps }
+            }
+            onEdit(editKg, editReps)
+        }
+        // A sheet closed with the keyboard up keeps them too.
+        .onDisappear {
+            guard planOnly, let onEdit, editKg != kg || editReps != reps, !editKg.isEmpty || noWeight, !editReps.isEmpty else { return }
             onEdit(editKg, editReps)
         }
     }

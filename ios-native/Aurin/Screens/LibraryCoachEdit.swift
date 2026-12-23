@@ -18,6 +18,8 @@ struct LibraryCoachEdit: View {
     @State private var answer: String?
     @State private var proposal: LibraryWorkout?
     @State private var waiting = false
+    /// The request ran into the AI consent (403): the card, then it goes out again.
+    @State private var needsConsent = false
     @State private var input = ""
     @FocusState private var typing: Bool
 
@@ -44,6 +46,7 @@ struct LibraryCoachEdit: View {
                     } else if let answer {
                         Text(verbatim: answer).font(Typo.coach(19)).foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true)
                     }
+                    if needsConsent { consentCard }
                     if let proposal, !waiting { preview(proposal) }
                 }
                 .padding(24)
@@ -53,6 +56,19 @@ struct LibraryCoachEdit: View {
         }
         .presentationDetents([.large])
         .presentationBackground(Palette.sheet)
+    }
+
+    private var consentCard: some View {
+        AIConsentCard(allow: { try await model.api.allowAI() }, later: {
+            needsConsent = false
+            input = [asked ?? "", input].filter { !$0.isEmpty }.joined(separator: "\n")
+            asked = nil
+        }) {
+            model.setAIOff(false)
+            let draft = input
+            await send(asked ?? "")
+            input = draft
+        }
     }
 
     /// The new version with the old values under each changed step, and the two choices.
@@ -138,6 +154,7 @@ struct LibraryCoachEdit: View {
         asked = words
         input = ""
         typing = false
+        needsConsent = false
         waiting = true
         defer { waiting = false }
         do {
@@ -145,6 +162,9 @@ struct LibraryCoachEdit: View {
             answer = out.message
             // A refused change leaves no version to take; a question keeps the last one.
             if let new = out.workout { proposal = new } else if out.status == "error" { proposal = nil }
+        } catch APIError.aiConsentRequired {
+            answer = nil
+            needsConsent = true
         } catch APIError.subscriptionRequired {
             asked = nil
             answer = nil

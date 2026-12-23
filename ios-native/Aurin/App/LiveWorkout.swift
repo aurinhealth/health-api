@@ -217,9 +217,9 @@ final class LiveWorkout: NSObject {
 
         static let key = "liveWorkout.checkpoint"
         static func load() -> Checkpoint? {
-            UserDefaults.standard.data(forKey: key).flatMap { try? JSONDecoder().decode(Checkpoint.self, from: $0) }
+            AccountFiles.kept(key).flatMap { try? JSONDecoder().decode(Checkpoint.self, from: $0) }
         }
-        static func clear() { UserDefaults.standard.removeObject(forKey: key) }
+        static func clear() { AccountFiles.forget(key) }
     }
 
     /// A workout iOS closed the app in: its checkpoint is under 4 hours old, so it goes on.
@@ -233,7 +233,7 @@ final class LiveWorkout: NSObject {
                                trail: trail.suffix(600).map { [$0.date.timeIntervalSince1970, $0.bpm] },
                                beats: sensorBeats.map { [$0.0.timeIntervalSince1970, $0.1] },
                                pausedAt: pausedAt, pauses: pauses.map { [$0.start.timeIntervalSince1970, $0.end.timeIntervalSince1970] })
-        if let data = try? JSONEncoder().encode(point) { UserDefaults.standard.set(data, forKey: Checkpoint.key) }
+        if let data = try? JSONEncoder().encode(point) { AccountFiles.keep(data, key: Checkpoint.key) }
     }
 
     /// The heart rate seen before the app closed (and on older iOS the

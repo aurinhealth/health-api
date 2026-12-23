@@ -158,26 +158,31 @@ struct GymPartsCard: View {
     /// The one Edit (D-TRENINK-12): while editing, "Edit exercises" opens the
     /// exercises' order and removal; nil hides it.
     var onEditExercises: (() -> Void)? = nil
+    /// Opened to change the parts (Workout sections): no Edit of its own.
+    var editing = false
     @Environment(AppModel.self) private var model
     @AppStorage(GymDayParts.storageKey) private var stored = ""
-    @State private var editing: GymDayPart?
+    @State private var machine: GymDayPart?
     @State private var choosing: GymDayPart?
-    @State private var changing = false
+    @State private var unlocked = false
     @State private var unfolded: Set<GymDayPart> = []
     /// A move tapped: how it is done (photos, steps).
     @State private var info: GymStretching.Item?
     @State private var options: [GymPreferences.CardioOption] = []
 
     private var parts: GymDayParts { GymDayParts.resolved(day, stored: stored, date: date) }
+    private var changing: Bool { editing || unlocked }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .firstTextBaseline) {
-                SectionLabel(text: "Části tréninku")
-                Spacer()
-                Button(changing ? LocalizedStringKey("Hotovo") : LocalizedStringKey("Upravit")) { withMotion(.snappy) { changing.toggle() } }
-                    .font(.footnote.weight(.medium)).foregroundStyle(Palette.muted)
-                    .buttonStyle(.plain)
+            if !editing {
+                HStack(alignment: .firstTextBaseline) {
+                    SectionLabel(text: "Části tréninku")
+                    Spacer()
+                    Button(changing ? LocalizedStringKey("Hotovo") : LocalizedStringKey("Upravit")) { withMotion(.snappy) { unlocked.toggle() } }
+                        .font(.footnote.weight(.medium)).foregroundStyle(Palette.muted)
+                        .buttonStyle(.plain)
+                }
             }
             VStack(spacing: 0) {
                 // Off parts only while editing: two identical "Cardio, off" rows say nothing.
@@ -205,7 +210,7 @@ struct GymPartsCard: View {
                 .cardSurface(cornerRadius: 20)
             }
         }
-        .sheet(item: $editing) { part in
+        .sheet(item: $machine) { part in
             GymCardioSheet(choice: parts.choice(part), options: options) { choice in update { $0.cardio[part.rawValue] = choice } }
         }
         .sheet(item: $choosing) { part in
@@ -292,11 +297,11 @@ struct GymPartsCard: View {
     /// to the list. Editing: the part's change (machine and minutes, its kind).
     private func tap(_ part: GymDayPart) {
         if changing {
-            if part.isCardio { editing = part } else if part != .exercises { choosing = part }
+            if part.isCardio { machine = part } else if part != .exercises { choosing = part }
             return
         }
         if part == .exercises { onExercises(); return }
-        if part.isCardio { editing = part; return }
+        if part.isCardio { machine = part; return }
         withMotion(.snappy) { if unfolded.contains(part) { unfolded.remove(part) } else { unfolded.insert(part) } }
     }
 

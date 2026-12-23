@@ -41,6 +41,7 @@ struct FoodHero: View {
                 }
                 .padding(.bottom, Typo.numberTrim(49))
                 .accessibilityElement(children: .combine)
+                if eaten > 0 { macros.padding(.top, 14) }
                 NoTargetCard(action: setTarget).padding(.top, 16)
             }
         }
@@ -94,12 +95,12 @@ struct FoodHero: View {
 
     private func words(_ key: String) -> some View {
         Text(verbatim: L10n.tr(key)).font(Typo.number(49)).foregroundStyle(Palette.ink)
-            .lineLimit(1).minimumScaleFactor(0.5).padding(.bottom, Typo.numberTrim(49) / 2)
+            .lineLimit(1).minimumScaleFactor(0.5).fixedSize(horizontal: false, vertical: true).padding(.bottom, Typo.numberTrim(49) / 2)
     }
 
     private func number(_ kcal: Double, _ unit: String) -> some View {
         (Text(verbatim: Fmt.int(kcal)).font(Typo.number(49)) + Text(verbatim: " " + L10n.tr(unit)).font(Typo.number(24)))
-            .foregroundStyle(Palette.ink).lineLimit(1).minimumScaleFactor(0.5).padding(.bottom, Typo.numberTrim(49) / 2)
+            .foregroundStyle(Palette.ink).lineLimit(1).minimumScaleFactor(0.5).fixedSize(horizontal: false, vertical: true).padding(.bottom, Typo.numberTrim(49) / 2)
     }
 
     // MARK: Macros

@@ -24,7 +24,7 @@ enum FirstDays {
         defaults.removeObject(forKey: hiddenKey)
     }
 
-    /// A meal logged (APIClient.logFood) or a question to the coach (APIClient.askCoach).
+    /// A meal logged (APIClient.logFood) or a question the coach answered (APIClient.askCoach, dataAnswer).
     static func mark(_ key: String) {
         if UserDefaults.standard.double(forKey: sinceKey) > 0 { UserDefaults.standard.set(true, forKey: key) }
     }

@@ -161,6 +161,8 @@ extension WatchBridge {
     }
 
     private static var exerciseInfoLoaded = false
+    /// The next account's notes and history load again.
+    static func forgetExerciseInfo() { exerciseInfoLoaded = false }
 
     /// The day from the server (through the app's model when it runs, which
     /// keeps the writes still waiting and the saved copy).

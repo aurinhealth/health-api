@@ -76,7 +76,7 @@ struct FoodWeekWidget: View {
     @State private var week: FoodWeek?
     /// The week couldn't be loaded: said so with a retry, never a bare dash.
     @State private var failed = false
-    /// The day whose week `week` is: another week loading shows no stale numbers.
+    /// The Monday of `week`: another week loading shows no stale numbers.
     @State private var loadedFor: String?
     /// "Try again" bumps it, so the retry runs in the card's own task.
     @State private var attempt = 0
@@ -84,9 +84,10 @@ struct FoodWeekWidget: View {
 
     /// The week of the day on screen (Jídlo can show another day).
     private var date: String? { page.map(\.selectedDate) ?? model.selectedDate }
+    private var monday: String { AppModel.monday(of: date ?? AppModel.localDate(Date())) }
 
     var body: some View {
-        let week = loadedFor == date ? self.week : nil
+        let week = loadedFor == monday ? self.week : nil
         VStack(alignment: .leading, spacing: 10) {
             if let week, let shown = shown(week) {
                 NavigationLink(value: AppRoute.foodWeek) { FoodWeekCard(sum: FoodWeekSum(shown), title: title(week)) }
@@ -156,20 +157,25 @@ struct FoodWeekWidget: View {
     }
 
     private func load() async {
-        let asked = date
+        let asked = monday, key = SnapshotCache.dayKey("foodweek", asked)
         if model.demo {
             week = DemoData.foodWeek
             loadedFor = asked
             return
         }
         failed = false
+        // The week kept on the phone shows at once and stays without a signal, as on Food → Week.
+        if loadedFor != asked, let kept = SnapshotCache.load(FoodWeek.self, key: key) {
+            week = kept.value
+            loadedFor = asked
+        }
         // A request still out after 8 s shows "Try again" too (vylepšení 2026-11-20);
         // a late answer still fills the card. A tap on it starts this task again,
         // which cancels the request still out.
         let slow = Task { try? await Task.sleep(for: .seconds(8)); if loadedFor != asked && !Task.isCancelled { failed = true } }
         defer { slow.cancel() }
         do {
-            let answer = try await model.api.foodWeek(date: asked)
+            let answer = try await model.api.foodWeek(date: asked, cacheKey: key)
             guard !Task.isCancelled else { return }
             week = answer
             loadedFor = asked
@@ -212,6 +218,7 @@ struct FoodWeekCard: View {
         case .over(let kcal): Fmt.int(kcal) + " " + L10n.tr("kcal navíc")
         case .under(let kcal): Fmt.int(kcal) + " " + L10n.tr("kcal pod cílem")
         case .notLogged: L10n.tr("Nezapsáno")
+        case .noFullDay: L10n.tr("Zatím žádný celý den")
         case .planned(let kcal): Fmt.int(kcal) + " kcal"
         }
     }
@@ -264,7 +271,7 @@ struct FoodWeekCard: View {
             let day = (geo.size.width - (sum.behind > 0 && sum.behind < 7 ? 10 : 0)) / 7
             HStack(alignment: .top, spacing: 10) {
                 if sum.behind > 0 {
-                    group(sum.logged ? "Snězeno" : "Nezapsáno", line: sum.logged ? Palette.Data.good : Palette.ink.opacity(0.3), strong: sum.logged)
+                    group(sum.logged ? "Snězeno" : "Nezapsáno", line: Palette.Data.good, strong: true)
                         .frame(width: day * CGFloat(sum.behind))
                 }
                 if sum.behind < 7 {
