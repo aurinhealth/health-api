@@ -3925,7 +3925,7 @@
 "zátěž" = "strain";
 "Začít 7denní zkoušku zdarma" = "Start 7-day free trial";
 "AI je volitelná" = "AI is optional";
-"Kouč, jídlo z fotky a hodnocení fungují, jen když povolíš posílání údajů společnosti OpenAI. Zeptáme se zvlášť po nákupu. Tréninkové plány, Aurin Age, vitaminy a vlastní makra fungují i bez toho." = "The coach, food from a photo and reviews work only if you allow sending data to OpenAI. We ask separately after the purchase. Training plans, Aurin age, vitamins and your own macros work without it.";
+"Kouč, úpravy plánu vlastními slovy, hodnocení, jídlo z fotky, slov nebo webu a hledání vybavení posilovny fungují, jen když povolíš posílání údajů společnosti OpenAI. Zeptáme se zvlášť. Tréninkové plány, Aurin Age, vitaminy a vlastní makra fungují i bez toho." = "The coach, plan changes in your own words, reviews, food from a photo, words or the web, and finding gym equipment work only if you allow sending data to OpenAI. We ask separately. Training plans, Aurin age, vitamins and your own macros work without it.";
 "Týden zdarma začal. Kouče a další funkce s AI zapneš kdykoli v Nastavení → Soukromí a data." = "Your free week has started. Turn on the coach and the other AI features anytime in Settings → Privacy & data.";
 "Aurin Pro je aktivní. Kouče a další funkce s AI zapneš kdykoli v Nastavení → Soukromí a data." = "Aurin Pro is active. Turn on the coach and the other AI features anytime in Settings → Privacy & data.";
 "Zruš aspoň 24 hodin před koncem zkoušky a nic nezaplatíš." = "Cancel at least 24 hours before the trial ends and you pay nothing.";
@@ -4463,7 +4463,7 @@
 "Pas" = "Waist";
 "Další krok k odhadu Aurin age: jeden odhad VO2max. Stačí 20 minut v kuse na kole s wattmetrem a tepem, nebo běh venku s hodinkami." = "Next step to your Aurin age: one VO2max estimate. A steady 20-minute ride with power and heart rate, or an outdoor run with your watch.";
 "Další krok k odhadu Aurin age: připoj hodinky nebo prsten a dej si 20 minut v kuse na kole s wattmetrem nebo běhu venku." = "Next step to your Aurin age: connect a watch or ring, then a steady 20-minute ride with power or an outdoor run.";
-"Další krok k odhadu Aurin age: aspoň 10 nocí s hodinkami za 30 dní, nebo pravidelná posilovna." = "Next step to your Aurin age: at least 10 nights with your watch in 30 days, or regular strength training.";
+"Další krok k odhadu Aurin age: aspoň 10 nocí s hodinkami za 30 dní." = "Next step to your Aurin age: at least 10 nights with your watch in 30 days.";
 "Aurin age se ukazuje od 20 let a potřebuje tvůj věk a pohlaví v Nastavení." = "Aurin age shows from the age of 20 and needs your age and sex in Settings.";
 "Srovnání s ostatními je pro věk 20 až 79 let a potřebuje tvůj věk a pohlaví v Nastavení." = "The comparison with others covers ages 20 to 79 and needs your age and sex in Settings.";
 "Sbírám tvoje data." = "Collecting your data.";

@@ -11,7 +11,7 @@ struct TodayView: View {
     @State private var welcome: WelcomeBack?
     @State private var welcomeWeek: EasierWeek?
     @State private var askedWelcome = false
-    /// The AI features are off: the free week's button allows them.
+    /// The AI features are off: the offer says what needs them and asks after the purchase.
     @State private var proNeedsAI = false
 
     var body: some View {

@@ -70,5 +70,7 @@ struct AIConsentCard: View {
                 .disabled(working)
             }
         }
+        // Swiped away while the consent is being saved, the screen would say AI stayed off.
+        .interactiveDismissDisabled(working)
     }
 }
