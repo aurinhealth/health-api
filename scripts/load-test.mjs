@@ -13,7 +13,7 @@ const { ACTIONS_ID_TOKEN_REQUEST_URL: oidcUrl, ACTIONS_ID_TOKEN_REQUEST_TOKEN: o
 const accounts = Math.max(1, Math.min(50, Math.round(Number(process.env.LOAD_TEST_ACCOUNTS) || 40)));
 const bursts = String(process.env.LOAD_TEST_BURSTS || "10,20,40,80,120").split(/[,\s]+/).map(Number).filter(n => n > 0 && n <= 200);
 const rounds = Math.max(1, Math.min(5, Math.round(Number(process.env.LOAD_TEST_ROUNDS) || 3)));
-const SCREENS = ["/app/api/me", "/app/api/today", "/app/api/athlete-state", "/app/api/training", "/app/api/food-today", "/app/api/week", "/app/api/connections"];
+const SCREENS = ["/app/api/me", "/app/api/today", "/app/api/athlete-state", "/app/api/training", "/app/api/food-today", "/app/api/week-plan", "/app/api/connections"];
 
 async function token() {
   if (!oidcUrl || !oidcAuth) return process.env.LOAD_TEST_TOKEN;

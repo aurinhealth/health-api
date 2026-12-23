@@ -45,6 +45,28 @@ export async function recordOpsEvent(db, kind, service, message = "", count = 1)
     await writeOpsEvent(db, kind, service, message, count);
   } catch (error) { original.call(console, "Ops event write failed", error.message); }
 }
+// The events of requests (slow, failed) wait up to OPS_EVENT_WAIT_MS in memory and go together,
+// one write a kind and route. With one or two statements an event, a burst of slow requests kept
+// the central database busy with writing how slow it was ("D1 DB is overloaded (ops_events)",
+// load test 2026-11-25). Resolves when the events it waits with are written; an event added to a
+// wait already running resolves at once, as one request must not wait for another's work.
+export const OPS_EVENT_WAIT_MS = 1000;
+const waiting = new WeakMap();
+export async function countOpsEvent(db, kind, service, message = "", { wait = ms => new Promise(resolve => setTimeout(resolve, ms)), now = Date.now } = {}) {
+  if (!db) return;
+  let open = waiting.get(db);
+  // A request cut off while it waited never wrote its events: the next one takes them over.
+  const running = open && now() - open.since < OPS_EVENT_WAIT_MS * 10;
+  if (!open) waiting.set(db, open = { events: new Map() });
+  const name = String(service || "-"), key = kind + " " + name, kept = text(message), seen = open.events.get(key);
+  if (!seen) open.events.set(key, { kind, name, count: 1, message: kept });
+  else { seen.count++; if (kind !== "slow" || slowRank(kept) >= slowRank(seen.message)) seen.message = kept; }
+  if (running) return;
+  open.since = now();
+  await wait(OPS_EVENT_WAIT_MS);
+  waiting.delete(db);
+  for (const event of open.events.values()) await recordOpsEvent(db, event.kind, event.name, event.message, event.count);
+}
 async function writeOpsEvent(db, kind, service, message, count) {
   const name = String(service || "-"), cron = name.startsWith("cron ");
   let kept = text(message);

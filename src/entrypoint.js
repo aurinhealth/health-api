@@ -1,5 +1,5 @@
 import {initialImport,recentDashboardImport} from './account-sync.js';
-import { recordOpsEvent, routeName, sendDailyOpsReport, withOpsScope } from "./ops-report.js";
+import { countOpsEvent, routeName, sendDailyOpsReport, withOpsScope } from "./ops-report.js";
 import { elapsed, serverTiming, slowness, timed } from "./request-timing.js";
 import { batchingD1 } from "./d1-batch.js";
 import { trainingSetup } from './onboarding.js';
@@ -843,7 +843,7 @@ export default {
     if (outdated) return isStaging(env) ? markStaging(outdated) : outdated;
     // Server errors are counted for the owner's morning e-mail (ops-report.js); 503 is a planned "try again".
     const route = `${request.method} ${routeName(new URL(request.url).pathname)}`;
-    const count = message => ctx?.waitUntil?.(recordOpsEvent(env.DB, "server", route, message));
+    const count = message => ctx?.waitUntil?.(countOpsEvent(env.DB, "server", route, message));
     return timed(async work => {
       try {
         const answered = await worker.fetch(request, batchedEnv(env), ctx);
@@ -864,7 +864,7 @@ function withTiming(response, work, route, env, ctx) {
   if (route.includes(" /app/api/")) {
     console.log(JSON.stringify({ timing: route, status: response.status, ms: elapsed(work), queries: work.queries, rows_read: work.rowsRead, db_ms: work.dbMs, waits: work.waits }));
     const slow = slowness(work);
-    if (slow) ctx?.waitUntil?.(recordOpsEvent(env.DB, "slow", route, slow));
+    if (slow) ctx?.waitUntil?.(countOpsEvent(env.DB, "slow", route, slow));
   }
   try { response.headers.set("Server-Timing", serverTiming(work)); return response; }
   catch { const copy = new Response(response.body, response); copy.headers.set("Server-Timing", serverTiming(work)); return copy; }

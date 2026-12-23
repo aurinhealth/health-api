@@ -35,16 +35,22 @@ test('JSONC parser leaves HTTPS URLs, comment-looking strings and escapes intact
 test('provisioning reuses existing EU databases and creates only missing names', async () => {
   const plan = shardPlan(config()), calls = [];
   const existing = {name:plan.shards[0].name,uuid:'existing',jurisdiction:'eu'};
+  let used = [{shard_key:'data-001'},{shard_key:'legacy'}];
+  const created = () => calls.filter(c=>c.method==='POST' && !c.url.endsWith('/query'));
   const fetchImpl = async (url, options) => {
     calls.push({url,method:options.method||'GET',body:options.body});
     assert.equal(options.headers.Authorization,'Bearer test-token'); assert.ok(options.signal);
-    const result = url.includes('?') ? [existing,{name:plan.core.database_name,uuid:plan.core.database_id}] : options.method==='POST' ? {name:JSON.parse(options.body).name,uuid:'new',jurisdiction:'eu'} : existing;
+    const result = url.endsWith('/query') ? [{results:/sqlite_master/.test(options.body) ? [{name:'user_data_routes'}] : used}] : url.includes('?') ? [existing,{name:plan.core.database_name,uuid:plan.core.database_id}] : options.method==='POST' ? {name:JSON.parse(options.body).name,uuid:'new',jurisdiction:'eu'} : existing;
     return Response.json({success:true,result,result_info:{total_pages:1}});
   };
   const databases = await provisionDatabases({accountId:'a'.repeat(32),token:'test-token',plan,fetchImpl});
   assert.equal(databases.length,60);
-  assert.equal(calls.filter(c=>c.method==='POST').length,59);
-  assert.equal(JSON.parse(calls.find(c=>c.method==='POST').body).jurisdiction,'eu');
+  assert.equal(created().length,59);
+  assert.equal(JSON.parse(created()[0].body).jurisdiction,'eu');
+  // A missing database that still has accounts is never replaced by an empty one.
+  calls.length = 0; used = [{shard_key:'data-001'},{shard_key:'data-003'}];
+  await assert.rejects(provisionDatabases({accountId:'a'.repeat(32),token:'test-token',plan,fetchImpl}),/missing: health-data-users-003\. Restore it first/);
+  assert.equal(created().length,0);
   await assert.rejects(provisionDatabases({accountId:'a'.repeat(32),token:'test-token',plan,fetchImpl:async()=>Response.json({success:false},{status:403})}),/HTTP 403/);
 });
 

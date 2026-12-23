@@ -6,7 +6,7 @@
 import { isStaging } from './staging.js';
 import { verifyGitHubActionsToken } from './github-oidc.js';
 import { sessionCookie, sessionSecret } from './dashboard-auth.js';
-import { publicUser } from './tenancy.js';
+import { accountCapacity, publicUser } from './tenancy.js';
 import { userDataEnvironment } from './user-data-shards.js';
 import { connectionEnvironment } from './connection-secrets.js';
 import { deleteAccount } from './account-data.js';
@@ -42,6 +42,9 @@ export async function handleLoadTest(request, env, principal, { remove = deleteA
   const body = await request.json().catch(() => ({})), headers = { 'Cache-Control': 'no-store' };
   if (body?.prepare) {
     const count = Math.max(1, Math.min(LOAD_TEST_MAX_ACCOUNTS, Math.round(Number(body.prepare)) || 1)), now = new Date().toISOString(), sessions = [];
+    // Without a place in a user database every screen answers 503, and the test would measure only that (2026-12-23).
+    const room = await accountCapacity(env.DB, env), kept = room && (await env.DB.prepare("SELECT COUNT(*) AS n FROM users WHERE email LIKE 'sample+load%@test.aurin.health'").first())?.n;
+    if (room && room.free + Number(kept || 0) < count) return Response.json({ status: 'error', message: `The test server has ${room.free} free places for accounts, the test needs ${count}. Raise max_users in user_data_shards.` }, { status: 409, headers });
     for (let n = 1; n <= count; n++) {
       const email = loadTestEmail(n);
       await env.DB.prepare("INSERT INTO users(email, name, role) VALUES(?, 'Load test', 'user') ON CONFLICT(email) DO NOTHING").bind(email).run();
@@ -80,7 +83,7 @@ export async function handleLoadTest(request, env, principal, { remove = deleteA
       try { await remove(await environment(env, user), user, { budgetMs: 5000 }); deleted++; }
       catch (error) { failed++; console.error('Load test account not deleted', row.id, error.message); }
     }
-    return Response.json({ status: failed ? 'error' : 'ok', deleted, failed, remaining: accounts.length - deleted }, { headers });
+    return Response.json({ status: failed ? 'error' : 'ok', message: failed ? `${failed} test accounts not deleted` : undefined, deleted, failed, remaining: accounts.length - deleted }, { headers });
   }
   return Response.json({ status: 'error', message: 'Use prepare, cleanup or probe.' }, { status: 400, headers });
 }

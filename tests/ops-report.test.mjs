@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createD1 } from "./helpers/d1.mjs";
-import { recordOpsEvent, withOpsScope, sendDailyOpsReport, opsReport, aiReport, aiSummary, aiText, callPrices, aiData, routeName, stuckAccountDeletions, accountStats, accountsReport } from "../src/ops-report.js";
+import { countOpsEvent, OPS_EVENT_WAIT_MS, recordOpsEvent, withOpsScope, sendDailyOpsReport, opsReport, aiReport, aiSummary, aiText, callPrices, aiData, routeName, stuckAccountDeletions, accountStats, accountsReport } from "../src/ops-report.js";
 import { parseSlow } from "../src/ops-report-html.js";
 import { ensureAiUsage } from "../src/ai-usage.js";
 import { ensureStoreColumns } from "../src/app-store.js";
@@ -227,4 +227,28 @@ test("the month line measures each account against its own cap: an unpaid one at
   assert.match(report.text, /Účet #6, TestFlight 1\.32 \$ \(106 % z 1\.25 \$, AI zablokované\)/);
   assert.match(report.html, /Účet #6, TestFlight má za měsíc 106 % stropu AI/);
   assert.match(report.text, /Ty 1\.32 \$ \(26 %\)/, "the owner has a paying account's cap");
+});
+
+test("a burst of slow and failed requests is one write a route, with every request counted and the slowest kept", async () => {
+  const db = createD1(), ends = [];
+  let writes = 0, clock = 0;
+  const prepare = db.prepare;
+  db.prepare = sql => { if (/INSERT INTO ops_events/.test(sql)) writes++; return prepare(sql); };
+  const wait = () => new Promise(resolve => ends.push(resolve)), options = { wait, now: () => clock };
+  const first = countOpsEvent(db, "slow", "GET /a", "2000 ms", options);
+  // A later request does not wait for the first one's write.
+  for (const ms of [9000, 3000]) await countOpsEvent(db, "slow", "GET /a", `${ms} ms`, options);
+  await countOpsEvent(db, "server", "GET /a", "boom", options);
+  assert.equal(ends.length, 1);
+  ends[0](); await first;
+  const rows = () => db.sqlite.prepare("SELECT kind,service,count,last_message FROM ops_events ORDER BY kind").all().map(r => Object.values(r).join("|"));
+  assert.deepEqual(rows(), ["server|GET /a|1|boom", "slow|GET /a|3|9000 ms"]);
+  assert.equal(writes, 2);
+  // A request cut off while it waited: the next one after a while writes its events too.
+  countOpsEvent(db, "server", "GET /b", "lost", options);
+  clock = OPS_EVENT_WAIT_MS * 11;
+  const next = countOpsEvent(db, "server", "GET /b", "found", options);
+  assert.equal(ends.length, 3);
+  ends[2](); await next;
+  assert.ok(rows().includes("server|GET /b|2|found"));
 });

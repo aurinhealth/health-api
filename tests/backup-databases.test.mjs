@@ -10,11 +10,12 @@ import { backupPlan, backupRecipients, encryptBackup, KEEP_DAYS, RECIPIENTS } fr
 
 const hasAge = (() => { try { execFileSync("age", ["--version"], { stdio: "ignore" }); return true; } catch { return false; } })();
 
-test("the weekly backup covers the central database and every user data database", () => {
+test("the nightly backup covers the central database, every user data database and the food catalogue", () => {
   const plan = backupPlan(parseConfig(readFileSync("wrangler.jsonc", "utf8")), "2026-10-18");
-  assert.equal(plan.length, 61);
+  assert.equal(plan.length, 62);
   assert.deepEqual(plan[0], { name: "health-data", key: "2026-10-18/health-data.sql.gz.age" });
-  assert.equal(plan.at(-1).name, "health-data-users-060");
+  assert.equal(plan.at(-2).name, "health-data-users-060");
+  assert.equal(plan.at(-1).name, "petrfitness-foods");
   // The privacy policy says backups of a deleted account are overwritten within 30 days.
   assert.ok(KEEP_DAYS <= 30);
   assert.match(readFileSync("src/site-pages.js", "utf8"), /Database backups are overwritten within 30 days/);

@@ -1,5 +1,6 @@
 import { L } from './lang.js';
 import { KEEP_TYPE_SQL, watchType, mark } from "./activity-type.js";
+import { upsertHealthRows } from "./health-upsert.js";
 import { healthPointJson } from './health-point-json.js';
 import {localExportIndex} from './local-workouts.js';
 import {hasRecentActivityData} from './onboarding.js';
@@ -899,64 +900,16 @@ async function saveGooglePointsBatch(env, family, type, points, { raw = false } 
   });
   if (!changedRows.length) return points.length;
 
-  const statements = changedRows.map(({ i, id: fallbackId, payload }) => {
-    return env.DB.prepare(
-      `INSERT INTO health_datapoints (
-        user_id,
-        source_family,
-        data_type,
-        external_id,
-        sample_time,
-        start_time,
-        end_time,
-        value_numeric,
-        value_unit,
-        payload_json
-      )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-      ON CONFLICT (user_id, source_family, data_type, external_id)
-      DO UPDATE SET
-        sample_time = excluded.sample_time,
-        start_time = excluded.start_time,
-        end_time = excluded.end_time,
-        value_numeric = excluded.value_numeric,
-        value_unit = excluded.value_unit,
-        ${KEEP_TYPE_SQL},
-        updated_at = CURRENT_TIMESTAMP
-      WHERE health_datapoints.sample_time IS NOT excluded.sample_time
-        OR health_datapoints.start_time IS NOT excluded.start_time
-        OR health_datapoints.end_time IS NOT excluded.end_time
-        OR health_datapoints.value_numeric IS NOT excluded.value_numeric
-        OR health_datapoints.value_unit IS NOT excluded.value_unit
-        OR health_datapoints.payload_json IS NOT excluded.payload_json`
-    ).bind(
-      env.USER_ID,
-      family,
-      type,
-      fallbackId,
-      i.sample,
-      i.start,
-      i.end,
-      i.value,
-      i.unit,
-      payload
-    );
-  });
+  const { written } = await upsertHealthRows(env.DB, env.USER_ID, family, changedRows.map(({ i, id, payload }) => (
+    { data_type: type, external_id: id, sample_time: i.sample, start_time: i.start, end_time: i.end, value_numeric: i.value, value_unit: i.unit, payload_json: payload })));
 
-  // D1 batch executes the statements sequentially in one database call.
   // The oldest hour a changed row has: the source choice after it starts there.
-  let changed=0,oldest=null;
-  for(let i=0;i<statements.length;i+=50){
-    const results=await env.DB.batch(statements.slice(i,i+50));
-    results.forEach((result,j)=>{
-      const rows=Number(result?.meta?.changes||0);
-      if(!rows)return;
-      changed+=rows;
-      const info=changedRows[i+j].i;
-      // The hour, so the summary after the sync rebuilds only the hours written.
-      const day=String(info.sample||info.start||info.end||'').slice(0,13);
-      if(/^\d{4}-\d{2}-\d{2}(T\d{2})?$/.test(day)&&(!oldest||day<oldest))oldest=day;
-    });
+  let oldest=null;
+  const changed=written.length;
+  for(const row of written){
+    // The hour, so the summary after the sync rebuilds only the hours written.
+    const day=String(row.sample_time||row.start_time||row.end_time||'').slice(0,13);
+    if(/^\d{4}-\d{2}-\d{2}(T\d{2})?$/.test(day)&&(!oldest||day<oldest))oldest=day;
   }
   // Days Apple Health already covers keep the Apple rows (apple-health.js).
   // Only when a row changed: the recent sync reads the same two days every
