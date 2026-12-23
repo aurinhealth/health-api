@@ -159,6 +159,31 @@ export async function setActivityTime(env, id, time, meta = {}) {
   return { status: 'ok', id: row.external_id, undo, from: facts.start.slice(11, 16), to: time };
 }
 
+// A gym the coach's card put on a day that had none: gone with its calendar
+// event, only while it is as the card left it (no set logged, nothing edited).
+async function undoAddedGym(env, change, token) {
+  const { deletePlannedEvent } = await import('./planned-events.js');
+  const { restoreGymPlan } = await import('./gym-plan-store.js');
+  const after = JSON.stringify(change.after);
+  // Taken in one conditional write, so a set logged at the same moment is never lost.
+  const taken = await env.DB.prepare('DELETE FROM gym_plans WHERE user_id = ? AND workout_date = ? AND values_json = ?').bind(env.USER_ID, change.date, after).run();
+  if (taken.meta?.changes !== 1) throw fail(L('Plán se od té změny upravil, vrátit ho už nejde.', 'The plan has changed since, it can no longer be undone.'));
+  try {
+    const made = await env.DB.prepare("SELECT id FROM local_workouts WHERE user_id = ? AND event_key = ? AND status = 'scheduled'").bind(env.USER_ID, 'health-strength-' + change.date).first();
+    if (made) await deletePlannedEvent(env, { eventId: 'planned:' + made.id });
+  } catch (error) {
+    // The plan stays with its event and the token, so Vrátit can be tried again.
+    await env.DB.prepare('INSERT OR IGNORE INTO gym_plans(user_id,workout_date,values_json) VALUES(?,?,?)').bind(env.USER_ID, change.date, after).run().catch(() => null);
+    console.error('Gym event not removed', error?.message);
+    throw fail(L('Změnu se teď nepodařilo vrátit, zkus to znovu.', 'The change couldn\'t be undone right now, try again.'));
+  } finally {
+    // Deleting the event marks the day's gym as cancelled; the day had none, so it is free again.
+    await restoreGymPlan(env.DB, change.date).catch(error => console.error('Gym day not freed', error?.message));
+  }
+  await env.DB.prepare('DELETE FROM activity_undo WHERE user_id = ? AND token = ?').bind(env.USER_ID, token).run();
+  return { status: 'ok', kind: 'gym_plan', date: change.date, values: null, proposal: change.proposal || null, draftId: change.draftId || null };
+}
+
 // "Vrátit": the change behind the token goes back, once.
 export async function undoActivityChange(env, token) {
   await ensure(env.DB);
@@ -176,6 +201,8 @@ export async function undoActivityChange(env, token) {
     assertTrainingAllowed(await getAthleteState(env.DB));
     const cancelled = await env.DB.prepare('SELECT 1 AS c FROM gym_plan_cancellations WHERE user_id = ? AND workout_date = ?').bind(env.USER_ID, change.date).first().catch(() => null);
     if (cancelled) throw fail(L('Trénink na ten den je zrušený, změnu už vrátit nejde.', 'The workout for that day is cancelled, the change can no longer be undone.'));
+    // The gym the coach put on an empty day (added): off the day again, with its event.
+    if (change.added) return undoAddedGym(env, change, String(token));
     const back = await env.DB.prepare('UPDATE gym_plans SET values_json = ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ? AND workout_date = ? AND values_json = ?').bind(JSON.stringify(change.before), env.USER_ID, change.date, JSON.stringify(change.after)).run();
     if (back.meta?.changes !== 1) throw fail(L('Plán se od té změny upravil, vrátit ho už nejde.', 'The plan has changed since, it can no longer be undone.'));
     // A plan of another focus put back: its calendar event as it was too (name,
@@ -204,7 +231,7 @@ export async function undoActivityChange(env, token) {
       }
     }
     await env.DB.prepare('DELETE FROM activity_undo WHERE user_id = ? AND token = ?').bind(env.USER_ID, String(token)).run();
-    return { status: 'ok', kind: 'gym_plan', date: change.date, values: change.before, proposal: change.proposal || null };
+    return { status: 'ok', kind: 'gym_plan', date: change.date, values: change.before, proposal: change.proposal || null, draftId: change.draftId || null };
   }
   // The pill record as it was, only while it is still as the change left it.
   if (change.kind === 'pill') {
@@ -243,7 +270,7 @@ export async function undoActivityChange(env, token) {
       await env.DB.prepare('UPDATE activity_undo SET change_json = ? WHERE user_id = ? AND token = ?').bind(stored.change_json, env.USER_ID, String(token)).run().catch(() => null);
       throw error;
     }
-    return { status: 'ok', kind: 'planned', op: change.op, proposal: change.proposal || null };
+    return { status: 'ok', kind: 'planned', op: change.op, proposal: change.proposal || null, draftId: change.draftId || null };
   }
   // A done activity (hidden, merged, re-timed, its calories) or food: claimed first like
   // the planned one, so a double tap acts once and the chat's "vrať to" never
