@@ -19,7 +19,7 @@ const LONG_MINUTES = { ride: 150, run: 90, swim: 75 };
 const gym = a => a.sport === "strength";
 const long = a => a.minutes != null && a.minutes >= (LONG_MINUTES[a.sport] ?? Infinity);
 // A hard ride, run or swim: a long one, or hard by its name or load (a swim by its name: "10×100 threshold").
-const hardEndurance = a => !gym(a) && (long(a) || (["ride", "run"].includes(a.sport) ? isHardSession({ name: a.title, sport: a.sport, durationHours: a.minutes ? a.minutes / 60 : null }) : a.sport === "swim" && isQualityName(a.title)));
+const hardEndurance = a => !gym(a) && (long(a) || (["ride", "run"].includes(a.sport) ? isHardSession({ name: a.title, sport: a.sport, durationHours: a.minutes ? a.minutes / 60 : null }) : a.sport === "swim" && isQualityName(a.title, "swim")));
 // A key session: a gym session or a hard ride, run or swim.
 export const isKey = a => gym(a) || hardEndurance(a);
 // One decision per session; a day's gym plan and its strength event are one session.
