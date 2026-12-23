@@ -45,12 +45,12 @@ test("a light plan early in the week is not a recovery week; three solid weeks a
   const w = week([["2026-09-21", [], [ride("2026-09-21", 150)]], ["2026-09-23", [], [ride("2026-09-23", 150)]], ["2026-09-25", [], [ride("2026-09-25", 150)]], ["2026-09-29", [], [ride("2026-09-29", 40)]], ["2026-10-01", [ride("2026-10-01", 50)]]]);
   const light = buildCyclingCoachV2({ date: "2026-09-30", week: w, fitness: { wellness: [{ id: "2026-09-30", ctl: 60, atl: 50 }] }, goal: null });
   assert.equal(light.week.recoveryWeek, false);
-  // Three weeks in a row at maintenance (CTL 60 × 7 = 420) or more: 3 + 1.
-  const days = Array.from({ length: 21 }, (_, i) => ({ id: new Date(Date.parse("2026-09-07T12:00:00Z") + i * 86400000).toISOString().slice(0, 10), ctl: 60, atl: 60, ctlLoad: 64 }));
+  // Three weeks in a row at least 10 % above maintenance (CTL 60 × 7 = 420): 3 + 1.
+  const days = Array.from({ length: 21 }, (_, i) => ({ id: new Date(Date.parse("2026-09-07T12:00:00Z") + i * 86400000).toISOString().slice(0, 10), ctl: 60, atl: 60, ctlLoad: 68 }));
   const block = buildCyclingCoachV2({ date: "2026-09-30", week: w, fitness: { wellness: [...days, { id: "2026-09-30", ctl: 60, atl: 50 }] }, goal: null });
   assert.equal(block.week.recoveryWeek, true);
   assert.equal(block.constraints.phase, "recovery");
-  assert.match(block.rationale[0], /tři týdny v řadě nad udržovací zátěží \(448, 448, 448 TSS/);
+  assert.match(block.rationale[0], /tři týdny v řadě aspoň 10 % nad udržovací zátěží \(476, 476, 476 TSS/);
 });
 
 test("the explanation lists why, how, fuelling and a step table in watts", () => {

@@ -3,9 +3,9 @@
 // (entrypoint.js coach/week and workouts/generate, strength-gateway.js, index.js analysis/daily), without the network.
 import { createD1 } from "../../tests/helpers/d1.mjs";
 import legacy from "../../src/index.js";
-import { weekProposal } from "../../src/adaptive-week.js";
+import { weekProposal, holdWeek, recentlyIll, RESTED_TSB } from "../../src/adaptive-week.js";
 import { NOVICE_CTL, hardLegSets, weeklyRideCap, weeklyRunCap, planRoleOptions, recoveryWeek, weekLoadsBefore, hrvWeekTrendDown } from "../../src/week-planner.js";
-import { getTemplate, planStart, planDays, planWeek, planQuality, planLoad, planSports, applyPlan, planPause, planChoice, planWorkoutsFit, planSessionFor, gymPhaseFor, systemOf, levelShift, planEase, raceProposal } from "../../src/training-plans.js";
+import { getTemplate, holdProposal, planStart, planDays, planWeek, planQuality, planLoad, planSports, applyPlan, planPause, planChoice, planWorkoutsFit, planSessionFor, gymPhaseFor, systemOf, levelShift, planEase, raceProposal } from "../../src/training-plans.js";
 import { buildCyclingCoachV2 } from "../../src/cycling-coach-v2.js";
 import { generateWorkout, getWorkout, defaultCapabilities, calculateCapabilityUpdate } from "../../src/workout-library.js";
 import { generateStrengthPlan, weeklyGymDays, EXERCISES } from "../../src/strength-generator.js";
@@ -118,7 +118,7 @@ export async function simulate(a, { weeks = 12, calories = true, start: first = 
     const own = experienceFromWeeks(summarizeWeeks({ activities, strengthSets }, Array.from({ length: Math.round(history.length / 7) }, (_, i) => shift(start, -7 * (i + 1))).reverse()), { weightKg: a.weight, crossOver: false }) || {};
     for (const [key, kind] of [["ride", "ride"], ["run", "run"], ["swim", "swim"], ["gym", "strength"]]) { const now = own[kind]?.level || own[kind]; if (ORDER.indexOf(now) > ORDER.indexOf(levels[key])) levels[key] = now; }
   };
-  const offers = [];
+  const offers = [], holds = [];
   for (let w = 0; w < weeks; w++) {
     const start = shift(FIRST_DAY, 7 * w);
     let week = null, items = [];
@@ -140,6 +140,11 @@ export async function simulate(a, { weeks = 12, calories = true, start: first = 
       const planFor = pw ? { plan, pw, thresholdPace: a.pace, roles: planRoleOptions(plan, planQuality(pw), planSports(plan)), load: planLoad(pw), apply: (t, extra) => applyPlan(t, plan, start, { ...extra, thresholdPace: a.pace, hasPower: true, shifts, ftp: thresholds.ftp, weight: a.weight, swimCss: a.css, freeOn: date => a.minutes[(new Date(date + "T12:00:00Z").getUTCDay() + 6) % 7] }) }
         : { plan: null, pw: null, roles: a.who.includes("+") ? { mainSport: a.who.split("+") } : FOCUS[main] || main === "gym" ? { mainSport: main } : {}, load: null, apply: t => t };
       const p = weekProposal({ prefs, start, today, week: { days: history.filter(d => d.date >= shift(start, -7)) }, fitness: { wellness: a.data ? wellness : [] }, health: {}, state, focus: athleteFocus(profile, today), history: history.slice(-84), plan: { ...planFor, beginner: { run: levels.run === "beginner", swim: levels.swim === "beginner" } } });
+      // Monday: the plan offers a week that keeps the fitness, the athlete takes it (planTrendCheck).
+      if (plan && !plan.pauseFrom && today === start && !plan.holds?.[start] && !recentlyIll(state, start) && ctl - atl >= RESTED_TSB) {
+        const hold = holdProposal(plan, start, holdWeek(p.targets, p.prefs));
+        if (hold) { plan = planChoice(plan, hold, "ok", { today }); holds.push({ date: start, minutes: hold.minutes, share: hold.share }); return propose(today); }
+      }
       return { pw, proposal: p, items: planWorkoutsFit({ items: p.items }).items };
     };
     week = await attempt("week", start, () => propose(start));
@@ -230,5 +235,5 @@ export async function simulate(a, { weeks = 12, calories = true, start: first = 
       days.push(out);
     }
   }
-  return { athlete: a, prefs, startCtl, weeks: weekRows, days, errors, offers, before: history.slice(0, 56).map(d => ({ date: d.date, sports: d.daily.training.completed.map(x => String(x.type).toLowerCase()), run: d.daily.training.completed.filter(x => x.type === "Run").reduce((n, x) => n + x.durationHours * 60, 0) })) };
+  return { athlete: a, prefs, startCtl, weeks: weekRows, days, errors, offers, holds, before: history.slice(0, 56).map(d => ({ date: d.date, sports: d.daily.training.completed.map(x => String(x.type).toLowerCase()), run: d.daily.training.completed.filter(x => x.type === "Run").reduce((n, x) => n + x.durationHours * 60, 0) })) };
 }

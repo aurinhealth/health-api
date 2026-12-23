@@ -31,7 +31,7 @@ test('week targets without prefs use the saved week plan', async () => {
     weekTargets: () => ({ status: 'ok', items: [] }), estimatedTargets: () => ({ status: 'ok', items: [] }),
     weekLoadsBefore: () => [], hrvWeekTrendDown: () => false,
     hrvSourceRows: rows => rows, googleHealthFor: async () => null,
-    capRunVolume: t => t, committedRunMinutes, planWholeWeek, capWeekTargets: (t, prefs) => { seen.prefs = prefs; return t; }, planWorkoutsFit: t => t
+    capRunVolume: t => t, committedRunMinutes, planWholeWeek, capWeekTargets: (t, prefs) => { seen.prefs = prefs; return t; }, planWorkoutsFit: t => t, withHeld: t => t
   });
   vm.runInContext(slice(source, 'async function computeWeekTargets(', '\n// What the active plan asks'), context);
   const env = { DB: { prepare: () => ({ bind: () => empty }) }, USER_ID: 1 };
@@ -61,7 +61,7 @@ test('week targets count today\'s planned run once against the running cap', asy
       planWeekRoles: () => ({}), freeMinutes: () => [], roleTime: () => ({}), weekTargets: () => ({ status: 'ok', items: [] }), estimatedTargets: () => ({ status: 'ok', items: [] }),
       weekLoadsBefore: () => [], hrvWeekTrendDown: () => false, hrvSourceRows: x => x, googleHealthFor: async () => null,
       athleteFocus: () => ({}), dashboardProfile: async () => null,
-      capRunVolume: (t, _cap, c) => { committed = c; return t; }, committedRunMinutes, capWeekTargets: t => t, planWorkoutsFit: t => t
+      capRunVolume: (t, _cap, c) => { committed = c; return t; }, committedRunMinutes, capWeekTargets: t => t, planWorkoutsFit: t => t, withHeld: t => t
     });
     vm.runInContext(slice(source, 'async function computeWeekTargets(', '\n// What the active plan asks'), context);
     const results = rows.map(([data_type, start_time, payload]) => ({ data_type, source_family: 'intervals', start_time, payload_json: JSON.stringify({ type: 'Run', ...payload }) }));
