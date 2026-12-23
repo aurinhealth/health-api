@@ -12,6 +12,7 @@ import { callOpenAI, lightModel } from './coach-assistant.js';
 import { consentStatus } from './consent.js';
 import { plansUnlocked } from './subscription.js';
 import { publicUser } from './tenancy.js';
+import { waitsForDoctor } from './pain-words.js';
 import { getAthleteState, updateAthleteState, MEMORY_GROUPS } from './athlete-state.js';
 import { dayNoteInstructions, chatSummaryInstructions } from './private/coach-notes.js';
 import { ensureAssistantChats, dropIdleGhostChats } from './assistant-chats.js';
@@ -119,7 +120,8 @@ const NOTE_SCHEMA = { type: 'json_schema', name: 'day_note', strict: true, schem
 // What the night's tidy may change: only memories named word for word, at most
 // three of each kind, so a wrong answer cannot empty the list.
 export function nightChanges(memory, memories = []) {
-  const known = new Set(memories), touched = new Set(), list = key => (Array.isArray(memory?.[key]) ? memory[key] : []);
+  // A memory waiting for a doctor's yes changes only in the chat, where the athlete confirms it.
+  const known = new Set(memories), touched = new Set(memories.filter(waitsForDoctor)), list = key => (Array.isArray(memory?.[key]) ? memory[key] : []);
   const update = [], past = [], forget = [];
   for (const u of list('update')) { const to = clip(u?.to, 200); if (known.has(u?.from) && to && to !== u.from && !touched.has(u.from) && update.length < 3) { update.push({ from: u.from, to, group: MEMORY_GROUPS.includes(u?.group) ? u.group : null }); touched.add(u.from); } }
   for (const t of list('past')) if (known.has(t) && !touched.has(t) && past.length < 3) { past.push(t); touched.add(t); }

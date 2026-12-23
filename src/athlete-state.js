@@ -4,7 +4,7 @@ import { ATHLETE_STATUSES, PRO_LINE } from './training-status.js';
 import { validDay } from './training-availability.js';
 import { L, plural, normalizeLang, textLang } from './lang.js';
 import { localToday } from "./user-time.js";
-import { PASSING_WORDS, PAIN_WORDS, checkDays, heartSymptom } from './pain-words.js';
+import { PASSING_WORDS, PAIN_WORDS, checkDays, heartSymptom, waitsForDoctor } from './pain-words.js';
 import { knownStation } from './gym-equipment.js';
 import { MEMORY_RULE } from './private/athlete-state.js';
 export { MEMORY_RULE };
@@ -143,7 +143,7 @@ const memoryMeta = (text, date) => ({ at: date, check: checkDays(text) ? shiftDa
 export const MEMORY_GROUPS = ['goals', 'training', 'health', 'life'];
 const validGroup = group => MEMORY_GROUPS.includes(group) ? group : null;
 // A memory from before the groups: a pain or an illness is Health, the rest Training.
-const groupOf = (text, meta) => validGroup(meta?.group) || (PASSING.test(text) || heartSymptom(text) ? 'health' : 'training');
+const groupOf = (text, meta) => validGroup(meta?.group) || (PASSING.test(text) || heartSymptom(text) || waitsForDoctor(text) ? 'health' : 'training');
 // How many lasting memories and past ones are kept; the oldest go first.
 export const MEMORY_KEEP = 50;
 const PAST_KEEP = 20;
@@ -193,13 +193,16 @@ export function memoryCheck(state, date = localToday()) {
   const pain = due && PAIN_WORDS.test(due.text) && due.since && due.since <= shiftDate(date, -7);
   return due ? { id: 'memory:' + due.check + ':' + due.text, kind: 'memory_check', memory: due.text, headline: L('Platí to pořád?', 'Is this still true?'), reasons: [due.shown || due.text], message: pain ? PRO_LINE() : null } : null;
 }
+// A memory still waits for a doctor's yes to train (pain-words.js waitsForDoctor).
+export const doctorHold = state => !state?.memoryOff && (state?.memories || []).some(waitsForDoctor);
 // Nemoc or Zranění without an end day: after 3 days of Nemoc, 7 of Zranění,
 // the coach asks whether the athlete is better, again every 3 or 7 days until
 // they answer (audit 2026-11-07, point 3). "Not yet" dismisses this round.
 const STATUS_CHECK_DAYS = { sick: 3, injured: 7 };
 export function statusCheck(state, date = localToday()) {
   const every = STATUS_CHECK_DAYS[state?.status], from = sickStart(state || {});
-  if (!every || state.statusUntil || !from) return null;
+  // "Feeling better?" would lead back to training without the doctor.
+  if (!every || state.statusUntil || !from || doctorHold(state)) return null;
   const days = Math.round((Date.parse(date + 'T12:00:00Z') - Date.parse(from + 'T12:00:00Z')) / 864e5);
   const id = 'status:' + state.status + ':' + from + ':' + Math.floor(days / every);
   if (days < every || (state.dismissed || []).includes(id)) return null;

@@ -1,6 +1,6 @@
 import { sportAllowed } from './sport-choice.js';
 import { L } from './lang.js';
-import { PAIN_WORDS, sorePartsFor, painAreas, illNow, unwellNow } from './pain-words.js';
+import { PAIN_WORDS, sorePartsFor, painAreas, illNow, unwellNow, waitsForDoctor } from './pain-words.js';
 import { validDay } from './training-availability.js';
 import { trainingStatus, ATHLETE_STATUSES } from './training-status.js';
 import { prepareGymSwap,prepareGymAdd,prepareGymRemove,gymAdjustmentRequest,extendGymPlan,focusChanges,planStarted } from './coach-gym-adjustment.js';
@@ -254,6 +254,7 @@ export function validateCoachActions(actions,context,today,{userInitiated=false}
   // "rest today, VO2max on Tuesday" counts without today's VO2max (Revize
   // doporučování tréninků 2026-10-16, S15); the cards keep their order.
   // Five cards: a tired weekend needs today's ride, Saturday's tempo and both gym days, a gym block three days (Coach evaluation runs 25–30, S27 and S28).
+  const waiting=(context.preferenceMemory||[]).some(waitsForDoctor)&&!/lékař|lekar|doktor|doctor|physician|cardiolog|kardiolog/iu.test([context.userMessage,...(context.conversation||[]).filter(t=>t.role==='user').map(t=>t.content)].join(' '));
   const list=(Array.isArray(actions)?actions:[]).slice(0,5),first=a=>['move','rest'].includes(a?.type)?0:1;
   const out=new Array(list.length);
   const taken=()=>out.flat().filter(Boolean);
@@ -282,6 +283,9 @@ export function validateCoachActions(actions,context,today,{userInitiated=false}
   return kept;
   function check(a){
     const reason=String(a.reason||'').trim().slice(0,500);if(!reason)return [];
+    // Waiting for a doctor's yes: no training card gets through, whatever the
+    // model proposes, until the athlete speaks of the doctor in this chat.
+    if(waiting&&['workout','gym_add','gym_swap','move'].includes(a.type))return [];
     if(a.type==='gym_swap'&&!trainingStatus(context.athleteState).paused&&validDay(a.date)&&a.date>=today&&context.gymPlan?.values?.length){
       try{const swap=prepareGymSwap(context.gymPlan,a.fromExercise,a.toExercise,reason,context.preferenceMemory,context.outOfOrder||[]);return swap.date===a.date?[swap]:[];}catch{return [];}
     }

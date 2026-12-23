@@ -3,6 +3,7 @@
 // requests; the app gets them here, computed with the shared recovery model
 // (recovery-model.js), so both show the same readiness, sleep and strain.
 // Pure: GET /app/api/today loads the inputs and passes them in.
+import { doctorHold } from './athlete-state.js';
 import { environmentFor, weatherReason } from "./adaptive-week.js";
 import { sleepNeedFor, bedtimePlan, heartRateLoad, strainScore, dayStrainParts, hrvMetric, weekSleepDebt } from "./recovery-model.js";
 import { readinessFor, primaryNights, sleepIndexFor, isDaySleep, noBedtime } from "./readiness.js";
@@ -374,7 +375,7 @@ export function buildToday({ date, hour = null, nightSigns = null, morning = nul
     blocked: checkin === "sick" || Boolean(rec.risks?.injury || rec.risks?.sick) || ["sick", "injured"].includes(morning?.athleteState),
     less: Array.isArray(rec.less) ? rec.less : [],
     // No sauna with a warning sign, alcohol, Nemoc or an injury in the journal (coach-pick.js saunaSigns).
-    noSauna: saunaSigns(readiness) || !!rec.risks?.alcohol || !!rec.risks?.injury || !!rec.risks?.sick || ["sick", "injured"].includes(morning?.athleteState)
+    noSauna: saunaSigns(readiness) || !!rec.risks?.alcohol || !!rec.risks?.injury || !!rec.risks?.sick || ["sick", "injured"].includes(morning?.athleteState) || doctorHold(morning?.stateRow)
   }) : null;
   const stretchName = recoveryCard?.items?.find(i => i.kind === "stretch")?.title;
   const recoveryItems = savedRecovery.map(r => ({
