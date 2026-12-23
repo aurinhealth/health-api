@@ -5,7 +5,7 @@
 // Pure: GET /app/api/health loads the inputs.
 import { sleepNeedFor, sleepNeedMinutes, weekSleepDebt, bedtimePlan, hrvMetric, wristTempDeviation, sleepIndexParts } from "./recovery-model.js";
 import { clockOf, minutesOf, dayStrain, dayStrainNow } from "./app-today.js";
-import { readinessFor, readinessRows, primaryNights, sleepIndexFor } from "./readiness.js";
+import { readinessFor, readinessRows, primaryNights, sleepIndexFor, isDaySleep, noBedtime } from "./readiness.js";
 import { sleepSettings, sleepGoalOn, tonightChoice } from "./energy-profile.js";
 import { localDate } from "./user-time.js";
 import { latestState, latestBand } from "./health-series.js";
@@ -101,7 +101,7 @@ export function sleepNeedParts(n, { age, goal } = {}) {
 }
 
 // daily and gym: the day's analysis and gym plan (as /today reads them), for tonight's need; null in older callers.
-export function buildHealth({ date, hour = null, health = {}, fitness = {}, sleep = {}, weight = {}, profile = {}, checkin = null, muscle = [], daily = null, gym = null }) {
+export function buildHealth({ date, hour = null, health = {}, fitness = {}, sleep = {}, weight = {}, profile = {}, checkin = null, muscle = [], daily = null, gym = null, nightShifts = [] }) {
   const google = Array.isArray(health.wellness) ? health.wellness : [];
   const intervals = (Array.isArray(fitness.wellness) ? fitness.wellness : []).filter(r => r.id <= date);
   const rows = readinessRows(google, intervals, date);
@@ -135,12 +135,13 @@ export function buildHealth({ date, hour = null, health = {}, fitness = {}, slee
   const tonightGoal = goalOn(shift(sleepDay, 1));
   const tonight = strainToday != null ? sleepNeedFor({ date: shift(sleepDay, 1), age, goal: tonightGoal, goalOn, strain: strainToday, rows, sessions }) : needOn(shift(sleepDay, 1));
   const choice = tonightChoice(sleepSet, sleepDay, tonight.need);
-  const plan = bedtimePlan({
+  const offBed = noBedtime({ nights, date, evening: sleepDay, shifts: nightShifts, tonight: sleepSet.tonight });
+  const plan = offBed ? null : bedtimePlan({
     date: sleepDay,
     wake: choice.wake,
     usual: sleepSet.usual,
     need: choice.need,
-    nights: [...nights.values()].map(n => ({ date: nightDate(n), wakeMin: minutesOf(n.endTime), durationMin: num(n.durationMin), timeInBedMin: num(n.timeInBedMin) }))
+    nights: [...nights.values()].filter(n => !isDaySleep(n)).map(n => ({ date: nightDate(n), wakeMin: minutesOf(n.endTime), durationMin: num(n.durationMin), timeInBedMin: num(n.timeInBedMin) }))
   });
   // The week's debt as Today counts it (naps too), up to last night.
   const debt = weekSleepDebt(sessions, date, { age, goal: sleepSet.goal, goalOn });
@@ -261,7 +262,7 @@ export function buildHealth({ date, hour = null, health = {}, fitness = {}, slee
       // Last 14 nights: the index of each, its average and the usual range.
       index: indexNights.length >= 2 ? { nights: indexNights, average: Math.round(mean(indexNights.map(p => p.value))), low: indexUsual?.low ?? null, high: indexUsual?.high ?? null } : null,
       need: needToday.need,
-      tonight: { need: tonight.need, parts: sleepNeedParts(tonight, { age, goal: tonightGoal }), base: sleepNeedMinutes({ age, goal: tonightGoal }), autoNeed: sleepNeedMinutes({ age, goal: sleepSet.goal }), strain: tonight.base - sleepNeedMinutes({ age, goal: tonightGoal }), goalSet: tonightGoal != null, wakeSet: plan?.wakeSource === "setting", hrv: tonight.hrv, debt: tonight.debt, naps: tonight.naps, bedtime: plan ? clock(plan.bed) : null, wake: plan ? clock(plan.wake) : null,
+      tonight: { need: tonight.need, parts: sleepNeedParts(tonight, { age, goal: tonightGoal }), base: sleepNeedMinutes({ age, goal: tonightGoal }), autoNeed: sleepNeedMinutes({ age, goal: sleepSet.goal }), strain: tonight.base - sleepNeedMinutes({ age, goal: tonightGoal }), goalSet: tonightGoal != null, wakeSet: plan?.wakeSource === "setting", hrv: tonight.hrv, debt: tonight.debt, naps: tonight.naps, bedtime: plan ? clock(plan.bed) : null, wake: plan ? clock(plan.wake) : null, ...(offBed ? { nightShift: true } : {}),
         // The planned night (Spánek): its evening, the sleep it plans (the need or
         // the user's own length), the time in bed and the user's choices.
         date: sleepDay, sleep: choice.need, inBed: plan ? plan.inBed : null, chosen: choice.chosen, wakeOnce: choice.wakeOnce,

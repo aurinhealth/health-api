@@ -41,6 +41,16 @@ export async function readinessCheckin(db, date) {
   return Number(today) === 1 || (today == null && Number(answer(yesterday)) === 1) ? "sick" : null;
 }
 
+// The days of `date` and the one before with Night shift ticked in the Journal
+// (the night that begins that evening), for readiness.js noBedtime. One read
+// of at most two rows on the journal's key.
+export async function nightShifts(db, date) {
+  if (!db || !/^\d{4}-\d{2}-\d{2}$/.test(String(date || ""))) return [];
+  const yesterday = new Date(Date.parse(date + "T12:00:00Z") - 864e5).toISOString().slice(0, 10);
+  try { return ((await db.prepare("SELECT date FROM journal_entries WHERE user_id=? AND item_key='night_shift' AND answer=1 AND date IN (?,?)").bind(db.userId, yesterday, date).all()).results || []).map(r => r.date); }
+  catch (error) { if (/no such table/i.test(String(error?.message || error))) return []; throw error; }
+}
+
 // R5 (Petr 2026-11-26): after Nemoc ticked in the Journal (the day after the
 // last tick still counts as sick, readinessCheckin), as many easy days as sick
 // days, at least 2 and at most 7. { day, of } for today, or null.

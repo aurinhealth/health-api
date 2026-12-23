@@ -261,6 +261,7 @@ test("late evening: the hour against tonight's bedtime (Petr 2026-11-10, 23:49)"
   assert.equal(eveningPhase("22:30", null), "wind-down", "without a bedtime 23:00");
   assert.equal(eveningPhase("23:10", null), "bed");
   assert.equal(eveningPhase("23:50", "15:00"), null, "a day sleeper is left alone");
+  assert.equal(eveningPhase("23:50", false), null, "a night shift");
 });
 
 test("late evening the activity of the day is winding down, past bedtime bed, never an evening walk", () => {

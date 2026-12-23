@@ -101,7 +101,7 @@ function todayFacts(d) {
   // The local time the route adds (clock, "HH:MM"): late in the evening only
   // winding down, past tonight's bedtime only bed (coach-pick.js eveningPhase).
   const clock = /^\d{2}:\d{2}$/.test(String(d.clock || "")) ? d.clock : null;
-  const evening = clock ? eveningPhase(clock, d.tonight?.bedtime) : null;
+  const evening = clock ? eveningPhase(clock, d.tonight?.nightShift ? false : d.tonight?.bedtime) : null;
   const facts = {
     readiness: d.readiness?.score ?? null,
     readinessZone: d.readiness?.zone ?? null,
@@ -149,7 +149,7 @@ function todayFacts(d) {
     ...trendsOf(d)
   };
   // The one topic of the moment (today-topic.js); the AI writes only about it.
-  const topic = todayTopic({ now: facts.now, bedtimeTonight: facts.bedtimeTonight, athleteState: facts.athleteState, injuryNoted: facts.injuryNoted, checkin: facts.checkin,
+  const topic = todayTopic({ now: facts.now, bedtimeTonight: facts.bedtimeTonight, nightShift: Boolean(d.tonight?.nightShift), athleteState: facts.athleteState, injuryNoted: facts.injuryNoted, checkin: facts.checkin,
     readinessZone: facts.readinessZone, trends: facts.trends, sessions: facts.plan.filter(i => "hard" in i), food: { ...(facts.foodLog || {}), minimum: num(n.log?.minimum) },
     foodDays: d.coachFoodDays, kcalEaten: facts.kcalEaten, kcalTarget: facts.kcalTarget, protein: facts.protein, tomorrow: facts.tomorrow, race: facts.race }, d.coachTopicDays || []);
   facts.topic = topic.phase ? topic.key + "." + topic.phase : topic.key;

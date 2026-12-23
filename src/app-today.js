@@ -5,7 +5,7 @@
 // Pure: GET /app/api/today loads the inputs and passes them in.
 import { environmentFor, weatherReason } from "./adaptive-week.js";
 import { sleepNeedFor, bedtimePlan, heartRateLoad, strainScore, dayStrainParts, hrvMetric, weekSleepDebt } from "./recovery-model.js";
-import { readinessFor, primaryNights, sleepIndexFor } from "./readiness.js";
+import { readinessFor, primaryNights, sleepIndexFor, isDaySleep, noBedtime } from "./readiness.js";
 import { localDate, localDateTime } from "./user-time.js";
 import { sleepSettings, sleepGoalOn, tonightChoice } from "./energy-profile.js";
 import { L } from "./lang.js";
@@ -260,7 +260,7 @@ export function latestNightSource(nights, date) {
 // training: recovery-time.js todayRecovery (the last week's sets and
 // activities), only for today: Recovery and the day's decision
 // (day-decision.js) come from it. now: ms, for tests.
-export function buildToday({ date, hour = null, morning = null, training: trained = null, now = Date.now(), daily = {}, health = {}, fitness = {}, sleep = {}, fluids = {}, weight = {}, coaches = {}, profile = {}, connectionProblems = [], dataSources = [], location = null, forecast = null, gym = null, recovery = null, checkin = null, feeling = null, trainingPlan = null, unavailable = [] }) {
+export function buildToday({ date, hour = null, nightShifts = [], morning = null, training: trained = null, now = Date.now(), daily = {}, health = {}, fitness = {}, sleep = {}, fluids = {}, weight = {}, coaches = {}, profile = {}, connectionProblems = [], dataSources = [], location = null, forecast = null, gym = null, recovery = null, checkin = null, feeling = null, trainingPlan = null, unavailable = [] }) {
   // The same calorie target as on Food → Week and Food.
   daily = withWeekChange(daily, date);
   const google = Array.isArray(health.wellness) ? health.wellness : [];
@@ -295,12 +295,13 @@ export function buildToday({ date, hour = null, morning = null, training: traine
   // The user's own length or wake time for tonight (Spánek) moves the bedtime.
   const choice = tonightChoice(sleepSet, sleepDay, sleepNeedFor({ date: shift(sleepDay, 1), age, goal: sleepGoalOn(sleepSet, shift(sleepDay, 1)), goalOn: d => sleepGoalOn(sleepSet, d), strain: sleepDay === date ? strainNow : dayStrain(google, sleepDay), rows, sessions }).need);
   const tonightNeed = choice.need;
-  const plan = bedtimePlan({
+  const offBed = noBedtime({ nights, date, evening: sleepDay, shifts: nightShifts, tonight: sleepSet.tonight });
+  const plan = offBed ? null : bedtimePlan({
     date: sleepDay,
     wake: choice.wake,
     usual: sleepSet.usual,
     need: tonightNeed,
-    nights: [...nights.values()].map(n => ({ date: nightDate(n), wakeMin: minutesOf(n.endTime), durationMin: num(n.durationMin), timeInBedMin: num(n.timeInBedMin) }))
+    nights: [...nights.values()].filter(n => !isDaySleep(n)).map(n => ({ date: nightDate(n), wakeMin: minutesOf(n.endTime), durationMin: num(n.durationMin), timeInBedMin: num(n.timeInBedMin) }))
   });
 
   // The week's sleep debt up to last night, for the strain target.
@@ -582,7 +583,9 @@ export function buildToday({ date, hour = null, morning = null, training: traine
     // source: the device of the latest night up to today (source_family, e.g.
     // apple-health): the bedtime reminder asks for a charged watch only when
     // Apple Watch measures sleep (Reminders.swift).
-    tonight: plan ? { date: sleepDay, bedtime: clock(plan.bed), wake: clock(plan.wake), need: tonightNeed, wakeSet: plan.wakeSource === "setting", source: latestNightSource(nights, date), ...(plan.pin ? { wakePin: plan.pin } : {}) } : null,
+    tonight: plan ? { date: sleepDay, bedtime: clock(plan.bed), wake: clock(plan.wake), need: tonightNeed, wakeSet: plan.wakeSource === "setting", source: latestNightSource(nights, date), ...(plan.pin ? { wakePin: plan.pin } : {}) }
+      // A night shift: the need and the source without a bedtime, not "no plan yet".
+      : offBed ? { date: sleepDay, bedtime: null, wake: null, need: tonightNeed, nightShift: true, source: latestNightSource(nights, date) } : null,
     steps: { today: num(todayRow.steps), goal: STEP_GOAL, week: last(7, "steps"), month: last(30, "steps"), hourly: byHour[date] ? byHour[date].map(v => Math.round(v)) : null, usual, hour, activeKcal: activeKcal(num(todayRow.activeCalories), watchExtra), activeKcalExcluded: watchExtra || null, activeMinutes: activeMinutes(google, date) },
     weight: weights.length ? { latest: weights.at(-1).value, goal: num(profile.targetWeight), series: weights } : null,
     weather: todayWeather(location, forecast, date)

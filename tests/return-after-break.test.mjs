@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { createD1 } from "./helpers/d1.mjs";
 import { scopedDb } from "../src/tenancy.js";
 import { withLang } from "../src/lang.js";
-import { readinessCheckin, journalSickReturn } from "../src/morning-checkin.js";
+import { readinessCheckin, journalSickReturn, nightShifts } from "../src/morning-checkin.js";
 import { saveJournalEntry, getJournalSettings } from "../src/journal-store.js";
 import { buildCyclingCoachV2 } from "../src/cycling-coach-v2.js";
 import { rankOptions } from "../src/coach-pick.js";
@@ -242,4 +242,14 @@ test("R8: the fixed physio or doctor sentence with Zranění and a pain remember
   assert.equal(withLang("cs", () => memoryCheck(state, date)).message, line);
   const cold = { memories: ["jsem nachlazený"], memoryMeta: { "jsem nachlazený": { at: day(-7), check: day(0), group: "health" } } };
   assert.equal(withLang("cs", () => memoryCheck(cold, date))?.message ?? null, null, "no pain, no sentence");
+});
+
+test("Night shift ticked in Deník is read for the day and the one before, a ✕ is not", async () => {
+  const raw = createD1(), db = scopedDb(raw, 5), other = scopedDb(raw, 6), settings = await getJournalSettings(db);
+  assert.deepEqual(await nightShifts(db, date), [], "no journal table yet");
+  await saveJournalEntry(db, settings, { date, key: "night_shift", answer: 1 });
+  await saveJournalEntry(db, settings, { date: day(-1), key: "night_shift", answer: 0 });
+  assert.deepEqual(await nightShifts(db, date), [date]);
+  assert.deepEqual(await nightShifts(db, day(1)), [date]);
+  assert.deepEqual(await nightShifts(other, date), [], "another user's journal is not read");
 });
