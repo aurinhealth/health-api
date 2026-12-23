@@ -96,6 +96,8 @@ final class AppModel {
     static let foodDaysAhead = 14
     /// The chosen day lies after today (Food only).
     var showsFutureDay: Bool { selectedDate.map { $0 > Self.localDate(Date()) } ?? false }
+    /// A day gone by has changed since the week was asked for (WeekTarget.swift).
+    @ObservationIgnored var weekBehind = false
     /// Stav sportovce on Today (active, sick, injured, on a break).
     var athleteStatus: AthleteStatus? {
         didSet { if athleteStatus != oldValue { WatchBridge.shared.update(status: athleteStatus) } }

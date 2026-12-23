@@ -83,6 +83,8 @@ enum BackgroundRefresh {
     /// no loading (Petr 2026-12-10: "nic nečekat, vše na pozadí"). Not on every
     /// HealthKit wake: those come many times a day.
     private static func followToday(api: APIClient, pick: Bool = true, tabs: Bool = false) async -> Bool {
+        // The week first, so the widget and the watch start the day with its target.
+        await WeekTarget.follow(api: api)
         guard let today = try? await api.today() else { return false }
         WidgetBridge.update(today)
         await Reminders.reschedule(from: today)

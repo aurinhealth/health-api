@@ -17,6 +17,8 @@ struct WatchSession: Codable, Equatable, Sendable {
     var apiLevel: Int
     var language: String
     var imperial: Bool
+    /// X-Food-Week, so the day's calorie target is the one on the iPhone (WeekTarget).
+    var foodWeek: String? = nil
     /// The account signed in on the iPhone (its id). What the watch queues for
     /// the iPhone carries it under accountKey, so another account signed in
     /// meanwhile drops it (WatchBridge didReceiveUserInfo).

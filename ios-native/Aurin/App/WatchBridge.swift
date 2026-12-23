@@ -271,6 +271,7 @@ final class WatchBridge: NSObject {
         return WatchSession(server: server, name: cookie.name, value: cookie.value,
                             expires: api.baseURL.host().flatMap(SessionKeychain.expires) ?? cookie.expiresDate,
                             apiLevel: APIClient.apiLevel, language: L10n.watchLanguage, imperial: Units.imperial,
+                            foodWeek: WeekTarget.header(),
                             account: Outbox.account)
     }
 

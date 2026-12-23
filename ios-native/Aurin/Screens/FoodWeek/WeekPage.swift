@@ -115,7 +115,7 @@ extension FoodWeek.Day {
         var day = self
         let logged = food.meals.contains { !$0.entries.isEmpty }
         if date <= today { day.eaten = logged || date == today ? food.kcal ?? 0 : nil }
-        day.target = day.target ?? food.target
+        day.target = day.target ?? food.target.map { $0 - (food.weekChange?.kcal ?? 0) }
         day.macros = Macros(carbs: food.macros.carbs, protein: food.macros.protein, fat: food.macros.fat)
         if let target = food.water.target, date <= today { day.water = Water(ml: food.water.ml ?? 0, target: target) }
         return day

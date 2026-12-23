@@ -246,6 +246,8 @@ extension AppModel {
 
     /// What follows the account and has no sense for the next one.
     func forgetAccountData() {
+        WeekTarget.keep("")
+        weekBehind = false
         cycle = nil
         cycleHealthSynced = false
         cycleConsentAsk = false

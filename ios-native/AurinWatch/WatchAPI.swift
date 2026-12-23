@@ -69,6 +69,7 @@ enum WatchAPI {
         request.setValue(session.language, forHTTPHeaderField: "X-Interface-Language")
         request.setValue(session.imperial ? "imperial" : "metric", forHTTPHeaderField: "X-Units")
         request.setValue(String(session.apiLevel), forHTTPHeaderField: "X-Aurin-Api")
+        if let change = session.foodWeek { request.setValue(change, forHTTPHeaderField: "X-Food-Week") }
         // Writes with the session cookie must come from the site's own origin.
         if method != "GET" { request.setValue(session.server, forHTTPHeaderField: "Origin") }
         return request

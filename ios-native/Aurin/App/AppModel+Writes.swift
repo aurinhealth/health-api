@@ -75,6 +75,8 @@ extension AppModel {
         writes.changed = { [weak self] in self?.applyOutbox() }
         writes.connection = { [weak self] lost in self?.offline = lost }
         writes.settled = { [weak self] id, overlay in
+            // Food of a day gone by moves the rest of its week.
+            if AppModel.changesWeek(overlay) { self?.weekBehind = true }
             self?.foodScreen.settle(id, overlay)
             self?.todayScreen.settle(id, overlay)
             self?.daySheet?.settle(id, overlay)
@@ -120,6 +122,7 @@ extension AppModel {
             if health != nil { group.addTask { await self.refreshHealth() } }
             if today { group.addTask { await self.reloadToday() } }
         }
+        if weekBehind { await followWeek() }
     }
 
     /// A food logged on this phone (a negative id): its id on the server once it

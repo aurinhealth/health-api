@@ -22,6 +22,8 @@ struct FoodWeek: Decodable, Equatable {
     var todayLeft: Double? = nil
     /// Days gone by with nothing logged: left out of what is left, not eaten back.
     var unlogged: Int? = nil
+    /// A part of a day could not be read: its numbers change no target.
+    var incomplete: Bool? = nil
     var days: [Day]? = nil
 
     /// One day of Food → Week (weekDay in src/app-food-week.js).
