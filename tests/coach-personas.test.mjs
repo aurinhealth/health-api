@@ -54,7 +54,7 @@ test('a persona message runs through the coach with its checks, cost and the ans
 
 test('the evaluation lists the personas, runs one message with the conversation and keeps only user and coach messages', async () => {
   const list = await (await handleCoachEval(post({}), staging, { kind: 'coach-eval' })).json();
-  assert.equal(list.scenarios.filter(s => s.turns === 4).length, 20);
+  assert.equal(list.scenarios.filter(s => s.turns === 4 && !s.trap).length, 20);
   assert.equal(list.coverage.total.total, COACH_CAPABILITIES.length);
   let seen = null;
   const run = async (env, scenario) => { seen = scenario; return { id: scenario.id, status: 'ok' }; };
