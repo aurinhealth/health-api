@@ -146,8 +146,7 @@ final class APIClient: @unchecked Sendable {
     /// doesn't remember (src/assistant-chats.js). `reply`: the coach message whose
     /// question chip `message` is (src/coach-questions.js), a free answer.
     func askCoach(_ message: String, chatId: Int?, view: String, date: String? = nil, image: String? = nil, appContext: JSONObject? = nil, ghost: Bool = false, reply: Int? = nil) -> AsyncThrowingStream<AssistantEvent, Error> {
-        FirstDays.mark(FirstDays.coachKey)
-        return AsyncThrowingStream { continuation in
+        AsyncThrowingStream { continuation in
             let task = Task {
                 do {
                     var request = makeRequest("/app/api/assistant", method: "POST")
@@ -169,7 +168,9 @@ final class APIClient: @unchecked Sendable {
                         var data = Data()
                         for try await byte in bytes { data.append(byte) }
                         try check(response, data)
-                        continuation.yield(.done(try decoder.decode(AssistantResult.self, from: data)))
+                        let result = try decoder.decode(AssistantResult.self, from: data)
+                        FirstDays.mark(FirstDays.coachKey)
+                        continuation.yield(.done(result))
                         continuation.finish()
                         return
                     }
@@ -186,8 +187,10 @@ final class APIClient: @unchecked Sendable {
                                let decoded = try? decoder.decode(CoachStep.self, from: data) { continuation.yield(.step(decoded)) }
                         case "error": throw APIError.message(object["message"] as? String ?? L10n.tr("Kouč teď neodpověděl."))
                         case "done":
-                            let result = try JSONSerialization.data(withJSONObject: object["result"] ?? [:])
-                            continuation.yield(.done(try decoder.decode(AssistantResult.self, from: result)))
+                            let data = try JSONSerialization.data(withJSONObject: object["result"] ?? [:])
+                            let result = try decoder.decode(AssistantResult.self, from: data)
+                            FirstDays.mark(FirstDays.coachKey)
+                            continuation.yield(.done(result))
                             finished = true
                         default: break
                         }
@@ -272,7 +275,9 @@ final class APIClient: @unchecked Sendable {
         var body: JSONObject = ["intent": .string(intent), "ghost": .bool(ghost)]
         if let range { body["range"] = .string(range) }
         if let chatId { body["chatId"] = .number(Double(chatId)) }
-        return try await send("/app/api/assistant/data-answer", method: "POST", body: body)
+        let answer: DataAnswer = try await send("/app/api/assistant/data-answer", method: "POST", body: body)
+        if answer.card != nil { FirstDays.mark(FirstDays.coachKey) }
+        return answer
     }
 
     func deleteChat(id: Int) async throws {
@@ -843,7 +848,7 @@ final class APIClient: @unchecked Sendable {
     func logout() async {
         let value = HTTPCookieStorage.shared.cookies(for: baseURL)?.first { $0.name == Self.sessionCookie }?.value
         let answer = try? await session.data(for: makeRequest("/app/logout", method: "POST"))
-        let heard = (answer?.1 as? HTTPURLResponse).map { $0.statusCode < 500 } ?? false
+        let heard = Self.endedSession((answer?.1 as? HTTPURLResponse)?.statusCode)
         // No signal: the server ends that session at the next one (endLeftSession).
         if !heard, let value, let host = baseURL.host() { SessionKeychain.endLater(value, host: host) }
         signOut()
@@ -852,14 +857,21 @@ final class APIClient: @unchecked Sendable {
     /// A sign-out that had no signal ends its session now. Only while this phone
     /// has no session of its own: the server's sign-out ends every session of the
     /// account, so a sign-in made since keeps working (it replaced that session here).
+    /// Each sign-in waits for it (AppModel.signIn), so it is not left behind by a new session.
     func endLeftSession() async {
         guard let host = baseURL.host(), let value = SessionKeychain.leftToEnd(host) else { return }
         guard !hasSession else { SessionKeychain.forgetLeft(host); return }
         var request = makeRequest("/app/logout", method: "POST")
+        request.timeoutInterval = 10
         request.httpShouldHandleCookies = false
         request.setValue("\(Self.sessionCookie)=\(value)", forHTTPHeaderField: "Cookie")
-        guard let (_, response) = try? await session.data(for: request), let http = response as? HTTPURLResponse, http.statusCode < 500 else { return }
+        guard let (_, response) = try? await session.data(for: request), Self.endedSession((response as? HTTPURLResponse)?.statusCode) else { return }
         SessionKeychain.forgetLeft(host)
+    }
+
+    /// The server ended the session, or it had ended before (401). Anything else is tried again.
+    static func endedSession(_ status: Int?) -> Bool {
+        status.map { (200..<300).contains($0) || $0 == 401 } ?? false
     }
 
     func signOut() {

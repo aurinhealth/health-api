@@ -507,7 +507,7 @@ enum ShareExport {
     /// transparency and a readable name.
     static func file(_ image: UIImage, name: String) -> URL? {
         guard let data = image.pngData() else { return nil }
-        let url = FileManager.default.temporaryDirectory.appending(path: name + ".png")
+        let url = AccountFiles.temporary(name + ".png")
         do {
             try data.write(to: url, options: .atomic)
             return url
@@ -541,8 +541,17 @@ enum ShareExport {
         UIApplication.shared.open(url)
     }
 
+    /// The file goes once it is shared or the sheet is closed. An app opened from the
+    /// sheet and cancelled returns to it, so the file stays for another try.
+    static func removeWhenDone(_ url: URL, _ sheet: UIActivityViewController) {
+        sheet.completionWithItemsHandler = { type, completed, _, _ in
+            if completed || type == nil { try? FileManager.default.removeItem(at: url) }
+        }
+    }
+
     static func present(_ url: URL, title: String, image: UIImage) {
         let sheet = UIActivityViewController(activityItems: [ShareImageItem(url: url, title: title, image: image)], applicationActivities: nil)
+        removeWhenDone(url, sheet)
         guard var top = UIApplication.shared.connectedScenes.compactMap({ ($0 as? UIWindowScene)?.keyWindow }).first?.rootViewController else { return }
         while let next = top.presentedViewController { top = next }
         sheet.popoverPresentationController?.sourceView = top.view

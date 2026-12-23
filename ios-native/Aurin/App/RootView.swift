@@ -379,13 +379,7 @@ struct RootView: View {
             .onChange(of: openSheet) { _, sheet in
                 if let sheet { ScreenTrail.visit(sheet) } else { ScreenTrail.visit(model.tab, model.paths[model.tab]?.last) }
             }
-            // AI off by its consent: the coach asks for it, never answers with an error (AppModel.aiOff).
-            .sheet(isPresented: $showCoach) {
-                Group {
-                    if model.aiOff && !model.demo { AIConsentAsk { showCoach = true } } else { CoachView(view: coachView, date: model.selectedDate) }
-                }
-                .dynamicTypeSize(Self.textSizes)
-            }
+            .sheet(isPresented: $showCoach) { CoachView(view: coachView, date: model.selectedDate).dynamicTypeSize(Self.textSizes) }
             .sheet(isPresented: $showShare) {
                 if let today = model.today {
                     ShareSheet(source: .today(today), start: model.tab == .food ? .food : model.tab == .training ? .activity : nil)
