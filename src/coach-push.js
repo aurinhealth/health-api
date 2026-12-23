@@ -81,8 +81,9 @@ export function easierSwap(hard) {
 // zone: {shift, changed} from the time-zone check; easier: night-check.js easierDayCard;
 // recovery: proactiveAdvice; upcoming: ride, run, swim and gym sessions [{eventId, date,
 // sport, name, minutes, kind, environment, done}]; sleep: the nights; verdict:
-// today's verdict key (day-verdict.js), as the morning push gave it.
-export function coachNudge({ date, hour, zone = null, easier = null, recovery = null, upcoming = [], sleep = [], morning = false, evening = false, verdict = null }) {
+// today's verdict key (day-verdict.js), as the morning push gave it; offBed: a
+// night shift tonight (readiness.js noBedtime), so nothing about going to bed.
+export function coachNudge({ date, hour, zone = null, easier = null, recovery = null, upcoming = [], sleep = [], morning = false, evening = false, verdict = null, offBed = false }) {
   if (hour < COACH_FROM_HOUR || hour >= COACH_TO_HOUR) return null;
   if (zone && Math.abs(zone.shift) >= ZONE_HOURS && zone.changed >= shift(date, -1)) {
     const h = Math.abs(zone.shift);
@@ -128,7 +129,8 @@ export function coachNudge({ date, hour, zone = null, easier = null, recovery = 
         title: L('Zítra ', 'Tomorrow: ') + (key.name || KIND_NAME()[key.kind] || L('klíčový trénink', 'a key session')),
         body: long ? (later ? L('Po dnešním tréninku víc sacharidů k večeři.', 'After today\'s session, add carbohydrates to dinner.') : L('Dnes jen klid a víc sacharidů k večeři.', 'Keep today easy and add carbohydrates to dinner.'))
           : (later ? L('Dnešní trénink v klidu', 'Keep today\'s session easy') : L('Dnes jen klid', 'Keep today easy'))
-            + (gym ? L(' a do postele včas, ať máš na zítřejší posilovnu síly.', ' and get to bed on time, so you\'re strong for tomorrow\'s gym session.') : L(' a do postele včas, ať zítřejší intervaly sednou.', ' and get to bed on time, so tomorrow\'s intervals go well.'))
+            + (offBed ? (gym ? L(', ať máš na zítřejší posilovnu síly.', ', so you\'re strong for tomorrow\'s gym session.') : L(', ať zítřejší intervaly sednou.', ', so tomorrow\'s intervals go well.'))
+            : gym ? L(' a do postele včas, ať máš na zítřejší posilovnu síly.', ' and get to bed on time, so you\'re strong for tomorrow\'s gym session.') : L(' a do postele včas, ať zítřejší intervaly sednou.', ' and get to bed on time, so tomorrow\'s intervals go well.'))
       };
     }
   }
