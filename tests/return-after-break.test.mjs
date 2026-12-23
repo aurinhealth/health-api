@@ -8,7 +8,7 @@ import { withLang } from "../src/lang.js";
 import { readinessCheckin, journalSickReturn, bedtimeSigns } from "../src/morning-checkin.js";
 import { saveJournalEntry, getJournalSettings, setFixed } from "../src/journal-store.js";
 import { buildCyclingCoachV2 } from "../src/cycling-coach-v2.js";
-import { rankOptions } from "../src/coach-pick.js";
+import { rankOptions, sportReturns } from "../src/coach-pick.js";
 import { returnAfterBreak, thresholdOffer } from "../src/threshold-check.js";
 import { progressionDecision } from "../src/strength-intelligence.js";
 import { trainingStatus } from "../src/training-status.js";
@@ -271,4 +271,26 @@ test("a day weeks ahead is no return after a break: the empty days until then ar
     for (const ahead of [2, 10, 24]) assert.equal(returning(at(1, ahead)), false, sport + " " + ahead);
     for (const ahead of [0, 1, 10]) assert.equal(returning(at(20, ahead)), true, sport + " really off, " + ahead);
   }
+});
+
+test("a run weeks ahead is as long as the runs until today allow, read from the athlete's own data", async () => {
+  const runner = async (lastDay, ahead) => {
+    const db = createD1(); db.userId = 1;
+    db.sqlite.exec("CREATE TABLE health_datapoints (id INTEGER PRIMARY KEY, user_id INTEGER, source_family TEXT, data_type TEXT, external_id TEXT, sample_time TEXT, start_time TEXT, end_time TEXT, payload_json TEXT, record_role TEXT)");
+    const runs = Array.from({ length: 14 }, (_, i) => day(-lastDay - 2 * i));
+    for (const [i, d] of runs.entries()) await db.prepare("INSERT INTO health_datapoints (user_id, source_family, data_type, external_id, sample_time, start_time, end_time, payload_json) VALUES (1,'intervals','activity',?,?,?,?,?)")
+      .bind("run" + i, d + "T07:00:00", d + "T07:00:00", d + "T08:30:00", JSON.stringify({ type: "Run", moving_time: 5400, start_date_local: d + "T07:00:00" })).run();
+    const returns = await sportReturns(db, 1, day(ahead), date);
+    return coach({ sport: "run", date: day(ahead), goal: { focus: "long_endurance", asked: true }, availabilityMinutes: 120, experience: "advanced", returns,
+      week: week(runs.filter(d => d >= day(-13)).map(d => ({ date: d, type: "Run", name: "Endurance", tss: 70, durationHours: 1.5 }))) });
+  };
+  const today = await runner(1, 0);
+  for (const ahead of [10, 14, 24, 35, 80]) {
+    const c = await runner(1, ahead), s = c.recommendation.session;
+    assert.equal(s.kind, "long_endurance", "day " + ahead);
+    assert.equal(s.durationMinutes, today.recommendation.session.durationMinutes, "day " + ahead);
+    assert.doesNotMatch(JSON.stringify(c.rationale), /nevidím/);
+  }
+  // Really off: careful on every day ahead, however far.
+  for (const ahead of [0, 10, 24, 80]) { const c = await runner(40, ahead); assert.equal(c.constraints.returning, true, "off, day " + ahead); assert.ok(c.recommendation.session.durationMinutes <= 30, "off, day " + ahead); }
 });

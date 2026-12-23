@@ -717,10 +717,11 @@ export function buildCyclingCoachV2({date,daily,week,fitness,health,gym,preferen
   // longest one of the last 30 days, as Frandsen 2025 measured it (R9, Petr
   // 2026-11-26); 30 min after 14 days without a run.
   if(run&&kind!=="race"&&!plannedInfo?.minutes){
-    const within=days=>completedAll.filter(a=>{const d=diffDays(targetDate,a.date);return d!=null&&d>=1&&d<=days;});
+    // A day further ahead looks back from today (offDate), today's own run included.
+    const recent=(date,days)=>{const d=diffDays(offDate,date);return d!=null&&d>=(farAhead?0:1)&&d<=days;},within=days=>completedAll.filter(a=>recent(a.date,days));
     // The coach's week reaches back 7 to 13 days: the 30 days come from
     // sportReturns (coach-pick.js, longestRun), read with the breaks.
-    const lastRun=returns?.last?.run?diffDays(targetDate,returns.last.run):null,ran=within(14).length||(lastRun!=null&&lastRun>=1&&lastRun<=14);
+    const ran=within(14).length||Boolean(returns?.last?.run&&recent(returns.last.run,14));
     // R6: the main race does not count as the longest run.
     const raceDay=focus?.pastRace?.date,notRace=d=>d!==raceDay;
     const fromReturns=Array.isArray(returns?.runs)?Math.max(0,...returns.runs.filter(r=>notRace(r.day)).map(r=>n(r.minutes,0))):n(returns?.longestRun,0);

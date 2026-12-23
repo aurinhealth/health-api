@@ -11,6 +11,7 @@ import { activityKindOf, sessionOf } from "./activity-match.js";
 import { activityFromRow, dedupeActivities } from "./coach-reflection.js";
 import { addRecovery, ensureRecoveryTable } from "./recovery-plan.js";
 import { returnAfterBreak, activityBefore } from "./threshold-check.js";
+import { localToday } from "./user-time.js";
 
 const TABLE = "CREATE TABLE IF NOT EXISTS coach_picks (user_id INTEGER NOT NULL, date TEXT NOT NULL, kind TEXT NOT NULL, top TEXT, created_at TEXT NOT NULL, PRIMARY KEY (user_id, date))";
 const KINDS = ["ride", "run", "swim", "gym", "sauna", "rest"];
@@ -259,12 +260,14 @@ export async function recentKinds(db, userId, today) {
 // (the day coach's own weeks reach back only 7 to 13 days, so a longer break
 // was not seen before its first session; load ramp-back review 2026-11-25, C7).
 const RETURNS_DAYS = 90;
-export async function sportReturns(db, userId, today) {
-  const from = new Date(Date.parse(today + "T00:00:00Z") - RETURNS_DAYS * 86400000).toISOString().slice(0, 10);
+// `today` is the coach's day, `now` the athlete's: for a day further ahead the days read reach back from now.
+export async function sportReturns(db, userId, today, now = localToday()) {
+  const base = today > now ? now : today;
+  const from = new Date(Date.parse(base + "T00:00:00Z") - RETURNS_DAYS * 86400000).toISOString().slice(0, 10);
   const [found, older] = await Promise.all([db.prepare("SELECT start_time, end_time, payload_json FROM health_datapoints WHERE user_id=? AND data_type IN ('activity','exercise') AND start_time>=? AND (record_role IS NULL OR record_role!='duplicate')")
     .bind(userId, from).all().catch(() => ({ results: [] })), activityBefore(db, userId, from)]);
   const rows = found.results || [];
-  const dates = { ride: [], run: [], swim: [] }, month = new Date(Date.parse(today + "T00:00:00Z") - 30 * 86400000).toISOString().slice(0, 10);
+  const dates = { ride: [], run: [], swim: [] }, month = new Date(Date.parse(base + "T00:00:00Z") - 30 * 86400000).toISOString().slice(0, 10);
   let longestRun = 0;
   const runs = [], rides = [];
   for (const r of rows) {
@@ -283,7 +286,7 @@ export async function sportReturns(db, userId, today) {
   const before = list => list.filter(d => d < today).sort().at(-1) || null;
   // R2 (Petr 2026-11-26): the break's length before the return and the
   // sessions done since it, so intensity comes back after 2 (or 3) sessions.
-  const backs = Object.fromEntries(Object.entries(dates).map(([kind, list]) => [kind, returnAfterBreak(list, today, { window: RETURNS_DAYS, start: older ? from : null })]));
+  const backs = Object.fromEntries(Object.entries(dates).map(([kind, list]) => [kind, returnAfterBreak(list, base, { window: RETURNS_DAYS, start: older ? from : null })]));
   const gap = {}, since = {};
   for (const [kind, back] of Object.entries(backs)) {
     if (!back) continue;
