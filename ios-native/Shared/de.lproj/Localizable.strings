@@ -3796,10 +3796,6 @@
 "klidový tep" = "Ruhepuls";
 "zátěž" = "Belastung";
 "Začít 7denní zkoušku zdarma" = "7 Tage kostenlos testen";
-"Povolit AI a začít 7denní zkoušku zdarma" = "KI erlauben und 7 Tage kostenlos testen";
-"Aurin Pro potřebuje AI" = "Aurin Pro braucht KI";
-"Týden zdarma začal. AI se nepodařilo zapnout, zapneš ji v Nastavení → Soukromí a data." = "Deine kostenlose Woche hat begonnen. KI konnte nicht eingeschaltet werden; schalte sie unter Einstellungen → Datenschutz & Daten ein.";
-"Kouč, jídlo z fotky a hodnocení pošlou potřebné údaje, včetně zdravotních a fotek, které pošleš, společnosti OpenAI v USA, a to i každý den kvůli shrnutí kouče a v noci kvůli jeho paměti. Vypneš to kdykoli v Nastavení → Soukromí a data." = "Der Coach, Essen per Foto und Bewertungen senden die nötigen Daten, auch Gesundheitsdaten und Fotos, die du sendest, an OpenAI in den USA, auch täglich für die Zusammenfassung des Coaches und nachts für sein Gedächtnis. Du kannst das jederzeit unter Einstellungen → Datenschutz & Daten ausschalten.";
 "VYZKOUŠEJ 7 DNÍ ZDARMA" = "7 TAGE KOSTENLOS TESTEN";
 "12MĚSÍČNÍ TARIF, VYZKOUŠEJ 7 DNÍ ZDARMA" = "12-MONATS-TARIF, 7 TAGE KOSTENLOS TESTEN";
 "V PRO JE" = "IN PRO ENTHALTEN";
@@ -4843,8 +4839,6 @@
 "Zmapuj každou fázi a její vzorce." = "Erfasse jede Phase und ihre Muster.";
 "Na rok" = "Jährlich";
 "Ukázka aplikace" = "App-Vorschau";
-"Povolit AI a předplatit" = "KI erlauben und abonnieren";
-"Aurin Pro je aktivní. AI se nepodařilo zapnout, zapneš ji v Nastavení → Soukromí a data." = "Aurin Pro ist aktiv. KI konnte nicht eingeschaltet werden; schalte sie unter Einstellungen → Datenschutz & Daten ein.";
 "V posteli do %@, budík v %@" = "Im Bett bis %1$@, Wecker um %2$@";
 "Námaha dnes, zatím" = "Belastung heute, bisher";
 "Každý bod je jeden den. Šedý pruh je tvoje obvyklé rozmezí, čárkovaně průměr období. Dnešek je zatím jen část dne." = "Jeder Punkt ist ein Tag. Das graue Band ist dein üblicher Bereich, die gestrichelte Linie der Durchschnitt des Zeitraums. Heute ist bisher nur ein Teil des Tages.";
@@ -5917,7 +5911,6 @@
 "Nápoje v jídle" = "Getränke in Mahlzeiten";
 "Prohození se nedokončilo. Podívej se, na kterém dni oba tréninky jsou, a případně jeden přesuň." = "Der Tausch wurde nicht abgeschlossen. Prüfe, an welchem Tag beide Trainings sind, und verschiebe eines, falls nötig.";
 "Stejné záznamy" = "Doppelte Einträge";
-"Další krok k odhadu Aurin age: aspoň 10 nocí s hodinkami za 30 dní, nebo pravidelná posilovna." = "Nächster Schritt zu deinem Aurin Age: mindestens 10 Nächte mit deiner Uhr in 30 Tagen oder regelmäßiges Krafttraining.";
 "Aurin age se ukazuje od 20 let a potřebuje tvůj věk a pohlaví v Nastavení." = "Das Aurin Age wird ab 20 Jahren angezeigt und braucht dein Alter und Geschlecht in den Einstellungen.";
 "Srovnání s ostatními je pro věk 20 až 79 let a potřebuje tvůj věk a pohlaví v Nastavení." = "Der Vergleich mit anderen gilt für 20 bis 79 Jahre und braucht dein Alter und Geschlecht in den Einstellungen.";
 "Každý bod je týdenní průměr odhadu Aurinu." = "Jeder Punkt ist ein Wochendurchschnitt der Aurin-Schätzung.";
@@ -6049,3 +6042,11 @@
 "%@, cíl %@" = "%@, Ziel %@";
 "Průměr za 7 dní" = "7-Tage-Durchschnitt";
 "Průměr za %@" = "Durchschnitt über %@";
+"AI je volitelná" = "KI ist optional";
+"Kouč, úpravy plánu vlastními slovy, hodnocení, jídlo z fotky, slov nebo webu a hledání vybavení posilovny fungují, jen když povolíš posílání údajů společnosti OpenAI. Zeptáme se zvlášť. Tréninkové plány, Aurin Age, vitaminy a vlastní makra fungují i bez toho." = "Der Coach, Planänderungen in deinen eigenen Worten, Bewertungen, Essen per Foto, Beschreibung oder aus dem Web und die Suche nach Studiogeräten funktionieren nur, wenn du das Senden von Daten an OpenAI erlaubst. Wir fragen dich gesondert. Trainingspläne, Aurin Age, Vitamine und eigene Makros funktionieren auch ohne.";
+"Týden zdarma začal. Kouče a další funkce s AI zapneš kdykoli v Nastavení → Soukromí a data." = "Deine kostenlose Woche hat begonnen. Den Coach und die anderen KI-Funktionen schaltest du jederzeit unter Einstellungen → Datenschutz & Daten ein.";
+"Aurin Pro je aktivní. Kouče a další funkce s AI zapneš kdykoli v Nastavení → Soukromí a data." = "Aurin Pro ist aktiv. Den Coach und die anderen KI-Funktionen schaltest du jederzeit unter Einstellungen → Datenschutz & Daten ein.";
+"Zruš aspoň 24 hodin před koncem zkoušky a nic nezaplatíš." = "Kündige mindestens 24 Stunden vor Ende der Testphase und du zahlst nichts.";
+"Začni plánem zdarma" = "Mit einem kostenlosen Plan starten";
+"Další sporty přidáš v Nastavení → Cíle → Sporty." = "Weitere Sportarten unter Einstellungen → Ziele → Sportarten.";
+"Další krok k odhadu Aurin age: aspoň 10 nocí s hodinkami za 30 dní." = "Nächster Schritt zu deinem Aurin Age: mindestens 10 Nächte mit deiner Uhr in 30 Tagen.";

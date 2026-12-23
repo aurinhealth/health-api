@@ -11,7 +11,7 @@ struct TodayView: View {
     @State private var welcome: WelcomeBack?
     @State private var welcomeWeek: EasierWeek?
     @State private var askedWelcome = false
-    /// The AI features are off: the free week's button allows them.
+    /// The AI features are off: the offer says what needs them and asks after the purchase.
     @State private var proNeedsAI = false
 
     var body: some View {
@@ -60,7 +60,7 @@ struct TodayView: View {
         .sheet(item: $welcome) { q in WelcomeBackSheet(question: q, week: welcomeWeek) }
         .fullScreenCover(isPresented: $proOffer) {
             PaywallView(close: { proOffer = false },
-                        allowAI: proNeedsAI ? { [model] in try await model.api.allowAI(); model.setAIOff(false) } : nil)
+                        allowAI: proNeedsAI ? { [model] in try await model.api.allowAI(); model.setAIOff(false) } : nil, setupEnd: true)
         }
     }
 
