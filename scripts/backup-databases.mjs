@@ -1,5 +1,5 @@
-// Weekly copy of the central database and every user data database to R2
-// (.github/workflows/db-backup.yml). Runs with the GitHub Actions Cloudflare
+// Nightly copy of the central database, every user data database and the shared food
+// catalogue to R2 (.github/workflows/db-backup.yml). Runs with the GitHub Actions Cloudflare
 // credentials. The bucket lives in the EU like the databases, and a lifecycle
 // rule deletes copies after 28 days: the privacy policy promises that backups
 // of a deleted account are overwritten within 30 days.
@@ -7,13 +7,14 @@
 // public keys in backup-recipients.txt. The private key stays offline with the
 // owner, never in GitHub or Cloudflare, so neither R2 nor a leaked Cloudflare
 // token can read a backup. Nothing is uploaded without a key.
-// Restore steps: navody/obnova-databaze.md in the project files.
+// Restore: scripts/restore-database.mjs, steps in navody/obnova-databaze.md in the project files.
 import { readFileSync, writeFileSync, mkdirSync, rmSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { gzipSync } from 'node:zlib';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseConfig, shardPlan } from './provision-user-shards.mjs';
+import { foodPlan } from './food-catalog-tools.mjs';
 
 export const BUCKET = 'aurin-db-backups';
 export const KEEP_DAYS = 28;
@@ -40,7 +41,8 @@ export function encryptBackup(data, recipients) {
 
 export function backupPlan(config, date) {
   const plan = shardPlan(config);
-  return [plan.core.database_name, ...plan.shards.map(shard => shard.name)].map(name => ({ name, key: `${date}/${name}.sql.gz.age` }));
+  // The food catalogue is bound at deploy time (food-catalog-tools.mjs), so it is not in the config.
+  return [plan.core.database_name, ...plan.shards.map(shard => shard.name), foodPlan(config).name].map(name => ({ name, key: `${date}/${name}.sql.gz.age` }));
 }
 
 function wrangler(...args) {

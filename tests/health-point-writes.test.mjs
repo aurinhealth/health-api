@@ -7,6 +7,7 @@ import { scopedDb } from '../src/tenancy.js';
 import { healthPointJson } from '../src/health-point-json.js';
 import { importIntervalsWeights } from '../src/weight-sync.js';
 import { KEEP_TYPE_SQL } from '../src/activity-type.js';
+import { upsertHealthRows } from '../src/health-upsert.js';
 import { BUCKET_SECONDS, HEART_RATE_BUCKET_TYPE, HEART_RATE_BUNDLE_TYPE, bundleBuckets, compactHeartRateBundles } from '../src/heart-rate-compaction.js';
 import { closedDay } from '../src/api-cache.js';
 import { localDate, localToday } from '../src/user-time.js';
@@ -22,7 +23,7 @@ function setup({ hourly = false } = {}) {
   raw.sqlite.exec(schema);
   const env = { DB: scopedDb(raw, 1), USER_ID: 1 };
   const afterSync = [], sinces = [], bumps = [];
-  const context = vm.createContext({ HOURLY_TYPES: hourly ? HOURLY_TYPES : {}, hourlyFrom, hourlySlots, hourlyId, hourlyRow, closedDay, localDate, localToday, bumpCacheVersion: async () => { bumps.push(1); }, healthPointJson, BUCKET_SECONDS, HEART_RATE_BUCKET_TYPE, HEART_RATE_BUNDLE_TYPE, KEEP_TYPE_SQL, crypto, googleInfo: (_type, p) => p.info, afterGoogleSync: async (_env, type, _points, opts) => { afterSync.push(type); sinces.push(opts?.since); return 0; } });
+  const context = vm.createContext({ HOURLY_TYPES: hourly ? HOURLY_TYPES : {}, hourlyFrom, hourlySlots, hourlyId, hourlyRow, closedDay, localDate, localToday, bumpCacheVersion: async () => { bumps.push(1); }, healthPointJson, BUCKET_SECONDS, HEART_RATE_BUCKET_TYPE, HEART_RATE_BUNDLE_TYPE, KEEP_TYPE_SQL, upsertHealthRows, crypto, googleInfo: (_type, p) => p.info, afterGoogleSync: async (_env, type, _points, opts) => { afterSync.push(type); sinces.push(opts?.since); return 0; } });
   for (const [start, end] of [
     ['function pointStatement(', '// GOOGLE NUTRITION API'],
     ['async function saveGooglePointsBatch(', 'async function syncGoogleRecent(']
@@ -76,12 +77,13 @@ test('JSON key order is ignored at every depth, but array order and values are r
 test('125 repeated Google samples stay batched; unchanged ones are not even sent as an upsert', async () => {
   const { raw, env, context } = setup();
   const points = Array.from({ length: 125 }, (_, i) => ({ name: 'sample-' + i, info: { sample: '2026-10-10', start: null, end: null, value: i, unit: 'steps' } }));
-  // D1 bills an upsert that changes nothing as a row written: count the upserts sent.
+  // D1 bills an upsert that changes nothing as a row written: count the rows sent to be upserted.
   const batches = [], originalBatch = raw.batch.bind(raw);
-  raw.batch = async statements => { const results = await originalBatch(statements); const writes = statements.filter(st => /^\s*INSERT/i.test(st.sql ?? st.query ?? '')); batches.push({ size: statements.length, writes: writes.length, changes: results.reduce((n, r) => n + Number(r.meta?.changes || 0), 0) }); return results; };
+  raw.batch = async statements => { const results = await originalBatch(statements); const writes = statements.filter(st => /^\s*INSERT/i.test(st.sql)); batches.push({ size: statements.length, writes: writes.reduce((n, st) => n + JSON.parse(st.args.at(-1)).length, 0), changes: results.reduce((n, r) => n + Number(r.meta?.changes || 0), 0) }); return results; };
   const upserts = () => batches.reduce((n, b) => n + b.writes, 0);
   assert.equal(await context.saveGooglePointsBatch(env, 'google-wearables', 'steps', points), 125);
-  assert.deepEqual(batches.map(b => b.size), [2, 50, 50, 25], 'one read of 125 ids, then the writes');
+  assert.deepEqual(batches.map(b => b.size), [2, 1], 'one read of 125 ids, then one write of them all');
+  assert.equal(upserts(), 125);
   assert.equal(batches.reduce((n, b) => n + b.changes, 0), 125);
   batches.length = 0;
   assert.equal(await context.saveGooglePointsBatch(env, 'google-wearables', 'steps', points), 125);

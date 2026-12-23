@@ -21,8 +21,12 @@ export function createD1() {
         sqlite.exec("BEGIN");
         try {
           const results = [];
-          // Like D1, a SELECT in a batch returns its rows.
-          for (const s of statements) results.push(/^\s*(select|with)\b/i.test(s.sql) ? await s.all() : await s.run());
+          // Like D1, a SELECT in a batch returns its rows; a write with RETURNING those it wrote, counted too.
+          for (const s of statements) {
+            if (/^\s*(select|with)\b/i.test(s.sql)) results.push(await s.all());
+            else if (/\breturning\b/i.test(s.sql)) { const written = await s.all(); results.push({ ...written, meta: { changes: written.results.length } }); }
+            else results.push(await s.run());
+          }
           sqlite.exec("COMMIT");
           return results;
         } catch (error) { sqlite.exec("ROLLBACK"); throw error; }

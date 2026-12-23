@@ -1,33 +1,33 @@
 name: Database backup
 
-# Saturday and Sunday nights: the central database and every user data database
-# go to the R2 bucket aurin-db-backups (EU), kept 28 days, encrypted with age
-# on the runner before upload (scripts/backup-recipients.txt). A D1 export makes
-# the database wait for a moment, so it runs when nobody trains. GitHub starts
-# this schedule 6 to 7 hours late (01:30 ran at 07:51-08:19 UTC in November
-# 2026, and the 15 Nov export made five background jobs fail once), so it is
-# set for 21:30 UTC: on time or late, it runs at night in Europe. A run can
-# also wait in the queue behind a release that waits for approval (29 Nov:
-# queued 02:21, exported 08:14 UTC, six background jobs failed), so a scheduled
-# run exports only between 22:00 and 06:00 Prague time and skips otherwise;
-# the Sunday slot is the second chance when Saturday's was skipped (when both
-# run at night, the week has two backups).
+# Every night: the central database, every user data database and the food
+# catalogue go to the R2 bucket aurin-db-backups (EU), kept 28 days, encrypted
+# with age on the runner before upload (scripts/backup-recipients.txt). A D1
+# export makes the database wait for a moment, so it runs when nobody trains.
+# GitHub starts this schedule up to 12 hours late (21:30 UTC ran at 09:00 UTC on
+# 13 and 14 Dec 2026), and a run can wait in the queue behind a release that
+# waits for approval, so a scheduled run exports only between 22:00 and 06:00
+# Prague time and skips otherwise. It was only at weekends until 23 Dec 2026:
+# both nights were skipped once, each run was green, and nobody saw that there
+# was no backup from 7 to 20 December. So now a skipped night that leaves the
+# last backup older than three days fails, and GitHub writes an e-mail.
 on:
   workflow_dispatch:
   schedule:
-    - cron: "30 21 * * 6"
-    - cron: "30 21 * * 0"
+    - cron: "30 21 * * *"
 
 permissions:
   contents: read
-
-concurrency:
-  group: production-deploy
-  cancel-in-progress: false
+  actions: read
 
 jobs:
   backup:
     runs-on: ubuntu-latest
+    # Never during a release. Only this job waits: GitHub cancels a waiting job when a newer
+    # one queues, and the check below has to run then too.
+    concurrency:
+      group: production-deploy
+      cancel-in-progress: false
     timeout-minutes: 60
     # Its own environment: main only, but no approval, so the night run never
     # waits for a click while it holds production-deploy.
@@ -63,3 +63,24 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: node scripts/backup-databases.mjs
+
+  last-backup:
+    needs: backup
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: The last backup is at most three days old
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          last=""
+          for id in $(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/db-backup.yml/runs?per_page=20" --jq '.workflow_runs[].id'); do
+            last=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/jobs" --jq '.jobs[].steps[]? | select(.name == "Export databases to R2" and .conclusion == "success") | .completed_at')
+            if [ -n "$last" ]; then break; fi
+          done
+          echo "Last backup: ${last:-none in the last 20 runs}"
+          if [ -z "$last" ] || [ $(( $(date +%s) - $(date -d "$last" +%s) )) -gt 259200 ]; then
+            echo "::error::No database backup for more than three days. Run this workflow by hand (Run workflow)."
+            exit 1
+          fi

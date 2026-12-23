@@ -93,6 +93,15 @@ export async function provisionDatabases({ accountId, token, plan, fetchImpl = f
   if (all.some(d => d.name?.startsWith(plan.core.database_name + '-users-') && !plannedNames.has(d.name))) {
     throw new Error('Refusing to remove existing user database bindings; increase or preserve shard count');
   }
+  // A user database that is gone but still has accounts was deleted by mistake. An empty one
+  // under its name would go live and look like everyone's data was lost.
+  if (plan.shards.some(shard => !all.some(d => d.name === shard.name))) {
+    const sql = async query => (await request('/' + core.uuid + '/query', { method: 'POST', body: JSON.stringify({ sql: query }) })).result?.[0]?.results || [];
+    const known = await sql("SELECT name FROM sqlite_master WHERE type='table' AND name='user_data_routes'");
+    const used = known.length ? await sql('SELECT DISTINCT shard_key FROM user_data_routes') : [];
+    const lost = plan.shards.filter(shard => !all.some(d => d.name === shard.name) && used.some(row => row.shard_key === shard.key));
+    if (lost.length) throw new Error(`A user database with accounts is missing: ${lost.map(shard => shard.name).join(', ')}. Restore it first (undelete within 7 days, or from the backup)`);
+  }
   for (const shard of plan.shards) {
     let db = all.find(d => d.name === shard.name);
     if (db) db = (await request('/' + db.uuid)).result;

@@ -14,7 +14,7 @@
 // Google Health rows of that type and day become record_role 'duplicate'
 // (marked matched_activity_id 'apple-health', which keeps them out of the
 // activity matching). Workouts go by their time instead (resolveWorkoutCopies).
-import { KEEP_TYPE_SQL } from "./activity-type.js";
+import { upsertHealthRows } from "./health-upsert.js";
 import { healthPointJson } from "./health-point-json.js";
 import { saveAppleFood } from "./apple-food.js";
 import { resolveSources, MANAGED_TYPES } from "./source-priority.js";
@@ -195,20 +195,6 @@ export function appleRow(r, now = Date.now()) {
   }
   return null;
 }
-
-const upsert = (db, userId, row) => db.prepare(
-  `INSERT INTO health_datapoints (user_id, source_family, data_type, external_id, sample_time, start_time, end_time, value_numeric, value_unit, payload_json, record_role)
-   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'primary')
-   ON CONFLICT (user_id, source_family, data_type, external_id) DO UPDATE SET
-     sample_time = excluded.sample_time, start_time = excluded.start_time, end_time = excluded.end_time,
-     value_numeric = excluded.value_numeric, value_unit = excluded.value_unit, ${KEEP_TYPE_SQL}, updated_at = CURRENT_TIMESTAMP
-   WHERE health_datapoints.sample_time IS NOT excluded.sample_time
-     OR health_datapoints.start_time IS NOT excluded.start_time
-     OR health_datapoints.end_time IS NOT excluded.end_time
-     OR health_datapoints.value_numeric IS NOT excluded.value_numeric
-     OR health_datapoints.value_unit IS NOT excluded.value_unit
-     OR health_datapoints.payload_json IS NOT excluded.payload_json`
-).bind(userId, SOURCE, row.data_type, row.external_id, row.sample_time, row.start_time, row.end_time, row.value_numeric, row.value_unit, healthPointJson(row.payload));
 
 // The day a row counts for, the same expression for both sources.
 const DAY_OF = "substr(COALESCE(sample_time,end_time,start_time),1,10)";
@@ -431,26 +417,15 @@ export async function saveAppleHealth(db, userId, body = {}, { now = Date.now() 
   // nothing (2026-11-16: 8 s a sync, 1 312 statements in batches). The stored
   // rows are read first and only what the upsert would change is sent.
   const rows = await changedRows(db, userId, sent);
-  const statements = rows.map(row => upsert(db, userId, row));
-  if (!keepSex) statements.push(deleteSexualActivity(db, userId));
-  // Rows really written: the upsert leaves a row that did not change alone.
-  let changed = 0, unlisted = 0;
-  const written = [];
   // The morning values of today already stored (a few rows by their key):
   // only a first one is news for the readiness, a moving average is not.
   const today = localToday(), mornings = rows.filter(r => MORNING.has(r.data_type) && r.sample_time === today).map(r => r.external_id);
   const stored = new Set(mornings.length ? ((await db.prepare(`SELECT external_id FROM health_datapoints WHERE user_id = ? AND source_family = '${SOURCE}' AND data_type IN (SELECT value FROM json_each(?)) AND external_id IN (SELECT value FROM json_each(?))`).bind(userId, JSON.stringify([...MORNING]), JSON.stringify(mornings)).all()).results || []).map(r => r.external_id) : []);
-  // 200 statements a round trip: a first sync of 1500 records is 8 batches, not 30.
-  for (let i = 0; i < statements.length; i += 200) {
-    const results = await db.batch(statements.slice(i, i + 200)) || [];
-    results.forEach((result, j) => {
-      const n = Number(result?.meta?.changes || 0);
-      changed += n;
-      // The last statement may be the sexual-activity delete, which has no row.
-      if (n && rows[i + j]) written.push({ ...rows[i + j], inserted: !stored.has(rows[i + j].external_id) });
-      else if (n) unlisted += n;
-    });
-  }
+  const saving = await upsertHealthRows(db, userId, SOURCE, rows.map(row => ({ ...row, payload_json: healthPointJson(row.payload) })), keepSex ? [] : [deleteSexualActivity(db, userId)]);
+  // Rows really written: the upsert leaves a row that did not change alone.
+  const written = saving.written.map(row => ({ ...row, inserted: !stored.has(row.external_id) }));
+  const unlisted = Number(saving.extra[0]?.meta?.changes || 0);
+  let changed = written.length + unlisted;
 
   let removed = 0;
   const deleted = [];

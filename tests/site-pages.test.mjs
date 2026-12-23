@@ -360,7 +360,7 @@ test('the privacy policy, terms and health data policy name the operator as a so
   assert.match(health,/only after you also turn on “Also send health data”/);
   assert.match(health,/<li><strong>Wahoo<\/strong>: when you connect it, Aurin first shows that it sends there only the rides and runs you plan/);
   assert.match(health,/sexual activity on a day[^<]*kept only in Aurin’s database and its backups, never goes to AI or any connected service/);
-  for(const part of ['<strong>To collect it.</strong>','<strong>To share it.</strong>','mood and anxiety','GitHub, which runs the weekly database backup'])assert.ok(health.includes(part),part);
+  for(const part of ['<strong>To collect it.</strong>','<strong>To share it.</strong>','mood and anxiety','GitHub, which runs the nightly database backup'])assert.ok(health.includes(part),part);
 });
 
 test('app screens on the site are real shots, not an empty screen', () => {
