@@ -108,10 +108,11 @@ struct TodayStepsCard: View {
                     StepHourBars(hourly: hourly, from: 0, height: 64, strong: strong)
                     HStack(spacing: 0) {
                         ForEach([0, 6, 12, 18], id: \.self) { hour in
-                            Text(verbatim: ClockText.format(minutes: hour * 60)).frame(maxWidth: .infinity, alignment: .leading)
+                            Text(verbatim: ClockText.format(minutes: hour * 60)).lineLimit(1).minimumScaleFactor(0.8).frame(maxWidth: .infinity, alignment: .leading)
                         }
                     }
                     .font(Typo.caption).foregroundStyle(Palette.muted)
+                    .dynamicTypeSize(...DynamicTypeSize.denseCap)
                     .accessibilityHidden(true)
                 }
             } else {

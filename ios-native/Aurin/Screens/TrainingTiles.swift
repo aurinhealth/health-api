@@ -169,6 +169,8 @@ struct ZoneColumns: View {
                     RoundedRectangle(cornerRadius: 4, style: .continuous).fill(part.color)
                         .frame(width: 20, height: max(height * part.minutes / most, 2))
                     Text(verbatim: L10n.tr(part.name)).font(Typo.caption).foregroundStyle(Palette.muted).lineLimit(1).minimumScaleFactor(0.85)
+                        // The three words fill the tile: larger ones were cut to "Mod…". The opened page has them in full size.
+                        .dynamicTypeSize(...DynamicTypeSize.large)
                 }
                 if part.name != parts.last?.name { Spacer(minLength: 0) }
             }
