@@ -36,8 +36,8 @@ final class FoodWeekTests: XCTestCase {
         }
         XCTAssertEqual(WidgetKind.weekCalories.sizes, [.medium])
         XCTAssertEqual(WidgetKind.weekCalories.section, .food)
-        // Off until added: not on Jídlo by default, first among the suggestions.
-        XCTAssertFalse(WidgetPanel.food.defaults.contains { $0.kind == .weekCalories })
+        // On Food by default (approved 23 Dec 2026), first among the suggestions once removed.
+        XCTAssertTrue(WidgetPanel.food.defaults.contains { $0.kind == .weekCalories })
         XCTAssertEqual(WidgetPanel.food.recommended.first, .weekCalories)
         let demo = DemoData.foodWeek
         XCTAssertEqual((demo.base ?? 0) + (demo.exercise ?? 0), demo.target)
@@ -50,8 +50,13 @@ final class FoodWeekTests: XCTestCase {
         let old = #"[{"kind":"weekCalories","size":"medium"},{"kind":"drinks","size":"medium"}]"#
         XCTAssertEqual(WidgetLayoutStore.decode(old, panel: .food).map(\.kind), WidgetKind.foodPage + [.weekCalories, .drinks])
         let moved = #"[{"kind":"drinks","size":"medium"},{"kind":"foodMeals","size":"medium"},{"kind":"foodDay","size":"medium"},{"kind":"foodMacros","size":"medium"},{"kind":"foodCoach","size":"medium"}]"#
-        XCTAssertEqual(WidgetLayoutStore.decode(moved, panel: .food).map(\.kind), [.drinks, .foodMeals, .foodDay, .foodMacros, .foodCoach])
+        XCTAssertEqual(WidgetLayoutStore.decode(moved, panel: .food).map(\.kind), [.drinks, .foodMeals, .foodDay, .foodMacros, .weekCalories, .foodCoach])
         XCTAssertEqual(WidgetLayoutStore.decode(moved, panel: .today).map(\.kind), [.drinks])
-        XCTAssertEqual(WidgetPanel.food.defaults.map(\.kind), WidgetKind.foodPage + [.drinks])
+        XCTAssertEqual(WidgetPanel.food.defaults.map(\.kind), [.foodDay, .foodMacros, .weekCalories, .foodCoach, .foodMeals, .drinks])
+        // Removed on Food, it stays away.
+        let key = WidgetLayoutStore.weekRemovedKey, before = UserDefaults.standard.object(forKey: key)
+        defer { UserDefaults.standard.set(before, forKey: key) }
+        UserDefaults.standard.set(true, forKey: key)
+        XCTAssertFalse(WidgetLayoutStore.decode(moved, panel: .food).contains { $0.kind == .weekCalories })
     }
 }

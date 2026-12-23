@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// Jídlo → Všechny živiny: fibre, sugar and salt for everyone; minerals and
-/// vitamins (and the 7-day average) with Aurin Pro, blurred without it.
+/// Food → Vitamins and minerals (approved screen `nutrients`): fibre, sugar and
+/// salt for everyone; minerals, vitamins and the 7-day average with Aurin Pro.
 /// Pro picks up to three of them for Jídlo under Upravit.
 struct NutrientsView: View {
     @Environment(AppModel.self) private var model
@@ -11,9 +11,6 @@ struct NutrientsView: View {
     @State private var page: NutrientsPage?
     @State private var error: String?
     @State private var editing = false
-    /// The nutrient whose Target sheet is open (its gear), and the one loading for it.
-    @State private var target: NutrientDetail?
-    @State private var loadingTarget: String?
 
     var body: some View {
         ZStack {
@@ -22,8 +19,7 @@ struct NutrientsView: View {
                 VStack(alignment: .leading, spacing: 0) {
                     NutrientsTopBar(title: "Živiny", back: { dismiss() })
                     if let page {
-                        NutrientsContent(page: page, week: $week, date: date, loadingTarget: loadingTarget,
-                                         editTarget: { item in Task { await openTarget(item) } })
+                        NutrientsContent(page: page, week: $week, date: date)
                             .padding(.top, 20)
                         if let error {
                             Text(error).font(Typo.small).foregroundStyle(Palette.muted).padding(.top, 16)
@@ -34,17 +30,17 @@ struct NutrientsView: View {
                         ProgressView().frame(maxWidth: .infinity).padding(.top, 60)
                     }
                 }
-                .padding(24)
+                .padding(.horizontal, PageGrid.margin)
+                .padding(.vertical, 24)
                 .padding(.bottom, 100)
             }
         }
         .floatingBack(title: "Živiny",
                       trailing: page?.pro == true ? ChromeAction(systemImage: "slider.horizontal.3", label: "Upravit živiny na Jídle", text: "Upravit") { editing = true } : nil,
-                      pinTitle: true, coach: page?.pro == true ? CoachEntry(view: "food") : nil) { dismiss() }
+                      pinTitle: true, serifTitle: true, coach: page?.pro == true ? CoachEntry(view: "food") : nil) { dismiss() }
         .navBarVisibility(.hidden)
         .navigationDestination(isPresented: $editing) { NutrientFavoritesView(items: page?.items ?? [], chosen: page?.favorites ?? []) }
         .task(id: week) { await load() }
-        .nutrientTargetEditing($target, saved: { await load() }, failed: { error = $0 })
     }
 
     private func load() async {
@@ -54,16 +50,6 @@ struct NutrientsView: View {
         do { page = try await model.api.nutrients(date: date, days: days); error = nil }
         catch { if page == nil || page?.days != days { self.error = error.localizedDescription } }
     }
-
-    /// The gear of a row: the nutrient's Target sheet, with what it needs
-    /// (Auto, the own target, the safe upper limit) from its detail.
-    private func openTarget(_ item: NutrientItem) async {
-        guard loadingTarget == nil else { return }
-        loadingTarget = item.key
-        defer { loadingTarget = nil }
-        do { target = try await model.api.nutrientDetail(key: item.key, date: date); error = nil }
-        catch { self.error = error.localizedDescription }
-    }
 }
 
 /// The page without loading, so tests can render it.
@@ -71,133 +57,190 @@ struct NutrientsContent: View {
     let page: NutrientsPage
     @Binding var week: Bool
     let date: String
-    /// The row whose gear is loading its Target sheet.
-    var loadingTarget: String? = nil
-    /// The gear of a row; nil shows none.
-    var editTarget: ((NutrientItem) -> Void)? = nil
+    /// The tab shown: 0 main, 1 minerals, 2 vitamins.
+    @State var section = 0
 
-    private func group(_ id: String) -> [NutrientItem] { page.items.filter { $0.group == id } }
+    private var isToday: Bool { date == AppModel.localDate(Date()) }
+    private var averages: Bool { page.days > 1 }
+    private var locked: Bool { section > 0 && !page.pro }
 
     var body: some View {
+        let list = NutrientsList(page.items, group: NutrientsList.groups[section])
         VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 0) {
+                period(isToday ? L10n.tr("Dnes") : Fmt.weekdayDayMonthShort(date), on: !week, enabled: true) { week = false }
+                period(L10n.tr("7 dní"), on: week, enabled: page.pro) { week = true }
+            }
+            .padding(4)
+            .background(Palette.cardLift, in: Capsule())
             HStack(spacing: 6) {
-                tab("Dnes", on: !week, enabled: true) { week = false }
-                tab("7 dní", on: week, enabled: page.pro) { week = true }
+                ForEach(Array(["Hlavní", "Minerály", "Vitamíny"].enumerated()), id: \.offset) { i, title in chip(title, i) }
             }
-            if let coach = page.coach {
-                // The coach card of Jídlo, with this page's rule-based sentence.
-                CoachTextCard(screen: "nutrients", fallbackText: coach, live: false).padding(.top, 16)
-            }
-            if page.days > 1, let logged = page.loggedDays, logged < page.days {
-                // A day with nothing logged is missing data, not a day without iron.
-                Text(L10n.f("Průměr za %@.", L10n.plural("%lld zapsaných dní", logged)))
-                    .font(Typo.small).foregroundStyle(Palette.muted).padding(.top, 16)
-            }
-            section("Hlavní", group("main"))
-            if page.pro {
-                section("Minerály", group("min"))
-                section("Vitamíny", group("vit"))
-                if page.meals > 0 {
-                    Text(L10n.f("Hodnoty má %@ z %@ jídel.", String(page.withMicros), String(page.meals)))
-                        .font(Typo.small).foregroundStyle(Palette.muted).padding(.top, 16)
-                }
+            .padding(.top, 10)
+            if locked {
+                pro.padding(.top, 20)
             } else {
-                locked
-            }
-        }
-    }
-
-    private func section(_ title: String, _ items: [NutrientItem]) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            SectionLabel(text: title).padding(.top, 26).padding(.bottom, 2)
-            ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
-                if index > 0 { Rectangle().fill(Palette.hairline).frame(height: 1) }
-                HStack(spacing: 4) {
-                    NavigationLink { NutrientDetailView(key: item.key, date: date) } label: {
-                        VStack(alignment: .leading, spacing: 2) {
-                            NutrientRow(item: item, week: page.days > 1)
-                            // Fibre, sugar and salt are not on every label: how many meals have them.
-                            if item.group == "main", item.known == true, let count = item.count, count < page.meals {
-                                Text(L10n.f("Hodnotu má %@ z %@ jídel.", String(count), String(page.meals)))
-                                    .font(Typo.caption).foregroundStyle(Palette.muted).padding(.leading, 108)
-                            }
-                        }
-                        .padding(.vertical, 12)
-                    }
-                    .buttonStyle(.plain)
-                    if let editTarget, item.target != nil { gear(item, editTarget) }
+                HStack(spacing: 12) {
+                    TwoLights(size: 32, live: false).accessibilityHidden(true)
+                    Text(verbatim: sentence(list)).scaledFont(15).foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(.top, 18)
+                if let coverage {
+                    Text(verbatim: coverage).scaledFont(14, weight: .semibold).foregroundStyle(Palette.ink)
+                        .fixedSize(horizontal: false, vertical: true).padding(.top, 12)
+                }
+                card(averages ? "Tento týden málo" : isToday ? "Dnes ještě chybí" : "Pod cílem", list.low)
+                card(averages ? "Tento týden dost" : isToday ? "Dnes už dost" : "Na cíli", list.full)
+                card("Drž pod limitem", list.limits)
+                card("Zatím bez hodnoty", list.missing)
+                if page.pro {
+                    Text(verbatim: L10n.tr("Klepni na živinu a nastav si vlastní cíl.")).font(Typo.small).foregroundStyle(Palette.muted).padding(.top, 14)
                 }
             }
         }
     }
 
-    /// The row's settings: its daily target (Auto or one's own) in a sheet.
-    private func gear(_ item: NutrientItem, _ action: @escaping (NutrientItem) -> Void) -> some View {
-        Button { action(item) } label: {
-            ZStack {
-                if loadingTarget == item.key {
-                    ProgressView().controlSize(.small)
-                } else {
-                    Image(systemName: "gearshape").scaledFont(15).foregroundStyle(Palette.muted)
-                }
-            }
-            .frame(width: 44, height: 44)
-            .contentShape(Rectangle())
+    // MARK: Words
+
+    private func sentence(_ list: NutrientsList) -> String {
+        let met = list.met
+        if met.of == 0 { return L10n.tr("Zatím tu nejsou žádné hodnoty.") }
+        if met.of == 1 {
+            let name = (list.low.first ?? list.full[0])
+            return name.share >= NutrientsList.enough ? L10n.f("%@: cíl je splněný.", name.name) : L10n.f("%@: jídla pokrývají %@ %% cíle.", name.name, Fmt.int(name.share * 100))
         }
-        .buttonStyle(.plain)
-        .disabled(loadingTarget != nil)
-        .accessibilityLabel(L10n.f("Cíl: %@", item.name))
+        guard let lowest = list.low.first else { return L10n.f("Jídla pokrývají všech %@ cílů.", String(met.of)) }
+        return L10n.f("Jídla pokrývají %@ z %@ cílů. Nejméně máš: %@.", String(met.count), String(met.of), lowest.name)
     }
 
-    /// Minerals and vitamins without values, blurred, with the way to Pro.
-    private var locked: some View {
-        ZStack(alignment: .bottom) {
-            VStack(alignment: .leading, spacing: 0) {
-                ForEach(["min", "vit"], id: \.self) { id in
-                    SectionLabel(text: id == "min" ? "Minerály" : "Vitamíny").padding(.top, 26).padding(.bottom, 2)
-                    ForEach(group(id).prefix(3)) { item in
-                        HStack(spacing: 12) {
-                            Text(item.name).font(Typo.caption).foregroundStyle(Palette.muted).frame(width: 96, alignment: .leading)
-                            ProgressLine(fraction: 0, color: Palette.muted, height: 3)
-                            Text("00 / 00 mg").font(Typo.number(16)).foregroundStyle(Palette.ink).blur(radius: 5).opacity(0.6)
-                        }
-                        .padding(.vertical, 12)
-                    }
+    /// Of what the numbers are: the days of an average, or the meals without a value.
+    private var coverage: String? {
+        if averages { return L10n.f("Průměr z %@ ze %@ dnů.", String(page.loggedDays ?? page.days), String(page.days)) }
+        guard page.meals > 0 else { return nil }
+        // Fibre, sugar and salt are on labels, the rest needs a food table.
+        let known = section == 0 ? page.items.filter { $0.group == "main" }.compactMap(\.count).min() ?? page.withMicros : page.withMicros
+        let without = page.meals - known
+        if without <= 0 { return L10n.tr("Hodnoty mají všechna jídla.") }
+        return without == 1 ? L10n.f("Jedno z %@ jídel nemá hodnoty živin.", String(page.meals)) : L10n.f("Bez hodnot živin: %@ z %@ jídel.", String(without), String(page.meals))
+    }
+
+    // MARK: Rows
+
+    @ViewBuilder private func card(_ title: String, _ items: [NutrientItem]) -> some View {
+        if !items.isEmpty {
+            Text(verbatim: L10n.tr(title)).scaledFont(16, weight: .semibold).foregroundStyle(Palette.ink)
+                .accessibilityAddTraits(.isHeader).padding(.top, 24).padding(.bottom, 10)
+            VStack(spacing: 0) {
+                ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+                    if index > 0 { Rectangle().fill(Palette.hairline).frame(height: 1) }
+                    NavigationLink { NutrientDetailView(key: item.key, date: date) } label: { NutrientLine(item: item) }
+                        .buttonStyle(.plain)
                 }
             }
-            .accessibilityHidden(true)
-            VStack(spacing: 14) {
-                Label("Vitamíny a minerály jsou v Aurin Pro", systemImage: "lock")
-                    .font(Typo.bodyStrong).foregroundStyle(Palette.ink)
-                NavigationLink { SubscriptionView() } label: {
-                    Text("Vyzkoušet Pro").font(Typo.bodyStrong).foregroundStyle(Palette.onButton)
-                        .frame(maxWidth: .infinity).frame(height: 50)
-                        .background(Palette.button, in: Capsule())
-                }
-                .buttonStyle(.plain)
-            }
-            .padding(.top, 60).padding(.bottom, 4)
-            .frame(maxWidth: .infinity)
-            .background(LinearGradient(colors: [Palette.background.opacity(0), Palette.background.opacity(0.9)], startPoint: .top, endPoint: .center))
+            .padding(.horizontal, 16)
+            .cardSurface(cornerRadius: 22)
         }
     }
 
-    private func tab(_ title: String, on: Bool, enabled: Bool, action: @escaping () -> Void) -> some View {
+    private var pro: some View {
+        let title = section == 1 ? "Minerály" : "Vitamíny", count = page.items.filter { $0.group == NutrientsList.groups[section] }.count
+        return VStack(alignment: .leading, spacing: 14) {
+            Label("Vitamíny a minerály jsou v Aurin Pro", systemImage: "lock").font(Typo.bodyStrong).foregroundStyle(Palette.ink)
+            Text(verbatim: L10n.tr(title) + ": " + String(count)).font(Typo.small).foregroundStyle(Palette.muted)
+            NavigationLink { SubscriptionView() } label: {
+                Text("Vyzkoušet Pro").font(Typo.bodyStrong).foregroundStyle(Palette.onButton)
+                    .frame(maxWidth: .infinity, minHeight: 50)
+                    .background(Palette.button, in: Capsule())
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .cardSurface(cornerRadius: 22)
+    }
+
+    // MARK: Choices
+
+    private func period(_ title: String, on: Bool, enabled: Bool, action: @escaping () -> Void) -> some View {
         Button { withMotion(.easeOut(duration: 0.2), action) } label: {
             HStack(spacing: 5) {
-                Text(L10n.tr(title))
+                Text(verbatim: title)
                 if !enabled { Image(systemName: "lock").font(.caption2) }
             }
-            .font(Typo.bodyStrong)
+            .scaledFont(15, weight: .semibold, cap: .denseCap)
             .foregroundStyle(on ? Palette.onButton : Palette.ink)
-            .padding(.horizontal, 14).frame(height: 34)
+            .lineLimit(1).minimumScaleFactor(0.7)
+            .frame(maxWidth: .infinity, minHeight: 44)
             .background(on ? Palette.button : .clear, in: Capsule())
-            .overlay { Capsule().stroke(Palette.ink.opacity(on ? 0 : 0.18), lineWidth: 1) }
+            .contentShape(Capsule())
             .opacity(enabled ? 1 : 0.5)
         }
         .buttonStyle(.plain)
         .disabled(!enabled)
         .accessibilityAddTraits(on ? .isSelected : [])
+    }
+
+    private func chip(_ title: String, _ i: Int) -> some View {
+        Button { withMotion(.easeOut(duration: 0.2)) { section = i } } label: {
+            Text(verbatim: L10n.tr(title)).scaledFont(15, weight: .semibold, cap: .denseCap).foregroundStyle(Palette.ink)
+                .lineLimit(1).minimumScaleFactor(0.6).padding(.horizontal, 6)
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .background(Palette.cardLift, in: Capsule())
+                .overlay { if section == i { Capsule().strokeBorder(Palette.ink, lineWidth: 1.5) } }
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(section == i ? .isSelected : [])
+    }
+}
+
+/// A nutrient's row: a food rich in it, the bar and its percent while it is
+/// low, a tick once there is enough.
+struct NutrientLine: View {
+    let item: NutrientItem
+
+    private var known: Bool { item.known != false }
+    private var low: Bool { known && !item.limit && item.share < NutrientsList.enough && (item.target ?? 0) > 0 }
+
+    private var note: String {
+        guard known else { return L10n.tr("Bez hodnoty") }
+        let eaten = NutrientItem.amount(item.eaten ?? 0), unit = " " + item.unit
+        guard let target = item.target.map(NutrientItem.amount) else { return eaten + unit }
+        if low { return L10n.f("%@ z %@", eaten, target + unit) }
+        return L10n.f(item.limit ? "%@, limit %@" : "%@, cíl %@", eaten + unit, target + unit)
+    }
+
+    private var percent: String { Fmt.int(item.share * 100) + Fmt.percentSign }
+
+    var body: some View {
+        HStack(spacing: 10) {
+            if let image = FoodThumb.image(item.picture) {
+                Image(uiImage: image).resizable().scaledToFit().frame(width: 44, height: 44).accessibilityHidden(true)
+            }
+            VStack(alignment: .leading, spacing: 5) {
+                Text(verbatim: item.name).scaledFont(15, weight: .semibold).foregroundStyle(Palette.ink)
+                if low { ProgressLine(fraction: max(item.share, 0.03), color: Palette.amberBar, height: 8) }
+                Text(verbatim: note).scaledFont(14).foregroundStyle(Palette.muted)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Group {
+                if low {
+                    Text(verbatim: percent).font(Typo.number(26)).foregroundStyle(Palette.ink).lineLimit(1).fixedSize()
+                } else if item.over {
+                    Text(verbatim: L10n.tr("Nad limitem")).scaledFont(14, weight: .semibold).foregroundStyle(Palette.rust).lineLimit(1).fixedSize()
+                } else if known {
+                    Image(systemName: "checkmark").scaledFont(15, weight: .medium).foregroundStyle(Palette.green)
+                }
+            }
+            .frame(minWidth: 48, alignment: .trailing)
+            Image(systemName: "chevron.right").scaledFont(13, weight: .semibold, cap: .denseCap).foregroundStyle(Palette.ink)
+        }
+        .padding(.vertical, 13)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel([item.name, note, low ? percent : item.over ? L10n.tr("Nad limitem") : nil].compactMap { $0 }.joined(separator: ", "))
+        .accessibilityAddTraits(.isButton)
     }
 }
 
@@ -265,7 +308,7 @@ struct NutrientDetailView: View {
                 .padding(.bottom, 100)
             }
         }
-        .floatingBack(title: detail?.name, pinTitle: true, coach: CoachEntry(view: "food")) { dismiss() }
+        .floatingBack(title: detail?.name, pinTitle: true, serifTitle: true, coach: CoachEntry(view: "food")) { dismiss() }
         .navBarVisibility(.hidden)
         .task {
             do { detail = try await model.api.nutrientDetail(key: key, date: date) }
@@ -278,7 +321,7 @@ struct NutrientDetailView: View {
     }
 }
 
-/// The Target sheet of one nutrient, from Živiny's gear or the detail's
+/// The Target sheet of one nutrient, from the detail's
 /// Target row. When it closes, an own target (nil: back to Auto) is saved into
 /// the profile's nutrientTargets, then `saved` loads the page again.
 private struct NutrientTargetEditing: ViewModifier {
@@ -332,27 +375,13 @@ struct NutrientDetailContent: View {
     let detail: NutrientDetail
     /// Opens the Target sheet; nil shows no Target row.
     var editTarget: (() -> Void)? = nil
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     private var over: Bool { detail.limit && (detail.eaten ?? 0) > (detail.target ?? .infinity) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .lastTextBaseline, spacing: 12) {
-                Text(NutrientItem.amount(detail.eaten ?? 0)).font(Typo.number(84)).foregroundStyle(Palette.ink).lineLimit(1).minimumScaleFactor(0.5)
-                if let target = detail.target {
-                    Text(L10n.f(detail.limit ? "max %@" : "z %@", NutrientItem.amount(target)) + "\n" + detail.unit)
-                        .font(Typo.small).foregroundStyle(Palette.muted)
-                }
-            }
-            .padding(.top, 26)
-            ProgressLine(fraction: (detail.eaten ?? 0) / max(detail.target ?? 1, 0.001), color: over ? Palette.rust : Palette.green, height: 4)
-                .padding(.top, 8)
-            if let week = detail.weekPercent {
-                // Over the days something was logged on.
-                let text = (detail.weekDays ?? 7) < 7 ? L10n.f("Průměr za %@: %@ %%", L10n.plural("%lld zapsaných dní", detail.weekDays ?? 0), Fmt.int(week))
-                    : L10n.f("Průměr za 7 dní: %@ %%", Fmt.int(week))
-                Text(text).font(Typo.small).foregroundStyle(Palette.muted).padding(.top, 10)
-            }
+            hero.padding(.top, 18)
             if let editTarget, detail.target != nil {
                 Button(action: editTarget) {
                     // A limit (sugars, salt) is never called a target: the opposite of the aim (D-JIDLO-4).
@@ -374,6 +403,39 @@ struct NutrientDetailContent: View {
         }
     }
 
+    /// Today in the dial, the 7-day average beside it.
+    private var hero: some View {
+        let share = (detail.eaten ?? 0) / max(detail.target ?? 1, 0.001)
+        let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 16)) : AnyLayout(HStackLayout(spacing: 20))
+        return layout {
+            ZStack {
+                PlateTicks(share: 1).stroke(Palette.ink.opacity(0.15), style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
+                PlateTicks(share: share).stroke(over ? Palette.amberBar : detail.limit ? Palette.secondary : Palette.Data.good, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
+                Circle().fill(Palette.plate).padding(26)
+                VStack(spacing: 0) {
+                    Text(verbatim: L10n.tr("Dnes")).scaledFont(14, weight: .semibold, cap: .denseCap).foregroundStyle(Palette.muted)
+                    Text(verbatim: NutrientItem.amount(detail.eaten ?? 0) + " " + detail.unit).font(Typo.number(30)).foregroundStyle(Palette.ink)
+                }
+                .lineLimit(1).minimumScaleFactor(0.5)
+                .padding(34)
+            }
+            .frame(width: 178, height: 178)
+            .accessibilityElement(children: .combine)
+            if let week = detail.weekPercent, let target = detail.target {
+                VStack(alignment: .leading, spacing: 4) {
+                    // Over the days something was logged on.
+                    Text(verbatim: (detail.weekDays ?? 7) < 7 ? L10n.f("Průměr za %@", L10n.plural("%lld zapsaných dní", detail.weekDays ?? 0)) : L10n.tr("Průměr za 7 dní"))
+                        .scaledFont(14).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
+                    Text(verbatim: NutrientItem.amount(target * week / 100) + " " + detail.unit).font(Typo.number(36)).foregroundStyle(Palette.ink)
+                        .lineLimit(1).minimumScaleFactor(0.6)
+                    ProgressLine(fraction: week / 100, color: detail.limit ? week > 100 ? Palette.amberBar : Palette.secondary : Palette.Data.good, height: 8)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityElement(children: .combine)
+            }
+        }
+    }
+
     private func list(_ rows: [(String, String)], number: Bool) -> some View {
         VStack(spacing: 0) {
             ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
@@ -386,6 +448,8 @@ struct NutrientDetailContent: View {
                 .padding(.vertical, 13)
             }
         }
+        .padding(.horizontal, 16)
+        .cardSurface(cornerRadius: 22)
     }
 }
 

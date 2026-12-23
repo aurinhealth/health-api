@@ -206,6 +206,7 @@ struct WidgetBoard: View {
     private func remove(_ kind: WidgetKind) {
         guard !kind.fixed else { return }
         if kind == .patterns { UserDefaults.standard.set(true, forKey: WidgetLayoutStore.patternsRemovedKey) }
+        if kind == .weekCalories, panel == .food { UserDefaults.standard.set(true, forKey: WidgetLayoutStore.weekRemovedKey) }
         if kind == .journal { UserDefaults.standard.set(true, forKey: WidgetLayoutStore.journalRemovedKey) }
         withMotion(.spring(response: 0.3, dampingFraction: 0.85)) {
             save(items.filter { $0.kind != kind })
