@@ -566,6 +566,7 @@ struct PanelWidget: View {
         case .sleep, .sleepDebt: return .sleep
         case .bedtime: return .sleepSettings
         case .form: return .form
+        case .thisWeek: return .thisWeek
         case .zones: return .zones
         case .activeCalories: return .activeEnergy
         case .steps: return .steps
@@ -632,7 +633,7 @@ struct PanelWidget: View {
                 FormWidget(form: value, loadNote: FormWidget.loadNote(acwr: t.acwr, monotony: t.monotony), size: item.size)
             }
         case .thisWeek:
-            if let t = data.training { ThisWeekWidget(week: t.thisWeek, loads: t.load.weeks, size: item.size) }
+            if let t = data.training { ThisWeekWidget(training: t, size: item.size) }
         case .sessions:
             if let t = data.training, let sessions = t.sessions {
                 Card {

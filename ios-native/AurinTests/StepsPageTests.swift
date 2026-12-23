@@ -105,19 +105,19 @@ final class StepsPageTests: XCTestCase {
 
     func testPictures() throws {
         for (name, range) in [("day", StepsRange.day), ("week", .week), ("month", .month), ("year", .year)] {
-            try render("steps-\(name)") { page(range) }
+            try OpenedPictures.render("steps-\(name)") { page(range) }
         }
         let goal = AppModel(demo: true)
         var reached = DemoData.today
         reached.steps = steps(12_400, hourly: DemoData.today.steps.hourly)
         goal.today = reached
-        try render("steps-day-goal") { page(.day, model: goal) }
-        try render("steps-day-ax5", typeSize: .accessibility5) { page(.day) }
-        try render("steps-week-ax5", typeSize: .accessibility5) { page(.week) }
-        try render("steps-page", height: 874) { NavigationStack { StepsPage() }.environment(AppModel(demo: true)) }
+        try OpenedPictures.render("steps-day-goal") { page(.day, model: goal) }
+        try OpenedPictures.render("steps-day-ax5", typeSize: .accessibility5) { page(.day) }
+        try OpenedPictures.render("steps-week-ax5", typeSize: .accessibility5) { page(.week) }
+        try OpenedPictures.render("steps-page", height: 874) { NavigationStack { StepsPage() }.environment(AppModel(demo: true)) }
         for code in ["de", "fr", "es", "cs"] {
             L10n.setLanguage(code)
-            try render("steps-day-\(code)") { page(.day) }
+            try OpenedPictures.render("steps-day-\(code)") { page(.day) }
         }
     }
 
@@ -130,42 +130,5 @@ final class StepsPageTests: XCTestCase {
         .background(alignment: .top) { OpenedLight(tint: .steps) }
         .background(Palette.background)
         .environment(model)
-    }
-
-    private func render(_ name: String, height: CGFloat? = nil, typeSize: DynamicTypeSize = .large, @ViewBuilder _ content: () -> some View) throws {
-        let path = ProcessInfo.processInfo.environment["SNAPSHOT_DIR"]
-        let folder = path.map { URL(fileURLWithPath: $0) } ?? FileManager.default.temporaryDirectory.appending(path: "snapshots")
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let scene = try XCTUnwrap(ProStore.anchorScene())
-        let width: CGFloat = 402
-        for (suffix, style) in [("light", UIUserInterfaceStyle.light), ("dark", .dark)] {
-            let view = content()
-                .frame(width: width)
-                .environment(\.openedPageMoves, false)
-                .environment(\.locale, L10n.locale)
-                .dynamicTypeSize(typeSize)
-            let controller = UIHostingController(rootView: view)
-            if height == nil { controller.safeAreaRegions = [] }
-            controller.overrideUserInterfaceStyle = style
-            controller.view.frame = CGRect(x: 0, y: 0, width: width, height: 2000)
-            controller.view.layoutIfNeeded()
-            let fitted = height ?? controller.sizeThatFits(in: CGSize(width: width, height: .greatestFiniteMagnitude)).height
-            let size = CGSize(width: width, height: min(ceil(fitted), 4000))
-            let window = UIWindow(windowScene: scene)
-            window.frame = CGRect(origin: .zero, size: size)
-            window.rootViewController = controller
-            window.isHidden = false
-            controller.view.layoutIfNeeded()
-            RunLoop.main.run(until: Date().addingTimeInterval(0.4))
-            controller.view.layoutIfNeeded()
-            let format = UIGraphicsImageRendererFormat()
-            format.scale = 2
-            let image = UIGraphicsImageRenderer(size: size, format: format).image { _ in
-                _ = controller.view.drawHierarchy(in: CGRect(origin: .zero, size: size), afterScreenUpdates: true)
-            }
-            window.isHidden = true
-            window.rootViewController = nil
-            try XCTUnwrap(image.pngData(), name).write(to: folder.appending(path: "\(name)-\(suffix).png"))
-        }
     }
 }

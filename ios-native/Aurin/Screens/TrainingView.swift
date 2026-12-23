@@ -1056,41 +1056,6 @@ struct VO2maxLine: View {
     }
 }
 
-struct ThisWeekWidget: View {
-    let week: TrainingSnapshot.ThisWeek
-    let loads: [TrainingSnapshot.WeekLoad]
-    var size: WidgetSize = .medium
-
-    var body: some View {
-        Card {
-            WidgetHeader(title: "Tento týden", color: Palette.ink, trailing: size != .small && week.plannedLoad > 0 ? L10n.f("%@ z %@ TSS", Fmt.int(week.doneLoad), Fmt.int(week.plannedLoad)) : nil)
-            SizedWidgetBody(size: size, mediumChart: 52) {
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text("\(week.done)").font(Typo.number(34)).foregroundStyle(Palette.ink)
-                    Text(L10n.f("z %@", String(week.planned))).font(Typo.number(17)).foregroundStyle(Palette.faint)
-                }
-                Text(L10n.plural("tréninků hotovo", week.planned))
-                    .font(Typo.caption).foregroundStyle(Palette.amber).lineLimit(1)
-            } chart: { height in
-                // Weekly load comes from Intervals.icu: without it eight empty weeks say nothing (audit 14.8).
-                if loads.count > 1 && values.contains(where: { $0 > 0 }) {
-                    BarChart(values: values,
-                             styles: loads.indices.map { i in
-                                 i == loads.count - 1 ? BarStyle(fill: Palette.amberBar, dashed: (loads[i].planned ?? 0) > loads[i].load, done: loads[i].load) : BarStyle(fill: Palette.sand)
-                             },
-                             hi: max(values.max() ?? 1, 1),
-                             labels: loads.map { String($0.week) },
-                             highlighted: loads.count - 1,
-                             height: height,
-                             caption: L10n.tr("TSS za týden"))
-                }
-            }
-        }
-    }
-
-    private var values: [Double] { loads.map { max($0.load, $0.planned ?? 0) } }
-}
-
 struct ActiveCaloriesWidget: View {
     let active: TrainingSnapshot.ActiveCalories
     var size: WidgetSize = .medium

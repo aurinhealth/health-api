@@ -53,6 +53,8 @@ enum AppRoute: Hashable {
     case liveGym(String, Bool)
     /// The coach's sessions for the rest of the week, the review of today, the records.
     case weekPlan
+    /// Training › This week: its workouts by day (ThisWeek.swift).
+    case thisWeek
     case dayReview
     case insights
     /// Trénink → Svaly: how tired each muscle is (MuscleViews.swift).
@@ -241,6 +243,7 @@ struct RouteScreen: View {
         case .levels: LevelsView()
         case .liveGym(let date, let repeatLast): LiveGymView(date: date, repeatLast: repeatLast)
         case .weekPlan: WeekPlanView()
+        case .thisWeek: ThisWeekPage()
         case .dayReview: DayReviewView()
         case .insights: InsightsView()
         case .muscles: MusclesView()

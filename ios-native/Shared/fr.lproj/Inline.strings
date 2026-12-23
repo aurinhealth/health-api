@@ -219,3 +219,9 @@
 "of %@ months" = "sur %@ mois";
 "of 1 day" = "sur 1 jour";
 "of 1 month" = "sur 1 mois";
+"%@ completed" = "%@ effectuées";
+"%@ planned" = "%@ au programme";
+"No workouts yet" = "Pas encore de séance";
+"Still planned: %@." = "Encore au programme : %@.";
+"planned" = "au programme";
+"Last week" = "Semaine dernière";

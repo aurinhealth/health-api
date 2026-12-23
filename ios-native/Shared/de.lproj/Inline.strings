@@ -219,3 +219,9 @@
 "of %@ months" = "von %@ Monaten";
 "of 1 day" = "von 1 Tag";
 "of 1 month" = "von 1 Monat";
+"%@ completed" = "%@ geschafft";
+"%@ planned" = "%@ geplant";
+"No workouts yet" = "Noch kein Training";
+"Still planned: %@." = "Noch geplant: %@.";
+"planned" = "geplant";
+"Last week" = "Letzte Woche";
