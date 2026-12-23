@@ -7,6 +7,9 @@ import { aiAllowance, assertAiAllowance, ensureAiUsage } from "../src/ai-usage.j
 import { coachAllowance } from "../src/coach-allowance.js";
 import { ensureStoreColumns } from "../src/app-store.js";
 import { localToday } from "../src/user-time.js";
+import { batchingD1 } from "../src/d1-batch.js";
+import { ensureCoachPacks } from "../src/coach-packs.js";
+import { timed } from "../src/request-timing.js";
 
 const LIMITS = { AI_MONTHLY_LIMIT_USD: "6", AI_DAILY_LIMIT_USD: "1", COACH_WEEKLY_MESSAGES: "30", AI_UNPAID_LIMIT_SHARE: "0.5" };
 const future = new Date(Date.now() + 30 * 86400000).toISOString();
@@ -74,4 +77,17 @@ test("coach message packs are not offered in the free week: the chat locks when 
   assert.equal(await inFreeWeek(await account({ plan: "ai" })), false);
   assert.equal(await inFreeWeek(await account()), false);
   assert.equal(await inFreeWeek(await account({ plan: "ai", trial: 1, USER_IS_OWNER: true })), true, "the owner too");
+});
+
+test("the profile's AI allowance of an account without a purchase takes two trips to the central database", async () => {
+  const raw = createD1();
+  await ensureStoreColumns(raw);
+  await ensureAiUsage(raw);
+  await ensureCoachPacks(raw);
+  raw.sqlite.exec("CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY, email TEXT, created_at TEXT); INSERT OR REPLACE INTO users(id, email, created_at) VALUES (7, 'a@example.com', '2026-01-01 00:00:00')");
+  const db = batchingD1(raw);
+  const opened = () => timed(async store => { await aiAllowance({ ...LIMITS, DB: scopedDb(db, 7), RAW_DB: db, USER_ID: 7 }); return store; });
+  await opened(); // the first one of a Worker copy also checks the tables
+  const work = await opened();
+  assert.ok(work.trips <= 2, `trips: ${work.trips}`);
 });
