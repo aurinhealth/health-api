@@ -76,25 +76,27 @@ function measure() {
 }
 let count = still ? 78 : 0, mouse = [0,0]
 const stacked = matchMedia('(max-aspect-ratio:1/1)'), tall = () => stacked.matches
-/* The dial carries its number to the middle and opens like a lens: the phone stands behind it and lights up inside the
-   growing circle. Then the circle settles behind the phone and the cards light up. The phone never moves, and nothing
+// The hours stand beside the phone only where there is room, otherwise under it.
+const narrow = matchMedia('(max-aspect-ratio:157/100)'), under = () => narrow.matches
+const ring = () => under() ? Math.min(W*.4,H*.26) : H*.375
+/* The dial carries its number to the middle and opens like a lens: the phone fades in once the circle
+   is wide enough. Then the circle settles behind the phone and the cards light up. The phone never moves, and nothing
    enters or leaves its screen (Apple). With reduced motion the dial stays and the phone only fades in.
    `p` is the place in the film. */
 let film = 0
 function drawHero() {
   const p = film, size = dial.offsetWidth, m = tall()
-  const settled = (m ? W*.4 : H*.375)/(size*.3512), go = still ? 0 : ease(p/.17), open = still ? 0 : ease((p-.16)/.22), rest = ease((p-.37)/.15)
+  const settled = ring()/(size*.3512), go = still ? 0 : ease(p/.17), open = still ? 0 : ease((p-.16)/.22), rest = ease((p-.37)/.15)
   const inner = size*.3512, corner = Math.hypot(phone.offsetWidth,phone.offsetHeight)/2+4
   const from = m?.95:1, end = m?1.7:1.75, k = mix(mix(from,Math.max(end,corner/inner),open),still?from:settled,rest)
-  const cx = mix(m?W/2:W/2+U*22,W/2,go), cy = mix(m?H*.75:H*.5,H*(m?.38:.5),go)
+  const cx = mix(m?W/2:W/2+U*22,W/2,go), cy = mix(m?H*.75:H*.5,H*(under()?.37:.5),go)
   dial.style.transform = `translate(${cx-size/2+mouse[0]*(1-go)*U*.6}px,${cy-size/2+mouse[1]*(1-go)*U*.6}px) scale(${k})`
   dial.style.opacity = 1-ease(still ? (p-.1)/.3 : (p-.48)/.1)
   reading.style.opacity = 1-ease(still ? p/.12 : open/.16); $('.reading em').style.opacity = $('.reading small').style.opacity = clamp((count-60)/18)
   intro.style.opacity = 1-ease(p/.11); intro.style.visibility = p>.12 ? 'hidden' : ''
   aura.style.opacity = ease((p-.1)/.3)*(1-.8*ease((p-.44)/.2))
   hor.style.transform = `translateY(${go*30}svh) rotate(${11-go*8}deg)`
-  phone.style.opacity = still ? ease((p-.14)/.18) : ease((open-.15)/.25)
-  phone.style.clipPath = still || open>=1 ? '' : `circle(${inner*k}px at 50% 50%)`
+  phone.style.opacity = still ? ease((p-.14)/.18) : ease((open-.5)/.35)
   lit = ease((p-.44)/.2)
 }
 
@@ -175,9 +177,11 @@ function enact(n,t) {
   else touch.style.opacity = 0
   return out
 }
+// its pictures are ready before an hour comes
+const soon = n => DAY[n].play.forEach(([,v]) => views[v].el.querySelectorAll('img').forEach(i => i.decode().catch(() => {})))
 // one hour passes softly into the next
 function run(n,t,at) {
-  if(scene!==n) { past = scene===null || still ? null : [scene,at]; scene = n; since = t }
+  if(scene!==n) { past = scene===null || still ? null : [scene,at]; scene = n; since = t; soon(n); soon((n+1)%DAY.length) }
   const k = past ? ease((t-since)/.38) : 1, under = past && k<1 ? enact(past[0],past[1]+t-since) : [], over = enact(n,still ? DAY[n].hold : t-since)
   if(k>=1) past = null
   for(const v in views) { const a = over.indexOf(v), b = under.indexOf(v), e = views[v].el; e.style.visibility = a<0 && b<0 ? 'hidden' : 'visible'; e.style.zIndex = a<0 ? 1+b : 5+a; e.style.opacity = a<0 ? 1 : k }
@@ -194,13 +198,13 @@ const turnOf = h => (h/24)*Math.PI*2+Math.PI/2
 let lit = 0, first = null
 function drawDay(t) {
   if(!touch) return
-  halt.style.opacity = still ? 0 : lit; halt.style.visibility = still || lit<=0 ? 'hidden' : 'visible'
+  $('.note').style.opacity = lit; halt.style.opacity = still ? 0 : lit; halt.style.visibility = still || lit<=0 ? 'hidden' : 'visible'
   if(lit<=0) { first = null; scene = null; run(0,t,0); clock.style.opacity = glow.style.opacity = 0; signs.forEach(s => { s.style.visibility = 'hidden' }); return }
   if(first===null) { first = t; scene = null }
-  const m = tall(), n = HOURS.length, one = ENDS.at(-1), time = t-first, lap = Math.floor(time/one), i = ENDS.findIndex(e => e>time%one), HOLD = DAY[i].hold, at = time%one-(ENDS[i-1]||0)
+  const m = under(), n = HOURS.length, one = ENDS.at(-1), time = t-first, lap = Math.floor(time/one), i = ENDS.findIndex(e => e>time%one), HOLD = DAY[i].hold, at = time%one-(ENDS[i-1]||0)
   const from = HOURS[i], to = HOURS[(i+1)%n]+(i===n-1 ? 24 : 0), go = ease((at-HOLD)/WALK), hour = mix(from,to,go), h = hour%24
   run(go>.5 ? (i+1)%n : i,t,at)
-  const cx = W/2, cy = H*(m?.37:.5), inner = m ? W*.4 : H*.375, size = m ? W*.085 : H*.09, c = sky(h), a = turnOf(h)
+  const cx = W/2, cy = H*(m?.37:.5), inner = ring(), size = m ? inner*.21 : H*.09, c = sky(h), a = turnOf(h)
   glow.style.opacity = lit*.95; glow.style.setProperty('--c',`rgb(${c})`)
   glow.style.transform = `translate(${cx+Math.cos(a)*inner*.8-glow.offsetWidth/2}px,${cy+Math.sin(a)*inner*.8-glow.offsetHeight/2}px)`
   clock.style.opacity = lit
@@ -220,7 +224,7 @@ function drawDay(t) {
   g.fillStyle = halo; g.beginPath(); g.arc(lx,ly,s*5,0,7); g.fill(); g.fillStyle = '#fffdf2'; g.beginPath(); g.arc(lx,ly,s,0,7); g.fill()
   // each hour is written where it lies on the dial
   signs.forEach((e,k) => {
-    const o = lit*(k===i ? (1-ease((at-HOLD)/.4))*(lap || i ? 1 : ease(at/.5)) : k===(i+1)%n ? ease((at-HOLD-.65)/.6) : 0)
+    const o = lit*(k===i ? (1-ease((at-HOLD)/.4)) : k===(i+1)%n ? ease((at-HOLD-.65)/.6) : 0)
     e.style.opacity = o; e.style.visibility = o ? 'visible' : 'hidden'
     if(!o) return
     const r = turnOf(HOURS[k]), left = Math.cos(r)<0, out2 = inner+size*1.65, y = [-.03,-.26,-.36,-.02,.3][k]*H, close = Math.max(0,Math.abs(y)-e.offsetHeight/2), reach = Math.max(inner*.62,Math.sqrt(Math.max(0,out2*out2-close*close)))+U*1.6
@@ -230,12 +234,13 @@ function drawDay(t) {
   })
 }
 // The screens wait for the page itself; until they come, the phone shows the plain Today.
-const ready = () => { build(); all('#today .reel img').forEach(i => i.decode().catch(() => {})); scroll() }
+const ready = () => { build(); scroll() }
 if(document.readyState==='complete') setTimeout(ready); else addEventListener('load',ready)
 // The day can be stopped. With reduced motion nothing plays: scrolling turns the hours one by one.
-const halt = $('.halt'); let halted = false, dayTime = 0, ticked = 0
+const halt = $('.halt'); let halted = false, dayTime = 0, ticked = 0, drawn = ''
 halt.onclick = () => { halted = !halted; halt.ariaPressed = halted; halt.classList.toggle('off',halted) }
-if(!still) always.push(t => { const dt = Math.min(.1,t-ticked); ticked = t; if(!halted) dayTime += dt; if(scrollY<top0.today[1]+H) drawDay(dayTime) })
+if(!still) always.push(t => { const dt = Math.min(.1,t-ticked); ticked = t; if(!halted) dayTime += dt
+  const now = [halted,film,W,H].join(); if(scrollY<top0.today[1]+H && !(halted && now===drawn)) { drawn = now; drawDay(dayTime) } })
 
 
 // The first turn of the wheel starts the film and it plays by itself, in the same tempo for everyone. Back at the top it runs back.

@@ -73,6 +73,7 @@ ${head}
 ${phone('', image('today', t.phones.today, 'fetchpriority="high"'))}
 ${t.hours.map(([, time, half, title, text]) => `<div class="hour"><b>${time}<small>${half}</small></b><h2>${title}</h2><p>${text}</p></div>`).join('\n')}
 <button type="button" class="halt" aria-pressed="false" aria-label="${t.halt}"></button>
+<p class="note"><span>${t.note} ${t.coach.pro}</span></p>
 </div></section>
 
 <section id="week"><div class="head">${head2(t.week)}</div>

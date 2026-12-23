@@ -10,7 +10,7 @@ export const homeCopy = {
     qr: 'QR code for Aurin on the App Store',
     readiness: ['Readiness', '78', 'Good.', 'In your usual range'],
     // The opening's day around the dial: hour, how it is written, title, sentence.
-    halt: 'Pause the day',
+    halt: 'Pause the day', note: 'Sample day, sequences shortened.',
     hours: [[7.03, '7:02', 'AM', 'Good morning.', 'Your night, read. Readiness 78.'],
       [7.5, '7:30', 'AM', 'Out for a run.', 'It’s in your week plan right away.'],
       [12.5, '12:30', 'PM', 'Lunch is logged.', 'Ask the coach what’s for dinner.'],
@@ -58,7 +58,7 @@ export const homeCopy = {
     lead: 'Jeden týden pro kolo, běh, plavání i&nbsp;posilovnu, naplánovaný podle toho, jak regeneruješ.',
     qr: 'QR kód pro Aurin v App Storu',
     readiness: ['Připravenost', '78', 'Dobrá.', 'V obvyklém rozmezí'],
-    halt: 'Zastavit den',
+    halt: 'Zastavit den', note: 'Ukázkový den, záběry jsou zkrácené.',
     hours: [[7.03, '7:02', '', 'Dobré ráno.', 'Noc je přečtená. Připravenost 78.'],
       [7.5, '7:30', '', 'Ven na běh.', 'Hned ho máš v&nbsp;plánu týdne.'],
       [12.5, '12:30', '', 'Oběd je zapsaný.', 'Zeptej se kouče na večeři.'],
