@@ -149,17 +149,17 @@ const FINISH_LYING = { id: 'breathing_90_90', video: 'YoTu_XJLSgM', muscles: ['c
   stepsEn: ['Lie on your back with your feet on a wall or a bench, hips and knees at right angles.', 'Breathe in slowly through your nose into your belly and sides.', 'Breathe out long through your mouth and let your ribs sink. Repeat at an easy pace.'] };
 // Moves contraindicated for specific remembered pain areas (pain-words.js ids).
 const PAIN_AVOID_MOVES = {
-  knee: new Set(['adductor_side', 'knee_chest', 'soleus', 'scapular_knees', 'thread_needle', 'mini_steps', 'active_hamstring', 'march_in_place', 'ankle_rocks', 'quad_side', 'quad', 'child', 'squat', 'squat_to_stand', 'goblet_prying', 'worlds_greatest', 'spiderman', 'step_down_balance', 'hip_flexor_rock', 'hip_flexor', 'frog_rock_back']),
+  knee: new Set(['reverse_lunge', 'easy_walk', 'adductor_side', 'knee_chest', 'soleus', 'scapular_knees', 'thread_needle', 'mini_steps', 'active_hamstring', 'march_in_place', 'ankle_rocks', 'quad_side', 'quad', 'child', 'squat', 'squat_to_stand', 'goblet_prying', 'worlds_greatest', 'spiderman', 'step_down_balance', 'hip_flexor_rock', 'hip_flexor', 'frog_rock_back']),
   back: new Set(['lat_side', 'upper_back_reach', 'knee_chest', 'wall_angels', 'prone_w_y', 'thread_needle', 'hip_fallout', 'pelvic_tilt', 'sweep', 'abs_stretch', 'hamstring', 'jefferson_curl', 'band_good_morning', 'inchworm', 'hip_hinge_drill', 'goblet_prying']),
   arm: new Set(['triceps_cross', 'wrist_extensor', 'wrist_flexor', 'biceps_wall', 'doorway_chest', 'upper_back_reach', 'scapular_knees', 'thread_needle', 'forearm_turns', 'elbow_circles', 'wall_slides', 'wrist_circles', 'dead_hang', 'inchworm', 'scapular_pullup', 'dumbbell_halo', 'biceps', 'triceps']),
   neck: new Set(['upper_back_reach', 'wall_angels', 'prone_w_y', 'thread_needle', 'elbow_circles', 'shoulder_rolls', 'neck', 'foam_roller_thoracic']),
-  ankle: new Set(['soleus', 'mini_steps', 'march_in_place', 'ankle_rocks', 'ankle_circles', 'band_ankle', 'calf', 'step_down_balance', 'single_leg_balance', 'single_leg_reach']),
+  ankle: new Set(['reverse_lunge', 'easy_walk', 'soleus', 'mini_steps', 'march_in_place', 'ankle_rocks', 'ankle_circles', 'band_ankle', 'calf', 'step_down_balance', 'single_leg_balance', 'single_leg_reach']),
   hamstring: new Set(['hamstring_supine', 'active_hamstring', 'sweep', 'hamstring', 'jefferson_curl', 'inchworm', 'leg_swings', 'band_good_morning', 'hip_hinge_drill']),
-  thigh: new Set(['adductor_side', 'hip_standing', 'quad_side', 'quad', 'squat', 'squat_to_stand', 'goblet_prying', 'step_down_balance', 'hip_flexor', 'hip_flexor_rock']),
-  glute: new Set(['knee_chest', 'figure_four', 'bridge', 'hip_switch_90_90', 'goblet_prying']),
+  thigh: new Set(['reverse_lunge', 'adductor_side', 'hip_standing', 'quad_side', 'quad', 'squat', 'squat_to_stand', 'goblet_prying', 'step_down_balance', 'hip_flexor', 'hip_flexor_rock']),
+  glute: new Set(['reverse_lunge', 'knee_chest', 'figure_four', 'bridge', 'hip_switch_90_90', 'goblet_prying']),
   ribs: new Set(['doorway_chest', 'lat_side', 'thread_needle', 'open_book', 'quadruped_rotation', 'worlds_greatest', 'foam_roller_thoracic', 'abs_stretch']),
   shoulder: new Set(['triceps_cross', 'biceps_wall', 'doorway_chest', 'lat_side', 'upper_back_reach', 'wall_angels', 'prone_w_y', 'scapular_knees', 'thread_needle', 'elbow_circles', 'shoulder_rolls', 'wall_slides', 'cross_body', 'arm_circles', 'chest', 'wall_shoulder_opener', 'dead_hang', 'lat', 'triceps', 'biceps', 'dumbbell_halo', 'band_dislocates', 'stick_pass_through', 'chest_openers', 'band_overhead_pull_apart', 'scapular_pullup', 'inchworm']),
-  hip: new Set(['adductor_side', 'hip_standing', 'knee_chest', 'hamstring_supine', 'mini_steps', 'hip_fallout', 'pelvic_tilt', 'march_in_place', 'hip_switch_90_90', 'frog_rock_back', 'butterfly', 'adductor_stretch', 'worlds_greatest', 'spiderman'])
+  hip: new Set(['reverse_lunge', 'easy_walk', 'adductor_side', 'hip_standing', 'knee_chest', 'hamstring_supine', 'mini_steps', 'hip_fallout', 'pelvic_tilt', 'march_in_place', 'hip_switch_90_90', 'frog_rock_back', 'butterfly', 'adductor_stretch', 'worlds_greatest', 'spiderman'])
 };
 const painSafe = (catalog, pain) => {
   const list = Array.isArray(pain) ? pain.filter(p => PAIN_AVOID_MOVES[p]) : [];
@@ -393,7 +393,16 @@ const WARMUPS = [
   { id: 'wall_angels', video: 'W0u97a30zwc', muscles: ['shoulders', 'back', 'chest'], seconds: 25, sides: false,
     cs: "Anděl u zdi", en: "Wall angels",
     stepsCs: ["Opři se zády o zeď a zvedni pokrčené paže do stran.", "Posouvej paže nahoru a dolů, aniž by ses prohnul v bedrech."],
-    stepsEn: ["Stand with your back against a wall, elbows bent out to the sides.", "Slide your arms up and down without arching your lower back."] }
+    stepsEn: ["Stand with your back against a wall, elbows bent out to the sides.", "Slide your arms up and down without arching your lower back."] },
+  { id: 'reverse_lunge', photo: 'Dumbbell_Rear_Lunge', muscles: ['quads', 'glutes'], seconds: 45, sides: true,
+    cs: 'Výpady vzad', en: 'Reverse lunges',
+    stepsCs: ['Stůj rovně, bez činek, i když je fotky ukazují.', 'Pojmenovaná noha zůstává vpředu. Druhou jdi dlouhým krokem dozadu a zadní koleno spusť těsně nad zem.', 'Přední patou se odtlač zpátky do stoje, asi 8× na každou stranu.'],
+    stepsEn: ['Stand tall, without the dumbbells the photos show.', 'The named foot stays in front. Take a long step back with the other and lower that knee to just above the floor.', 'Push through the front heel to stand up again, about 8 times on each side.'] },
+  // Works no muscle of the session, so it is never picked by itself: for an own warm-up.
+  { id: 'easy_walk', photo: 'Walking_Treadmill', muscles: [], seconds: 180, sides: false,
+    cs: 'Volná chůze', en: 'Easy walk',
+    stepsCs: ['Jdi volným tempem, na pásu nebo po fitku.', 'Paže nech přirozeně kývat a poslední minutu trochu přidej.'],
+    stepsEn: ['Walk at an easy pace, on a treadmill or around the gym.', 'Let your arms swing naturally and speed up a little in the last minute.'] }
 ];
 // Moving into the next move, and between the sides.
 const TRANSITION_SECONDS = 5;
