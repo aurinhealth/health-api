@@ -46,12 +46,14 @@ struct DetailScreen<Content: View>: View {
     var showsCoach = true
     /// The page's "i" or "…", in the coach's capsule.
     var info: ChromeAction? = nil
+    /// The training mode's paper behind the page (approved screen training-overview).
+    var training = false
     @ViewBuilder var content: Content
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         ZStack {
-            ScreenBackground(glow: tabGlow ?? glow)
+            if training { TrainingBackground() } else { ScreenBackground(glow: tabGlow ?? glow) }
             PageScroll {
                 VStack(alignment: .leading, spacing: 0) {
                     BackSlot { dismiss() }

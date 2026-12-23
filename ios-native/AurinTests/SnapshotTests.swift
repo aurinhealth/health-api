@@ -839,6 +839,21 @@ final class SnapshotTests: XCTestCase {
         try render("gym-planned", glow: Palette.Glow.training, height: 2200, window: true) {
             NavigationStack { GymSessionView(date: AppModel.localDate(Date()), preview: plan, muscles: worked) }.environment(AppModel(demo: true))
         }
+        // The approved overview at a phone's height, and an exercise's sets opened from it.
+        try render("training-overview", glow: Palette.Glow.training, height: 844, window: true) {
+            NavigationStack { GymSessionView(date: AppModel.localDate(Date()), preview: plan, muscles: worked) }.environment(AppModel(demo: true))
+        }
+        try render("training-overview-sets", height: 844, window: true) {
+            GymOverviewSets(exercise: plan.exercises[0], last: nil, onTechnique: {}, onReplace: {}, onPlan: { _, _, _ in })
+        }
+        try render("training-edit", height: 844, window: true) {
+            EditExercisesSheet(day: plan, catalog: worked.map { GymCatalogExercise(name: $0.key, muscle: nil, sets: nil, reps: nil, note: nil, station: nil, stations: nil, muscles: $0.value) },
+                               load: ["chest": 1, "lats": 0.8, "quads": 1, "side_delts": 0.5],
+                               before: .init(date: AppModel.localDate(Date()), minutes: 75, other: 13), save: { _, _ in })
+        }
+        try render("training-shorten", height: 844, window: true) {
+            ShortenWorkoutSheet(day: plan, minutes: 75, other: 13, muscles: worked) { _ in }
+        }
         // The builder's proposal in the planned detail's look: hero "Not saved yet", chips,
         // the coach's reasons, the same exercise cards, What you'll work, pinned Save to plan.
         let proposal = GymProposal(draftId: 1, planName: plan.planName ?? "Upper body",
