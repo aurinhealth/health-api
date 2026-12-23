@@ -7,7 +7,7 @@ import { workoutNameEn } from "./workout-i18n.js";
 import { testFor } from "./threshold-check.js";
 import { isHardKind } from "./session-intensity.js";
 import { rideLimit } from "./week-planner.js";
-import { RACE_PACE, rideRace, RIDE_RACES, durationShare } from "./race-estimate.js";
+import { RACE_PACE, rideRace, RIDE_RACES, durationShare, runRaceSeconds } from "./race-estimate.js";
 // Multi-week training plans: the plan sets the week, the data sets the day.
 // A plan is a list of weeks; each week has a phase, a load factor against the
 // athlete's maintenance load (CTL × 7), its key sessions (a workout family of
@@ -1603,11 +1603,19 @@ export function planChoice(plan, proposal, choice, { today, date = null } = {}) 
     // Another distance: the goal time was for the old one.
     // A half marathon is trained by its own plan, not by the marathon's long runs.
     const swap = plan.sport === "run" && !getTemplate(plan.templateId).race.options && SHORTER_PLAN[proposal.to];
-    Object.assign(out, { ...(swap ? { templateId: swap, startDate: shorterStart(plan, proposal.to), firstDay: null, pulled: null, stepUp: null } : {}), raceKm: proposal.to, target: null, raceAsked: { km: proposal.to, at: proposal.weekStart, once: true } });
+    Object.assign(out, { ...(swap ? { templateId: swap, startDate: shorterStart(plan, proposal.to), firstDay: null, pulled: null, stepUp: null } : {}),
+      ...restart(plan, proposal.to), raceKm: proposal.to, target: null, raceAsked: { km: proposal.to, at: proposal.weekStart, once: true } });
   } else if (proposal.type === "back" && choice === "ok") {
     out.stepUp = null;
   }
   return out;
+}
+// Another distance starts its comparisons again: the estimate now from the week's threshold pace, no
+// totals of the plan it replaces.
+function restart(plan, km) {
+  if (!plan.start && !plan.estimates) return {};
+  const { estimate: _estimate, sessions: _sessions, minutes: _minutes, ...start } = plan.start || {}, now = plan.sport === "run" ? runRaceSeconds(km, plan.threshold?.now) : null;
+  return { start: { ...start, ...(now ? { estimate: now } : {}) }, estimates: null };
 }
 export function planUndo(plan) {
   if (!plan?.undo) return plan;

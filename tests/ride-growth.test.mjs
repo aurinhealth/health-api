@@ -4,6 +4,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { capRideLength, rideLimit, weeklyRideCap } from "../src/week-planner.js";
 import { planChoice, planTrend, planUndo, planWeek, proposalView, raceProposal } from "../src/training-plans.js";
+import { runRaceSeconds } from "../src/race-estimate.js";
+import { sportReturns } from "../src/coach-pick.js";
 import { longestFree, ownLength } from "../src/training-availability.js";
 import { buildCyclingCoachV2 } from "../src/cycling-coach-v2.js";
 
@@ -116,7 +118,7 @@ test("with nothing shorter it only says so, once", () => {
 });
 
 test("a marathon out of reach becomes the half marathon's own plan, and Undo brings the marathon back", () => {
-  const start = "2026-11-02", race = shift(start, 14 * 7 + 6), marathon = { templateId: "run-marathon", sport: "run", startDate: start, raceDate: race, raceKm: 42.2 };
+  const start = "2026-11-02", race = shift(start, 14 * 7 + 6), marathon = { templateId: "run-marathon", sport: "run", startDate: start, raceDate: race, raceKm: 42.2, start: { ftp: 200, ctl: 40, estimate: 15303, sessions: 60, minutes: 4000 }, estimates: { [start]: 15303 } };
   const unfit = { longest: 40, freeMinutes: 120, thresholdPace: 330 };
   assert.equal(raceProposal(marathon, start, unfit), null, "the half's 12 weeks do not start yet");
   const from = shift(start, 21), asked = planTrend(marathon, from, unfit);
@@ -124,6 +126,16 @@ test("a marathon out of reach becomes the half marathon's own plan, and Undo bri
   const half = planChoice(asked, asked.proposal, "ok", { today: from });
   assert.deepEqual([half.templateId, half.raceKm, half.raceDate, planWeek(half, from).week], ["run-half", 21.1, race, 1]);
   assert.ok(planWeek(half, race).spec.race, "race day stays in the race week");
+  assert.deepEqual(half.start, { ftp: 200, ctl: 40, estimate: runRaceSeconds(21.1, 330) }, "the half compares with its own estimate");
+  assert.equal(half.estimates, null);
+  assert.equal(planUndo(half).start.estimate, 15303);
   const back = planUndo(half);
   assert.deepEqual([back.templateId, back.startDate, back.raceKm], ["run-marathon", start, 42.2]);
+});
+
+test("the day reads rides as the week does: moving time, also without an end, one record of a session", async () => {
+  const row = (d, payload, end = null) => ({ start_time: d + "T09:00:00", end_time: end, source_family: "intervals", payload_json: JSON.stringify({ type: "Ride", start_date_local: d + "T09:00:00", ...payload }) });
+  const rows = [row("2026-10-20", { moving_time: 5400 }), row("2026-10-25", { moving_time: 9000, elapsed_time: 14400 }, "2026-10-25T13:00:00"), row("2026-10-25", { moving_time: 8900 })];
+  const db = { prepare: () => ({ bind: () => ({ all: async () => ({ results: rows }), first: async () => null }) }) };
+  assert.deepEqual((await sportReturns(db, 1, "2026-11-07")).rides, [{ day: "2026-10-20", minutes: 90 }, { day: "2026-10-25", minutes: 150 }]);
 });
