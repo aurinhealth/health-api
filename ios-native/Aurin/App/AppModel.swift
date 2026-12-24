@@ -211,6 +211,8 @@ final class AppModel {
     /// Režim tréninku hidden with its arrow: the workout goes on and a bar
     /// over the tab bar leads back (MinimizedGymBar).
     var minimizedGym: MinimizedGym?
+    /// Sets ticked on the lock screen being saved after a launch (takeLockTicks).
+    @ObservationIgnored var lockTicks: Task<Void, Never>?
     /// The writes waiting to go out (WriteQueue.swift); the screens show them meanwhile.
     @ObservationIgnored let writes: WriteQueue
     var outbox: [OutboxItem] { writes.items }

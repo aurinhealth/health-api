@@ -106,10 +106,10 @@ struct EditExercisesSheet: View {
         }
         .sheet(isPresented: $sections) {
             if let before {
-                SheetFrame(title: L10n.pick("Části tréninku", "Workout sections")) {
+                SheetFrame(title: L10n.pick("Části tréninku", "Workout sections"), bold: true) {
                     GymPartsCard(day: day, date: before.date, total: before.minutes, editing: true)
                 }
-                .glassSheetBackground()
+                .trainingSheetBackground()
             }
         }
         // Changed by hand after the shortening: its undo would take that back too.
@@ -235,13 +235,20 @@ struct EditExercisesSheet: View {
 
     // MARK: Rows
 
+    /// A row's place in its superset: the first, the last or between.
+    private struct Pair { let head: Bool; let tail: Bool }
+
     /// The card behind a row: round where the list begins and ends, violet in a superset.
-    private func back(first: Bool, last: Bool, pair: Bool, picked: Bool = false) -> some View {
+    private func back(first: Bool, last: Bool, pair: Pair? = nil, picked: Bool = false) -> some View {
         UnevenRoundedRectangle(topLeadingRadius: first ? 29 : 0, bottomLeadingRadius: last ? 29 : 0,
                                bottomTrailingRadius: last ? 29 : 0, topTrailingRadius: first ? 29 : 0, style: .continuous)
             .fill(TrainingLook.card)
             .overlay {
-                if pair { Rectangle().fill(TrainingLook.superset).padding(.horizontal, 5) }
+                if let pair {
+                    UnevenRoundedRectangle(topLeadingRadius: pair.head ? 24 : 0, bottomLeadingRadius: pair.tail ? 24 : 0,
+                                           bottomTrailingRadius: pair.tail ? 24 : 0, topTrailingRadius: pair.head ? 24 : 0, style: .continuous)
+                        .fill(TrainingLook.superset).padding(.horizontal, 5)
+                }
                 if picked { RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(TrainingLook.pair, lineWidth: 1.5).padding(2) }
             }
     }
@@ -280,7 +287,7 @@ struct EditExercisesSheet: View {
         .accessibilityValue(Text("Hotovo"))
         .moveDisabled(true)
         .deleteDisabled(true)
-        .listRowBackground(back(first: first, last: last, pair: false))
+        .listRowBackground(back(first: first, last: last))
     }
 
     private var line: some View {
@@ -291,6 +298,8 @@ struct EditExercisesSheet: View {
         let exercise = day.exercises[i]
         let letter = ExerciseOrder.letter(exercise.superset)
         let head = letter != nil && (letter != previousLetter(i) || !Self.left(day.exercises[i - 1]))
+        let tail = letter != nil && (day.exercises[safe: i + 1].map { ExerciseOrder.letter($0.superset) != letter } ?? true)
+        let pair = letter == nil ? nil : Pair(head: head, tail: tail)
         let canPick = pickable(i)
         let picked = picking?.contains(exercise.id) == true
         let first = doneIndices.isEmpty && i == leftIndices.first, last = i == leftIndices.last
@@ -342,6 +351,12 @@ struct EditExercisesSheet: View {
             }
             .padding(.leading, 5).padding(.trailing, picking == nil ? 0 : 12)
             .frame(minHeight: 84)
+            .background(alignment: .leading) {
+                if let pair, !(pair.head && pair.tail), !started(exercise) {
+                    PairWire(up: !pair.head, down: !pair.tail).stroke(TrainingLook.pair, lineWidth: 1.5)
+                        .frame(width: 7).padding(.leading, 43).accessibilityHidden(true)
+                }
+            }
         }
         .overlay(alignment: .bottom) { if !last { line } }
         .contentShape(Rectangle())
@@ -351,7 +366,7 @@ struct EditExercisesSheet: View {
         }
         .opacity(picking != nil && !canPick ? 0.45 : 1)
         .deleteDisabled(true)
-        .listRowBackground(back(first: first, last: last, pair: letter != nil, picked: picked))
+        .listRowBackground(back(first: first, last: last, pair: pair, picked: picked))
         .accessibilityAddTraits(picking != nil && canPick ? (picked ? [.isButton, .isSelected] : .isButton) : [])
     }
 
@@ -405,6 +420,29 @@ struct EditExercisesSheet: View {
     }
 }
 
+/// A row's part of the line that ties a superset's rings together: from the
+/// middle of the first to the middle of the last.
+private struct PairWire: Shape {
+    let up: Bool
+    let down: Bool
+
+    func path(in rect: CGRect) -> Path {
+        let mid = rect.midY, bend = rect.width
+        return Path { path in
+            if up {
+                path.move(to: CGPoint(x: rect.minX, y: rect.minY))
+                path.addLine(to: CGPoint(x: rect.minX, y: down ? mid : mid - bend))
+                if !down { path.addQuadCurve(to: CGPoint(x: rect.maxX, y: mid), control: CGPoint(x: rect.minX, y: mid)) }
+            }
+            if down {
+                path.move(to: CGPoint(x: rect.minX, y: rect.maxY))
+                path.addLine(to: CGPoint(x: rect.minX, y: up ? mid : mid + bend))
+                if !up { path.addQuadCurve(to: CGPoint(x: rect.maxX, y: mid), control: CGPoint(x: rect.minX, y: mid)) }
+            }
+        }
+    }
+}
+
 /// Shorten workout: the length, what stays with how many sets and what is left out today.
 struct ShortenWorkoutSheet: View {
     @Environment(\.dismiss) private var dismiss
@@ -421,7 +459,7 @@ struct ShortenWorkoutSheet: View {
 
     var body: some View {
         let short = day.shortened(to: target, total: minutes, other: other, muscles: muscles)
-        SheetFrame(title: L10n.pick("Zkrátit trénink", "Shorten workout")) {
+        SheetFrame(title: L10n.pick("Zkrátit trénink", "Shorten workout"), bold: true) {
             VStack(alignment: .leading, spacing: 16) {
                 HStack(spacing: 8) {
                     ForEach(choices, id: \.self) { choice in
@@ -461,7 +499,7 @@ struct ShortenWorkoutSheet: View {
                 .disabled(short == nil)
             }
         }
-        .glassSheetBackground()
+        .trainingSheetBackground()
     }
 
     private func block(_ title: String, _ lines: [String]) -> some View {
