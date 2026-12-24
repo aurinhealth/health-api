@@ -1,7 +1,7 @@
 // Cook days, batches and simple meals (src/cook-plan.js, approved Household v11).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { isCookDay, lunchSource, batchCovers, planCookDay, cleanCookDays, cleanCookMoves } from '../src/cook-plan.js';
+import { unfitDish, isCookDay, lunchSource, batchCovers, planCookDay, cleanCookDays, cleanCookMoves } from '../src/cook-plan.js';
 import { allowedSimple, simpleMeal, SIMPLE } from '../src/simple-meals.js';
 import { mayContain } from '../scripts/build-recipes.mjs';
 
@@ -50,6 +50,40 @@ test('a batch day shown alone and the whole week show the same dishes', () => {
 
 test('a past cook day nobody planned gives no leftovers', () => {
   assert.ok(plan(['2026-10-09']).at('2026-10-09', 'lunch').simple);
+});
+
+test('a meal not logged keeps its plan all day: later hours and a reached target change nothing', () => {
+  const morning = plan(['2026-10-08', '2026-10-09']);
+  // Late, or with the target eaten: no suggestion is left, only what the meal aims for.
+  const late = ['2026-10-08', '2026-10-09'].map(date => { const d = day(date); d.meals = d.meals.map(m => ({ ...m, target: m.suggestion, suggestion: null, entries: [] })); return d; });
+  const fresh = new Map(), stored = morning.fresh;
+  for (const d of late) planCookDay(INDEX, d, { days: [3, 6], meals: ['lunch', 'dinner'], seed: 'u1', stored, fresh });
+  for (const d of late) for (const m of d.meals) {
+    const before = morning.at(d.date, m.type);
+    assert.deepEqual([m.recipe?.id, m.recipe?.batch, m.simple?.id], [before.recipe?.id, before.recipe?.batch, before.simple?.id], d.date + m.type);
+    assert.equal(m.recipe?.done, undefined);
+  }
+});
+
+test('the pot stays in the week after its dinner is logged', () => {
+  const stored = plan(WEEK).fresh, d = day('2026-10-08'), dinner = d.meals.at(-1);
+  Object.assign(dinner, { target: dinner.suggestion, suggestion: null, entries: [{}] });
+  planCookDay(INDEX, d, { days: [3, 6], meals: ['lunch', 'dinner'], seed: 'u1', stored, fresh: new Map() });
+  assert.equal(dinner.recipe.done, true);
+  assert.equal(dinner.recipe.kind, 'batch');
+  assert.deepEqual(dinner.recipe.batch.covers.map(c => c.date), ['2026-10-08', '2026-10-09', '2026-10-10']);
+  // A day gone by keeps it too, and a box eaten for lunch says where it came from.
+  const friday = day('2026-10-09');
+  planCookDay(INDEX, friday, { days: [3, 6], meals: ['lunch', 'dinner'], seed: 'u1', stored, fresh: new Map(), past: true });
+  const lunch = friday.meals.find(m => m.type === 'lunch').recipe;
+  assert.deepEqual([lunch.done, lunch.batch.leftover, lunch.batch.cook], [true, true, '2026-10-08']);
+});
+
+test('a dish picked by hand for a batch has to keep, for one evening it does not', () => {
+  const ask = { days: [3, 6], meals: ['lunch', 'dinner'], meal: 'dinner' };
+  assert.ok(unfitDish(INDEX, 'quick0', { ...ask, date: '2026-10-08' }));
+  assert.equal(unfitDish(INDEX, 'batch1', { ...ask, date: '2026-10-08' }), null);
+  assert.equal(unfitDish(INDEX, 'quick0', { ...ask, date: '2026-10-07' }), null);
 });
 
 test('every day: a dinner for that day only, lunches simple', () => {

@@ -9,9 +9,9 @@
 // household, household_meal_plans), so its lunches always show what was cooked.
 import { DEFAULT_RECIPE_MEALS, pickRecipe, portion, portionReason } from './meal-plan.js';
 import { COVER_DAYS, batchCovers, cleanCookDays, cleanCookMoves, isCookDay, lunchSource, shift } from './cook-days.js';
-import { lang } from './lang.js';
+import { L, lang } from './lang.js';
 export { batchCovers, cleanCookDays, cleanCookMoves, isCookDay, lunchSource } from './cook-days.js';
-import { plateOf, recipeMarks } from './recipes.js';
+import { filterRecipes, plateOf, recipeMarks } from './recipes.js';
 import { dashboardProfile } from './dashboard-shared.js';
 import { localToday } from './user-time.js';
 import { cleanAvoid } from './diet.js';
@@ -42,51 +42,59 @@ export function planCookDay(index, food, { days, moves = {}, meals = null, store
   const batches = wanted.has('dinner') && eats('dinner');
   const rules = { diet, exclude, keto, lowerCarb, giFriendly, region, saved, hidden };
 
+  // A dish picked by hand may come from another region than the plan's own picks.
+  const anyRegion = id => { const from = index?.byId.get(id)?.region; return from && from !== 'intl' && from !== region ? { region: null } : {}; };
   const pick = (key, want, options) => {
     const fixed = dishAt(key), taken = near(key);
     taken.delete(fixed);
-    const ask = { ...rules, want, seed: `${seed}:${key}`, fixed: isSimple(fixed) ? null : fixed, ...options };
+    const ask = { ...rules, ...anyRegion(fixed), want, seed: `${seed}:${key}`, fixed: isSimple(fixed) ? null : fixed, ...options };
     return pickRecipe(index, { ...ask, taken }) || pickRecipe(index, ask);
   };
-  const row = (meal, picked, plan, extra) => {
-    const known = index.byId.get(picked.recipe.id), today = portion(known, meal.suggestion, { hard }), why = portionReason(today, training);
+  const row = (meal, want, picked, plan, extra) => {
+    const known = index.byId.get(picked.recipe.id), today = portion(known, want, { hard }), why = portionReason(today, training);
     if (why) today.reason = why;
     // freshSide: the side is cooked on its own, so the boxes of a batch get it fresh each day.
     meal.recipe = { ...picked.recipe, ...plateOf(index, picked.recipe.id), plan: plan.date, planMeal: plan.meal, ...(known?.carbSide && !known.onePot ? { freshSide: true } : {}), ...extra, ...(today ? { portion: today } : {}) };
-    meal.swaps = picked.swaps.map(s => { const p = portion(index.byId.get(s.id), meal.suggestion, { hard }); return { ...s, ...plateOf(index, s.id), ...(p ? { portion: p } : {}) }; });
+    meal.swaps = picked.swaps.map(s => { const p = portion(index.byId.get(s.id), want, { hard }); return { ...s, ...plateOf(index, s.id), ...(p ? { portion: p } : {}) }; });
   };
   const keep = (key, id) => { if (dishAt(key) !== id) fresh.set(key, id); };
 
+  const coversOf = cook => batchCovers(cook, days, moves, { lunch: wanted.has('lunch') && eats('lunch') });
   for (const meal of food.meals || []) {
+    // A meal not logged yet keeps its plan all day, also after its usual hour or with the day's target reached: the pot is for more days than today.
+    const want = meal.suggestion?.kcal > 0 ? meal.suggestion : meal.entries?.length ? null : meal.target;
     const key = `${date}:${meal.type}`, chosen = dishAt(key);
-    if (past || !(meal.suggestion?.kcal > 0)) {
+    if (past || !(want?.kcal > 0)) {
       // A logged meal keeps the dish that was planned for it: the way back to its recipe.
       const source = meal.type === 'lunch' ? lunchSource(date, days, moves) : null;
       const done = index?.byId.get(chosen ?? (source ? dishAt(`${source}:dinner`) : null));
       const title = done && (done.title?.[lang() === 'en' ? 'en' : 'cs'] ?? done.title);
       if (done) meal.recipe = { id: done.id, title, ...plateOf(index, done.id), minutes: done.minutes, kcal: done.kcal, protein: done.protein, carbs: done.carbs, fat: done.fat, plan: source && chosen == null ? source : date, planMeal: source && chosen == null ? 'dinner' : meal.type, done: true };
+      // The pot stays in the week after its dinner is eaten: its boxes are still to come.
+      const cook = source && chosen == null ? source : meal.type === 'dinner' && batches && isCookDay(date, days, moves) ? date : null;
+      if (done && cook) Object.assign(meal.recipe, { kind: 'batch', batch: { cook, days: coversOf(cook).length, covers: coversOf(cook), ...(cook !== date ? { leftover: true } : {}) } });
       continue;
     }
     // A recipe was looked for: the app says when nothing fits what the user doesn't eat.
     let asked = false;
     if (index && !isSimple(chosen)) {
       const source = meal.type === 'lunch' && wanted.has('lunch') && batches ? lunchSource(date, days, moves) : null;
-      const cooked = source && dishAt(`${source}:dinner`), covers = cook => batchCovers(cook, days, moves, { lunch: wanted.has('lunch') && eats('lunch') });
+      const cooked = source && dishAt(`${source}:dinner`), covers = coversOf;
       if (chosen == null && cooked && !isSimple(cooked)) {
         // The box from the fridge is what was cooked, also when the diet changed since.
         const known = index.byId.get(cooked);
-        const allowed = known && pickRecipe({ ...index, recipes: [known] }, { ...rules, slot: known.slot, want: meal.suggestion, hidden: new Set(), seed: key, fixed: cooked });
+        const allowed = known && pickRecipe({ ...index, recipes: [known] }, { ...rules, ...anyRegion(cooked), slot: known.slot, want, hidden: new Set(), seed: key, fixed: cooked });
         if (allowed) {
-          row(meal, { ...allowed, swaps: [] }, { date: source, meal: 'dinner' }, { kind: 'batch', batch: { cook: source, days: covers(source).length, covers: covers(source), leftover: true } });
+          row(meal, want, { ...allowed, swaps: [] }, { date: source, meal: 'dinner' }, { kind: 'batch', batch: { cook: source, days: covers(source).length, covers: covers(source), leftover: true } });
           continue;
         }
       }
       if (meal.type === 'dinner' && batches && isCookDay(date, days, moves)) {
         asked = true;
-        const covered = covers(date), picked = pick(key, meal.suggestion, { slot: 'dinner', days: covered.length > 1 ? COVER_DAYS : 1 });
+        const covered = covers(date), picked = pick(key, want, { slot: 'dinner', days: covered.length > 1 ? COVER_DAYS : 1 });
         if (picked) {
           keep(key, picked.recipe.id);
-          row(meal, picked, { date, meal: 'dinner' }, { kind: 'batch', batch: { cook: date, days: covered.length, covers: covered } });
+          row(meal, want, picked, { date, meal: 'dinner' }, { kind: 'batch', batch: { cook: date, days: covered.length, covers: covered } });
           continue;
         }
       }
@@ -99,9 +107,9 @@ export function planCookDay(index, food, { days, moves = {}, meals = null, store
         const slot = { slot: meal.type, days: 1 };
         const quick = fast.recipes.length ? fast : index;
         const fixed = chosen, taken = near(key); taken.delete(fixed);
-        const ask = { ...rules, ...slot, want: meal.suggestion, seed: `${seed}:${key}`, fixed };
+        const ask = { ...rules, ...anyRegion(chosen), ...slot, want, seed: `${seed}:${key}`, fixed };
         const picked = pickRecipe(quick, { ...ask, taken }) || pickRecipe(index, ask);
-        if (picked) { keep(key, picked.recipe.id); row(meal, picked, { date, meal: meal.type }, { kind: far ? 'quick' : 'recipe' }); continue; }
+        if (picked) { keep(key, picked.recipe.id); row(meal, want, picked, { date, meal: meal.type }, { kind: far ? 'quick' : 'recipe' }); continue; }
       }
     }
     if (asked) meal.noRecipe = true;
@@ -111,10 +119,24 @@ export function planCookDay(index, food, { days, moves = {}, meals = null, store
     // Turns through the list day by day, so two days in a row differ.
     const at = (Math.round(Date.parse(date + 'T12:00:00Z') / 864e5) + hash(`${seed}:${meal.type}`) % 7) % list.length;
     const id = mine || list[at], others = [...list.slice(at), ...list.slice(0, at)].filter(x => x !== id);
-    meal.simple = { ...simpleMeal(id, meal.suggestion.kcal), plan: date, planMeal: meal.type };
-    meal.simpleSwaps = others.slice(0, 3).map(x => simpleMeal(x, meal.suggestion.kcal));
+    meal.simple = { ...simpleMeal(id, want.kcal), plan: date, planMeal: meal.type };
+    meal.simpleSwaps = others.slice(0, 3).map(x => simpleMeal(x, want.kcal));
   }
   return fresh;
+}
+// Why this dish can't be on that meal of a week with cook days, or null when it
+// can: what the plan would replace by another one is refused, not swapped back.
+export function unfitDish(index, id, { date, meal, days, moves = {}, meals = null, lunch = true, hidden = [], diet = null, exclude = '', keto = false, lowerCarb = false }) {
+  const wrong = L('Tohle se k tomuhle jídlu dne nehodí. Vyber jiné.', "This doesn't suit this meal of the day. Pick another one.");
+  if (isSimple(id)) return allowedSimple(meal, { diet, exclude }).includes(id.slice(2)) ? null : wrong;
+  const recipe = index.byId.get(id), ask = { ...index, recipes: recipe ? [recipe] : [] };
+  if (!filterRecipes(ask, { diet, exclude, keto, lowerCarb }).length) return L('Tenhle recept nesedí k tomu, co u stolu nejíte.', "This recipe doesn't fit what someone at the table doesn't eat.");
+  if (hidden.includes(id)) return L('Tenhle recept máš skrytý. Nejdřív ho vrať zpět.', 'You hid this recipe. Show it again first.');
+  if (recipe.slot !== meal && !(meal === 'lunch' && recipe.slot === 'dinner' && (keto || lowerCarb))) return wrong;
+  const wanted = new Set(Array.isArray(meals) ? meals : DEFAULT_RECIPE_MEALS);
+  const boxes = meal === 'dinner' && wanted.has('dinner') && isCookDay(date, days, moves) && batchCovers(date, days, moves, { lunch: lunch && wanted.has('lunch') }).length > 1;
+  return boxes && !(recipe.fridgeDays == null || recipe.freezer || recipe.fridgeDays >= COVER_DAYS)
+    ? L('Tohle jídlo do dalších dnů nevydrží. Vyber jiné.', "This dish doesn't keep for the next days. Pick another one.") : null;
 }
 export const knownDish = (index, id) => index?.byId.has(id) || isSimple(id) && Object.hasOwn(SIMPLE, id.slice(2));
 

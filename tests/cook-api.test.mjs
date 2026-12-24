@@ -118,10 +118,24 @@ test('Swap takes a recipe or a simple meal, nothing else', async () => {
   const { env } = setup({ 10: { cookDays: [WEEKDAY] } });
   const put = id => call(env(10), 'PUT', '/app/api/recipes/plan', { start: TODAY, meal: 'dinner', id });
   assert.equal((await put('d2')).status, 200);
-  const simple = (await planned(env(10), { cookDays: [] }))[0].meals.find(m => m.type === 'breakfast').simple.id;
+  const simple = (await planned(env(10), { cookDays: [WEEKDAY] }))[1].meals.find(m => m.type === 'dinner').simple.id;
   assert.equal((await put(simple)).status, 200);
   assert.equal((await put('s:nothing')).status, 400);
   assert.equal((await put('s:constructor')).status, 400);
+});
+
+test('a dish the plan would not keep is refused with the reason, never swapped back in silence', async () => {
+  const { env } = setup({ 10: { cookDays: [WEEKDAY], dietAvoid: ['milk'] } });
+  const put = (id, meal = 'dinner', start = TODAY) => call(env(10), 'PUT', '/app/api/recipes/plan', { start, meal, id });
+  const allergic = await put('milky');
+  assert.equal(allergic.status, 400);
+  assert.match(allergic.body.message, /doesn't eat/);
+  assert.equal((await put('d2', 'breakfast')).status, 400, 'a dinner for breakfast');
+  assert.equal((await put('s:toast')).status, 400, 'a breakfast for dinner');
+  assert.equal((await call(env(10), 'PUT', '/app/api/recipes/marks', { id: 'd3', mark: 'hidden' })).status, 200);
+  assert.equal((await put('d3')).status, 400, 'a hidden recipe');
+  assert.equal((await put('d4')).status, 200);
+  assert.equal((await planned(env(10), { cookDays: [WEEKDAY], dietAvoid: ['milk'] }))[0].meals.find(m => m.type === 'dinner').recipe.id, 'd4');
 });
 
 test('cooking steps: amounts for these servings, the side for tonight, timers and the meat check from the recipe', async () => {

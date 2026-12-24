@@ -92,7 +92,7 @@ export function insteadOf(en, k, { diet = null, exclude = '' } = {}) {
   const found = SWAPS.find(([re]) => re.test(en));
   return (found?.[1] || []).filter(id => FOODS.has(id) && FOODS.get(id).k !== k && FOODS.get(id).en !== en && LEVEL.indexOf(EATS[id] || 'vegan') >= level
     && !no.has(FOODS.get(id).k) && !(HAS[id] || []).some(a => no.has(a))).slice(0, 2)
-    .map(id => { const f = FOODS.get(id); return { k: f.k, name: L(f.cs, f.en), per100: per100(f) }; });
+    .map(id => { const f = FOODS.get(id); return { k: f.k, name: L(f.cs, f.en), per100: per100(f), ...(HAS[id] ? { allergens: HAS[id] } : {}) }; });
 }
 
 // Main: the dish needs it, so having less of it means fewer servings. Extra: oil, nuts, spices.

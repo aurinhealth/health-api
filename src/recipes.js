@@ -18,7 +18,7 @@ import { L, lang } from './lang.js';
 import { MAX_SERVINGS, parseItems, shoppingList, shoppingBody, PANTRY } from './shopping.js';
 import { dashboardProfile, shiftDate } from './dashboard-shared.js';
 import { localToday } from './user-time.js';
-import { knownDish, moveCookDay } from './cook-plan.js';
+import { cleanCookDays, cleanCookMoves, knownDish, moveCookDay, unfitDish } from './cook-plan.js';
 import { cookGuide } from './cook-guide.js';
 import { recipesOn, avoidOf, isDate, combinedHouseholdDiet, getUserHouseholdContext, saveHouseholdMealPlan } from './household.js';
 
@@ -250,6 +250,15 @@ export async function handleRecipesApi(request, env, url, session = {}) {
       return json({ message: L('Neplatný požadavek.', 'Invalid request.') }, 400);
     const hh = await getUserHouseholdContext(env.RAW_DB || env.DB, env.USER_ID).catch(() => undefined);
     if (hh === undefined) return json({ message: L('Domácnost teď nejde načíst. Zkus to za chvíli.', "Your household can't be loaded right now. Try again in a moment.") }, 503);
+    const mine = await dashboardProfile(env).catch(() => null), days = hh?.cookDays || cleanCookDays(mine?.cookDays);
+    if (days && body.id != null) {
+      const eater = await planningProfile(env.DB, env.USER_ID, mine).catch(() => undefined);
+      if (eater === undefined) return unavailable();
+      const { hidden } = await recipeMarks(env.DB, env.USER_ID);
+      const why = unfitDish(index, String(body.id), { date: body.start, meal: body.meal, days, moves: cleanCookMoves(hh ? hh.cookMoves : mine?.cookMoves), meals: mine?.recipeMeals ?? null,
+        lunch: !mine?.meals?.length || mine.meals.includes('lunch'), hidden, ...combinedHouseholdDiet(hh, eater, avoidOf(request)), keto: eater?.dietStyle === 'keto', lowerCarb: eater?.dietStyle === 'lower_carb' });
+      if (why) return json({ message: why }, 400);
+    }
     if (hh) {
       await saveHouseholdMealPlan(env.RAW_DB || env.DB, hh.id, body.start, { [body.meal]: body.id ?? null }, { overwrite: true });
     } else {
