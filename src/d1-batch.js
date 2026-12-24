@@ -11,9 +11,11 @@
 // Only plain reads are joined (SELECT/WITH, first() or all()). Anything else
 // (a write, also one with RETURNING, exec, a batch) first sends the reads the
 // request started before it, so the database sees them in the order the code
-// asked. A batch is one transaction: when it fails (a missing table a handler
-// expects and catches, one heavy read that resets D1), every read is asked on
-// its own as without batching, so one read never fails the others; d1-retry.js
+// asked. A batch is one transaction: when it fails (one heavy read that resets
+// D1), every read is asked on its own as without batching, so one read never
+// fails the others (for a missing table a handler expects and catches, only the
+// reads that name it: otherwise a new isolate's first workout pick made several
+// times more trips, 2026-12-24); d1-retry.js
 // then repeats a read that hit a blip, and a statement that fails alone is
 // never joined again in this isolate. (Such a read asked again may already see
 // a write the request sent after the batch.)
@@ -32,6 +34,8 @@ const facades = new WeakMap();
 // Statements that failed on their own after a batch failed: asked alone from then on.
 const NEVER_JOIN = new Set();
 const NEVER_JOIN_LIMIT = 500;
+// "no such table: x", "no such column: t.x": the name, in lower case.
+const missingName = error => String(error?.message ?? error).match(/no such (?:table|column): (?:\w+\.)*(\w+)/i)?.[1]?.toLowerCase() || null;
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 const nextTurn = fn => setTimeout(fn, 0);
 const started = fn => { try { return Promise.resolve(fn()); } catch (error) { return Promise.reject(error); } };
@@ -90,7 +94,12 @@ export function batchingD1(binding) {
         for (const read of reads) read.reject(failure);
         return;
       }
-      for (const read of reads) alone({ ...read, joined: true });
+      // A table or column this database lacks fails only the reads that name it: the others go again as one trip.
+      const missing = missingName(failure), spoils = read => !missing || read.sql.toLowerCase().includes(missing);
+      const others = reads.filter(read => !spoils(read)), split = others.length < reads.length;
+      if (split && others.length > 1) runTrip(others);
+      else if (split && others.length) alone({ ...others[0], joined: true });
+      for (const read of split ? reads.filter(spoils) : reads) alone({ ...read, joined: true });
     });
   }
 
