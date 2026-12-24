@@ -206,6 +206,7 @@ struct WidgetBoard: View {
     private func remove(_ kind: WidgetKind) {
         guard !kind.fixed else { return }
         if kind == .patterns { UserDefaults.standard.set(true, forKey: WidgetLayoutStore.patternsRemovedKey) }
+        if kind == .weekCalories, panel == .food { UserDefaults.standard.set(true, forKey: WidgetLayoutStore.weekRemovedKey) }
         if kind == .journal { UserDefaults.standard.set(true, forKey: WidgetLayoutStore.journalRemovedKey) }
         withMotion(.spring(response: 0.3, dampingFraction: 0.85)) {
             save(items.filter { $0.kind != kind })
@@ -333,7 +334,7 @@ struct EditableWidget: View {
                 }
             }
             .modifier(Wiggle(amplitude: item.size == .small ? 1.4 : 0.6, seed: item.kind.rawValue.count))
-            .transition(.scale(scale: 0.85).combined(with: .opacity))
+            .motionTransition(.scale(scale: 0.85).combined(with: .opacity))
             .accessibilityElement(children: .contain)
             .accessibilityAction(named: Text("Posunout výš")) { move(-1) }
             .accessibilityAction(named: Text("Posunout níž")) { move(1) }
