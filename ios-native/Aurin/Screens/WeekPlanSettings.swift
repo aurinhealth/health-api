@@ -849,14 +849,32 @@ enum WeekPlanGenerator {
 
     /// The days' planned workouts, which make way for the new ones.
     static func removals(_ dates: [String], calendar: [String: CalendarDay]) -> [JSONObject] {
-        dates.flatMap { date in
-            (calendar[date]?.activities ?? []).filter { $0.status == "planned" && ($0.eventId != nil || $0.sport == "strength") }.map { a in
-                var item: JSONObject = ["date": .string(date)]
-                if let eventId = a.eventId { item["eventId"] = .string(eventId) }
-                if a.sport == "strength" { item["gym"] = .bool(true) }
-                return item
-            }
+        removals(dates.flatMap { calendar[$0]?.activities ?? [] })
+    }
+
+    static func removals(_ activities: [CalendarActivity]) -> [JSONObject] {
+        activities.filter { $0.status == "planned" && ($0.eventId != nil || $0.sport == "strength") }.map { a in
+            var item: JSONObject = ["date": .string(a.date)]
+            if let eventId = a.eventId { item["eventId"] = .string(eventId) }
+            if a.sport == "strength" { item["gym"] = .bool(true) }
+            return item
         }
+    }
+
+    /// The day's gym at its new length, at the time it had.
+    static func resized(_ a: CalendarActivity, draftId: Int, rows: [[JSONValue]]) -> JSONObject {
+        var item: JSONObject = ["sport": .string("gym"), "date": .string(a.date), "draftId": .number(Double(draftId)),
+                                "rows": .array(rows.map { .array($0) })]
+        if let time = a.time { item["startTime"] = .string(time) }
+        return item
+    }
+
+    /// A ride, run or swim at its new length, at the time it had.
+    static func resized(_ a: CalendarActivity, workoutId: String, environment: String) -> JSONObject {
+        var item: JSONObject = ["sport": .string(a.sport), "date": .string(a.date), "workoutId": .string(workoutId),
+                                "environment": .string(environment)]
+        if let time = a.time { item["startTime"] = .string(time) }
+        return item
     }
 
     /// The days' planned workouts go; the finished ones stay.
@@ -978,11 +996,12 @@ enum WeekPlanGenerator {
     @MainActor
     static func resize(_ model: AppModel, _ a: CalendarActivity, minutes: Int) async throws {
         if a.sport == "strength" {
-            // The gym plan again at the length; one saved as an event leaves it after.
+            // The gym plan again at the length, in place of the day's old one: both in one step.
             let gym = try await model.api.previewGym(date: a.date, minutes: minutes, focus: nil, muscles: [], fromWeek: true)
             guard let draftId = gym.draftId else { throw APIError.message(L10n.tr("Trénink se nepodařilo sestavit.")) }
-            try await model.api.confirmGym(draftId: draftId, rows: gym.rows)
-            if let eventId = a.eventId { try await model.api.deletePlanned(eventId: eventId) }
+            guard try await model.api.saveWeek(add: [resized(a, draftId: draftId, rows: gym.rows)], remove: removals([a])) > 0 else {
+                throw APIError.message(L10n.tr("Trénink už začal, plán zůstal beze změny."))
+            }
             Task { await WatchBridge.shared.gymRebuilt(date: a.date) }
             return
         }
@@ -995,12 +1014,15 @@ enum WeekPlanGenerator {
             default: return nil
             }
         }()
-        let sport = a.sport == "strength" ? "gym" : a.sport
         let environment = planned.workout.environment ?? "outdoor"
-        let r = try await model.api.generateWeekSession(date: a.date, sport: sport, minutes: minutes, environment: environment,
+        let r = try await model.api.generateWeekSession(date: a.date, sport: a.sport, minutes: minutes, environment: environment,
                                                         focus: nil, resize: libraryId)
         guard let w = r.workout else { throw APIError.message(r.message ?? L10n.tr("Bez návrhu.")) }
-        _ = try await model.api.scheduleWorkout(id: w.id, date: a.date, indoor: environment == "indoor", time: a.time)
-        try await model.api.deletePlanned(eventId: eventId)
+        // The nearest length is the one it has (a swim comes only in the library's lengths).
+        guard w.id != libraryId else { throw APIError.message(L10n.tr("Jinou délku tenhle trénink nemá.")) }
+        // In the old one's place in one step, as the gym.
+        guard try await model.api.saveWeek(add: [resized(a, workoutId: w.id, environment: environment)], remove: removals([a])) > 0 else {
+            throw APIError.message(L10n.tr("Trénink už začal, plán zůstal beze změny."))
+        }
     }
 }
