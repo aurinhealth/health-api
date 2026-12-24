@@ -1,12 +1,12 @@
 import SwiftUI
 
-// "Kdy mám čas": the time for training on each weekday, one bar per day set by
-// a tap or a drag (0–8 h), for the usual week or just one week
-// (GET/POST/DELETE /app/api/week-plan, src/week-planner.js). The week's plan
-// and the generator keep to it. The sports per day and the number of workouts
-// go back as they came. "Kalendář v iPhonu" (App/CalendarTime.swift) caps each
-// day of this week by the calendar's free time: the bar is hatched where the
-// calendar takes the time away.
+// "Time for training" (aurin-domov design/schvalene.md, training-time): the
+// time for training on each weekday, one slider per day (0–8 h), for the usual
+// week or just one week (GET/POST/DELETE /app/api/week-plan,
+// src/week-planner.js). The week's plan and the generator keep to it. The
+// sports per day and the number of workouts go back as they came. "Kalendář v
+// iPhonu" (App/CalendarTime.swift) caps each day of this week by the
+// calendar's free time: the day then says how much it was.
 
 /// The week plan's object as the server sends it: the editor reads a few keys
 /// and changes them, every other key goes back as it came.
@@ -118,20 +118,30 @@ struct AvailabilityView: View {
     @State private var calendarStatus = CalendarSettingsView.status
 
     var body: some View {
-        DetailScreen(glow: Palette.Glow.training, title: "Kdy mám čas", showsCoach: false) {
+        DetailScreen(glow: Palette.Glow.ghost, title: L10n.tr("Čas na trénink")) {
             VStack(alignment: .leading, spacing: 0) {
-                SectionLabel(text: "Tréninkový týden").padding(.top, 24)
-                Text("Kdy mám čas").font(Typo.heading(32, relativeTo: .title)).foregroundStyle(Palette.ink).padding(.top, 10)
-
+                Text(verbatim: L10n.tr("Čas na trénink")).font(Typo.heading(36, relativeTo: .largeTitle)).foregroundStyle(Palette.ink)
+                    .accessibilityAddTraits(.isHeader).padding(.top, 18)
                 if loading && prefs == nil {
                     ProgressView().frame(maxWidth: .infinity).padding(.top, 40)
                 } else if prefs != nil {
-                    editor
+                    TimeForTrainingContent(minutes: $minutes, free: readCalendar ? calendarFree : Array(repeating: nil, count: 7),
+                                           dates: weekOnly ? (0..<7).map { Fmt.dayMonthShort(ISODay.shift(weekStart, $0)) } : nil)
+                        .disabled(saving || loading)
+                        .padding(.top, 6)
+                    options
+                } else if error != nil {
+                    RetryRow(message: "Nastavení se nepodařilo načíst.") { await load(initial: true) }.padding(.top, 24)
                 }
                 if let error {
-                    Text(error).font(Typo.small).foregroundStyle(Palette.rust).fixedSize(horizontal: false, vertical: true).padding(.top, 14)
+                    Text(verbatim: error).font(Typo.small).foregroundStyle(Palette.rust).fixedSize(horizontal: false, vertical: true).padding(.top, 14)
                 }
             }
+        }
+        .pinnedButton {
+            PrimaryButton(title: L10n.tr(saving ? "Ukládám…" : "Uložit čas"), busy: saving) { Task { await save() } }
+                // Seven rest days leave nothing to plan.
+                .disabled(saving || loading || model.demo || prefs == nil || minutes.allSatisfy { $0 == 0 })
         }
         .task {
             guard !started else { return }
@@ -144,36 +154,7 @@ struct AvailabilityView: View {
         }
     }
 
-    @ViewBuilder
-    private var editor: some View {
-        VStack(spacing: 0) {
-            ForEach(0..<7, id: \.self) { i in
-                if i > 0 { Rectangle().fill(Palette.hairline).frame(height: 1) }
-                AvailabilityBarRow(
-                    day: Fmt.weekdayShort(ISODay.shift(weekStart, i)),
-                    date: weekOnly ? Fmt.dayMonth(ISODay.shift(weekStart, i)) : nil,
-                    minutes: $minutes[i],
-                    free: readCalendar ? calendarFree[i] : nil
-                )
-            }
-        }
-        .padding(.horizontal, 18)
-        .padding(.vertical, 4)
-        .cardSurface(cornerRadius: 22)
-        .shadow(color: .black.opacity(0.04), radius: 1, y: 1)
-        .disabled(saving || loading)
-        .sensoryFeedback(.selection, trigger: minutes)
-        .padding(.top, 22)
-
-        HStack(alignment: .firstTextBaseline) {
-            Text("Týdně").font(Typo.body).foregroundStyle(Palette.muted)
-            Spacer(minLength: 8)
-            Text(verbatim: Fmt.duration(total)).font(Typo.number(36)).foregroundStyle(Palette.ink)
-                .lineLimit(1).minimumScaleFactor(0.7)
-        }
-        .accessibilityElement(children: .combine)
-        .padding(.top, 22)
-
+    @ViewBuilder private var options: some View {
         SettingsGroup {
             SettingsToggle(
                 title: "Jen tento týden",
@@ -181,41 +162,22 @@ struct AvailabilityView: View {
                 isOn: $weekOnly,
                 disabled: loading || saving
             )
+            SettingsDivider()
+            // The switches live in Settings → Data → Kalendář; this row opens the same page.
+            NavigationLink {
+                CalendarSettingsView(onChange: { Task { await calendarChanged() } })
+            } label: {
+                SettingsRow(title: L10n.tr("Kalendář v iPhonu"), value: calendarStatus)
+            }
+            .buttonStyle(.plain)
         }
-        .padding(.top, 16)
-
-        calendarGroup.padding(.top, 22)
-
-        PrimaryButton(title: saving ? "Ukládám…" : "Uložit", systemImage: "checkmark", busy: saving) {
-            Task { await save() }
-        }
-        .disabled(saving || loading || model.demo)
-        .padding(.top, 22)
-
+        .padding(.top, 20)
         if weekOnly && WeekPlanPrefs.source(prefs) == "week" {
             SecondaryButton(title: "Vrátit běžný týden", systemImage: "arrow.uturn.backward") {
                 Task { await reset() }
             }
             .disabled(saving || loading || model.demo)
-            .padding(.top, 10)
-        }
-    }
-
-    private var total: Int {
-        minutes.indices.map { CalendarTime.capped(minutes[$0], free: readCalendar ? calendarFree[$0] : nil) }.filter { $0 > 0 }.reduce(0, +)
-    }
-
-    // MARK: Kalendář v iPhonu
-
-    /// The switches live in Settings → Data → Kalendář; this row opens the same page.
-    private var calendarGroup: some View {
-        SettingsGroup(title: L10n.tr("Kalendář v iPhonu")) {
-            NavigationLink {
-                CalendarSettingsView(onChange: { Task { await calendarChanged() } })
-            } label: {
-                SettingsRow(title: L10n.tr("Kalendář"), value: calendarStatus)
-            }
-            .buttonStyle(.plain)
+            .padding(.top, 12)
         }
     }
 
@@ -293,16 +255,78 @@ struct AvailabilityView: View {
     }
 }
 
-/// One weekday: "Po", a bar to tap or drag (0–8 h in quarter hours, so a
-/// long ride fits) and the time on the right ("1 h 30", "volno", "–" while
-/// not set). With the
-/// calendar's `free` minutes the bar fills to what is left; the rest of the
-/// athlete's own time is hatched, and the own time stands under the day.
+/// The week's total and its days, without the page (so tests render it).
+struct TimeForTrainingContent: View {
+    @Binding var minutes: [Int]
+    /// The calendar's free minutes on each day; nil where it was not read.
+    var free: [Int?] = Array(repeating: nil, count: 7)
+    /// The dates while only this week is being set.
+    var dates: [String]? = nil
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            let shown = minutes.indices.map { CalendarTime.capped(minutes[$0], free: free[$0]) }
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(alignment: .firstTextBaseline, spacing: 9) {
+                    TimeText(minutes: shown.filter { $0 > 0 }.reduce(0, +), size: 60)
+                    Text(verbatim: L10n.tr("týdně")).font(.body).foregroundStyle(Palette.muted)
+                }
+                Text(verbatim: Self.caption(shown)).font(Typo.body).foregroundStyle(Palette.muted)
+            }
+            .accessibilityElement(children: .combine)
+            VStack(spacing: 0) {
+                ForEach(0..<7, id: \.self) { i in
+                    if i > 0 { Rectangle().fill(Palette.hairline).frame(height: 1) }
+                    AvailabilityBarRow(day: i, date: dates?[i], minutes: $minutes[i], free: free[i])
+                }
+            }
+            .padding(.horizontal, 16).padding(.vertical, 6)
+            .cardSurface(cornerRadius: 26)
+            .sensoryFeedback(.selection, trigger: minutes)
+            .padding(.top, 14)
+            Text(verbatim: L10n.tr("Táhnutím nastavíš čas. Úplně vlevo je volný den."))
+                .font(Typo.body).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
+                .padding(.top, 12).padding(.horizontal, 1)
+        }
+    }
+
+    /// "6 training days, 1 rest day". A day without a set time counts as a training day only once it has one.
+    static func caption(_ shown: [Int]) -> String {
+        let training = shown.filter { $0 > 0 }.count, rest = shown.filter { $0 == 0 }.count
+        let days = L10n.plural("%lld tréninkových dní", training)
+        return rest == 0 ? days : days + ", " + L10n.plural("%lld dní volna", rest)
+    }
+}
+
+/// "8 h 30 min": big serif numbers with their units smaller.
+struct TimeText: View {
+    let minutes: Int
+    var size: CGFloat = 25
+
+    var body: some View {
+        let m = max(0, minutes), h = m / 60, rest = m % 60
+        let unit = Typo.number(size * (size > 40 ? 0.55 : 0.68))
+        var text = Text(verbatim: "")
+        if h > 0 { text = text + Text(verbatim: "\(h)").font(Typo.number(size)) + Text(verbatim: "\u{202F}h").font(unit).foregroundColor(Palette.secondary) }
+        if h > 0 && rest > 0 { text = text + Text(verbatim: "\u{00A0}").font(unit) }
+        if rest > 0 || h == 0 { text = text + Text(verbatim: "\(rest)").font(Typo.number(size)) + Text(verbatim: "\u{202F}min").font(unit).foregroundColor(Palette.secondary) }
+        return text.foregroundColor(Palette.ink).lineLimit(1).minimumScaleFactor(0.6)
+            .accessibilityLabel(Text(verbatim: Fmt.duration(m)))
+    }
+}
+
+/// One weekday: its name, a slider (0–8 h in quarter hours, so a long ride
+/// fits) and the time on the right ("1 h 30 min", "Rest", "–" while not set).
+/// With less free time in the calendar the slider stands at what is left and a
+/// line under it says how much the day had. With large text the slider goes
+/// under the day.
 struct AvailabilityBarRow: View {
-    let day: String
+    /// 0 is Monday.
+    let day: Int
     var date: String? = nil
     @Binding var minutes: Int
     var free: Int? = nil
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     /// The time the plan keeps to.
     private var shown: Int { CalendarTime.capped(minutes, free: free) }
@@ -310,55 +334,32 @@ struct AvailabilityBarRow: View {
 
     static let maxMinutes = 480
     static let step = 15
-    /// The value on the right ("1 h 30", "volno"); AvailabilityAxis keeps the same.
-    static let valueWidth: CGFloat = 76
 
     var body: some View {
-        HStack(spacing: 14) {
-            VStack(alignment: .leading, spacing: 1) {
-                Text(verbatim: day).font(Typo.bodyStrong).foregroundStyle(minutes == 0 ? Palette.faint : Palette.ink)
-                if cut {
-                    HStack(spacing: 3) {
-                        Image(systemName: "calendar").scaledFont(9, weight: .semibold)
-                        Text(verbatim: Self.text(minutes)).lineLimit(1).minimumScaleFactor(0.8)
-                    }
-                    .font(Typo.tiny).foregroundStyle(Palette.amber)
-                } else if let date {
-                    Text(verbatim: date).font(Typo.tiny).foregroundStyle(Palette.faint).lineLimit(1)
+        VStack(alignment: .leading, spacing: 0) {
+            if typeSize >= .xxLarge {
+                HStack(alignment: .firstTextBaseline) { name; Spacer(minLength: 8); value }.padding(.top, 9)
+                slider
+            } else {
+                HStack(spacing: 8) {
+                    name.frame(width: 44, alignment: .leading)
+                    slider
+                    value.frame(width: 92, alignment: .trailing)
                 }
             }
-            .frame(width: free == nil ? 44 : 50, alignment: .leading)
-
-            GeometryReader { geo in
-                let width = max(geo.size.width, 1)
-                let fraction = { (m: Int) in m > 0 ? min(Double(m) / Double(Self.maxMinutes), 1) : 0 }
-                ZStack(alignment: .leading) {
-                    RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Palette.track)
-                    if cut {
-                        Hatch().stroke(Palette.ink.opacity(0.16), lineWidth: 2.5)
-                            .frame(width: width * fraction(minutes))
-                            .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
-                    }
-                    RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Palette.amberBar)
-                        .frame(width: width * fraction(shown))
+            if cut {
+                HStack(spacing: 5) {
+                    Image(systemName: "calendar").scaledFont(12, weight: .medium)
+                    Text(verbatim: L10n.f("Bylo %@, kalendář je plný", Self.text(minutes))).font(Typo.small)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-                .contentShape(Rectangle())
-                .gesture(
-                    DragGesture(minimumDistance: 0)
-                        .onChanged { value in set(x: value.location.x, width: width) }
-                )
+                .foregroundStyle(Palette.amber)
+                .padding(.leading, typeSize >= .xxLarge ? 0 : 52).padding(.top, -5).padding(.bottom, 9)
             }
-            .frame(height: 30)
-
-            // A fixed width, the same as the axis under the card leaves: wider
-            // values ("1 h 30") shrank the bar and it no longer met its hours.
-            valueText
-                .minimumScaleFactor(0.6)
-                .frame(width: Self.valueWidth, alignment: .trailing)
         }
-        .padding(.vertical, 10)
+        .padding(.vertical, 2)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(verbatim: day))
+        .accessibilityLabel(Text(verbatim: FreeTime.weekdayNames[day] + (date.map { ", " + $0 } ?? "")))
         .accessibilityValue(Text(verbatim: cut ? L10n.f("%@ podle kalendáře, nastaveno %@", Self.text(shown), Self.text(minutes)) : Self.text(minutes)))
         .accessibilityAdjustableAction { direction in
             switch direction {
@@ -369,21 +370,40 @@ struct AvailabilityBarRow: View {
         }
     }
 
-    @ViewBuilder
-    private var valueText: some View {
-        if shown == 0 {
-            Text(verbatim: L10n.tr("volno")).font(Typo.sentenceItalic(20)).foregroundStyle(Palette.faint)
-                .lineLimit(1)
-        } else {
-            Text(verbatim: Self.text(shown)).font(Typo.number(24)).foregroundStyle(shown < 0 ? Palette.faint : Palette.ink)
-                .lineLimit(1)
+    private var name: some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(verbatim: Fmt.weekdaysFromMonday[day]).font(Typo.body.weight(.semibold)).foregroundStyle(Palette.ink)
+            if let date { Text(verbatim: date).font(Typo.caption).foregroundStyle(Palette.muted).lineLimit(1).minimumScaleFactor(0.8) }
         }
     }
 
-    private func set(x: CGFloat, width: CGFloat) {
-        let raw = Double(min(max(x, 0), width) / width) * Double(Self.maxMinutes)
-        let snapped = Int((raw / Double(Self.step)).rounded()) * Self.step
-        if snapped != minutes { minutes = snapped }
+    private var slider: some View {
+        TimeSlider(position: Self.position(shown), unset: minutes < 0) { x in
+            let new = Self.minutes(at: x)
+            if new != minutes { minutes = new }
+        }
+        .frame(height: 46)
+    }
+
+    @ViewBuilder private var value: some View {
+        if shown == 0 {
+            Text(verbatim: L10n.tr("volno").sentenceStart).font(Typo.number(25)).foregroundStyle(Palette.muted).lineLimit(1).minimumScaleFactor(0.7)
+        } else if shown < 0 {
+            Text(verbatim: "–").font(Typo.number(25)).foregroundStyle(Palette.muted)
+        } else {
+            TimeText(minutes: shown)
+        }
+    }
+
+    /// Three hours take 60 % of the track, the rest to eight hours 40 %: most days are set within an hour or two.
+    static func position(_ minutes: Int) -> Double {
+        let m = Double(min(max(minutes, 0), maxMinutes))
+        return m <= 180 ? m / 300 : 0.6 + (m - 180) * 0.4 / 300
+    }
+
+    static func minutes(at position: Double) -> Int {
+        let p = min(max(position, 0), 1), m = p <= 0.6 ? p * 300 : 180 + (p - 0.6) * 750
+        return Int((m / Double(step)).rounded()) * step
     }
 
     /// 90 → "1 h 30 min", 45 → "45 min", 0 → "volno", not set → "–".
@@ -394,42 +414,60 @@ struct AvailabilityBarRow: View {
     }
 }
 
-/// "0  2 h  4 h  6 h  8 h" under a card of AvailabilityBarRow, lined up with the bars.
-struct AvailabilityAxis: View {
-    private static let marks = [0, 120, 240, 360, 480]
+/// The approved slider: a 12 pt track filled amber to a round white knob. A
+/// UISlider, so a swipe up on it still scrolls the page.
+private struct TimeSlider: UIViewRepresentable {
+    let position: Double
+    /// The day has no time set yet.
+    let unset: Bool
+    let change: (Double) -> Void
 
-    var body: some View {
-        HStack(spacing: 14) {
-            Color.clear.frame(width: 44, height: 1)
-            GeometryReader { geo in
-                ZStack(alignment: .topLeading) {
-                    ForEach(Self.marks, id: \.self) { m in
-                        let f = CGFloat(m) / CGFloat(AvailabilityBarRow.maxMinutes)
-                        Text(verbatim: m == 0 ? "0" : "\(m / 60) h")
-                            .font(Typo.tiny).foregroundStyle(Palette.faint)
-                            .fixedSize()
-                            .alignmentGuide(.leading) { d in f == 0 ? 0 : f == 1 ? d.width : d.width / 2 }
-                            .offset(x: geo.size.width * f)
-                    }
-                }
-            }
-            .frame(height: 14)
-            Color.clear.frame(width: AvailabilityBarRow.valueWidth, height: 1)
-        }
-        .accessibilityHidden(true)
+    func makeUIView(context: Context) -> Track {
+        let slider = Track()
+        slider.minimumValue = 0
+        slider.maximumValue = 1
+        slider.setThumbImage(Self.knob, for: .normal)
+        slider.minimumTrackTintColor = UIColor(Color(light: 0xDFA152, dark: 0xDFA152))
+        slider.maximumTrackTintColor = UIColor(Palette.track)
+        slider.addTarget(context.coordinator, action: #selector(Coordinator.moved(_:)), for: .valueChanged)
+        // A tap on the knob of a day without a set time makes it a rest day.
+        slider.addTarget(context.coordinator, action: #selector(Coordinator.tapped(_:)), for: .touchUpInside)
+        slider.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        slider.value = Float(position)
+        return slider
     }
-}
 
-/// Diagonal lines: the part of a day's time the calendar takes away.
-private struct Hatch: Shape {
-    func path(in rect: CGRect) -> Path {
-        var p = Path()
-        var x = rect.minX - rect.height
-        while x < rect.maxX {
-            p.move(to: CGPoint(x: x, y: rect.maxY))
-            p.addLine(to: CGPoint(x: x + rect.height, y: rect.minY))
-            x += 9
-        }
-        return p
+    func updateUIView(_ slider: Track, context: Context) {
+        context.coordinator.change = change
+        context.coordinator.unset = unset
+        slider.isEnabled = context.environment.isEnabled
+        // Snaps to the quarter hour (and to the calendar's free time) also under the finger.
+        if abs(slider.value - Float(position)) > 0.0001 { slider.setValue(Float(position), animated: false) }
     }
+
+    func makeCoordinator() -> Coordinator { Coordinator(change: change, unset: unset) }
+
+    @MainActor final class Coordinator: NSObject {
+        var change: (Double) -> Void
+        var unset: Bool
+        init(change: @escaping (Double) -> Void, unset: Bool) { self.change = change; self.unset = unset }
+        @objc func moved(_ slider: UISlider) { change(Double(slider.value)) }
+        /// Only for a day without a time: a touch on any other knob would shorten a day the calendar cut.
+        @objc func tapped(_ slider: UISlider) { if unset { change(Double(slider.value)) } }
+    }
+
+    final class Track: UISlider {
+        override func trackRect(forBounds bounds: CGRect) -> CGRect {
+            CGRect(x: bounds.minX, y: bounds.midY - 6, width: bounds.width, height: 12)
+        }
+    }
+
+    private static let knob: UIImage = {
+        let side: CGFloat = 32
+        return UIGraphicsImageRenderer(size: CGSize(width: side, height: side)).image { context in
+            context.cgContext.setShadow(offset: CGSize(width: 0, height: 1), blur: 4, color: UIColor.black.withAlphaComponent(0.3).cgColor)
+            UIColor.white.setFill()
+            context.cgContext.fillEllipse(in: CGRect(x: 3, y: 3, width: 26, height: 26))
+        }
+    }()
 }

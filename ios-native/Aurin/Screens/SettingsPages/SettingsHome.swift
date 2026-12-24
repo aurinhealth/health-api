@@ -209,18 +209,6 @@ struct SettingsGoalsCard: View {
     }
 }
 
-/// The top of Cíle: the four goal symbols on their discs, as on the card.
-struct GoalsHeroArt: View {
-    var body: some View {
-        HStack(spacing: 10) {
-            SettingsDisc(systemImage: "moon.fill", color: Palette.indigo, size: 46)
-            SettingsDisc(systemImage: "flame.fill", color: Palette.amber, size: 46)
-            SettingsDisc(systemImage: "drop.fill", color: Palette.blue, size: 46)
-            SettingsDisc(systemImage: "scalemass.fill", color: Palette.green, size: 46)
-        }
-    }
-}
-
 /// Spánek, Posilovna, Výživa, Deník (and Cyklus): two tiles to a row, each
 /// its symbol on a disc, the name and a chevron, opening its settings.
 struct SettingsSectionTiles: View {

@@ -86,7 +86,6 @@ struct TrainingContent: View {
     var day: String? = nil
     @Environment(\.tabActions) private var actions
     @State private var editing = false
-    @State private var focusSheet = false
     @State private var monthSheet = false
     /// The day the strip goes to: the header's "Dnes" or a day from the month.
     @State private var monthJump: DayJump?
@@ -136,7 +135,6 @@ struct TrainingContent: View {
         }
         .padding(.horizontal, PageGrid.margin)
         .padding(.top, 16)
-        .sheet(isPresented: $focusSheet) { FocusSheet { Task { await model.refreshTraining() } } }
         .sheet(isPresented: $monthSheet) {
             TrainingMonthSheet(today: training.date, selected: shownDay) { pickDay($0); jumpTo($0) }
         }
@@ -145,9 +143,9 @@ struct TrainingContent: View {
     /// The week strip and the plan under it (redesign T: no strain, no race card,
     /// no tools row; Strain lives on Today, the race in the plan).
     @ViewBuilder private var week: some View {
-        // Until the main sport and goal are set (FocusSheet.swift).
+        // Until the main sport and goal are set (FocusPrompt.swift).
         if training.profileIncomplete == true {
-            FocusPromptCard { focusSheet = true }
+            FocusPromptCard { model.push(.trainingFocus) }
                 .padding(.top, 18)
         }
 
@@ -260,13 +258,38 @@ struct TrainingContent: View {
 }
 
 /// The Library in Training's header capsule, between the coach and the
-/// account: a book, the same glyph as the Library tile of "+" (Tools = A).
+/// account: three books on a shelf, the last one leaning (approved library-icon).
 struct LibraryHeaderIcon: View {
     @Environment(AppModel.self) private var model
+    @ScaledMetric(relativeTo: .body) private var size: CGFloat = 22
 
     var body: some View {
-        HeaderIcon(systemImage: "figure.run.square.stack.fill", label: "Knihovna") { model.open(.library) }
-            .accessibilityIdentifier("open.library")
+        Button { model.open(.library) } label: {
+            BookSpines().stroke(Palette.ink, style: StrokeStyle(lineWidth: 1.7 * side / 24, lineCap: .round, lineJoin: .round))
+                .frame(width: side, height: side)
+                .padding(.horizontal, HeaderIcon.padding)
+                .frame(height: 42)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(L10n.tr("Knihovna"))
+        .accessibilityIdentifier("open.library")
+    }
+
+    /// Grows with the text like the symbols beside it, to the capsule's height.
+    private var side: CGFloat { min(size, 30) }
+}
+
+/// The books on a 24 × 24 board.
+struct BookSpines: Shape {
+    func path(in rect: CGRect) -> Path {
+        var p = Path()
+        p.addRect(CGRect(x: 2.5, y: 4, width: 4, height: 16))
+        for line in [[(2.5, 8), (6.5, 8)], [(2.5, 17), (6.5, 17)], [(10, 5), (10, 20)], [(13.5, 5.5), (17.3, 4.3), (22, 19), (18.2, 20.2)], [(15, 10), (18.7, 8.8)]] {
+            p.addLines(line.map { CGPoint(x: $0.0, y: $0.1) })
+            if line.count == 4 { p.closeSubpath() }
+        }
+        return p.applying(CGAffineTransform(translationX: rect.minX, y: rect.minY).scaledBy(x: rect.width / 24, y: rect.height / 24))
     }
 }
 

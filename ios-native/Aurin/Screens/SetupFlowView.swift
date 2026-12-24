@@ -833,7 +833,7 @@ struct SetupFlowView: View {
             // None ticked is general fitness: the sports saved before go too.
             if focus.sports.kinds.isEmpty { next = focus.sports.applied(to: next) }
             try await model.api.saveProfile(next)
-            try await FocusSheet.saveSwimLevel(model.api, sports: focus.sports, swims100: focus.swims100)
+            try await FocusChoice.saveSwimLevel(model.api, sports: focus.sports, swims100: focus.swims100)
             focusProfile = next
             focusSaved = focus
             return true
