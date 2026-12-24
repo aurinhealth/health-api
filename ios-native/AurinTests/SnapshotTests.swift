@@ -672,7 +672,7 @@ final class SnapshotTests: XCTestCase {
     }
 
     /// The Now/New rows come from the card's own fields; only a one-day
-    /// change today is confirmed by a typed yes (AI-4); the folded steps read as one line.
+    /// change today is confirmed by a typed yes (AI-4).
     func testCoachChatRules() throws {
         let json = #"[{"type":"move","date":"2026-10-11","draftId":1,"reason":"","eventSnapshot":{"name":"Ride","date":"2026-10-10"}},{"type":"activity_time","date":"2026-10-10","draftId":2,"reason":"","fromTime":"07:02","time":"07:30"},{"type":"rest","date":"2026-10-10","draftId":3,"reason":"","eventSnapshot":{"name":"Ride","date":"2026-10-10"}},{"type":"move","date":"2026-10-10","draftId":4,"reason":"","eventSnapshot":{"name":"Ride","date":"2026-10-10"}}]"#
         let actions = try JSONDecoder().decode([CoachAction].self, from: Data(json.utf8))
@@ -690,9 +690,83 @@ final class SnapshotTests: XCTestCase {
         let event = try JSONDecoder().decode(CoachAction.self, from: Data(#"{"type":"other_event","date":"2026-10-10","draftId":5,"reason":"","otherType":"tennis","otherName":"Tennis","eventKind":"match","minutes":90}"#.utf8))
         XCTAssertFalse(ActionCard.yesConfirms(event, today: "2026-10-10"), "an own match needs the tap")
         XCTAssertTrue(event.title.hasPrefix("Tennis"), event.title)
-        let steps = [CoachStep(id: "a", icon: nil, title: "Looked at Saturday's plan", text: nil, status: "done", view: nil),
-                     CoachStep(id: "b", icon: nil, title: "Looked at the forecast", text: nil, status: "done", view: nil)]
-        XCTAssertEqual(CoachSteps.summary(steps), "Looked at Saturday's plan, looked at the forecast")
+    }
+
+    /// The approved screens coach-chat and coach-settings, state by state.
+    func testCoachChatApproved() throws {
+        L10n.setLanguage("en")
+        let name = UserDefaults.standard.string(forKey: AppModel.displayNameKey)
+        UserDefaults.standard.set("Alex Novak", forKey: AppModel.displayNameKey)
+        defer {
+            UserDefaults.standard.set(name, forKey: AppModel.displayNameKey)
+            L10n.setLanguage("cs")
+            UserDefaults.standard.removeObject(forKey: "AppleLanguages")
+        }
+        let model = AppModel(demo: true)
+        func chat(_ file: String, _ messages: [CoachView.Bubble] = [], typeSize: DynamicTypeSize = .large) throws {
+            try render(file, height: 844, typeSize: typeSize, window: true) {
+                CoachView(preview: messages).environment(model).environment(\.locale, L10n.locale)
+            }
+        }
+        try chat("coach-v2-open")
+        try chat("coach-v2-open-large", typeSize: .accessibility2)
+
+        func row(_ exercise: String, _ kg: String) -> String { #"["WORK","\#(exercise)","1","\#(kg)","8-10","","","","","","","","",""]"# }
+        let rows = [row("Bench press", "60"), row("Bench press", "60"), row("Lat Pulldown", "50"), row("Lat Pulldown", "50"), row("Pallof Press", "10")].joined(separator: ",")
+        let json = #"{"type":"workout","date":"2026-10-08","sport":"gym","minutes":46,"draftId":9,"reason":"","quick":{"shorter":true,"longer":false,"easier":true,"harder":true,"day":true,"days":[]},"preview":{"strain":6.4,"plan":{"planName":"Upper body","rationale":null,"rows":[\#(rows)]}}}"#
+        let action = try JSONDecoder().decode(CoachAction.self, from: Data(json.utf8))
+        let question = CoachView.Bubble(mine: true, text: "I only have 50 minutes today. What can I fit in?")
+        var answer = CoachView.Bubble(mine: false, text: "Keep the bench press and the rows and skip the squats. Your legs ran this morning and they need to be fresh for Saturday.")
+        answer.serverId = 1
+        answer.at = Date(timeIntervalSince1970: 1_793_213_880)
+        answer.actions = [action]
+        answer.followUps = ["Why skip the squats?", "What should I eat before it?"]
+        try chat("coach-v2-talk", [question, answer])
+        try chat("coach-v2-talk-large", [question, answer], typeSize: .accessibility2)
+        var confirmed = answer
+        confirmed.states = [9: .confirmed]
+        confirmed.decided = [9: "Done."]
+        confirmed.replaced = [9: "Full body, 1 h"]
+        confirmed.undo = [9: "token"]
+        let before = model.training
+        model.training = DemoData.trainingAfterCoach
+        try chat("coach-v2-yes", [question, confirmed])
+        model.training = before
+        var rejected = answer
+        rejected.states = [9: .rejected]
+        rejected.decided = [9: "Dismissed."]
+        try chat("coach-v2-no", [question, rejected])
+        var stopped = CoachView.Bubble(mine: false, text: "Keep the bench press")
+        stopped.stopped = true
+        try chat("coach-v2-stopped", [question, stopped])
+
+        try render("coach-v2-temporary", height: 560) {
+            CoachDayOpening(words: CoachDayWords(displayName: "Alex", sessions: [], headline: nil, date: "2026-10-08", hour: 9), ghost: true)
+                .padding(20).environment(\.locale, L10n.locale)
+        }
+        try render("coach-v2-new", height: 560) {
+            VStack(spacing: 24) {
+                CoachDayOpening(words: CoachDayWords(displayName: "Alex", sessions: [], headline: nil, date: "2026-10-08", hour: 9))
+                CoachTopicQuestions(title: CoachTopic.numbers.title, prompts: [CoachTopicPrompt(text: "How did I sleep this week?"), CoachTopicPrompt(text: "What is my HRV trend?")],
+                                    back: {}, send: { _ in }, fill: { _ in })
+            }
+            .padding(20).environment(\.locale, L10n.locale)
+        }
+        try render("coach-v2-thinking", height: 60) {
+            CoachThinkingRow(text: "Looking at tonight’s plan", since: Date().addingTimeInterval(-4)).padding(.horizontal, 20)
+        }
+        try render("coach-v2-chats", height: 844, window: true) {
+            ChatsPanel(current: 1, close: {}, newChat: {}, open: { _, _ in }, memory: {},
+                       preview: [ChatSummary(id: 1, title: "50 min tonight", updatedAt: "2026-10-08 07:41:00", messages: 2),
+                                 ChatSummary(id: 2, title: "Plan around a sore knee", updatedAt: "2026-10-05 08:00:00", messages: 4)])
+                .environment(model).environment(\.locale, L10n.locale)
+        }
+        for (file, size) in [("coach-v2-settings", DynamicTypeSize.large), ("coach-v2-settings-large", .accessibility2)] {
+            try render(file, height: 1500, typeSize: size, window: true) {
+                CoachSettingsSheet(defaultGhost: .constant(false), openMemory: {}, openPro: {}, deleteAll: {}, hasChats: true)
+                    .environment(model).environment(\.locale, L10n.locale)
+            }
+        }
     }
 
     /// The main screens in German, French and Spanish: their longer words must fit.

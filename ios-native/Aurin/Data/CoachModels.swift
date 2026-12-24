@@ -358,6 +358,8 @@ struct CoachAction: Decodable, Equatable, Identifiable {
     struct Preview: Decodable, Equatable {
         var workout: LibraryWorkout? = nil
         var plan: GymPreviewResponse.Plan? = nil
+        /// The workout's own strain, 0 to 21 (src/app-training.js proposalStrain; older servers: nil).
+        var strain: Double? = nil
     }
 
     struct Snapshot: Decodable, Equatable {
@@ -823,8 +825,9 @@ struct DataAnswer: Decodable, Equatable {
 struct WeekDraft: Decodable, Equatable {
     let draftId: Int
     let weekStart: String
-    /// "draft", "confirmed" or "undone".
+    /// "draft", "confirming" (the server still writes it), "confirmed" or "undone".
     let status: String
+    var saved: Bool { status == "confirmed" || status == "confirming" }
     let days: [Day]
     var chips: [Chip]? = nil
 

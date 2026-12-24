@@ -1,7 +1,7 @@
 import SwiftUI
 
-// The coach's opening as Bevel's (handoff point 1, Petr 2026-11-27): the two
-// lights, the date and the day's sentence, topic cards above the field, three
+// The coach's opening (approved screen coach-chat): the two lights, a greeting
+// by name and the day's sentence, topic cards above the field, three
 // questions per topic, the Aurin Pro strip without Pro, and the answers from
 // the athlete's own data (src/coach-data-answers.js): free, no AI, not counted.
 
@@ -94,33 +94,105 @@ enum CoachTopic: String, CaseIterable, Identifiable {
     }
 }
 
-/// The opening without a subject: the two lights overlapping, the date and the day's sentence, centred.
+extension CoachTopic {
+    /// Your numbers first; a new person without any data starts with what the coach can do for them.
+    static func ordered(known: Bool) -> [CoachTopic] { known ? allCases : [.gym, .plan, .numbers, .age] }
+}
+
+/// The words of the opening: who it is for and what the day holds.
+@MainActor struct CoachDayWords {
+    /// "Good morning, Alex", or the date without a name.
+    let greeting: String
+    /// "Your run is done. Full body is at 17:30."; nil: the coach asks what is needed.
+    let sentence: String?
+    let question: String
+
+    /// `displayName`: the name typed in Profil, never the account's or the e-mail.
+    init(displayName: String?, sessions: [WeekSession], headline: String?, date: String, hour: Int) {
+        // Czech would need the vocative ("Petře"), which no rule gets right for every name.
+        let name = L10n.language == "cs" ? nil : displayName?.split(separator: " ").first.map(String.init)
+        let sentence = Self.day(sessions) ?? headline?.nilIfBlank
+        self.sentence = sentence
+        if let name, sentence != nil {
+            greeting = String(format: hour < 12 ? L10n.pick("Dobré ráno, %@", "Good morning, %@")
+                : hour < 18 ? L10n.pick("Dobré odpoledne, %@", "Good afternoon, %@") : L10n.pick("Dobrý večer, %@", "Good evening, %@"), name)
+        } else {
+            greeting = Fmt.weekdayDayMonthShort(date)
+        }
+        question = name.map { String(format: L10n.pick("Ahoj %@, co potřebuješ?", "Hi %@, what do you need?"), $0) } ?? L10n.tr("Co potřebuješ?")
+    }
+
+    /// What is done today and what comes next, from the plan in the app.
+    static func day(_ sessions: [WeekSession]) -> String? {
+        var parts: [String] = []
+        if let done = sessions.last(where: { $0.status == "done" && ["ride", "run", "swim", "strength"].contains($0.sport) }) {
+            switch done.sport {
+            case "ride": parts.append(L10n.pick("Jízdu máš za sebou.", "Your ride is done."))
+            case "run": parts.append(L10n.pick("Běh máš za sebou.", "Your run is done."))
+            case "swim": parts.append(L10n.pick("Plavání máš za sebou.", "Your swim is done."))
+            default: parts.append(L10n.pick("Posilovnu máš za sebou.", "Your gym workout is done."))
+            }
+        }
+        if let next = sessions.first(where: { $0.status == "planned" }) {
+            if let time = next.time, CoachWorkoutFacts.minute(time) != nil {
+                parts.append(String(format: L10n.pick("%1$@ začíná v %2$@.", "%1$@ is at %2$@."), next.title, ClockText.format(time)))
+            } else {
+                parts.append(String(format: L10n.pick("Dnes je v plánu %@.", "%@ is on today’s plan."), next.title))
+            }
+        }
+        return parts.isEmpty ? nil : parts.joined(separator: " ")
+    }
+}
+
+/// The opening without a subject: the lights, the greeting and the day; a
+/// temporary chat says what holds in it instead.
 struct CoachDayOpening: View {
-    let headline: String?
+    let words: CoachDayWords
+    var ghost = false
+    /// A topic is open under it: smaller, so its questions fit.
+    var small = false
 
     var body: some View {
-        VStack(spacing: 10) {
-            TwoLights(size: 64).padding(.bottom, 12)
-            Text(verbatim: Fmt.weekdayDayMonthShort(AppModel.localDate(Date()))).font(Typo.small).foregroundStyle(Palette.muted)
-            Group {
-                if let headline, !headline.isEmpty {
-                    Text(verbatim: headline).font(Typo.heading(30, relativeTo: .title)).foregroundStyle(Palette.ink)
-                } else {
-                    Text("Co potřebuješ?").font(Typo.sentenceItalic(30, relativeTo: .title)).foregroundStyle(Palette.green)
-                }
+        VStack(spacing: 0) {
+            CoachLights(size: small ? 72 : 100).padding(.bottom, small ? 12 : 26)
+            Text(verbatim: ghost ? L10n.tr("Dočasný chat") : words.greeting).font(Typo.body).foregroundStyle(CoachLook.muted)
+            sentence
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: 310)
+                .padding(.top, 6)
+            if ghost {
+                Text(verbatim: L10n.pick("Kouč dál vidí tvoje data. Chat se smaže, až odejdeš. Potvrzené tréninky a jídlo zůstanou.",
+                                         "The coach still sees your data. The chat is deleted when you leave. Workouts and food you confirm stay."))
+                    .font(Typo.body).foregroundStyle(CoachLook.muted)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: 300)
+                    .padding(.top, 12)
             }
-            .multilineTextAlignment(.center)
-            .fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: .infinity)
-        .padding(.top, 72)
+        .padding(.top, small ? 0 : 70)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isHeader)
         .accessibilityIdentifier("coach.opening")
     }
+
+    private var size: CGFloat { small ? 25 : 31 }
+
+    @ViewBuilder private var sentence: some View {
+        if ghost {
+            Text(verbatim: L10n.pick("Tenhle chat si kouč nezapamatuje.", "This chat will not be remembered."))
+                .font(Typo.heading(size, relativeTo: .title)).foregroundStyle(CoachLook.ink)
+        } else if let sentence = words.sentence {
+            Text(verbatim: sentence).font(Typo.heading(size, relativeTo: .title)).foregroundStyle(CoachLook.ink)
+        } else {
+            Text(verbatim: words.question).font(Typo.sentenceItalic(size, relativeTo: .title)).foregroundStyle(CoachLook.green)
+        }
+    }
 }
 
-/// The topic cards in a row above the field (Bevel): icon, name, one line.
+/// The topic cards in a row above the field: icon, name, one line.
 struct CoachTopicCards: View {
     var topics = CoachTopic.allCases
     var pick: (CoachTopic) -> Void
@@ -130,31 +202,31 @@ struct CoachTopicCards: View {
             HStack(spacing: 10) {
                 ForEach(topics) { topic in
                     Button { pick(topic) } label: {
-                        HStack(spacing: 10) {
-                            ProIcon(name: topic.icon, size: 38)
+                        HStack(spacing: 12) {
+                            ProIcon(name: topic.icon, size: 42)
                             VStack(alignment: .leading, spacing: 1) {
-                                Text(LocalizedStringKey(topic.title)).font(Typo.bodyStrong).foregroundStyle(Palette.ink)
-                                Text(LocalizedStringKey(topic.line)).font(Typo.caption).foregroundStyle(Palette.muted)
+                                Text(LocalizedStringKey(topic.title)).font(.callout.weight(.semibold)).foregroundStyle(CoachLook.ink)
+                                Text(LocalizedStringKey(topic.line)).font(Typo.small).foregroundStyle(CoachLook.muted)
                             }
                             .lineLimit(1)
                         }
-                        .padding(.leading, 10).padding(.trailing, 16).padding(.vertical, 10)
-                        .frame(minHeight: 58)
-                        .cardSurface(cornerRadius: 18)
+                        .padding(.leading, 13).padding(.trailing, 20).padding(.vertical, 13)
+                        .coachGlass(in: RoundedRectangle(cornerRadius: 22, style: .continuous))
                     }
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("coach.topic." + topic.rawValue)
                 }
             }
-            .padding(.horizontal, 20)
+            .padding(.horizontal, 14).padding(.vertical, 14)
         }
-        .padding(.horizontal, -16)
+        .padding(.horizontal, -14).padding(.vertical, -6)
     }
 }
 
-/// A topic's three questions: a tap sends one, the arrow puts it in the field to finish (Bevel);
+/// A topic's three questions: a tap sends one, the arrow puts it in the field to finish;
 /// no arrow with the messages used up, when a finished question could not be sent.
 struct CoachTopicQuestions: View {
+    let title: String
     let prompts: [CoachTopicPrompt]
     var back: () -> Void
     var send: (CoachTopicPrompt) -> Void
@@ -164,27 +236,29 @@ struct CoachTopicQuestions: View {
         VStack(alignment: .leading, spacing: 0) {
             Button(action: back) {
                 HStack(spacing: 4) {
-                    Image(systemName: "chevron.left").scaledFont(12, weight: .semibold)
-                    Text("Zpět")
+                    Image(systemName: "chevron.left").scaledFont(16, weight: .semibold, cap: .denseCap)
+                        .frame(width: 30, height: 44, alignment: .leading)
+                    Text(L10n.tr(title)).font(Typo.heading(26, relativeTo: .title2))
                 }
-                .font(Typo.small).foregroundStyle(Palette.muted)
-                .frame(minHeight: 44)
+                .foregroundStyle(CoachLook.ink)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .accessibilityHint(L10n.tr("Zpět"))
             ForEach(Array(prompts.enumerated()), id: \.element) { i, prompt in
-                if i > 0 { Rectangle().fill(Palette.hairline).frame(height: 1) }
+                if i > 0 { Rectangle().fill(CoachLook.line).frame(height: 1) }
                 HStack(spacing: 8) {
                     Button { send(prompt) } label: {
-                        Text(verbatim: prompt.text).scaledFont(15).foregroundStyle(Palette.ink)
+                        Text(verbatim: prompt.text).font(Typo.bodyStrong).foregroundStyle(CoachLook.ink)
                             .multilineTextAlignment(.leading)
+                            .padding(.vertical, 6)
                             .frame(maxWidth: .infinity, minHeight: 46, alignment: .leading)
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     if let fill {
                         Button { fill(prompt) } label: {
-                            Image(systemName: "arrow.down.left").scaledFont(13, weight: .medium).foregroundStyle(Palette.muted)
+                            Image(systemName: "arrow.up.left").scaledFont(14, weight: .medium, cap: .denseCap).foregroundStyle(CoachLook.muted)
                                 .frame(width: 44, height: 46).contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
@@ -193,7 +267,7 @@ struct CoachTopicQuestions: View {
                 }
             }
         }
-        .padding(.horizontal, 4)
+        .padding(.horizontal, 6)
     }
 }
 

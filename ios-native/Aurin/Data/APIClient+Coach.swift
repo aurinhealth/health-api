@@ -379,14 +379,14 @@ extension APIClient {
         try await send("/app/api/coach/week-summary/adjust", method: "POST", body: ["draftId": JSONValue.number(Double(draftId)), "chip": .string(chip)])
     }
 
-    /// Writes the proposal to Training ("Save to Training").
+    /// Writes the proposal to Training ("Save to Training"): session by session, so it gets longer than 30 s.
     func weekDraftConfirm(draftId: Int, label: String) async throws -> WeekDraftReply {
-        try await send("/app/api/coach/week-summary/confirm", method: "POST", body: ["draftId": JSONValue.number(Double(draftId)), "userText": .string(label)])
+        try await send("/app/api/coach/week-summary/confirm", method: "POST", body: ["draftId": JSONValue.number(Double(draftId)), "userText": .string(label)], timeout: 90)
     }
 
     /// Puts back the plan from before "Save to Training".
     func weekDraftUndo(draftId: Int) async throws -> WeekDraftReply {
-        try await send("/app/api/coach/week-summary/undo", method: "POST", body: ["draftId": JSONValue.number(Double(draftId))])
+        try await send("/app/api/coach/week-summary/undo", method: "POST", body: ["draftId": JSONValue.number(Double(draftId))], timeout: 90)
     }
 
     /// The race week's cards (fuel, pacing); nil outside the race week.
