@@ -74,6 +74,32 @@ final class SettingsBackupTests: XCTestCase {
         XCTAssertNil(to.object(forKey: LiftUnits.key))
     }
 
+    /// Signing out without signal: what the server does not have waits for the
+    /// same account, once, and another account never gets it.
+    func testUnsentSettingsWaitForTheirAccount() throws {
+        let suite = "SettingsBackupTests.unsent"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defaults.removePersistentDomain(forName: suite)
+        addTeardownBlock { defaults.removePersistentDomain(forName: suite) }
+        defaults.set(["gym1|Leg Press": true], forKey: "machineUses")
+        // Not yet known what the account keeps: nothing is put aside.
+        SettingsBackup.keepUnsent(account: 7, in: defaults)
+        XCTAssertNil(SettingsBackup.takeUnsent(account: 7, from: defaults))
+        defaults.set(7, forKey: "settingsBackup.checkedFor")
+        SettingsBackup.keepUnsent(account: 7, in: defaults)
+        SettingsBackup.forget(defaults)
+        XCTAssertNil(SettingsBackup.takeUnsent(account: 8, from: defaults))
+        let kept = try XCTUnwrap(SettingsBackup.takeUnsent(account: 7, from: defaults))
+        XCTAssertEqual(kept["machineUses"] as? [String: Bool], ["gym1|Leg Press": true])
+        XCTAssertNil(SettingsBackup.takeUnsent(account: 7, from: defaults))
+        // Already on the server: nothing waits.
+        defaults.set(["gym1|Leg Press": true], forKey: "machineUses")
+        let sent = try PropertyListSerialization.data(fromPropertyList: SettingsBackup.current(defaults), format: .binary, options: 0)
+        defaults.set(sent, forKey: "settingsBackup.sent")
+        SettingsBackup.keepUnsent(account: 7, in: defaults)
+        XCTAssertNil(SettingsBackup.takeUnsent(account: 7, from: defaults))
+    }
+
     /// Signing out: the next account on this phone starts without them (app review 2026-12-18, N6).
     func testSigningOutForgetsTheSettings() throws {
         let suite = "SettingsBackupTests.forget"

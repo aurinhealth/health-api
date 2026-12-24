@@ -223,6 +223,7 @@ struct PrivacySettingsView: View {
             // A later account with the same id never counts as the one that connected Apple Health here.
             AppleHealth.shared.disconnect()
             model.signOut()
+            SettingsBackup.forgetUnsent()
         } catch APIError.stepUpRequired(_, let info) {
             stepUp = StepUpRequest(info: info, reason: L10n.tr("Smazání účtu potřebuje krátké ověření."), destructive: true) { await delete(ownerConfirmed: true) }
         } catch {

@@ -36,6 +36,8 @@ enum SettingsBackup {
     private static let checkedKey = "settingsBackup.checkedFor"
     /// The settings last sent, so leaving the app without a change sends nothing.
     private static let sentKey = "settingsBackup.sent"
+    /// What signing out without signal could not send, with its account's id.
+    private static let unsentKey = "settingsBackup.unsent"
 
     static func kept(_ key: String) -> Bool {
         keys.contains(key) || prefixes.contains { key.hasPrefix($0) }
@@ -57,6 +59,11 @@ enum SettingsBackup {
             apply(values)
             AppleHealthExport.shared.reloadPrefs()
         }
+        // Changed on this phone before signing out without signal: newer than what the server has.
+        if let unsent = takeUnsent(account: account) {
+            apply(unsent)
+            AppleHealthExport.shared.reloadPrefs()
+        }
         UserDefaults.standard.set(account, forKey: checkedKey)
     }
 
@@ -73,9 +80,7 @@ enum SettingsBackup {
     static func send(api: APIClient) async {
         guard let account, UserDefaults.standard.object(forKey: checkedKey) as? Int == account else { return }
         let values = current()
-        let last = UserDefaults.standard.data(forKey: sentKey)
-            .flatMap { try? PropertyListSerialization.propertyList(from: $0, format: nil) as? [String: Any] }
-        if let last, NSDictionary(dictionary: last).isEqual(to: values) { return }
+        if allSent(values, .standard) { return }
         guard let data = try? PropertyListSerialization.data(fromPropertyList: values, format: .binary, options: 0) else { return }
         do {
             try await api.saveAppSettings(data.base64EncodedString())
@@ -83,11 +88,37 @@ enum SettingsBackup {
         } catch {}
     }
 
+    private static func allSent(_ values: [String: Any], _ defaults: UserDefaults) -> Bool {
+        guard let last = defaults.data(forKey: sentKey)
+            .flatMap({ try? PropertyListSerialization.propertyList(from: $0, format: nil) as? [String: Any] }) else { return false }
+        return NSDictionary(dictionary: last).isEqual(to: values)
+    }
+
+    /// Settings the server does not have yet wait aside for this account only.
+    static func keepUnsent(account: Int?, in defaults: UserDefaults = .standard) {
+        guard let account, defaults.object(forKey: checkedKey) as? Int == account else { return }
+        let values = current(defaults)
+        if values.isEmpty || allSent(values, defaults) { return }
+        defaults.set(["account": account, "values": values] as [String: Any], forKey: unsentKey)
+    }
+
+    /// The waiting settings, once, and only for the account they belong to.
+    static func takeUnsent(account: Int, from defaults: UserDefaults = .standard) -> [String: Any]? {
+        guard let kept = defaults.dictionary(forKey: unsentKey), kept["account"] as? Int == account else { return nil }
+        defaults.removeObject(forKey: unsentKey)
+        return kept["values"] as? [String: Any]
+    }
+
+    /// The account was deleted: nothing of it waits on the phone.
+    static func forgetUnsent() { UserDefaults.standard.removeObject(forKey: unsentKey) }
+
     /// Signing out: the settings were this account's. They go, so the next account on
     /// this phone neither inherits them (language, units, reminders, the followed
     /// location) nor sends them up as its own; it looks for its own kept settings
-    /// (app review 2026-12-18, N6, N5, T9). The account still has them on the server.
+    /// (app review 2026-12-18, N6, N5, T9). The account still has them on the server;
+    /// what could not be sent waits aside for it (keepUnsent).
     static func forget(_ defaults: UserDefaults = .standard) {
+        if defaults == .standard { keepUnsent(account: account) }
         for key in current(defaults).keys { defaults.removeObject(forKey: key) }
         guard defaults == .standard else { return }
         defaults.removeObject(forKey: checkedKey)
