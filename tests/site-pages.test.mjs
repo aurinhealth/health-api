@@ -513,7 +513,25 @@ test('the new homepage is on staging only, has its chapters in order and loads o
     assert.doesNotMatch(html.replace(/<style[\s\S]*?<\/style>/g,''),/·/);
     assert.doesNotMatch(html,/unlimited|neomezen|waitlist|TestFlight|[$€]\s?\d|\d\s?Kč/i);
   }
-  for(const day of ['f','fri','sat'])for(let i=0;i<72;i++)assert.ok(existsSync(new URL(`../public/site/home/muscles/${day}${String(i).padStart(2,'0')}.webp`,import.meta.url)),day+i);
+  // The figure's 72 turns: the light on it and which muscle is where.
+  for(const kind of ['s','i'])for(let i=0;i<72;i++)assert.ok(existsSync(new URL(`../public/site/home/figure/${kind}${String(i).padStart(2,'0')}.webp`,import.meta.url)),kind+i);
+});
+
+test('a tapped muscle on the new homepage has a workout from the app\u2019s exercises in both languages',async()=>{
+  const {homeCopy}=await import('../src/site-home-copy.js'),{EXERCISES}=await import('../src/strength-generator.js');
+  const plans=JSON.parse(readFileSync(new URL('../public/site/home/figure/workouts.json',import.meta.url),'utf8'));
+  const {names}=homeCopy.en.muscles.app,ids=Object.keys(names);
+  assert.deepEqual(Object.keys(homeCopy.cs.muscles.app.names),ids);
+  assert.deepEqual(Object.keys(homeCopy.cs.muscles.app),Object.keys(homeCopy.en.muscles.app));
+  // home.js looks a pair up in the order of the names.
+  for(const [n,first] of ids.entries())for(const key of [first,...ids.slice(n+1).map(second=>first+'+'+second)])for(const free of [30,45,60]){
+    const [minutes,list,tired]=plans[key][free];
+    assert.ok(minutes>0&&minutes<=free,key+' '+free+': '+minutes+' min');
+    assert.ok(list.length&&tired.length,key);
+    for(const [i,,reps,sets] of list)assert.ok(plans.ex[i]&&plans.swap[i].length&&reps&&sets,key);
+  }
+  // A renamed exercise: run scripts/site-home-figure.mjs again.
+  for(const name of [...plans.ex,...Object.values(plans.swap).flat().map(([swap])=>swap)])assert.ok(EXERCISES[name],name);
 });
 
 test('the new homepage allows only its own script and offers the other language and the App Store',async()=>{
