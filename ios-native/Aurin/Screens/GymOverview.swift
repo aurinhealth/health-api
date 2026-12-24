@@ -101,11 +101,11 @@ struct GymOverviewPage<Below: View>: View {
                 stored = GymDayParts.saving(next, date: date, into: stored)
             }
         case .sections:
-            SheetFrame(title: L10n.pick("Části tréninku", "Workout sections")) { GymPartsCard(day: day, date: date, total: minutes, editing: true) }
-                .glassSheetBackground()
+            SheetFrame(title: L10n.pick("Části tréninku", "Workout sections"), bold: true) { GymPartsCard(day: day, date: date, total: minutes, editing: true) }
+                .trainingSheetBackground()
         case .muscles:
-            SheetFrame(title: L10n.tr("Co procvičíš")) { GymWorkedCard(load: load, titled: false) }
-                .glassSheetBackground()
+            SheetFrame(title: L10n.tr("Co procvičíš"), bold: true) { GymWorkedCard(load: load, titled: false) }
+                .trainingSheetBackground()
         }
     }
 
@@ -433,7 +433,7 @@ struct GymOverviewExercises: View {
                         }
                     }
                 }
-                .background(run.letter == nil ? .clear : TrainingLook.superset)
+                .background(run.letter == nil ? .clear : TrainingLook.superset, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
                 .overlay(alignment: .bottomLeading) { if run.letter != nil { wire(run.exercises.count) } }
             }
         }

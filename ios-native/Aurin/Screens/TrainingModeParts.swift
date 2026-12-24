@@ -750,13 +750,36 @@ extension AppModel {
     /// under 4 hours old) goes on with its clock and gets its bar over the tab
     /// bar back, so it is not found only behind "+" (667 check). A tap opens it.
     func resumeGymBar() async {
+        await takeLockTicks()
         guard !demo, !immersive, minimizedGym == nil, LiveWorkout.resumable else { return }
-        let date = AppModel.localDate(Date())
+        // The day it began: a workout over midnight stays on that one.
+        let date = AppModel.localDate(LiveWorkout.Checkpoint.load()?.start ?? Date())
         guard let day = try? await gymDay(date: date), MinimizedGym.runs(day) else { return }
         // Opened meanwhile (the watch, a tap): Training mode restores it itself.
         guard !immersive, minimizedGym == nil, !paths.values.contains(where: { $0.last == .trainingMode(date) }) else { return }
         await LiveWorkout.shared.continueWorkout(since: day.startedAt, weightKg: today?.weight?.latest)
         minimizedGym = MinimizedGym(resumed: day, date: date)
+    }
+
+    /// Sets ticked on the lock screen before iOS closed the app: into the day's
+    /// sheet, once. The bar and Training mode both ask; the second waits for the first.
+    func takeLockTicks() async {
+        if let taking = lockTicks { return await taking.value }
+        guard !demo, minimizedGym == nil, let found = TrainingModeView.Spot.load(), found.ticked?.isEmpty == false else { return }
+        let task = Task<Void, Never> {
+            var spot = found
+            // Not loaded: they wait for the next time.
+            guard var day = try? await gymDay(date: spot.date) else { return }
+            let before = day
+            if day.finishedAt == nil { spot.tick(into: &day) }
+            // Not on its way and not in the queue: they wait too.
+            if day != before { do { try await saveGym(day, date: spot.date) } catch { return } }
+            spot.ticked = nil
+            spot.save()
+        }
+        lockTicks = task
+        await task.value
+        lockTicks = nil
     }
 }
 
