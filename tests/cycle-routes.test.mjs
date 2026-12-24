@@ -2,6 +2,10 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { buildToday } from "../src/app-today.js";
 import { readinessParts } from "../src/app-health.js";
+import { cycleView } from "../src/routes-cycle.js";
+import { saveCycleSettings, saveCycleDay } from "../src/cycle-store.js";
+import { createD1 } from "./helpers/d1.mjs";
+import { scopedDb } from "../src/tenancy.js";
 
 const cycle = (days, extra = {}) => ({ settings: { enabled: true, ...extra }, days });
 const ride = name => ({ planned: [{ id: "p1", type: "Ride", name, durationHours: 1, tss: 70, date: "2026-10-30" }], completed: [] });
@@ -189,4 +193,19 @@ test("the same Apple Health cycle days again answer unchanged, so nothing cached
   const again = await send();
   assert.equal(again.headers.get(UNCHANGED_HEADER), "1");
   assert.equal((await again.json()).changed, 0);
+});
+
+test("the calendar shows what was logged in a month older than 200 days, without changing today's state", async () => {
+  const db = scopedDb(createD1(), 3);
+  await saveCycleSettings(db, { enabled: true, consent: true });
+  for (const date of ["2026-02-10", "2026-02-11", "2026-10-03", "2026-10-04"]) await saveCycleDay(db, { date, flow: 2, symptoms: ["cramps"] });
+  const now = await cycleView(db, "2026-10-30", "2026-10"), old = await cycleView(db, "2026-10-30", "2026-02");
+  assert.deepEqual(old.days.filter(d => d.flow > 0).map(d => d.date), ["2026-02-10", "2026-02-11"]);
+  assert.deepEqual(old.days.find(d => d.date === "2026-02-10").symptoms, ["cramps"]);
+  assert.deepEqual(old.state, now.state);
+  assert.equal(old.days.some(d => d.ovulation || d.forecast), false);
+  // A month the 200 days begin in: each day once, with its own data.
+  await saveCycleDay(db, { date: "2026-04-12", flow: 1 });
+  await saveCycleDay(db, { date: "2026-04-14", flow: 2 });
+  assert.deepEqual((await cycleView(db, "2026-10-30", "2026-04")).days.filter(d => d.flow > 0).map(d => d.date), ["2026-04-12", "2026-04-14"]);
 });
