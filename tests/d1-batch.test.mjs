@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { batchingD1, MAX_BATCH } from "../src/d1-batch.js";
 import { timed } from "../src/request-timing.js";
 import { withD1Retry } from "../src/d1-retry.js";
@@ -173,4 +174,31 @@ test("something that is not a D1 database is left as it is", () => {
   assert.equal(batchingD1(null), null);
   const plain = { prepare() {} };
   assert.equal(batchingD1(plain), plain);
+});
+
+test("a missing table fails only the reads that name it, the others go again as one trip", () => timed(async () => {
+  const { db, trips } = counted();
+  const b = batchingD1(db);
+  const good = id => b.prepare("SELECT v FROM t WHERE id=?").bind(id).first();
+  const results = await Promise.allSettled([good(1), b.prepare("SELECT x FROM missing_one").all(), good(2), b.prepare("SELECT z FROM missing_two").all(), good(3)]);
+  assert.deepEqual(results.map(r => r.value?.v ?? r.status), ["a", "rejected", "b", "rejected", "c"]);
+  assert.deepEqual(trips.sort(), ["all SELECT x FROM missing_one", "all SELECT z FROM missing_two", "batch 3", "batch 4", "batch 5"]);
+}));
+
+test("two missing tables in one trip are both remembered: the next trip leaves them out", () => timed(async () => {
+  const { db, trips } = counted();
+  const b = batchingD1(db);
+  const ask = ids => Promise.allSettled([b.prepare("SELECT x FROM gone_one").all(), b.prepare("SELECT x FROM gone_two").all(), ...ids.map(id => b.prepare("SELECT v FROM t WHERE id=?").bind(id).first())]);
+  await ask([]);
+  trips.length = 0;
+  await ask([1, 2]);
+  assert.deepEqual(trips.sort(), ["all SELECT x FROM gone_one", "all SELECT x FROM gone_two", "batch 2"]);
+}));
+
+test("tables read before anyone writes them are made by a migration, as their code makes them", () => {
+  const read = path => readFileSync(new URL("../" + path, import.meta.url), "utf8");
+  const made = read("migrations/0046_tables_made_on_first_write.sql").match(/^CREATE TABLE .*(?=;$)/gm);
+  const code = ["manual-pairs", "activity-type", "activity-energy-choices", "morning-checkin", "exercise-feedback", "day-decision"].map(name => read(`src/${name}.js`)).join("\n");
+  assert.equal(made.length, 6);
+  for (const sql of made) assert.ok(code.includes(sql), sql);
 });
