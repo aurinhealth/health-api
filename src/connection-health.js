@@ -7,7 +7,7 @@
 // with the account) as sync_name 'connection_<provider>'.
 import { L } from "./lang.js";
 import { recordOpsEvent } from "./ops-report.js";
-import { transientD1Error, D1_RETRY_DELAYS_MS, spread } from "./d1-retry.js";
+import { overloadedD1, transientD1Error, D1_RETRY_DELAYS_MS, spread } from "./d1-retry.js";
 
 export const HEALTH_PROVIDERS = ["google", "intervals", "ultrahuman", "whoop", "wahoo"];
 const name = provider => "connection_" + provider;
@@ -22,11 +22,12 @@ const userOf = env => env?.USER_ID ?? env?.DB?.userId;
 // The status upserts write the same row with the same values however often
 // they run, so a D1 blip (a reset, a lost connection) is tried again like a
 // read; it showed as a failed Google Health sync once on 2026-10-30.
+// A refused query (busy, a backup running) the user's database (tenancy.js scopedDb) has already tried again.
 async function write(statement, delays = D1_RETRY_DELAYS_MS) {
   for (let attempt = 0; ; attempt++) {
     try { return await statement.run(); }
     catch (error) {
-      if (attempt >= delays.length || !transientD1Error(error, { read: true })) throw error;
+      if (attempt >= delays.length || overloadedD1(error) || !transientD1Error(error, { read: true })) throw error;
       await new Promise(resolve => setTimeout(resolve, spread(delays[attempt])));
     }
   }
