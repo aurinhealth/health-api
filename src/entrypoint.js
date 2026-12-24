@@ -3590,14 +3590,17 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
         const gym=template.sport==='gym',usual=sanitizeWeekPlan({...prefs,days:own?withSportDays(prefs,template.sport,own).days:need.days,...(gym?{}:{longDay:null})});
         const target=Number(url.searchParams.get('targetSeconds'));
         const mine={templateId:template.id,sport:template.sport,startDate:when.startDate,firstDay:when.firstDay||null,raceDate:when.raceDate||null,raceKm:race?.km??template.race?.km??null,target:target>0?target:null,...(sports?{sports}:{})};
-        // Sick, injured or on a break: the plan waits, there is no first week to show.
-        if(!trainingStatus(await getAthleteState(env.DB,{date:when.firstWeek>1?today:when.firstDay||when.startDate}).catch(()=>null)).paused)try{
+        // Sick, injured or on a break: the plan waits, so there is no first week to show, only why (paused).
+        const state=trainingStatus(await getAthleteState(env.DB,{date:when.firstWeek>1?today:when.firstDay||when.startDate}).catch(()=>null));
+        if(state.paused)preview.paused=state.status;
+        if(gym||!state.paused)try{
           if(gym){
             const [setup,profile,first]=await Promise.all([trainingSetup(env.DB),dashboardProfile(env).catch(()=>null),weekOnceStarted(env,prefs,usual,when.startDate)]);
             // The session lengths the week planner gives that week, as the gym plan of a day takes them.
             const targets=await computeWeekTargets(env,ctx,when.startDate,first,{look:true}).catch(()=>null);
             const sets=gymPlanSets({templateId:template.id,startDate:when.startDate,perWeek},{usual,first,chipOn:date=>targetFor(targets,date,'gym'),from:[when.firstDay||when.startDate,today].sort().at(-1),setup,profile});
-            preview.first=sets.first;preview.weeks.forEach((w,i)=>{w.sets=sets.weeks[i];});
+            if(!state.paused)preview.first=sets.first;
+            preview.weeks.forEach((w,i)=>{w.sets=sets.weeks[i];});
           }else preview.first=await planFirstWeek(env,ctx,mine,{usual,prefs,firstWeek:when.firstWeek||1});
         }catch(error){console.error('Plan first week unavailable',error.message);}
       }

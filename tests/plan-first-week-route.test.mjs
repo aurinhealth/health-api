@@ -116,9 +116,12 @@ test("a gym plan started today shows no session of a day gone by", async () => {
 
 test("an athlete who is sick sees no first week: the plan would wait", async () => {
   env.DB.sqlite.prepare("INSERT INTO athlete_state(user_id,state_json) VALUES(?,?) ON CONFLICT(user_id) DO UPDATE SET state_json=excluded.state_json").run(user.id, JSON.stringify({ status: "sick" }));
-  const p = await preview(rideQuery);
+  const p = await preview(rideQuery), gym = await preview(`templateId=gym-muscle&startDate=${monday}&days=0,2,5&perWeek=3`);
   env.DB.sqlite.exec("DELETE FROM athlete_state");
-  assert.ok(p.weeks.length && !("first" in p));
+  for (const x of [p, gym]) assert.ok(x.weeks.length && !("first" in x) && x.paused === "sick");
+  // The chart of a gym plan stays in sets.
+  assert.ok(gym.weeks.every(w => w.sets > 0));
+  assert.ok(!("paused" in await preview(rideQuery)));
 });
 
 test("looking at a gym plan leaves the running ride plan as it is", async () => {

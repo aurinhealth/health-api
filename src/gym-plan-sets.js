@@ -25,7 +25,7 @@ function weekSessions(plan, monday, { days, lengthOn, setup, profile }) {
       sets = rows.filter(r => r[0] === "WORK").length;
       planned.push(plannedSessionFromRows(date, rows));
     }
-    out.push({ date, sport: "gym", label: phase.part || L("celé tělo", "full body"), minutes, sets });
+    out.push({ date, sport: "gym", label: phase.test ? L("test síly", "strength test") : phase.part || L("celé tělo", "full body"), minutes, sets });
   }
   return out;
 }

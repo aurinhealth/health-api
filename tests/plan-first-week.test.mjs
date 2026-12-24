@@ -58,6 +58,11 @@ test("shift work: the weeks with less time have fewer sets", () => {
   assert.ok(p.weeks[1] < p.weeks[0]);
 });
 
+test("a strength plan's first session is its strength test", () => {
+  assert.match(gym("gym-strength").first[0].label, /test/i);
+  assert.doesNotMatch(gym("gym-strength").first[1].label, /test/i);
+});
+
 test("every gym plan has sets in every week", () => {
   for (const id of ["gym-muscle", "gym-strength", "gym-home", "gym-cycling", "gym-running", "gym-swimming"]) assert.ok(gym(id, { days: on(0, 1, 2, 3, 4, 5, 6), perWeek: 7 }).weeks.every(n => n > 0), id);
 });
