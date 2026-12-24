@@ -2579,6 +2579,8 @@ struct CoachSettingsSheet: View {
                 }
                 .padding(.leading, 20).padding(.trailing, 20).padding(.top, 18).padding(.bottom, 10)
             }
+            // Inside the stack too: its own white or black page would cover the sheet's background.
+            .background { Self.backdrop.ignoresSafeArea() }
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(isPresented: $showPacks) { CoachPacksView() }
             .onChange(of: showPacks) { _, open in if !open { Task { await loadUsage() } } }

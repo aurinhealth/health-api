@@ -764,7 +764,6 @@ final class SnapshotTests: XCTestCase {
         for (file, size) in [("coach-v2-settings", DynamicTypeSize.large), ("coach-v2-settings-large", .accessibility2)] {
             try render(file, height: 1500, typeSize: size, window: true) {
                 CoachSettingsSheet(defaultGhost: .constant(false), openMemory: {}, openPro: {}, deleteAll: {}, hasChats: true)
-                    .background { CoachSettingsSheet.backdrop }
                     .environment(model).environment(\.locale, L10n.locale)
             }
         }
