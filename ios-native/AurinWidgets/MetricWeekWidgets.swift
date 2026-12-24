@@ -272,7 +272,9 @@ struct NextWorkoutWidgetView: View {
         } else if family == .systemLarge {
             // Training's workout card (concept v3), from what Training saved last.
             let today = PendingDrinks.localDate(entry.date)
-            NextWorkoutLargeFace(next: WidgetWeek.load()?.nextDetail.flatMap { $0.date >= today ? $0 : nil }, today: today)
+            let week = WidgetWeek.load()
+            NextWorkoutLargeFace(next: week?.nextDetail.flatMap { $0.date >= today ? $0 : nil }, today: today,
+                                 trained: week?.days.contains { $0.date == today && $0.minutes > 0 } == true)
         } else if let s = entry.snapshot {
             // The redesign's face: a Training row (sport disc, name, when, how long).
             WidgetFaces.next(s)

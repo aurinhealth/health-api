@@ -763,6 +763,8 @@
 "Trénink" = "Entraînement";
 "Trénink je hotový" = "Séance terminée";
 "Trénink se nepodařilo sestavit." = "Impossible de créer la séance.";
+"Trénink už začal, plán zůstal beze změny." = "La séance a déjà commencé, le plan reste inchangé.";
+"Jinou délku tenhle trénink nemá." = "Cette séance n’existe pas dans une autre durée.";
 "Osobní rekordy" = "Records personnels";
 "Tréninkový týden" = "Semaine d’entraînement";
 "Trénink, který sedí k únavě." = "Un entraînement adapté à ta fatigue.";
