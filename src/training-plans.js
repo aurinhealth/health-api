@@ -1290,17 +1290,17 @@ export function gymPhaseFor(plan, date, days = []) {
   // A test week: its first session is the strength test (one heavy set of 3–5
   // after the warm-up sets, the estimated max from it); the others are light.
   if (g.test && weekday === picked[0]) return {
-    name: head + week, phaseName: g.name, sets: 1, reps: "3–5", rpe: "9", exercises: g.test, test: true, equipment,
+    name: head + week, phaseName: g.name, ...(part ? { part: GYM_PARTS()[part] } : {}), sets: 1, reps: "3–5", rpe: "9", exercises: g.test, test: true, equipment,
     rationale: L(`Plán ${pw.template.name}, týden ${pw.week}/${pw.weeks}: test síly. Po rozcvičovacích sériích jedna těžká série, kde zvládneš 3–5 opakování s jedním v rezervě; z ní se spočítá tvoje maximum. Když nemáš velkou činku, test proběhne na nejbližším cviku, na který vybavení máš.`, `Plan ${pw.template.name}, week ${pw.week}/${pw.weeks}: strength test. After the warm-up sets, one heavy set where you manage 3–5 repetitions with one in reserve; your max is worked out from it. Without a barbell the test runs on the closest exercise your equipment allows.`)
   };
   // The seventh day of seven is light: mobility and the trunk, nothing heavy.
   if (part === "light") return {
-    name: head + week, phaseName: g.name, sets: 2, reps: "10–12", rpe: "5–6", exercises: MOBILITY, equipment,
+    name: head + week, phaseName: g.name, ...(part ? { part: GYM_PARTS()[part] } : {}), sets: 2, reps: "10–12", rpe: "5–6", exercises: MOBILITY, equipment,
     rationale: L(`Plán ${pw.template.name}, týden ${pw.week}/${pw.weeks}: lehký den na pohyblivost a střed těla. Sedm dní v týdnu nechává tělu jen tento den na zotavení.`, `Plan ${pw.template.name}, week ${pw.week}/${pw.weeks}: a light day for mobility and the trunk. Seven days a week leaves only this day for recovery.`)
   };
   const sets = chosen ? gymSets(g, sessions, g.sessions, part) : g.sets, exercises = part ? gymPartSlots(g.exercises, part, equipment) : g.exercises;
   return {
-    name: head + week, phaseName: g.name, sets, reps: g.reps, rpe: g.rpe, exercises, equipment,
+    name: head + week, phaseName: g.name, ...(part ? { part: GYM_PARTS()[part] } : {}), sets, reps: g.reps, rpe: g.rpe, exercises, equipment,
     rationale: L(`Plán ${head}, týden ${pw.week}/${pw.weeks}: ${sets} série po ${g.reps} opakováních, RPE ${g.rpe} (tolik opakování nech v rezervě, kolik chybí do 10).`, `Plan ${head}, week ${pw.week}/${pw.weeks}: ${sets} sets of ${g.reps} reps, RPE ${g.rpe} (keep as many reps in reserve as are missing to 10).`)
   };
 }
@@ -1799,7 +1799,7 @@ export function planWeekDays(plan, monday, days) {
 // week. With two weeks in turn (shift work) each week takes its own time. The
 // week planner makes the real week from the same load, so the numbers are
 // close but not exact.
-const isWeekBOf = (monday, alternate) => {
+export const isWeekBOf = (monday, alternate) => {
   const weeks = Math.round((Date.parse(monday + "T12:00:00Z") - Date.parse(mondayOf(alternate) + "T12:00:00Z")) / (7 * 86400000));
   return ((weeks % 2) + 2) % 2 === 1;
 };
