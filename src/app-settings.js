@@ -22,13 +22,14 @@ export function parseAppSettings(body = {}) {
   return data;
 }
 
-// {data, updatedAt}, or nulls before the first save.
+// {data, updatedAt}, or nulls before the first save. A failed read is an error, never
+// "nothing saved": the app would then send its defaults over the saved settings.
 export async function appSettings(db) {
   try {
     const row = await db.prepare("SELECT data, updated_at FROM app_settings WHERE user_id=?").bind(db.userId).first();
     return { data: row?.data || null, updatedAt: row?.updated_at || null };
   } catch (error) {
-    if (!missingTable(error)) console.error('App settings read failed', error.message);
+    if (!missingTable(error)) throw error;
     return { data: null, updatedAt: null };
   }
 }
