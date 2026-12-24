@@ -22,7 +22,7 @@ const changed = () => new Error(L('Plán se mezitím změnil. Zkus to znovu.', '
 const dayOf = event => String(event.start_date_local || '').slice(0, 10);
 
 // add: [{ sport, date, workoutId, environment, startTime, after }] and gyms
-// [{ sport: 'gym', date, draftId, rows }]; after: the index in `add` of the ride
+// [{ sport: 'gym', date, draftId, rows, startTime }]; after: the index in `add` of the ride
 // or race leg it follows. remove: [{ eventId, date, gym }]; gym: the day's gym,
 // also when the calendar showed it without its event.
 // gymDraft(x): the prepared proposal (routes-gym.js confirmableGym); later: waitUntil;
@@ -82,7 +82,7 @@ export async function saveWeek(env, { add = [], remove = [] } = {}, { today, gym
       if (confirmed) throw changed();
       if (plan.date !== x.date) throw invalid();
       if (asBuilt) forMorning.push(x.date);
-      event = strengthPlanToIntervalsEvent(plan, { durationMinutes: draft.minutes, startTime: draft.startTime || '00:00' });
+      event = strengthPlanToIntervalsEvent(plan, { durationMinutes: draft.minutes, startTime: /^\d{2}:\d{2}$/.test(x.startTime) ? x.startTime : draft.startTime || '00:00' });
       guard("EXISTS(SELECT 1 FROM coach_inbox WHERE user_id=? AND id=? AND status!='confirmed')", db.userId, row.id);
       writes.push(saveStatement(db, x.date, await storedPlanValues(db, plan)),
         db.prepare('DELETE FROM gym_plan_cancellations WHERE user_id=? AND workout_date=?').bind(db.userId, x.date),

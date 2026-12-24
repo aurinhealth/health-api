@@ -110,6 +110,17 @@ test('the same workout moved to another day before stays there', async () => {
   assert.deepEqual(s.live().filter(x => x.endsWith(rideA.name)), [D[0] + ' ' + rideA.name, D[3] + ' ' + rideA.name]);
 });
 
+test("a gym at a new length takes the day's place and keeps its time", async () => {
+  const s = await setup();
+  await s.save({ add: [{ sport: 'gym', date: D[1], draftId: s.draft(D[1]), startTime: '17:30' }], remove: s.remove.slice(1) });
+  assert.equal(await s.gymOn(D[1]), 'New gym');
+  const gyms = () => s.events().filter(e => e.type === 'WeightTraining').map(e => e.start_date_local);
+  assert.deepEqual(gyms(), [D[1] + 'T17:30:00']);
+  // Without a time, or with one that is none, the gym is at any time of the day.
+  await s.save({ add: [{ sport: 'gym', date: D[1], draftId: s.draft(D[1]), startTime: 'soon' }], remove: [{ date: D[1], gym: true }] });
+  assert.deepEqual(gyms(), [D[1] + 'T00:00:00']);
+});
+
 test('a started gym stays and its new one is left out', async () => {
   const s = await setup(), id = s.draft(D[1]);
   await saveGymPlan(s.db, D[1], (await readGymPlan(s.db, D[1])).values.map((r, i) => i === 7 ? Object.assign([...r], { 8: 'TRUE' }) : r));
