@@ -51,6 +51,14 @@ final class GymShortenTests: XCTestCase {
         XCTAssertEqual(Set(pair.map(\.workCount)).count, 1)
     }
 
+    /// The set too many at the end comes off the smaller work, not off the squat.
+    func testTheMainLiftsKeepTwoSets() {
+        var day = plan([("Back Squat", 4), ("Bench Press", 4), ("Barbell Row", 4), ("Cable Fly", 3), ("Hammer Curl", 3)])
+        day.makeSuperset(day.exercises.suffix(2).map(\.id))
+        let short = day.shortened(to: 30, total: 60, other: 0, muscles: muscles)
+        XCTAssertEqual(short?.exercises.map(\.workCount), [2, 2, 2, 1, 1])
+    }
+
     func testAWorkoutStartedIsLeftAlone() {
         var day = plan([("Back Squat", 4), ("Bench Press", 4)])
         day.complete(row: day.exercises[0].sets[0].row, kg: "40", reps: "8", rpe: "")

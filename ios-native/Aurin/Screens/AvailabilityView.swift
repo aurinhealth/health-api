@@ -140,7 +140,8 @@ struct AvailabilityView: View {
         }
         .pinnedButton {
             PrimaryButton(title: L10n.tr(saving ? "Ukládám…" : "Uložit čas"), busy: saving) { Task { await save() } }
-                .disabled(saving || loading || model.demo || prefs == nil)
+                // Seven rest days leave nothing to plan.
+                .disabled(saving || loading || model.demo || prefs == nil || minutes.allSatisfy { $0 == 0 })
         }
         .task {
             guard !started else { return }
@@ -377,7 +378,7 @@ struct AvailabilityBarRow: View {
     }
 
     private var slider: some View {
-        TimeSlider(position: Self.position(shown)) { x in
+        TimeSlider(position: Self.position(shown), unset: minutes < 0) { x in
             let new = Self.minutes(at: x)
             if new != minutes { minutes = new }
         }
@@ -417,6 +418,8 @@ struct AvailabilityBarRow: View {
 /// UISlider, so a swipe up on it still scrolls the page.
 private struct TimeSlider: UIViewRepresentable {
     let position: Double
+    /// The day has no time set yet.
+    let unset: Bool
     let change: (Double) -> Void
 
     func makeUIView(context: Context) -> Track {
@@ -428,7 +431,7 @@ private struct TimeSlider: UIViewRepresentable {
         slider.maximumTrackTintColor = UIColor(Palette.track)
         slider.addTarget(context.coordinator, action: #selector(Coordinator.moved(_:)), for: .valueChanged)
         // A tap on the knob of a day without a set time makes it a rest day.
-        slider.addTarget(context.coordinator, action: #selector(Coordinator.moved(_:)), for: .touchUpInside)
+        slider.addTarget(context.coordinator, action: #selector(Coordinator.tapped(_:)), for: .touchUpInside)
         slider.setContentHuggingPriority(.defaultLow, for: .horizontal)
         slider.value = Float(position)
         return slider
@@ -436,17 +439,21 @@ private struct TimeSlider: UIViewRepresentable {
 
     func updateUIView(_ slider: Track, context: Context) {
         context.coordinator.change = change
+        context.coordinator.unset = unset
         slider.isEnabled = context.environment.isEnabled
         // Snaps to the quarter hour (and to the calendar's free time) also under the finger.
         if abs(slider.value - Float(position)) > 0.0001 { slider.setValue(Float(position), animated: false) }
     }
 
-    func makeCoordinator() -> Coordinator { Coordinator(change: change) }
+    func makeCoordinator() -> Coordinator { Coordinator(change: change, unset: unset) }
 
     @MainActor final class Coordinator: NSObject {
         var change: (Double) -> Void
-        init(change: @escaping (Double) -> Void) { self.change = change }
+        var unset: Bool
+        init(change: @escaping (Double) -> Void, unset: Bool) { self.change = change; self.unset = unset }
         @objc func moved(_ slider: UISlider) { change(Double(slider.value)) }
+        /// Only for a day without a time: a touch on any other knob would shorten a day the calendar cut.
+        @objc func tapped(_ slider: UISlider) { if unset { change(Double(slider.value)) } }
     }
 
     final class Track: UISlider {

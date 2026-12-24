@@ -1,8 +1,9 @@
 import SwiftUI
 
 /// The consent each person gives before two accounts share a meal plan: the
-/// meals are picked by what both don't eat, so either may work it out
-/// (HOUSEHOLD_CONSENT_VERSION in src/household.js has the date of this text).
+/// meals are picked by what both don't eat and each sees the other's portion, so
+/// either may work out the list, the calorie target and the training. A changed
+/// text gets a new date in APIClient.householdConsentVersion and on the server.
 private struct HouseholdConsent: ViewModifier {
     let confirm: String
     @Binding var isPresented: Bool
@@ -13,7 +14,7 @@ private struct HouseholdConsent: ViewModifier {
             Button(L10n.tr(confirm), action: agree)
             Button(L10n.tr("Zrušit"), role: .cancel) {}
         } message: {
-            Text(verbatim: L10n.tr("Společná jídla se vyberou podle toho, co nejíte, včetně alergií. Druhý si z nich může domyslet, co nejíš, i když svůj seznam nesdílíš. Souhlas odvoláš odpojením."))
+            Text(verbatim: L10n.tr("Společná jídla se vyberou podle toho, co nejíte, včetně alergií. Druhý si z nich může domyslet, co nejíš, i když svůj seznam nesdílíš. Uvidí i velikost tvé porce a může z ní odhadnout tvůj cíl kalorií a trénink. Souhlas odvoláš odpojením."))
         }
     }
 }

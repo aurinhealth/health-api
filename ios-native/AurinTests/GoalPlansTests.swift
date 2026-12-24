@@ -62,6 +62,55 @@ final class GoalPlansTests: XCTestCase {
         XCTAssertEqual(saved["sportGoal"]?.string, "under five hours")
     }
 
+    func testTheRacesSportJoinsTheWeekAndNoOtherIsLost() {
+        var race = RaceDraft.own("swim")
+        race.date = "2027-07-04"
+        let saved = race.applied(to: ["sports": .array([.string("ride"), .string("strength")])], title: "Lake", km: 1.5)
+        XCTAssertEqual(SportsChoice(profile: saved).kinds, ["ride", "swim", "strength"])
+        // Never chosen: every sport counts already.
+        XCTAssertNil(race.applied(to: [:], title: "Lake", km: 1.5)["sports"])
+    }
+
+    func testARaceOnSeveralDaysAsksForTheAthletesOwn() throws {
+        let masters = try XCTUnwrap(PopularRace.all.first { $0.name == "Budapest Masters" })
+        let draft = RaceDraft(masters, today: "2027-01-01")
+        XCTAssertNil(draft.date)
+        XCTAssertEqual(draft.from, masters.date)
+        XCTAssertEqual(draft.lengths.map(raceDistance), ["50 m", "100 m", "200 m", "400 m", "800 m", raceDistance(1.5)])
+        XCTAssertNil(draft.km)
+    }
+
+    func testTheSavedRaceIsTheCurrentOneAlsoWithoutADate() throws {
+        let plans = TrainingPlans(templates: [], active: nil, activeGym: nil, started: nil)
+        let newYork = try XCTUnwrap(PopularRace.all.first { $0.name == "New York City Marathon" })
+        let boston = try XCTUnwrap(PopularRace.all.first { $0.name == "Boston Marathon" })
+        let profile: JSONObject = ["goalType": .string("race"), "eventName": .string("New York City Marathon")]
+        XCTAssertTrue(PlanGoalList.isCurrent(newYork, plans: plans, profile: profile))
+        XCTAssertFalse(PlanGoalList.isCurrent(boston, plans: plans, profile: profile))
+        XCTAssertFalse(PlanGoalList.isCurrent(newYork, plans: plans, profile: ["goalType": .string("lose"), "eventName": .string("New York City Marathon")]))
+        XCTAssertEqual(PlanGoal.current(plans, profile: ["goalType": .string("lose")]), .lose)
+        XCTAssertNil(PlanGoal.current(plans, profile: [:]))
+    }
+
+    func testTheGoalTimeKeepsItsPaceOverThePlansLength() throws {
+        let template = try JSONDecoder().decode(TrainingPlans.Template.self, from: Data(#"{"id":"run-ultra","sport":"run","name":"Ultra","goal":"","description":"","level":"advanced","weeksCount":16,"days":[4,5],"race":{"km":50,"options":[50,80,100]},"weeks":[]}"#.utf8))
+        let race = RaceDraft(sport: "run", plan: "run-ultra", name: "UTMB", date: "2027-08-28", km: 170, target: 170 * 600, picture: .utmb)
+        let setup = PlanSetup(pick: PlanPick(templateId: "run-ultra", race: race), template: template)
+        XCTAssertEqual(setup.planKm, 100)
+        XCTAssertEqual(setup.planTarget, 100 * 600)
+        XCTAssertEqual(setup.target, 170 * 600)
+        setup.target = nil
+        XCTAssertNil(setup.planTarget)
+    }
+
+    func testAStartedPlanSetsTheGoalUnlessItGoesWithAnotherOne() {
+        XCTAssertEqual(PlanSetup.goal(for: PlanPick(templateId: "gym-muscle"), sport: "gym", plans: nil), .strength)
+        XCTAssertEqual(PlanSetup.goal(for: PlanPick(templateId: "ride-ftp"), sport: "ride", plans: nil), .fitness)
+        XCTAssertNil(PlanSetup.goal(for: PlanPick(templateId: "ride-ftp", beside: true), sport: "ride", plans: nil))
+        XCTAssertEqual(PlanGoal.strength.applied(to: ["sportGoal": .string("závod")])["sportGoal"]?.string, FocusChoice.goalTexts["muscle"])
+        XCTAssertEqual(PlanGoal.strength.applied(to: ["sportGoal": .string("bench 100 kg")])["sportGoal"]?.string, "bench 100 kg")
+    }
+
     // MARK: The weeks
 
     private func preview(_ json: String) throws -> PlanPreview { try JSONDecoder().decode(PlanPreview.self, from: Data(json.utf8)) }
@@ -108,5 +157,19 @@ final class GoalPlansTests: XCTestCase {
         XCTAssertNil(TrainingFocusContent.Goal(plans: nil, profile: tri).raceSport)
         XCTAssertEqual(TrainingFocusContent.Goal(plans: nil, profile: ["goalType": .string("muscle")]).title, PlanGoal.strength.title)
         XCTAssertEqual(PlanGoal.allCases.map(\.profile), ["race", "muscle", "lose", "fitness"])
+    }
+
+    func testATapOnASportLeadsAloneAndATriathleteKeepsTheOthers() {
+        let one = TrainingFocusContent.led(SportsChoice(kinds: ["ride", "run"], mains: ["ride"]), by: "run")
+        XCTAssertEqual(one.mains, ["run"])
+        XCTAssertEqual(one.kinds, ["ride", "run"])
+        let three = SportsChoice(kinds: ["ride", "run", "swim"], mains: ["ride", "run", "swim"])
+        XCTAssertEqual(TrainingFocusContent.led(three, by: "swim").mains, ["ride", "run"])
+    }
+
+    func testAPlanThatWouldWaitSaysWhy() {
+        XCTAssertNil(PlanSetupContent.waits(nil))
+        XCTAssertNotEqual(PlanSetupContent.waits("sick"), PlanSetupContent.waits("injured"))
+        XCTAssertNotNil(PlanSetupContent.waits("break"))
     }
 }

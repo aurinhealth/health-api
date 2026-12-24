@@ -160,6 +160,16 @@ struct GymDay: Decodable, Equatable {
         }
     }
 
+    /// The sets still to do get another planned weight: the drop sets after
+    /// each go the same share lighter or heavier (followDrops). A drop set
+    /// given a weight itself moves no other.
+    mutating func replan(_ rows: [Int], kg: String, keep: Set<Int> = []) {
+        for row in rows where row < values.count {
+            if Self.rowType(values[row]) != "DROP" { followDrops(after: row, from: cell(values[row], 3), to: kg, keep: keep) }
+            set(row: row, column: 3, kg)
+        }
+    }
+
     /// Swaps an exercise for another in the sets not done yet.
     /// With kg (the load estimated for the new exercise) its sets take it;
     /// a drop set a fifth less than the row before it (as D adds one), a

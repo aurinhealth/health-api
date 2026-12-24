@@ -161,6 +161,8 @@ struct CardioTimerView: View {
     struct Inline {
         /// When it started (back from the bar over the tab bar), else now.
         var since: Date?
+        /// The workout's pauses since then.
+        var paused: TimeInterval = 0
         /// Runs at once: tapped, not come on after the last set.
         var autoStart: Bool
         /// What follows: "Hotovo, další: Dřep" on its stop.
@@ -172,15 +174,26 @@ struct CardioTimerView: View {
         /// The heart rate zones' lower bounds (zone 1 first) and the zone to hold (concept 08).
         var zoneLows: [Double] = []
         var target: Int? = nil
-        /// −1, Done, +1 pinned under the screen (TrainingModeView) come in here.
-        var command: CardioCommand? = nil
+        /// The machine or the zone changed on the running screen: kept for the day.
+        var change: ((inout GymDayParts.Choice) -> Void) -> Void = { _ in }
+        var machine = "exercise_bike"
+        /// Which interval runs, for the header.
+        var interval: (Int, Int) -> Void = { _, _ in }
+        /// Done on the lock screen comes in here.
+        var command: UUID? = nil
         /// Its start and end as they change, for the lock screen (GymLiveActivity).
         var clock: (CardioClock?) -> Void = { _ in }
     }
 
     private var isStart: Bool { item.id == "cardio-start" }
     private var total: Int { (minutes + added) * 60 }
-    private var end: Date? { started.map { $0.addingTimeInterval(TimeInterval(total) + shift) } }
+    /// Seconds of the intervals skipped: the end comes sooner by them.
+    @State private var cut: TimeInterval = 0
+    /// What moved the end, for a cardio opened again from the bar over the tab bar.
+    private struct Moved { var key: String; var added: Int; var cut: TimeInterval }
+    @MainActor private static var moved: Moved?
+    private var key: String { date + item.id }
+    private var end: Date? { started.map { $0.addingTimeInterval(TimeInterval(total) + shift - cut) } }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
@@ -215,8 +228,9 @@ struct CardioTimerView: View {
                 PrimaryButton(title: L10n.tr("Hotovo")) { dismiss() }
             } else if let started, let inline {
                 TimelineView(.periodic(from: started, by: 1)) { context in
-                    CardioLiveCard(seconds: minutes > 0 ? left(at: context.date) : max(0, Int(context.date.timeIntervalSince(started))),
-                                   countsDown: minutes > 0, since: started, zoneLows: inline.zoneLows, target: inline.target, now: context.date)
+                    // Paused: the time stands.
+                    let now = LiveWorkout.shared.pausedAt ?? context.date
+                    guided(inline, seconds: minutes > 0 ? left(at: now) : max(0, Int(now.timeIntervalSince(started) - shift)), now: now)
                 }
             } else if let started {
                 Spacer()
@@ -230,7 +244,7 @@ struct CardioTimerView: View {
                 }
                 Spacer()
                 if minutes > 0 {
-                    SecondaryButton(title: "+5 min") { extend() }
+                    SecondaryButton(title: "+5 min") { extend(by: 5) }
                 }
                 PrimaryButton(title: stopTitle, systemImage: "stop.fill") { stop(at: Date()) }
                     .accessibilityHint(Text("Uloží délku a konec kardia"))
@@ -259,7 +273,12 @@ struct CardioTimerView: View {
         .task { await load() }
         // Again when Edit cardio gives it a time.
         .task(id: "\(started?.timeIntervalSince1970 ?? 0) \(minutes)") { await watch() }
-        .onChange(of: inline?.command) { _, command in if let command { run(command) } }
+        .onChange(of: inline?.command) { _, command in if command != nil { finish() } }
+        // Without a limit nothing watches the end: a pause is taken out of the time here.
+        .onChange(of: LiveWorkout.shared.pausedAt) { old, paused in
+            if paused == nil, let old, minutes == 0, started != nil { shift += Date().timeIntervalSince(old) }
+        }
+        .onChange(of: [TimeInterval(added), cut]) { _, _ in Self.moved = Moved(key: key, added: added, cut: cut) }
         // The lock screen's clock: down to the end, or up without a limit; gone once stopped.
         .onChange(of: [started, minutes > 0 ? end : nil, stopped == nil ? nil : Date.distantPast], initial: true) { _, _ in
             inline?.clock(stopped == nil ? started.map { CardioClock(start: $0, end: minutes > 0 ? end : nil) } : nil)
@@ -269,6 +288,7 @@ struct CardioTimerView: View {
             if let end { GymSignals.stopRest(end) }
             minutes = max(0, seconds / 60)
             added = 0
+            cut = 0
             planEnd()
         }
         .onAppear {
@@ -282,6 +302,24 @@ struct CardioTimerView: View {
             // Ticked only now: in Režim tréninku a done part's card goes away, and this screen with it.
             if stopped != nil { onDone() }
         }
+    }
+
+    /// The running cardio in the live workout.
+    private func guided(_ inline: Inline, seconds: Int, now: Date) -> some View {
+        let intervals = CardioIntervals(total: total, planned: minutes * 60)
+        let place = minutes > 0 ? intervals.at(left: seconds).index : 0
+        return GuidedCardio(machine: inline.machine, intervals: intervals, seconds: seconds, countsDown: minutes > 0,
+                            zoneLows: inline.zoneLows, target: inline.target, now: now, after: inline.next ?? L10n.pick("Souhrn tréninku", "Workout summary"),
+                            onMachine: { id in inline.change { $0.type = id } }, onTarget: { zone in inline.change { $0.target = zone } },
+                            onAddMinute: { extend(by: 1) }, onSkipInterval: { rest in cutShort(by: rest) }, onEnd: { stop(at: Date()) })
+            .onChange(of: place, initial: true) { _, at in inline.interval(at, minutes > 0 ? intervals.list.count : 1) }
+    }
+
+    private func cutShort(by seconds: Int) {
+        if let end { GymSignals.stopRest(end) }
+        cut += TimeInterval(seconds)
+        GymSignals.play(.start)
+        planEnd()
     }
 
     /// Zastavit, or in Režim tréninku "Hotovo, další: Dřep".
@@ -318,6 +356,8 @@ struct CardioTimerView: View {
         if let inline, inline.autoStart, started == nil {
             if let since = inline.since {
                 started = since
+                shift = inline.paused
+                if let moved = Self.moved, moved.key == key { added = moved.added; cut = moved.cut }
                 planEnd()
             } else {
                 start()
@@ -330,36 +370,27 @@ struct CardioTimerView: View {
     private func start() {
         inline?.started()
         started = Date()
-        added = 0
+        (added, cut, shift) = (0, 0, 0)
+        Self.moved = nil
         GymSignals.play(.start)
         planEnd()
     }
 
-    /// −1, Done or +1 from under the screen.
-    private func run(_ command: CardioCommand) {
-        switch command.kind {
-        case .done:
-            if started == nil { onDone(); leave() } else { stop(at: Date()) }
-        case .minus, .plus:
-            guard started != nil, minutes > 0, let end else { return }
-            let step = command.kind == .plus ? 1 : -1
-            // Never under a minute left.
-            if step < 0, end.timeIntervalSinceNow < 120 { return }
-            GymSignals.stopRest(end)
-            added += step
-            planEnd()
-        }
+    /// Done from the lock screen.
+    private func finish() {
+        if started == nil { onDone(); leave() } else { stop(at: Date()) }
     }
 
-    private func extend() {
+    private func extend(by more: Int) {
         if let end { GymSignals.stopRest(end) }
-        added += 5
+        added += more
         planEnd()
     }
 
     /// With a set time, its last seconds and its end sound with the phone locked too.
     private func planEnd() {
-        guard minutes > 0, let end else { planned = false; return }
+        // Paused: planned again when the workout goes on (watch).
+        guard minutes > 0, let end, LiveWorkout.shared.pausedAt == nil else { planned = false; return }
         planned = GymSignals.planRest(until: end)
     }
 
@@ -399,7 +430,9 @@ struct CardioTimerView: View {
     private func stop(at time: Date) {
         guard let started, stopped == nil else { return }
         if minutes == 0 { GymSignals.play(.end) } else if time < (end ?? time) { GymSignals.stopRest(end) }
-        let entry = GymCardioLog.Entry(seconds: max(0, Int(time.timeIntervalSince(started).rounded())), end: time)
+        // Paused time is no cardio, also when it is stopped while paused.
+        let waited = LiveWorkout.shared.pausedAt.map { max(0, time.timeIntervalSince($0)) } ?? 0
+        let entry = GymCardioLog.Entry(seconds: max(0, Int((time.timeIntervalSince(started) - shift - waited).rounded())), end: time)
         logs = GymCardioLog.saving(entry, date: date, id: item.id, into: logs)
         stopped = entry
         // In Režim tréninku: ticked, and on to what follows.
@@ -414,98 +447,5 @@ struct CardioTimerView: View {
 
     private func leave() {
         if let inline { inline.close() } else { dismiss() }
-    }
-}
-
-/// −1, Done or +1 tapped under the live cardio; a new id each tap.
-struct CardioCommand: Equatable {
-    enum Kind: Equatable { case minus, done, plus }
-    let kind: Kind
-    var id = UUID()
-}
-
-/// The cardio running in the live workout (concept 08): the heart rate big,
-/// its zone on a bar of five with the target, the time left (or run) and the
-/// time in the target zone so far.
-struct CardioLiveCard: View {
-    let seconds: Int
-    let countsDown: Bool
-    let since: Date
-    let zoneLows: [Double]
-    let target: Int?
-    let now: Date
-    var live: LiveWorkout = .shared
-    /// Screen renders in the tests: a heart rate without a recording.
-    var shownRate: Double? = nil
-
-    private var bpm: Double? { shownRate ?? live.heartRate }
-
-    private var zone: Int? {
-        guard let bpm, !zoneLows.isEmpty else { return nil }
-        return zoneLows.lastIndex { bpm >= $0 } ?? 0
-    }
-
-    /// The target zone's bpm (zone 2 → index 1): from its low up to the next zone's low.
-    private var targetRange: (lo: Double, next: Double)? {
-        guard let target, zoneLows.indices.contains(target - 1) else { return nil }
-        return (zoneLows[target - 1], zoneLows[safe: target] ?? 251)
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            SectionLabel(text: "Tep")
-            HStack(alignment: .lastTextBaseline, spacing: 6) {
-                Text(verbatim: bpm.map { Fmt.int($0) } ?? "–")
-                    .font(Typo.heading(96, relativeTo: .largeTitle)).monospacedDigit().foregroundStyle(Palette.ink)
-                    .lineLimit(1).minimumScaleFactor(0.6)
-                Text(verbatim: "bpm").font(Typo.small).foregroundStyle(Palette.muted)
-            }
-            if let zone {
-                HStack(spacing: 10) {
-                    Text(verbatim: L10n.f("Zóna %@", String(zone + 1))).font(.title3.weight(.semibold)).foregroundStyle(Palette.ink)
-                    if let target {
-                        let on = zone + 1 == target
-                        Text(on ? "V cílové zóně" : zone + 1 < target ? "Pod cílovou zónou" : "Nad cílovou zónou")
-                            .font(.subheadline.weight(.semibold)).foregroundStyle(on ? Palette.green : Palette.amber)
-                    }
-                }
-                zoneBar(zone)
-            }
-            if let range = targetRange {
-                Text(verbatim: L10n.f("Cíl %@ až %@ bpm", Fmt.int(range.lo), Fmt.int(range.next - 1)))
-                    .font(Typo.caption).foregroundStyle(Palette.muted)
-            }
-            Rectangle().fill(Palette.hairline).frame(height: 1).padding(.vertical, 4)
-            HStack(alignment: .lastTextBaseline) {
-                VStack(alignment: .leading, spacing: 2) {
-                    SectionLabel(text: countsDown ? "Zbývá" : "Čas")
-                    Text(verbatim: TrainingModeView.clock(seconds)).font(Typo.heading(40)).monospacedDigit().foregroundStyle(Palette.ink)
-                }
-                Spacer()
-                if let range = targetRange {
-                    VStack(alignment: .trailing, spacing: 2) {
-                        SectionLabel(text: "V zóně zatím")
-                        Text(verbatim: TrainingModeView.clock(live.seconds(from: range.lo, to: range.next - 0.001, since: since, at: now)))
-                            .font(Typo.heading(40)).monospacedDigit().foregroundStyle(Palette.ink)
-                    }
-                }
-            }
-        }
-        .padding(18)
-        .accessibilityElement(children: .combine)
-    }
-
-    private func zoneBar(_ zone: Int) -> some View {
-        HStack(spacing: 6) {
-            ForEach(zoneLows.indices, id: \.self) { i in
-                VStack(spacing: 4) {
-                    Image(systemName: "arrowtriangle.down.fill").scaledFont(9).foregroundStyle(Palette.ink)
-                        .opacity(i == zone ? 1 : 0)
-                    Capsule().fill(Palette.Zone.color(i).opacity(i == zone ? 1 : 0.3)).frame(height: 8)
-                    Text(verbatim: "\(i + 1)").font(Typo.caption).foregroundStyle(i == zone ? Palette.ink : Palette.faint)
-                }
-            }
-        }
-        .accessibilityHidden(true)
     }
 }

@@ -252,7 +252,7 @@ final class RemindersSync {
         api: APIClient,
         claimOwnership: Bool = false
     ) async -> [String: Bool] {
-        if let serverOwner, let ownerDev = serverOwner.deviceId, ownerDev != deviceId, !claimOwnership {
+        if let serverOwner, serverOwner.deviceId != deviceId, !claimOwnership {
             isEnabled = false
             status = .ownedByOther(serverOwner.deviceName ?? "iPhone")
             return [:]

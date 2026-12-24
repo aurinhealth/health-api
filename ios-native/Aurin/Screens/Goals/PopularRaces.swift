@@ -20,6 +20,8 @@ struct PopularRace: Identifiable, Equatable {
     var end: String? = nil
     /// "2027-09": the month it is expected in.
     var expected: String? = nil
+    /// The lengths of a meet with several, in km: the athlete picks theirs.
+    var lengths: [Double] = []
 
     var id: String { name }
 
@@ -42,7 +44,7 @@ struct PopularRace: Identifiable, Equatable {
         PopularRace(name: "UTMB Mont-Blanc", picture: .utmb, sport: "run", plan: "run-ultra", km: 170, expected: "2027-08"),
         PopularRace(name: "Chianti Marathon Trail", picture: .chianti, sport: "run", plan: "run-marathon", km: 46, date: "2027-03-20"),
         PopularRace(name: "Balaton Crossing", picture: .balaton, sport: "swim", plan: "swim-open-water", km: 5.2, expected: "2027-07"),
-        PopularRace(name: "Budapest Masters", picture: .budapest, sport: "swim", plan: "swim-open-water", date: "2027-07-03", end: "2027-07-09"),
+        PopularRace(name: "Budapest Masters", picture: .budapest, sport: "swim", plan: "swim-open-water", date: "2027-07-03", end: "2027-07-09", lengths: [0.05, 0.1, 0.2, 0.4, 0.8, 1.5]),
         PopularRace(name: "Challenge Roth", picture: .roth, sport: "triathlon", plan: "tri-full", date: "2027-07-04")
     ]
 }
@@ -62,12 +64,23 @@ struct RaceDraft: Hashable {
     var picture: PlanPicture
     /// "2027-09" while the organiser has no date.
     var expected: String? = nil
+    /// The first and last day of a race on several days: the athlete picks theirs.
+    var from: String? = nil
+    var to: String? = nil
+    /// A meet's lengths to pick from; empty when the race has one.
+    var lengths: [Double] = []
+
+    /// "Jul 3–9, 2027" or "Expected Sep 2027" while the athlete's day is not set.
+    var when: String? {
+        if let from, let to { return Fmt.dayRangeYear(from, to) }
+        return expected.map { L10n.f("Očekává se %@", Fmt.monthYear($0 + "-01")) }
+    }
 
     /// Its own race of a sport: the picture and the first plan of the approved screens.
     static func own(_ sport: String) -> RaceDraft {
         switch sport {
-        case "ride": RaceDraft(sport: sport, plan: "ride-granfondo", picture: .ride)
-        case "swim": RaceDraft(sport: sport, plan: "swim-open-water", picture: .lake)
+        case "ride": RaceDraft(sport: sport, plan: "ride-granfondo", km: 100, picture: .ride)
+        case "swim": RaceDraft(sport: sport, plan: "swim-open-water", km: 1.5, picture: .lake)
         case "triathlon": RaceDraft(sport: sport, plan: "tri-sprint", picture: .tri)
         default: RaceDraft(sport: "run", plan: "run-half", picture: .trail)
         }
@@ -79,7 +92,10 @@ struct RaceDraft: Hashable {
     }
 
     init(_ race: PopularRace, today: String) {
-        self.init(sport: race.sport, plan: race.plan, name: race.name, date: race.upcoming(today), km: race.km, picture: race.picture, expected: race.expected)
+        let day = race.upcoming(today)
+        self.init(sport: race.sport, plan: race.plan, name: race.name, date: race.end == nil ? day : nil, km: race.km, picture: race.picture, expected: race.expected)
+        if day != nil, let end = race.end { from = day; to = end }
+        lengths = race.lengths
     }
 
     /// The length sent to the plan: the plan's own closest to the race's.
@@ -99,6 +115,11 @@ struct RaceDraft: Hashable {
         next["eventDate"] = .string(date ?? "")
         next["eventSport"] = .string(sport == "triathlon" ? "tri" : sport)
         next["eventKm"] = .number(self.km ?? km)
+        // The race's sports join the athlete's week; without a list every sport counts already.
+        if case .array(let list)? = next["sports"] {
+            let had = list.compactMap(\.string), needed = sport == "triathlon" ? ["ride", "run", "swim"] : [sport]
+            next["sports"] = .array(SportsChoice(kinds: had + needed).kinds.map { .string($0) })
+        }
         return next
     }
 }

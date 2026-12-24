@@ -26,11 +26,13 @@ extension GymDay {
             day.deleteExercise(at: at)
             return true
         }
-        /// One set at a time off the longest exercises, a superset's all at once.
+        /// One set at a time off the longest exercises, a superset's all at once;
+        /// the leg, push and pull lift keep their second set the longest.
         func reduce(to count: Int) {
             while over() {
                 let groups = Self.groups(day.exercises).filter { $0.allSatisfy { $0.workCount > count } }
-                guard let longest = groups.max(by: { ($0[0].workCount, -$0.count) < ($1[0].workCount, -$1.count) }) else { return }
+                let others = count > 1 ? [] : groups.filter { group in !group.contains { essential.contains($0.name) } }
+                guard let longest = (others.isEmpty ? groups : others).max(by: { ($0[0].workCount, -$0.count) < ($1[0].workCount, -$1.count) }) else { return }
                 for name in longest.map(\.name) {
                     guard let last = day.exercises.first(where: { $0.name == name })?.sets.last(where: \.work) else { return }
                     day.deleteSet(row: last.row)

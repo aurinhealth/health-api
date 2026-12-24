@@ -83,7 +83,8 @@ struct TrainingModeView: View {
     /// An exercise removed just now (the card, a swipe or "…"): Undo over the
     /// pinned buttons for a few seconds, the same for every way (617 C7).
     @State private var lastRemoved: (name: String, day: GymDay, after: GymDay, id: UUID)?
-    static let undoRemoveSeconds: Double = 6
+    /// With VoiceOver long enough to get to it.
+    static var undoRemoveSeconds: Double { UIAccessibility.isVoiceOverRunning ? 20 : 6 }
     /// The exercise whose Moje poznámka is being written.
     @State private var noteFor: String?
     /// The barbell set whose plates are being loaded.
@@ -165,10 +166,13 @@ struct TrainingModeView: View {
     /// Edit warm-up, cardio or stretching open in place of the part (concept 08), until Done.
     @State private var editingPart: LivePartDraft?
     /// −1, Done or +1 under a running cardio, passed to it.
-    @State private var cardioCommand: CardioCommand?
+    @State private var cardioCommand: UUID?
     /// The warm-up's or stretching's move on screen (the header's title) and Next stretch's taps.
     @State private var partMove: String?
-    @State private var partNext: UUID?
+    /// The warm-up or stretching on screen, for the header (GuidedPart.swift).
+    @State private var guided: GuidedRun?
+    /// The running cardio's interval and how many there are.
+    @State private var cardioInterval: (at: Int, of: Int)?
     /// The running cardio's start and end (nil: no limit), for the lock screen.
     @State private var cardioClock: CardioClock?
     /// The set a lock-screen Série hotová is saving (a second tap waits for it).
@@ -183,7 +187,8 @@ struct TrainingModeView: View {
     /// modifier chain is already long for the type checker.
     private var screen: some View {
         VStack(alignment: .leading, spacing: 0) {
-            header
+            // Over the running cardio, whose colour goes up behind it.
+            header.zIndex(1)
             if loading && day == nil {
                 Spacer()
                 ProgressView().frame(maxWidth: .infinity)
@@ -197,20 +202,27 @@ struct TrainingModeView: View {
                     let free = LivePartDraft.isFree(routine)
                     let editing = editingPart?.part == part
                     ZStack(alignment: .top) {
+                    // The cardio keeps its own start card; a routine waits on the card under this.
+                    if part.isCardio || !free && !waiting {
+                        Group { if part.isCardio { cardioRunner(part, routine, day) } else { guidedPart(part, routine, day) } }
+                            .opacity(editing ? 0 : 1)
+                            .allowsHitTesting(!editing)
+                            .accessibilityHidden(editing)
+                    } else {
                     ScrollView {
                         VStack(alignment: .leading, spacing: 0) {
                             // The part's own card shows its time and heart rate (concept 08): no panel over it.
-                            if waiting, part.kind != .cardio {
+                            if waiting {
                                 readyCard(.part(part), day, parts)
                             } else {
-                                partRunner(part, routine, day)
+                                FreeTimeRunner(kind: part.kind, key: part.rawValue).cardSurface(cornerRadius: 22).padding(.top, 14)
                             }
                             if free {
                                 Text(part.kind == .warmup ? "Rozcvič se po svém. Až budeš hotový, ťukni na Hotovo." : "Protáhni se po svém. Až budeš hotový, ťukni na Hotovo.")
                                     .font(Typo.small).foregroundStyle(Palette.muted).multilineTextAlignment(.center)
                                     .frame(maxWidth: .infinity).padding(.top, 14)
                             }
-                            editPill(part, parts, day)
+                            editPill(part, day)
                             partsList(day, parts)
                             Text(verbatim: L10n.tr("Ťukni na část a přepneš na ni."))
                                 .font(Typo.caption).foregroundStyle(Palette.muted)
@@ -226,11 +238,6 @@ struct TrainingModeView: View {
                         if paused {
                             PrimaryButton(title: "Pokračovat v tréninku", systemImage: "play.fill") { live.resumeFromPause(); syncActivity() }
                                 .padding(.top, 8).padding(.bottom, 6)
-                        } else if part.isCardio, !waiting {
-                            cardioControls(parts.choice(part))
-                        } else if !free, !waiting {
-                            PrimaryButton(title: L10n.tr(part.kind == .stretching ? "Další protažení" : "Další pohyb")) { partNext = UUID() }
-                                .padding(.top, 8).padding(.bottom, 6)
                         } else if free, !waiting {
                             // Free time: stopped by hand, and the workout goes on.
                             PrimaryButton(title: L10n.tr("Hotovo")) {
@@ -243,6 +250,7 @@ struct TrainingModeView: View {
                     .opacity(editing ? 0 : 1)
                     .allowsHitTesting(!editing)
                     .accessibilityHidden(editing)
+                    }
                     if editing, let draft = editingPart { partEditor(draft, day) }
                     }
                 } else if !finishedSession, let exercise = current(day) {
@@ -349,6 +357,7 @@ struct TrainingModeView: View {
             // (here, not on the chain below: it is at the type checker's limit).
             Color.clear.frame(width: 0, height: 0).accessibilityHidden(true)
                 .onChange(of: activityPart) { _, _ in syncActivity() }
+                .onChange(of: live.pausedAt) { _, _ in syncActivity() }
             // Another exercise came on without Set done (a set or drop set swiped
             // away, the watch, a step tapped): its own weight and reps in the
             // fields, never the last exercise's (Petr 2026-11-29: 10 kg of the
@@ -539,6 +548,12 @@ struct TrainingModeView: View {
                 if let day, !day.exercises.isEmpty, !finishedSession {
                     if let draft = editingPart, draft.part == activePart {
                         editHead(draft)
+                    } else if let part = activePart, part.isCardio, let cardioInterval, !waiting {
+                        CardioHead(at: cardioInterval.at, of: cardioInterval.of) { edit(part, day) }
+                    } else if let guided, let part = activePart, !waiting {
+                        GuidedHead(run: guided, kind: part.kind) {
+                            Button { edit(part, day) } label: { Label(L10n.tr(Self.editTitle(part)), systemImage: "pencil") }
+                        }
                     } else {
                         headTitleBlock(day)
                             .contentShape(Rectangle())
@@ -586,11 +601,12 @@ struct TrainingModeView: View {
                     Spacer()
                 }
             }
-            if let day, !finishedSession, started, day.exercises.count > 1 {
+            if let day, !finishedSession, started, day.exercises.count > 1, activePart == nil || waiting {
                 ExerciseSegments(exercises: day.exercises, current: activePart == nil ? index : nil)
                     // The thin dashes get a finger's height (44 pt) to tap.
                     .contentShape(Rectangle().inset(by: -20))
                     .onTapGesture { backToSet() }
+                    .accessibilityAddTraits(.isButton)
             }
         }
     }
@@ -888,7 +904,7 @@ struct TrainingModeView: View {
             }
             .padding(.leading, 16).padding(.trailing, 6).padding(.vertical, 4)
             .cardSurface(cornerRadius: 22)
-            .transition(.move(edge: .bottom).combined(with: .opacity))
+            .motionTransition(.move(edge: .bottom).combined(with: .opacity))
             .task(id: removed.id) {
                 try? await Task.sleep(for: .seconds(Self.undoRemoveSeconds))
                 if lastRemoved?.id == removed.id { withMotion(.snappy) { lastRemoved = nil } }
@@ -1101,18 +1117,19 @@ struct TrainingModeView: View {
     /// An exercise switched to pounds or back: the weight typed for the set at
     /// hand stays the same weight, and the watch gets it with the plan.
     private func setPounds(_ exercise: GymExercise, _ on: Bool) {
-        let was = lb(exercise.name)
-        guard was != on else { return }
-        if exercise.name == day.flatMap(current)?.name {
-            let k = LiftWeight.kgText(kg, machineLb: was)
-            kg = LiftWeight.shown(k.nilIfBlank, machineLb: on) ?? ""
-        }
+        guard lb(exercise.name) != on else { return }
         // The machine is in pounds, not one exercise: the others on the same
         // machine follow (Petr 2026-12-11: Abduction machine forward lean came back in kg).
         let stations = catalog.first { $0.name == exercise.name }?.stations ?? []
         let machine = stations.count == 1 && !LiftUnits.notMachines.contains(stations[0])
         let names = machine ? catalog.filter { $0.stations == stations }.map(\.name) : []
-        for name in Set(names + [exercise.name]) { LiftUnits.set(name, pounds: on) }
+        let switched = Set(names + [exercise.name])
+        // The fields are the current exercise's, tapped or on the same machine:
+        // switched from a finished one, 40 kg typed here was saved as 40 lb.
+        if let name = day.flatMap(current)?.name, switched.contains(name), lb(name) != on {
+            kg = LiftWeight.shown(LiftWeight.kgText(kg, machineLb: lb(name)).nilIfBlank, machineLb: on) ?? ""
+        }
+        for name in switched { LiftUnits.set(name, pounds: on) }
         pounds = LiftUnits.all
         if let day, !model.demo { WatchBridge.shared.gymSaved(day, date: date) }
     }
@@ -1339,7 +1356,7 @@ struct TrainingModeView: View {
     /// A weight typed under Další: all its sets still to do take it.
     private func setWeight(_ kg: String, of exercise: GymExercise) async {
         guard !kg.isEmpty, var next = day else { return }
-        for set in exercise.sets where !set.done && set.work { next.set(row: set.row, column: 3, kg) }
+        next.replan(exercise.sets.filter { !$0.done && $0.work }.map(\.row), kg: kg, keep: typed.kg)
         guard next != day else { return }
         day = next
         guard !model.demo else { return }
@@ -1477,6 +1494,8 @@ struct TrainingModeView: View {
         if step == nil || !resting { restEnd = nil }
         // The new part's runner names its first move when it appears.
         partMove = nil
+        guided = nil
+        cardioInterval = nil
         cardioClock = nil
         waiting = !auto && step != nil
         switch step {
@@ -1512,26 +1531,6 @@ struct TrainingModeView: View {
         }
     }
 
-    /// −1 min, Done, +1 min under the running cardio (concept 08); a cardio without a limit has only Done.
-    private func cardioControls(_ choice: GymDayParts.Choice) -> some View {
-        HStack(spacing: 12) {
-            if choice.minutes > 0 { cardioStep("−1", label: "Ubrat minutu", .minus) }
-            PrimaryButton(title: L10n.tr("Hotovo")) { cardioCommand = CardioCommand(kind: .done) }
-            if choice.minutes > 0 { cardioStep("+1", label: "Přidat minutu", .plus) }
-        }
-        .padding(.top, 8).padding(.bottom, 6)
-    }
-
-    private func cardioStep(_ title: String, label: String, _ kind: CardioCommand.Kind) -> some View {
-        Button { cardioCommand = CardioCommand(kind: kind) } label: {
-            Text(verbatim: title).font(Typo.bodyStrong).foregroundStyle(Palette.ink)
-                .frame(width: 56, height: 56)
-                .chromeGlass(in: Circle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(Text(L10n.tr(label)))
-    }
-
     static func editTitle(_ part: GymDayPart) -> String {
         switch part.kind {
         case .warmup: return "Upravit rozcvičku"
@@ -1540,9 +1539,14 @@ struct TrainingModeView: View {
         }
     }
 
+    private func edit(_ part: GymDayPart, _ day: GymDay) {
+        let parts = GymDayParts.resolved(day, stored: dayParts, date: date)
+        withMotion(.snappy) { editingPart = LivePartDraft.start(part, parts: parts, day: day) }
+    }
+
     /// Edit warm-up, Edit cardio, Edit stretching under the part (concept 08).
-    private func editPill(_ part: GymDayPart, _ parts: GymDayParts, _ day: GymDay) -> some View {
-        Button { withMotion(.snappy) { editingPart = LivePartDraft.start(part, parts: parts, day: day) } } label: {
+    private func editPill(_ part: GymDayPart, _ day: GymDay) -> some View {
+        Button { edit(part, day) } label: {
             Text(verbatim: L10n.tr(Self.editTitle(part))).font(.subheadline.weight(.medium)).foregroundStyle(Palette.ink)
                 .padding(.horizontal, 16).frame(height: 36)
                 .background(Palette.ink.opacity(0.08), in: Capsule())
@@ -1578,36 +1582,47 @@ struct TrainingModeView: View {
         withMotion(.snappy) { editingPart = nil }
     }
 
-    /// The warm-up's or stretching's holds, or the cardio's time, in this screen.
-    private func partRunner(_ part: GymDayPart, _ routine: GymStretching, _ day: GymDay) -> some View {
-        let then = step(after: part, day)
+    /// The warm-up or stretching movement by movement (approved screen training-guided).
+    private func guidedPart(_ part: GymDayPart, _ routine: GymStretching, _ day: GymDay) -> some View {
+        let done = StretchingCard.done(stretchesDone, date: date)
         let close: () -> Void = {
             guard let day = self.day else { return }
             go(step(after: part, day), auto: false)
         }
-        return Group {
-            if LivePartDraft.isFree(routine) {
-                FreeTimeRunner(kind: part.kind, key: part.rawValue).cardSurface(cornerRadius: 22)
-            } else if part.kind == .cardio, let item = routine.items.first {
-                let focused = live.focused
-                CardioTimerView(item: item, date: date, onDone: { tick(part, id: item.id) },
-                                inline: CardioTimerView.Inline(since: focused?.key == part.rawValue ? focused?.start : nil,
-                                                               autoStart: partAutoStart, next: stepName(then, day), close: close,
-                                                               started: { waiting = false; restEnd = nil }, zoneLows: zoneLows,
-                                                               target: GymDayParts.resolved(day, stored: dayParts, date: date).choice(part).target,
-                                                               command: cardioCommand,
-                                                               clock: { cardioClock = $0 }))
-                    .cardSurface(cornerRadius: 22)
-            } else {
-                // Its own cards: the hold, then the steps.
-                StretchTimerView(stretching: routine, kind: part.kind, onItemDone: { tick(part, id: $0) }, onClose: close,
-                                 skip: Set(routine.items.map(\.id).filter { StretchingCard.done(stretchesDone, date: date).contains(part.kind.key + $0) }),
-                                 onHold: { partMove = $0 }, nextTap: partNext)
-            }
+        return GuidedPartHost(routine, kind: part.kind, skip: Set(routine.items.map(\.id).filter { done.contains(part.kind.key + $0) }),
+                              after: stepName(step(after: part, day), day) ?? L10n.pick("Souhrn tréninku", "Workout summary"),
+                              onItemDone: { tick(part, id: $0) }, onClose: close,
+                              shown: { guided = $0; partMove = $1 })
+            // Another set of movements after Edit: a new run with them.
+            .id(part.rawValue + routine.items.map { "\($0.id) \($0.seconds) \($0.sides)" }.joined(separator: ",") + " \(routine.holds.count)")
+    }
+
+    /// The cardio: its start card, then its time and heart rate on the whole screen.
+    @ViewBuilder
+    private func cardioRunner(_ part: GymDayPart, _ routine: GymStretching, _ day: GymDay) -> some View {
+        if let item = routine.items.first {
+            let clock = live.partClock(part.rawValue)
+            let choice = GymDayParts.resolved(day, stored: dayParts, date: date).choice(part)
+            CardioTimerView(item: item, date: date, onDone: { tick(part, id: item.id) },
+                            inline: CardioTimerView.Inline(since: clock?.start, paused: clock?.paused ?? 0,
+                                                           autoStart: partAutoStart, next: stepName(step(after: part, day), day),
+                                                           close: {
+                                                               guard let day = self.day else { return }
+                                                               go(step(after: part, day), auto: false)
+                                                           },
+                                                           started: { waiting = false; restEnd = nil }, zoneLows: zoneLows, target: choice.target,
+                                                           change: { change in
+                                                               var parts = GymDayParts.resolved(day, stored: dayParts, date: date)
+                                                               var choice = parts.choice(part)
+                                                               change(&choice)
+                                                               parts.cardio[part.rawValue] = choice
+                                                               dayParts = GymDayParts.saving(parts, date: date, into: dayParts)
+                                                           },
+                                                           machine: choice.type, interval: { cardioInterval = ($0, $1) },
+                                                           command: cardioCommand,
+                                                           clock: { cardioClock = $0 }))
+                .id(part.rawValue)
         }
-        // Another set of moves after Edit: the runner starts over with them.
-        .id(part.rawValue + routine.items.map(\.id).joined(separator: ","))
-        .padding(.top, 14)
     }
 
     struct PartRow: Identifiable {
@@ -2502,7 +2517,7 @@ struct TrainingModeView: View {
                 // and takes a command that came with it as its start (GymCardioTimer).
                 Task {
                     try? await Task.sleep(for: .milliseconds(500))
-                    cardioCommand = CardioCommand(kind: .done)
+                    cardioCommand = UUID()
                 }
             } else {
                 // Every move of the warm-up or stretching ticked, then what follows.
@@ -2547,6 +2562,7 @@ struct TrainingModeView: View {
             return
         }
         loading = true
+        await model.takeLockTicks()
         defer { loading = false }
         Task { [api = model.api] in await ExerciseNotes.shared.load(api: api, demo: false) }
         do {
@@ -2872,6 +2888,30 @@ struct TrainingModeView: View {
         var typed: GymSessionMath.Typed? = nil
         /// The done sets whose offered weight was taken.
         var applied: Set<Int>? = nil
+        /// Sets ticked from the lock screen while the workout was hidden, until it opens again.
+        var ticked: [Ticked]? = nil
+
+        struct Ticked: Codable, Equatable {
+            let row: Int
+            let exercise: String
+            let kg: String
+            let reps: String
+        }
+
+        static func load() -> Spot? {
+            UserDefaults.standard.data(forKey: spotKey).flatMap { try? JSONDecoder().decode(Spot.self, from: $0) }
+        }
+
+        func save() { UserDefaults.standard.set(try? JSONEncoder().encode(self), forKey: spotKey) }
+
+        /// The lock screen's sets go into the day: each once, and only into the row it was ticked for.
+        func tick(into day: inout GymDay) {
+            for tap in ticked ?? [] {
+                guard let exercise = day.exercises.first(where: { $0.sets.contains { $0.row == tap.row } }), exercise.name == tap.exercise,
+                      let set = exercise.sets.first(where: { $0.row == tap.row }), !set.done else { continue }
+                day.complete(row: tap.row, kg: tap.kg, reps: tap.reps, rpe: set.rpe ?? "", intensity: nil, keepDrops: typed?.kg ?? [])
+            }
+        }
     }
 
     private func keepSpot() {
@@ -2880,12 +2920,11 @@ struct TrainingModeView: View {
                         // Only the fields filled for this exercise: never the last one's weight.
                         draft: fieldsFor == name ? atHand.map { MinimizedGym.Draft(row: $0.row, kg: kg, reps: reps, machineLb: atHandPounds) } : nil,
                         typed: typed, applied: applied)
-        UserDefaults.standard.set(try? JSONEncoder().encode(spot), forKey: Self.spotKey)
+        spot.save()
     }
 
     private func restoreSpot() {
-        guard !finishedSession, let data = UserDefaults.standard.data(forKey: Self.spotKey),
-              let spot = try? JSONDecoder().decode(Spot.self, from: data), spot.date == date,
+        guard !finishedSession, let spot = Spot.load(), spot.date == date,
               let at = day?.exercises.firstIndex(where: { $0.name == ExerciseName.current(spot.exercise) && $0.sets.contains { !$0.done } }) else { return }
         index = at
         if let before = spot.typed { typed = before }
@@ -2950,13 +2989,22 @@ struct TrainingModeView: View {
             // The lock screen moves on to the next set at once (the save waits for the screen).
             if let at = gym.day.exercises.firstIndex(where: { $0.sets.contains { $0.row == row && !$0.done } }),
                let set = gym.day.exercises[at].sets.first(where: { $0.row == row }) {
-                // The weight typed before the set, if it was this one (Petr 2026-11-24).
-                let typed = gym.draft.flatMap { $0.row == row ? $0 : nil }
+                var spot = Spot.load().flatMap { $0.date == gym.date ? $0 : nil }
+                    ?? Spot(date: gym.date, exercise: gym.day.exercises[at].name, restStart: nil, restEnd: nil, restTotal: gym.restTotal)
+                // The weight typed before the set, if it was this one (Petr 2026-11-24);
+                // after iOS closed the app it is in the spot.
+                let typed = (gym.draft ?? spot.draft).flatMap { $0.row == row ? $0 : nil }
                     .map { Self.typed(kg: $0.kg, reps: $0.reps, machineLb: $0.machineLb, else: nil) }
-                let kg = typed?.kg ?? set.kg ?? gym.shown(set, gym.day.exercises[at])?.kg ?? set.plannedKg
-                gym.day.complete(row: row, kg: kg ?? "", reps: typed?.reps ?? set.reps ?? set.plannedReps ?? "",
-                                 rpe: set.rpe ?? "", intensity: nil, keepDrops: [])
+                let shown = gym.shown(set, gym.day.exercises[at])
+                let kg = typed?.kg ?? set.kg ?? shown?.kg ?? set.plannedKg
+                let reps = Self.savedReps(typed: typed?.reps ?? set.reps ?? shown?.reps ?? "", planned: set.plannedReps, drop: set.drop)
+                gym.day.complete(row: row, kg: kg ?? "", reps: reps, rpe: set.rpe ?? "", intensity: nil, keepDrops: [])
                 gym.index = at
+                // On the phone at once: closed by iOS before the workout opens again,
+                // the app takes the set from here (takeLockTicks). Opened, the
+                // screen saves it itself (restoreMinimized) and its spot has none.
+                spot.ticked = (spot.ticked ?? []) + [.init(row: row, exercise: gym.day.exercises[at].name, kg: kg ?? "", reps: reps)]
+                if !model.demo { spot.save() }
             }
         case .partDone:
             guard !gym.pending.contains(action) else { return }
@@ -3150,10 +3198,7 @@ struct TrainingModeView: View {
     private func mirrorWeight(_ set: GymSet, kg: String, in next: inout GymDay) {
         guard let exercise = next.exercises.first(where: { $0.sets.contains { $0.row == set.row } }) else { return }
         let rows = GymSessionMath.otherSide(of: set, in: exercise, typed: typed.kg)
-        for row in rows {
-            next.followDrops(after: row, from: exercise.sets.first { $0.row == row }?.plannedKg, to: kg, keep: typed.kg)
-            next.set(row: row, column: 3, kg)
-        }
+        next.replan(rows, kg: kg, keep: typed.kg)
         if let twin = rows.first { typed.kg.insert(twin) }
     }
 
@@ -3190,7 +3235,7 @@ struct TrainingModeView: View {
                 s.row == set.row || (set.work && s.work && !s.done && s.row > set.row && s.side == set.side
                     && s.plannedKg.flatMap(LiftWeight.number) == plan)
             }.map(\.row)
-            for row in rows { next.set(row: row, column: 3, k) }
+            next.replan(rows, kg: k, keep: typed.kg)
             mirrorWeight(set, kg: k, in: &next)
             typed.kg.formUnion(rows)
         }
@@ -3259,7 +3304,13 @@ struct TrainingModeView: View {
     /// the set now at hand.
     private func deleteSet(_ set: GymSet) async {
         guard var next = day else { return }
+        let at = next.exercises.firstIndex { $0.sets.contains { $0.row == set.row } }, before = next.exercises.count
         rowsGone(next.deleteSet(row: set.row))
+        // Its last set gone, the exercise is gone too: the ones after it move up.
+        if let at, next.exercises.count < before {
+            index = Self.moved(index, gone: at)
+            viewing = viewing == at ? nil : viewing.map { Self.moved($0, gone: at) }
+        }
         // As after Set done: the next exercise with sets left, else the stretching
         // or cardio after the exercises, never back to the first one (Petr 2026-11-28).
         var part: GymDayPart?
@@ -3274,6 +3325,9 @@ struct TrainingModeView: View {
         await saveDay(next)
         if let part { go(.part(part), auto: false) }
     }
+
+    /// An exercise's place once the one at `gone` has left the list.
+    static func moved(_ index: Int, gone: Int) -> Int { gone < index ? index - 1 : index }
 
     /// The exercise on screen after a set is deleted: the same one while it has
     /// a set left, else the next one with sets left; nil when all are done.

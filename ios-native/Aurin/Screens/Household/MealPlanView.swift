@@ -358,6 +358,10 @@ struct PersonView: View {
                 SettingsRow(title: L10n.tr("Nejí"), value: person.avoid.isEmpty ? L10n.tr("Nic") : person.avoid.prefix(2).map(AvoidFood.name).joined(separator: ", ") + (person.avoid.count > 2 ? " +\(person.avoid.count - 2)" : ""))
             }
             .buttonStyle(.plain).cardSurface(cornerRadius: 22)
+            // The list of someone without an account never leaves this phone, so the other phone plans without it.
+            if store.household != nil {
+                Text("Ví to jen tenhle iPhone. Přidejte stejnou osobu i v druhém iPhonu, ať plán sedí na obou.").font(Typo.body).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
+            }
         }
     }
 

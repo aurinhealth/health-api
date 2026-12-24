@@ -3,7 +3,7 @@ import Observation
 
 /// Someone the user cooks for who has no Aurin account. Kept only on this
 /// phone: the server gets how many servings to count and, with a request, the
-/// foods nobody at the table eats (X-Food-Avoid), never a name.
+/// foods nobody at the table eats (X-Food-Avoid-Secret), never a name.
 struct HouseholdPerson: Codable, Equatable, Identifiable, Hashable {
     enum Size: String, Codable, CaseIterable, Hashable {
         case small, medium, large
@@ -125,7 +125,7 @@ final class HouseholdPeople {
         defaults.data(forKey: key).flatMap { try? JSONDecoder().decode(T.self, from: $0) }
     }
 
-    /// X-Food-Avoid of the plan's requests: what the people on this phone don't eat, without names.
+    /// X-Food-Avoid-Secret of the plan's requests: what the people on this phone don't eat, without names.
     nonisolated static func avoidHeader(_ defaults: UserDefaults = .standard) -> String? {
         let people: [HouseholdPerson] = load(peopleKey, defaults) ?? []
         let keys = Set(people.flatMap(\.avoid)).sorted().prefix(60)

@@ -15,6 +15,9 @@ struct PlanSummaryCard: View {
         VStack(spacing: 0) {
             if let card {
                 RouteLink(route: .trainingPlan) { PlanCardBody(card: card) }
+            } else if let race {
+                // A race saved without a plan: its day, and the way to a plan for it.
+                Button(action: open) { PlanCardBody(card: race) }.buttonStyle(PressableCardStyle())
             } else if tried || model.demo {
                 // Only once the plans are loaded: no "Žádný tréninkový plán" flash before a plan shows.
                 Button(action: open) {
@@ -50,6 +53,8 @@ struct PlanSummaryCard: View {
         }
         return training.event.flatMap(PlanCardData.init(event:))
     }
+
+    private var race: PlanCardData? { plans == nil ? nil : training.event.flatMap(PlanCardData.init(saved:)) }
 
     private func open() {
         model.trainingPlans = plans ?? model.trainingPlans
@@ -118,6 +123,14 @@ struct PlanCardData: Equatable {
         let line = [L10n.tr("Plán"), now?.label].compactMap { $0 }.joined(separator: ", ")
         self.init(name: name, line: line, daysLeft: event.daysLeft, raceDate: event.date,
                   phases: event.phases.map { .init(weeks: max(1, $0.weeks ?? 1), state: $0.state) })
+    }
+}
+
+extension PlanCardData {
+    /// A race without a plan: no weeks and no phases to show.
+    init?(saved event: TrainingSnapshot.Event) {
+        guard let name = event.name, !name.isEmpty else { return nil }
+        self.init(name: name, line: L10n.tr("Závod bez plánu"), daysLeft: event.daysLeft, raceDate: event.date, phases: [])
     }
 }
 

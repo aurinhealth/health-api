@@ -24,8 +24,8 @@ struct SharedHousehold: Codable, Equatable {
 
 /// The phone that keeps the list in Reminders; the others only see it is taken.
 struct RemindersOwner: Codable, Equatable {
-    var userId: Int? = nil
     var deviceName: String? = nil
+    /// Only on the account whose phone it is; nil is the other person's phone.
     var deviceId: String? = nil
 }
 
@@ -62,10 +62,13 @@ struct ShoppingTicks: Decodable, Equatable {
 extension APIClient {
     func household() async throws -> HouseholdAnswer { try await get("/app/api/household") }
 
+    /// The date of the text in HouseholdConsent, kept with the consent (HOUSEHOLD_CONSENT_VERSIONS in src/household.js).
+    static let householdConsentVersion = "2026-12-24"
+
     /// Call only after the consent (householdConsent), also for acceptHousehold.
     func inviteToHousehold(name: String?) async throws -> URL {
         struct Response: Decodable { let url: String }
-        var body: JSONObject = ["avoidConsent": .bool(true)]
+        var body: JSONObject = ["avoidConsent": .string(Self.householdConsentVersion)]
         if let name { body["name"] = .string(name) }
         let response: Response = try await send("/app/api/household/invite", method: "POST", body: body)
         guard let url = URL(string: response.url) else { throw APIError.message(L10n.tr("Pozvánku se nepodařilo vytvořit.")) }
@@ -77,7 +80,7 @@ extension APIClient {
     }
 
     func acceptHousehold(_ token: String, name: String?, shareAvoid: Bool) async throws -> HouseholdAnswer {
-        var body: JSONObject = ["token": .string(token), "shareAvoid": .bool(shareAvoid), "avoidConsent": .bool(true)]
+        var body: JSONObject = ["token": .string(token), "shareAvoid": .bool(shareAvoid), "avoidConsent": .string(Self.householdConsentVersion)]
         if let name { body["name"] = .string(name) }
         return try await send("/app/api/household/accept", method: "POST", body: body)
     }

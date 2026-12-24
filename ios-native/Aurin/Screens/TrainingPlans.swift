@@ -197,6 +197,8 @@ struct PlanPreview: Decodable, Equatable {
     var firstDay: String? = nil
     /// A race plan with less time starts later than its first week.
     var firstWeek: Int? = nil
+    /// "sick", "injured" or "break": the plan would wait, so it has no first week yet.
+    var paused: String? = nil
     /// The first week's sessions.
     var first: [Session]? = nil
     let endDate: String
@@ -299,6 +301,8 @@ struct PlanRace: Decodable, Equatable {
 
 /// "160 km", "21,1 km": a race's distance.
 func raceDistance(_ km: Double) -> String {
+    // A pool race: "400 m".
+    if km < 1 { return Fmt.int(km * 1000) + " m" }
     // Whole in the shown unit: "10 km", but "6.2 mi" for the same race.
     let shown = Units.distance(km)
     return Units.distanceText(km, digits: abs(shown - shown.rounded()) < 0.05 ? 0 : 1)
