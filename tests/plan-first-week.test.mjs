@@ -10,9 +10,9 @@ import { normalizeProfile } from "../src/energy-profile.js";
 
 const monday = "2027-01-04", hour = Array.from({ length: 7 }, () => ({ minutes: 60 }));
 const on = (...list) => Array.from({ length: 7 }, (_, i) => list.includes(i) ? ["gym"] : []);
-const gym = (templateId, { days = on(0, 2, 5), availability = hour, first = null, from = monday, perWeek = 3, ...week } = {}) => {
+const gym = (templateId, { days = on(0, 2, 5), availability = hour, first = null, from = monday, perWeek = 3, chipOn, ...week } = {}) => {
   const usual = { days, availability, ...week };
-  return gymPlanSets({ templateId, startDate: monday, perWeek }, { usual, first: first || usual, from, setup: { experience: "regular" }, profile: { sex: "male" } });
+  return gymPlanSets({ templateId, startDate: monday, perWeek }, { usual, first: first || usual, chipOn, from, setup: { experience: "regular" }, profile: { sex: "male" } });
 };
 const total = list => list.reduce((sum, x) => sum + x.sets, 0);
 
@@ -26,6 +26,21 @@ test("a gym plan says its sets a week and the first week's sessions", () => {
   assert.ok(total(gym("gym-muscle", { availability: hour.map(() => ({ minutes: 30 })) }).first) < p.weeks[0]);
 });
 
+test("the week planner's length of a session goes before the day's free time", () => {
+  const free = hour.map(() => ({ minutes: 90 })), chipOn = date => ({ minutes: date === monday ? 30 : 70, role: "gym" }), p = gym("gym-muscle", { availability: free, chipOn });
+  assert.deepEqual(p.first.map(x => x.minutes), [30, 70, 70]);
+  assert.ok(p.first[0].sets < p.first[1].sets);
+  // The later weeks have the same days and time, so the same lengths.
+  assert.equal(p.weeks[1], p.weeks[0]);
+});
+
+test("under 30 minutes no gym session is made, as after the start", () => {
+  for (const minutes of [5, 15, 25]) {
+    const p = gym("gym-muscle", { availability: hour.map((x, i) => ({ minutes: i === 2 ? minutes : 60 })) });
+    assert.deepEqual(p.first.map(x => x.sets > 0), [true, false, true]);
+  }
+});
+
 test("a gym day without time has no sets, and sessions before the first day are left out", () => {
   assert.equal(gym("gym-muscle", { availability: hour.map((x, i) => ({ minutes: i === 2 ? 0 : 60 })) }).first[1].sets, 0);
   assert.deepEqual(gym("gym-muscle", { from: "2027-01-06" }).first.map(x => x.date), ["2027-01-06", "2027-01-09"]);
@@ -34,7 +49,8 @@ test("a gym day without time has no sets, and sessions before the first day are 
 test("the first gym week follows that week's own days and time, the later ones the usual week", () => {
   const first = { days: on(1, 4), availability: hour.map(() => ({ minutes: 30 })) }, p = gym("gym-muscle", { first });
   assert.deepEqual(p.first.map(x => [x.date, x.minutes]), [["2027-01-05", 30], ["2027-01-08", 30]]);
-  assert.deepEqual(p.weeks, gym("gym-muscle").weeks);
+  assert.equal(p.weeks[0], total(p.first));
+  assert.deepEqual(p.weeks.slice(1), gym("gym-muscle").weeks.slice(1));
 });
 
 test("shift work: the weeks with less time have fewer sets", () => {

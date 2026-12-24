@@ -46,8 +46,11 @@ aurin.health keeps today's overview until `NEW_HOME` in `src/site-pages.js` is o
   be paused, and with reduced motion the hours change by scrolling.
 - The phone stands still and nothing enters or leaves its screen (Apple's marketing guidelines); the hours are written beside it.
   The rest between two sets runs on the app's own picture with the app's own figures, the last five seconds in real time.
-- The muscle figure's 72 frames are in `public/site/home/muscles/`: `f` is the whole figure on Thursday, `fri` and `sat`
-  are only its legs in the colours of the next two days.
+- The muscle figure can be turned and tapped. `public/site/home/figure/` has 72 turns, 5° apart: `s` is the light on white
+  muscles, `i` says which muscle a point is (red = 12 × its place in the list in `home.js`, from 1), and `home.js` paints
+  the colours. They are rendered from the licensed model, which never goes to the website or this repository.
+  `node scripts/site-home-figure.mjs` makes the workouts behind it (`workouts.json`) with the app's own generator: run it
+  again after a change of the generator, the exercise names or the recovery times. `still.webp` is the figure without WebGL.
 - After a change of `home.css`, `home.js`, `still.css` (the page without JavaScript) or a picture raise `VERSION` in
   `src/site-home.js`.
 

@@ -100,23 +100,40 @@ canvas.clock{position:absolute;inset:0;width:100%;height:100%;opacity:0}
 .tabs button:hover{background:#ffffff90}.tabs button[aria-pressed=true]{background:#14152d;color:#fff}
 
 /* muscles */
-#muscles .scene{background:radial-gradient(ellipse at 50% 55%,var(--glow,#59302f),transparent 46%),linear-gradient(#070b24,#06161f)}
-.body{position:absolute;left:50%;top:max(3svh,calc(50svh - var(--u)*30));height:min(95svh,calc(var(--u)*60));aspect-ratio:.64;transform:translateX(-50%)}
-.body .m{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
-/* Friday's and Saturday's frames are only the legs, the part whose colours change. */
-.body .legs{inset:40% 25% 0;width:50%;height:60%;opacity:0}
-.floor{position:absolute;left:-22%;right:-22%;bottom:-4%;height:20%;border-radius:50%;border:1.5px solid #a6fff03d;box-shadow:0 0 70px #6df5df30,inset 0 0 70px #6df5df30}
-#muscles h2{font-size:calc(var(--u)*5)}
-#muscles .words{position:absolute;left:max(6vw,calc(50vw - var(--u)*47));top:50%;transform:translateY(-50%);width:calc(var(--u)*27)}
 .words p{margin-top:1.3em;color:#cfd8e6;max-width:21em}
-.cast{position:absolute;right:max(6vw,calc(50vw - var(--u)*47));top:50%;transform:translateY(-50%);width:calc(var(--u)*24.5)}
-.when{display:grid;grid-template-columns:repeat(3,1fr);position:relative;padding:.35em;border-radius:3em;background:#ffffff14;box-shadow:inset 0 0 0 1px #ffffff26}
-.when button{padding:.75em 0;z-index:1;font-weight:600;transition:color .3s}
-.when u{position:absolute;inset:.35em auto .35em .35em;width:calc((100% - .7em)/3);border-radius:3em;background:var(--paper);will-change:transform}
-.when .on{color:#0a0f22}
-.row{display:flex;justify-content:space-between;align-items:center;margin-top:1.5em;font:calc(var(--u)*2.3)/1 var(--num)}
-.row em{font:600 .62em/1 system-ui,sans-serif;padding:.65em 1.1em;border-radius:3em;background:var(--state,#e2573c);color:#101426;box-shadow:0 0 1.6em color-mix(in srgb,var(--state,#e2573c) 45%,transparent);transition:background .5s,box-shadow .5s}
-.verdict{margin-top:1.5em;font:calc(var(--u)*2.9)/1.1 var(--serif);letter-spacing:-.03em;min-height:2.3em}
+#muscles{min-height:100svh;overflow:clip;background:radial-gradient(ellipse at 50% 55%,#1b3f44,transparent 48%),linear-gradient(#070b24,#06161f);color:var(--paper)}
+#muscles .fig{position:absolute;left:50%;top:48.5%;height:min(91svh,calc(var(--u)*62));aspect-ratio:.64;transform:translate(-50%,-50%);touch-action:pan-y;user-select:none;-webkit-user-select:none;cursor:grab}
+#muscles .fig.over{cursor:pointer}#muscles .fig.held{cursor:grabbing}
+#muscles .fig canvas{position:absolute;inset:0;width:100%;height:100%}
+#muscles .fig img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}#muscles .live img,#muscles .fig:not(.live) canvas{opacity:0}
+#muscles .floor{position:absolute;left:50%;bottom:-1%;width:100%;height:11%;transform:translateX(-50%);border-radius:50%;background:radial-gradient(#53d9bd3d,#53d9bd12 55%,transparent 70%);box-shadow:inset 0 0 0 1px #53d9bd2b}
+#muscles .tip{position:absolute;z-index:3;padding:.4em .9em;border-radius:2em;background:#fff9ec;color:#0a0f22;font-weight:600;white-space:nowrap;pointer-events:none;opacity:0;transform:translate(-50%,-190%);transition:opacity .15s}
+#muscles .keys button{position:absolute;left:50%;top:0;z-index:4;padding:.6em 1.2em;border-radius:2em;background:#fff9ec;color:#0a0f22;font-weight:600;opacity:0;pointer-events:none;transform:translateX(-50%)}#muscles .keys button:focus-visible{opacity:1}
+#muscles .mwords{position:absolute;left:max(6vw,calc(50vw - var(--u)*47));top:50%;transform:translateY(-50%);width:calc(var(--u)*24);z-index:1}
+#muscles h2{font-size:calc(var(--u)*5)}#muscles .mwords p{margin-top:1.3em;color:#c3cad9;max-width:19em}
+#muscles .panel{position:absolute;right:max(6vw,calc(50vw - var(--u)*47));top:50%;transform:translateY(-50%);width:calc(var(--u)*27);height:calc(var(--u)*36);z-index:2}
+#muscles .week5,#muscles .time3{position:relative;display:grid;grid-auto-flow:column;grid-auto-columns:1fr;padding:.3em;border-radius:3em;background:#ffffff14;box-shadow:inset 0 0 0 1px #ffffff26}
+#muscles .week5 button,#muscles .time3 button{min-height:40px;border-radius:3em;font-weight:600;transition:background .3s,color .3s}
+#muscles [aria-pressed=true]{background:#fff9ec;color:#0a0f22}
+#muscles .body2{margin-top:calc(var(--u)*2)}#muscles .in{animation:min .5s cubic-bezier(.2,.8,.2,1) both}@keyframes min{from{opacity:0;transform:translateY(.8em)}}
+#muscles h3{font-size:calc(var(--u)*3.3);line-height:1.04;text-wrap:balance}
+#muscles .st{display:inline-block;margin-top:.8em;padding:.3em .95em;border-radius:2em;font-weight:600;color:#0a0f22;background:var(--c);transition:background .5s}
+#muscles .hear{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}#muscles h3:focus{outline:none}
+#muscles .sub{margin-top:.8em;font-size:1em;color:#c3cad9}
+#muscles .bar3{display:flex;align-items:center;gap:1em;margin-top:1.3em}#muscles .time3{flex:none;width:14.5em}#muscles .bar3 small{font-size:.92em;color:#c3cad9}
+#muscles ol{list-style:none;padding:0;margin:1em 0 0}
+#muscles li{display:flex;align-items:center;justify-content:space-between;gap:1em;min-height:calc(var(--u)*3.7);padding:.35em 0;border-top:1px solid #ffffff1f}
+#muscles .ex{text-align:left;line-height:1.25;flex:1}#muscles .ex b{display:block;font-weight:600}#muscles .ex small{font-size:.86em;color:#c3cad9}#muscles .ex:hover b{text-decoration:underline;text-underline-offset:.2em}
+#muscles .sets{display:flex;gap:2px;flex:none}#muscles .sets button{width:36px;height:44px;display:grid;place-items:center}
+#muscles .sets i{width:26px;height:26px;border-radius:50%;border:2px solid #ffffff66;transition:background .25s,border-color .25s,transform .35s cubic-bezier(.3,1.8,.5,1)}
+#muscles .sets button:hover i{border-color:#fff}#muscles .sets .y i{background:#e2573c;border-color:#e2573c;transform:scale(1.08)}
+#muscles .do{min-height:50px;margin-top:1.1em;padding:.75em 1.8em;border-radius:3em;font-weight:600;background:#fff9ec;color:#0a0f22}#muscles .do+.do{margin-left:.6em;background:none;color:inherit;box-shadow:inset 0 0 0 1px #ffffff40}
+#muscles .mfine{position:absolute;left:0;right:0;bottom:14px;text-align:center;font-size:max(12px,calc(var(--u)*.7));letter-spacing:0;color:#9aa5b8;padding:0 5vw}
+@media(min-aspect-ratio:1/1){#muscles{min-height:max(100svh,800px,calc(var(--u)*38 + 190px))}#muscles .panel{height:calc(var(--u)*36 + 70px)}#muscles h3:has(+.st+.bar3){font-size:calc(var(--u)*2.5)}#muscles .bar3,#muscles .do{margin-top:.8em}#muscles ol{margin-top:.6em}#muscles .body2{margin-top:calc(var(--u)*1.5)}}
+/* long workouts: the rows get closer, on a small landscape screen the chapter gets taller */
+#muscles ol:has(li:nth-child(5)) li{min-height:calc(var(--u)*3.1);padding:.1em 0}
+#muscles ol:has(li:nth-child(5)) .sets button{height:36px}
+@media(min-aspect-ratio:1/1) and (max-width:1200px){#muscles{min-height:max(100svh,960px)}#muscles .panel{height:760px}#muscles .bar3{display:block}#muscles .bar3 small{display:block;margin-top:.6em}#muscles .fig{height:min(80svh,58vw)}}
 
 /* coach */
 #coach{background:linear-gradient(120deg,#0a0d2a,#0d2b33);display:block}
@@ -235,8 +252,11 @@ summary::-webkit-details-marker{display:none}summary:after{content:'+';font-size
  .day{flex-direction:row!important;padding:12px 18px;gap:12px;border-radius:18px}.day>b{font-size:26px}.day .ico{margin:0 0 0 auto;width:30px}.day em{margin:0!important;min-width:4.6em}.day.open em{margin-left:auto!important}
  .day.th{padding:10px}.day.th>div:first-child{display:none}.cards{gap:8px}.card{padding:12px 14px;border-radius:14px;gap:12px}.card .ico{width:30px;margin:0}.card h3{font-size:21px}.card strong{font-size:26px}.card.why{font-size:19px}
  .tabs button{padding:.7em 1.25em;font-size:1em}
- #muscles .words{left:6vw;right:6vw;width:auto;top:calc(64px + 1svh);transform:none}#muscles .words p{display:none}
- .body{top:22svh;height:41svh}.cast{left:6vw;right:6vw;width:auto;top:auto;bottom:3svh;transform:none}.row{font-size:22px;margin-top:.7em}.verdict{font-size:25px;margin-top:.7em}
+ #muscles{display:flex;flex-direction:column;padding:74px 6vw 20px;min-height:0}
+ #muscles .mwords,#muscles .panel,#muscles .mfine{position:relative;inset:auto;transform:none;width:auto;height:auto}
+ #muscles .mwords p{font-size:16px;margin-top:12px;max-width:none}#muscles h2{font-size:11.5vw}
+ #muscles .fig{position:relative;left:auto;top:auto;transform:none;height:46svh;align-self:center;margin:14px 0 18px}
+ #muscles .body2{min-height:372px;margin-top:20px}#muscles h3{font-size:29px}#muscles li{min-height:52px}#muscles .mfine{margin-top:20px;padding:0}
  #coach,#training,#health,#food,#age{display:flex;flex-direction:column;align-items:stretch;gap:26px;padding:74px 6vw 56px}
  #coach>*,#training>*,#health>*,#food>*,#age>*{position:relative;inset:auto;transform:none;width:auto}
  #coach .phone,#training .phone,#health .phone,#food .phone,#age .phone{position:relative;inset:auto;left:auto;right:auto;transform:none;height:auto;width:min(74vw,320px);align-self:center}
@@ -251,7 +271,7 @@ summary::-webkit-details-marker{display:none}summary:after{content:'+';font-size
 }
 @media(max-aspect-ratio:1/1) and (min-width:600px){#muscles h2{font-size:min(9vw,6.2svh)}.orb{width:640px!important}}
 @media(max-width:350px){
- .bar{padding:12px 4vw}.bar>div{gap:10px}.bar .pill{padding-inline:14px}.tabs button{padding-inline:.8em}.body{top:23svh;height:35svh}
+ .bar{padding:12px 4vw}.bar>div{gap:10px}.bar .pill{padding-inline:14px}.tabs button{padding-inline:.8em}
 }
 @media(max-aspect-ratio:1/1) and (max-height:620px){.hour p{display:none}}
 /* A phone on its side: the wide page, only smaller. */

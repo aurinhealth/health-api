@@ -21,3 +21,8 @@ test("app settings are kept per user and replaced as a whole", async () => {
   assert.equal((await appSettings(other)).data, null);
   assert.ok(PERSONAL_TABLES.app_settings, "deleted and exported with the account");
 });
+
+test("a failed read of the app settings is an error, never an empty answer", async () => {
+  const db = { userId: 3, prepare: () => ({ bind: () => ({ first: async () => { throw new Error("D1_ERROR: overloaded"); } }) }) };
+  await assert.rejects(appSettings(db), /overloaded/);
+});

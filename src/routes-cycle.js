@@ -17,10 +17,14 @@ const noStore = { headers: { "Cache-Control": "no-store" } };
 export async function cycleView(db, today, month) {
   const settings = await getCycleSettings(db);
   const m = /^\d{4}-\d{2}$/.test(String(month || "")) ? month : today.slice(0, 7);
-  const days = await listCycleDays(db, shift(today, -200), shift(m + "-01", 45));
-  const input = { settings, days, today };
+  // The state comes from the last 200 days, whatever the month; the calendar also needs an older month's own
+  // days: without them it was empty, and saving a day there wrote over what was logged.
+  const recent = shift(today, -200), first = m + "-01", end = shift(first, 45);
+  const days = await listCycleDays(db, recent, end > today ? end : today);
+  const old = first < recent ? (await listCycleDays(db, first, end < recent ? end : shift(recent, -1))).filter(d => d.date < recent) : [];
+  // An old month shows only what was logged: today's estimates do not belong there.
   const state = cycleState({ settings, days, date: today });
-  return { settings, state, askPeriod: askPeriodToday(state), month: m, days: settings.enabled ? cycleMonth(input, m) : [] };
+  return { settings, state, askPeriod: askPeriodToday(state), month: m, days: settings.enabled ? cycleMonth({ settings, days: [...old, ...days], today: first < recent ? null : today }, m) : [] };
 }
 
 export async function handleCycleApi(request, env, ctx, url, session) {

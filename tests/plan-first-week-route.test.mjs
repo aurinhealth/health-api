@@ -114,12 +114,33 @@ test("a gym plan started today shows no session of a day gone by", async () => {
   assert.ok((await preview("templateId=gym-muscle&days=0,1,2,3,4,5,6&perWeek=7")).first.every(x => x.date >= today));
 });
 
-test("the gym session made after the start has the sets the preview said", async () => {
+test("an athlete who is sick sees no first week: the plan would wait", async () => {
+  env.DB.sqlite.prepare("INSERT INTO athlete_state(user_id,state_json) VALUES(?,?) ON CONFLICT(user_id) DO UPDATE SET state_json=excluded.state_json").run(user.id, JSON.stringify({ status: "sick" }));
+  const p = await preview(rideQuery);
+  env.DB.sqlite.exec("DELETE FROM athlete_state");
+  assert.ok(p.weeks.length && !("first" in p));
+});
+
+test("looking at a gym plan leaves the running ride plan as it is", async () => {
+  env.DB.sqlite.prepare("INSERT INTO training_plans(user_id,template_id,sport,start_date,status,state_json) VALUES(?,?,?,?,'active','{}')").run(user.id, "ride-ftp", "ride", iso(monday, -35));
+  const rows = () => JSON.stringify(env.DB.sqlite.prepare("SELECT * FROM training_plans").all()), before = rows();
+  assert.equal((await preview(`templateId=gym-muscle&startDate=${today}&days=0,1,2,3,4,5,6&perWeek=7`)).weeks[0].sets > 0, true);
+  assert.equal(rows(), before);
+  env.DB.sqlite.exec("DELETE FROM training_plans");
+});
+
+// The length comes from the week planner, not from the test: 90 free minutes make a session of 70, and less beside a ride.
+for (const [name, free, days] of [["an hour a day", 60, null], ["90 minutes a day", 90, null], ["a ride on the same days", 90, [["ride", "gym"], [], ["ride", "gym"], [], [], ["ride", "gym"], []]]]) test("the gym sessions made after the start have the length and sets the preview said: " + name, async () => {
   // The preview counts with fresh muscles: rides of the days before would take sets from the legs.
   env.DB.sqlite.exec("DELETE FROM health_datapoints");
-  const first = (await preview(`templateId=gym-muscle&startDate=${monday}&days=0,2,5&perWeek=3`)).first[0];
+  await saveWeekPlan(db, { ...usual, days: days || Array(7).fill([]), availability: time(free) });
+  const first = (await preview(`templateId=gym-muscle&startDate=${monday}&days=0,2,5&perWeek=3`)).first;
   assert.equal((await post({ action: "start", templateId: "gym-muscle", startDate: monday, days: [0, 2, 5], perWeek: 3 })).status, 200);
-  const made = await (await send("/app/api/gym/generate", { date: first.date, durationMinutes: first.minutes, preview: true })).json();
-  assert.equal(made.plan.rows.filter(r => r[0] === "WORK").length, first.sets);
+  const made = [];
+  for (const { date } of first) {
+    const { plan } = await (await send("/app/api/gym/generate", { date, preview: true, weekSessions: made })).json();
+    made.push({ date, rows: plan.rows, minutes: plan.timing.requestedMinutes });
+  }
   assert.equal((await post({ action: "stop", sport: "gym" })).status, 200);
+  assert.deepEqual(first.map(x => [x.date, x.sets]), made.map(x => [x.date, x.rows.filter(r => r[0] === "WORK").length]));
 });

@@ -33,13 +33,13 @@ export const weightKg=row=>Number(row?.value_numeric)>30?Number(row.value_numeri
 // The active training plan in a week (training-plans.js): how many quality
 // days and what load the week planner makes, and its sessions on the chips.
 // preview: a plan not started yet instead of the running one ({templateId, sport,
-// startDate, …}): nothing is reviewed or saved for it.
-export async function planForWeek(env,ctx,start,{preview=null}={}){
+// startDate, …}); look: the running plan as it is. Nothing is reviewed or saved for either.
+export async function planForWeek(env,ctx,start,{preview=null,look=false}={}){
   const today=localToday();
   let plan=preview||await syncedPlans(env,today).then(p=>p.active).catch(()=>null);
   // Once a week: a past week's key sessions not done, the plan proposes what next (reviewPlan).
   const thisMonday=mondayOfDate(today);
-  if(!preview&&plan&&!plan.pauseFrom&&!(plan.reviewed>=thisMonday)){
+  if(!preview&&!look&&plan&&!plan.pauseFrom&&!(plan.reviewed>=thisMonday)){
     const last=shiftDate(thisMonday,-7);
     const keyDates=await planKeyDates(env,plan,last).catch(()=>[]);
     plan=(await reviewPlan(env.DB,plan,thisMonday,{keyDates,doneDates:await planSportDates(env,plan,last,thisMonday,{completedOnly:true}).catch(()=>[])}).catch(()=>({plan}))).plan;

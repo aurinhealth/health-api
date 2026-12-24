@@ -1,6 +1,6 @@
 /* The homepage without JavaScript: every chapter complete and still, nothing that waits for a script. */
 .pin{height:auto}.scene{position:relative}
-#today .dial,#today .aura,#today .clock,#today .glow,.halt,.tabs,.when,.again,.done,.cursor,.alarm input,.blob canvas,#coach .phone button,.answer,.cue,.legs{display:none!important}
+#today .dial,#today .aura,#today .clock,#today .glow,.halt,.tabs,#muscles .panel,.again,.done,.cursor,.alarm input,.blob canvas,#coach .phone button,.answer,.cue{display:none!important}
 #today .phone{left:auto;right:max(8vw,calc(50vw - var(--u)*36));transform:none}
 .blob{border-radius:50%;scale:.72;background:radial-gradient(circle at 50% 96%,#3fae8d,#05070a 42%)}
 @media(max-aspect-ratio:1/1){
