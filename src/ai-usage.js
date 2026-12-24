@@ -170,7 +170,8 @@ export async function assertAiAllowance(env, feature = null, { exceptId = 0 } = 
   // A failed read of the log does not cost the user the answer.
   const failed = error => { console.error("AI usage read failed", error?.message || error); return 0; };
   const [monthSpent, weekSpent, daySpent] = await Promise.all([monthLimit == null ? 0 : aiSpentThisMonth(env, { exceptId, since: plan.since }).catch(failed), weekLimit == null ? 0 : aiSpentThisWeek(env, { exceptId, since: plan.paidSince }).catch(failed), dayLimit == null ? 0 : aiSpentToday(env, { exceptId }).catch(failed)]);
-  const raise = (monthLimit != null && monthSpent >= monthLimit) || (weekLimit != null && weekSpent >= weekLimit) ? await packRaise(env) : 0;
+  // The App Review account keeps its small fixed budget: bought packs (a Sandbox pack counts for it) never raise its cap (B4).
+  const raise = !isReviewAccount(env) && ((monthLimit != null && monthSpent >= monthLimit) || (weekLimit != null && weekSpent >= weekLimit)) ? await packRaise(env) : 0;
   if (monthLimit != null && monthSpent >= monthLimit + raise) throw limitError(await monthLimitMessage(env));
   if (weekLimit != null && weekSpent >= weekLimit + raise) throw limitError(L("Tento týden jsi vyčerpal týdenní limit AI. Kouč a AI funkce budou zase k dispozici v pondělí.", "You've used this week's AI allowance. The coach and AI features are back on Monday."));
   if (dayLimit != null && daySpent >= dayLimit) throw limitError(L("Pro dnešek toho bylo s AI hodně. Pokračovat můžeš zítra.", "That's a lot of AI for today. You can carry on tomorrow."));

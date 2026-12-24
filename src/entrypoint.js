@@ -4720,7 +4720,7 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       const api=path=>handleDashboardApi(new Request(url.origin+path,{headers:request.headers}),env,ctx,new URL(url.origin+path),session).then(r=>r.ok?r.json():{}).catch(()=>({}));
       const from=shiftDate(date,-30),to=shiftDate(date,1);
       const isToday=date===localToday();
-      const [health,fitness,sleep,weight,profile,checkin,muscle,estimates,daily,gym,signs]=await Promise.all([
+      const [health,fitness,sleep,weight,profile,checkin,muscle,estimates,daily,gym,signs,pro]=await Promise.all([
         googleHealthFor(env,ctx,date).catch(()=>({})),
         cached(env,ctx,'fitness:90',()=>api('/app/api/fitness?days=90')).catch(()=>({})),
         read('/health/sleep?start='+from+'&end='+to).then(d=>Object.keys(d).length?intervalsSleep(env,ctx,d,from,to):d).catch(()=>({})),
@@ -4730,13 +4730,15 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
         // Aurin's own VO2max and Aurin age (own-vo2max-store.js): 98 days for the 3-month change, at most 98 rows.
         fitnessEstimatesSince(env.DB,env.USER_ID,shiftDate(date,-97)).then(rows=>rows.filter(r=>r.date<=date)).catch(()=>[]),
         // Today's done sessions, so tonight's need and bedtime are Today's (617 #3).
-        isToday?read('/analysis/daily?date='+date):null,isToday?trainingGymPlans(env,date,date).then(g=>g?.[date]||null).catch(()=>null):null,bedtimeSigns(env.DB,date).catch(()=>null)
+        isToday?read('/analysis/daily?date='+date):null,isToday?trainingGymPlans(env,date,date).then(g=>g?.[date]||null).catch(()=>null):null,bedtimeSigns(env.DB,date).catch(()=>null),
+        // Aurin age is an Aurin Pro feature, so the server gives it only to Pro (B6): the app locking it is not enough.
+        isPro(env)
       ]);
       if(isToday&&profile)ctx.waitUntil(lockReadiness(env.DB,{date,health,fitness,sleep,profile}).catch(()=>false));
       const body=buildHealth({date,hour:isToday?localHour():null,health,fitness,sleep,weight,profile:profile||{},nightSigns:signs,checkin,muscle,daily,gym});
       // Only Aurin's estimate, never the watch's (T-SCI-1); null until the daily job has a row.
       body.vo2max=vo2maxView({rows:estimates,age:profileAge(profile,date),sex:profile?.sex});
-      body.aurinAge=aurinAgeView({rows:withNorm(estimates,fitnessNormOf(profile)),age:profileAge(profile,date),norm:fitnessNormOf(profile)});
+      body.aurinAge=pro?aurinAgeView({rows:withNorm(estimates,fitnessNormOf(profile)),age:profileAge(profile,date),norm:fitnessNormOf(profile)}):null;
       keepUsualWake(env,ctx,date,profile,body.sleep?.tonight);
       return Response.json(body,{headers:{'Cache-Control':'no-store'}});
     }catch(error){return Response.json({message:error.message},{status:500})}
@@ -4751,6 +4753,8 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
     try{
       const metric=url.searchParams.get('metric'),range=url.searchParams.get('range')||'30d',date=localToday();
       if(!SERIES_RANGES[range]||!(SERIES_METRICS[metric]||metric==='vo2max'||metric==='aurinAge'||metric==='weight'))return Response.json({message:'Unknown metric or range'},{status:400});
+      // Aurin age is Aurin Pro (B6): the server gives its series only to Pro, not just the app.
+      if(metric==='aurinAge'&&!await isPro(env))return Response.json({message:L('Aurin Age je v Aurin Pro.','Aurin Age is in Aurin Pro.')},{status:403});
       const result=await cached(env,ctx,'health-series:'+metric+':'+range+':'+date,async()=>{
         if(metric==='vo2max'||metric==='aurinAge'){
           const [stored,profile]=await Promise.all([fitnessEstimatesSince(env.DB,env.USER_ID,shiftDate(date,-Math.max(SERIES_RANGES[range]+13,97)-1)),dashboardProfile(env).catch(()=>null)]);
@@ -4779,6 +4783,8 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
   // the 90-day change and a year of daily values; at most 366 rows read.
   if(url.pathname==='/app/api/health/aurin-age'&&request.method==='GET'){
     try{
+      // Aurin age is Aurin Pro (B6): the server gives it only to Pro, not just the app.
+      if(!await isPro(env))return Response.json({message:L('Aurin Age je v Aurin Pro.','Aurin Age is in Aurin Pro.')},{status:403});
       const date=localToday();
       const [rows,profile]=await Promise.all([fitnessEstimatesSince(env.DB,env.USER_ID,shiftDate(date,-365)),dashboardProfile(env).catch(()=>null)]);
       const norm=fitnessNormOf(profile);
