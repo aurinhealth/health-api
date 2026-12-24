@@ -87,6 +87,19 @@ enum GymActivityInbox {
     }
     private static var waiting: (action: GymActivityAction, at: Date)?
 
+    /// Waits until the lock screen shows what the action changed (set by GymLiveActivity).
+    static var shown: (@MainActor () async -> Void)?
+
+    /// The action, and then its update on the lock screen: on a locked phone iOS
+    /// lets the app sleep once the button's intent returns, and an update still
+    /// on its way showed only with the next tap (simulator test 2026-12-24).
+    static func run(_ action: GymActivityAction) async {
+        send(action)
+        // The open screen saves the set in a task of its own: let it start.
+        for _ in 0..<3 { await Task.yield() }
+        await shown?()
+    }
+
     static func send(_ action: GymActivityAction) {
         if let handler { handler(action) } else { waiting = (action, Date()) }
     }
@@ -97,7 +110,7 @@ struct GymRestExtendIntent: LiveActivityIntent {
     static let isDiscoverable = false
 
     func perform() async throws -> some IntentResult {
-        await MainActor.run { GymActivityInbox.send(.extend) }
+        await GymActivityInbox.run(.extend)
         return .result()
     }
 }
@@ -107,7 +120,7 @@ struct GymRestSkipIntent: LiveActivityIntent {
     static let isDiscoverable = false
 
     func perform() async throws -> some IntentResult {
-        await MainActor.run { GymActivityInbox.send(.skip) }
+        await GymActivityInbox.run(.skip)
         return .result()
     }
 }
@@ -124,7 +137,7 @@ struct GymSetDoneIntent: LiveActivityIntent {
 
     func perform() async throws -> some IntentResult {
         let row = row
-        await MainActor.run { GymActivityInbox.send(.complete(row: row)) }
+        await GymActivityInbox.run(.complete(row: row))
         return .result()
     }
 }
@@ -134,7 +147,7 @@ struct GymPartDoneIntent: LiveActivityIntent {
     static let isDiscoverable = false
 
     func perform() async throws -> some IntentResult {
-        await MainActor.run { GymActivityInbox.send(.partDone) }
+        await GymActivityInbox.run(.partDone)
         return .result()
     }
 }

@@ -156,6 +156,8 @@ struct TrainingModeView: View {
     @AppStorage(GymDayParts.storageKey) private var dayParts = ""
     /// The warm-up, cardio or stretching running in this screen; nil: the exercise.
     @State private var activePart: GymDayPart?
+    /// The loaded day stands where the workout was left (load).
+    @State private var placed = false
     /// Its cardio starts at once (tapped), not when it came on after the last set.
     @State private var partAutoStart = true
     /// The part or the exercises on hand came on after the one before and wait
@@ -369,6 +371,7 @@ struct TrainingModeView: View {
                           back: { Task { await catchUpWithWatch() } })
             // A weight or reps typed before the set: the lock screen shows it too (Petr 2026-11-24).
             WatchDraftHooks(kg: kg, reps: reps, row: atHand?.row, send: { sendDraft(); syncActivity() }, received: receiveDraft)
+            GymReturnHook(date: date, take: takeBack)
             screen
         }
         .navBarVisibility(.hidden)
@@ -386,6 +389,7 @@ struct TrainingModeView: View {
         }
         .onAppear {
             if keepScreenOn { ScreenAwake.hold("training") }
+            minimizing = false
             model.immersive = true
             GymActivityInbox.handler = { activityAction($0) }
             // The paired sensor connects already when the workout opens, so the
@@ -2532,7 +2536,8 @@ struct TrainingModeView: View {
 
     /// Série hotová from the lock screen: the set with what its row shows.
     /// A second tap on the same set before the first one's save is in: once only.
-    private func completeRow(_ row: Int) async {
+    /// `resting`: the rest already running after it, begun while the workout was hidden.
+    private func completeRow(_ row: Int, resting: Resting? = nil) async {
         guard let list = day?.exercises, let at = list.firstIndex(where: { $0.sets.contains { $0.row == row } }),
               let set = list[at].sets.first(where: { $0.row == row && !$0.done }), !saving, completing != row else { return }
         // The fields are this set's: saved as typed there, not the plan (Petr 2026-11-24).
@@ -2541,7 +2546,7 @@ struct TrainingModeView: View {
         index = at
         restEnd = nil
         if !typedHere { prefill(set, in: list[at]) }
-        await complete(set)
+        await complete(set, resting: resting)
         completing = nil
     }
 
@@ -2555,6 +2560,7 @@ struct TrainingModeView: View {
         Self.startOnOpen = nil
         if model.demo {
             day = DemoData.gym; history = DemoGymHistory.history; loading = false; startAtFirstOpen(); restoreMinimized()
+            placed = true
             // The sample day has sets done: under way, as a real one opened again (below), without a recording.
             if let day, day.exercises.contains(where: { $0.sets.contains(where: \.done) }) { startTapped = true }
             // The figure of Celkem dnes from the app's own copy (a build without it keeps the flat one).
@@ -2562,6 +2568,7 @@ struct TrainingModeView: View {
             return
         }
         loading = true
+        placed = false
         await model.takeLockTicks()
         defer { loading = false }
         Task { [api = model.api] in await ExerciseNotes.shared.load(api: api, demo: false) }
@@ -2579,6 +2586,7 @@ struct TrainingModeView: View {
                 if let minutes = day.loggedMinutes { totals = (minutes, nil, nil, nil, false) }
             }
             if !restoreMinimized() { restoreSpot() }
+            placed = true
             // A workout under way (sets done, sets left), left or closed by iOS
             // (an update): it goes on at once, without Začít trénink again, its
             // clock and calories from where they were, one workout in Apple Health.
@@ -2936,6 +2944,17 @@ struct TrainingModeView: View {
         if let end = spot.restEnd, end > Date() { restStart = spot.restStart; restEnd = end; restTotal = spot.restTotal }
     }
 
+    /// The workout was put into the bar while this screen shows it (its earlier
+    /// screen closed only after this one had loaded): taken back, so the warm-up
+    /// or the exercise goes on and no bar lies over it.
+    private func takeBack() {
+        guard !minimizing, placed else { return }
+        model.immersive = true
+        GymActivityInbox.handler = { activityAction($0) }
+        restoreMinimized()
+        syncActivity()
+    }
+
     /// Back from the bar: the same exercise and rest, then the lock-screen
     /// taps made meanwhile.
     @discardableResult
@@ -2960,10 +2979,12 @@ struct TrainingModeView: View {
         // Each lock-screen tap once, in order (two taps on Série hotová are one).
         var seen: [GymActivityAction] = []
         for action in gym.pending where !seen.contains(action) { seen.append(action) }
+        let rest = Resting(start: gym.restStart, end: gym.restEnd, total: gym.restTotal)
         // One after another: each set is saved with its own weight and reps.
         Task {
             for action in seen {
-                if case .complete(let row) = action { await completeRow(row) } else { activityAction(action) }
+                // The rest began with the last tap on the lock screen: it goes on, not from the start.
+                if case .complete(let row) = action { await completeRow(row, resting: rest) } else { activityAction(action) }
             }
         }
         return true
@@ -2999,11 +3020,23 @@ struct TrainingModeView: View {
                 let kg = typed?.kg ?? set.kg ?? shown?.kg ?? set.plannedKg
                 let reps = Self.savedReps(typed: typed?.reps ?? set.reps ?? shown?.reps ?? "", planned: set.plannedReps, drop: set.drop)
                 gym.day.complete(row: row, kg: kg ?? "", reps: reps, rpe: set.rpe ?? "", intensity: nil, keepDrops: [])
-                gym.index = at
+                // The rest runs from now, as after a set done on the screen, so the
+                // lock screen counts it down and offers no second Set done meanwhile.
+                let store = UserDefaults.standard
+                let then = Self.after(set, in: gym.day.exercises, from: at,
+                                      restSets: store.object(forKey: "restSets") as? Int ?? GymRestSettingsView.byExercise,
+                                      restExercises: store.object(forKey: "restExercises") as? Int ?? 120)
+                gym.index = then.index
+                gym.restStart = then.rest > 0 ? Date() : nil
+                gym.restEnd = then.rest > 0 ? Date().addingTimeInterval(TimeInterval(then.rest)) : nil
+                gym.restTotal = then.rest
                 // On the phone at once: closed by iOS before the workout opens again,
                 // the app takes the set from here (takeLockTicks). Opened, the
                 // screen saves it itself (restoreMinimized) and its spot has none.
                 spot.ticked = (spot.ticked ?? []) + [.init(row: row, exercise: gym.day.exercises[at].name, kg: kg ?? "", reps: reps)]
+                // The rest and the exercise it leads to are kept with it.
+                spot = Spot(date: spot.date, exercise: gym.day.exercises[then.index].name, restStart: gym.restStart, restEnd: gym.restEnd,
+                            restTotal: gym.restTotal, draft: spot.draft, typed: spot.typed, applied: spot.applied, ticked: spot.ticked)
                 if !model.demo { spot.save() }
             }
         case .partDone:
@@ -3500,7 +3533,47 @@ struct TrainingModeView: View {
         return GymCoach.firstNumber(planned).map { String($0) } ?? (planned ?? "")
     }
 
-    private func complete(_ set: GymSet) async {
+    /// A rest as it runs, with no end once it was skipped.
+    struct Resting {
+        let start: Date?
+        let end: Date?
+        let total: Int
+    }
+
+    /// Where a done set leads: the exercise that comes on and the seconds of
+    /// rest before it (0: none). `over`: no set is left.
+    static func after(_ set: GymSet, in list: [GymExercise], from index: Int, restSets: Int, restExercises: Int) -> (index: Int, rest: Int, over: Bool) {
+        var to = index, over = false
+        var rest = set.warmup ? 60 : GymRestSettingsView.between(set, setting: restSets)
+        // A drop set after it: straight on with the lighter weight.
+        let upcoming = list[safe: index]?.sets.first(where: { $0.row > set.row && !$0.done })
+        let intoDrop = upcoming?.drop == true && upcoming?.side == set.side
+        // The same set's right side next (as the rest preview and the gym live screen check it).
+        let otherSide = set.side == "L" && upcoming?.side == "P" && upcoming?.number == set.number && upcoming?.warmup == set.warmup && upcoming?.drop == set.drop
+        if intoDrop {
+            rest = 0
+        } else if otherSide {
+            // Left done: the right side after the plan's short switch (none without it).
+            rest = set.plannedSideRest ?? 0
+        } else if !set.warmup, let turn = supersetTurn(list, from: index) {
+            // A superset: A1, B1, A2, B2…, the rest only after each round.
+            to = turn.index
+            rest = turn.rest == .none ? 0 : turn.rest == .round ? GymRestSettingsView.between(set, setting: restSets) : GymRestSettingsView.before(list[safe: to], setting: restExercises)
+        } else if let exercise = list[safe: index], exercise.sets.allSatisfy(\.done) {
+            // On to the next exercise with sets left, after the longer rest.
+            if let next = nextUndone(list, after: index) {
+                to = next
+                rest = GymRestSettingsView.before(list[safe: next], setting: restExercises)
+            } else {
+                over = true
+            }
+        }
+        // A rest only before a set still to do on the screen it leads to.
+        if list[safe: to]?.sets.contains(where: { !$0.done }) != true { rest = 0 }
+        return (to, rest, over)
+    }
+
+    private func complete(_ set: GymSet, resting: Resting? = nil) async {
         guard var next = day else { return }
         // A set begun during the rest ends the rest: its length stays between the rows.
         if restEnd != nil { endRest() }
@@ -3529,38 +3602,21 @@ struct TrainingModeView: View {
         // A set ticked in the table before "Začít trénink" starts the workout too.
         if !started { Task { await start() } }
         // The last set of the exercise: on to the next one after a longer rest.
-        var rest = set.warmup ? 60 : GymRestSettingsView.between(set, setting: restSets)
-        // A drop set after it: straight on with the lighter weight.
-        let upcomingSet = next.exercises[safe: index]?.sets.first(where: { $0.row > set.row && !$0.done })
-        let intoDrop = upcomingSet?.drop == true && upcomingSet?.side == set.side
-        // The same set's right side next (as the rest preview and the gym live screen check it).
-        let otherSide = set.side == "L" && upcomingSet?.side == "P" && upcomingSet?.number == set.number && upcomingSet?.warmup == set.warmup && upcomingSet?.drop == set.drop
-        if intoDrop {
-            rest = 0
-        } else if otherSide {
-            // Left done: the right side after the plan's short switch (none without it).
-            rest = set.plannedSideRest ?? 0
-        } else if !set.warmup, let turn = Self.supersetTurn(next.exercises, from: index) {
-            // A superset: A1, B1, A2, B2…, the rest only after each round.
-            index = turn.index
-            rest = turn.rest == .none ? 0 : turn.rest == .round ? GymRestSettingsView.between(set, setting: restSets) : GymRestSettingsView.before(next.exercises[safe: turn.index], setting: restExercises)
-        } else if let exercise = next.exercises[safe: index], exercise.sets.allSatisfy(\.done) {
-            // On to the next exercise with sets left, after the longer rest.
-            if let after = Self.nextUndone(next.exercises, after: index) {
-                index = after
-                rest = GymRestSettingsView.before(next.exercises[safe: after], setting: restExercises)
-            } else {
-                // The last exercise is done: no rest; the stretching or cardio after the exercises comes on.
-                rest = 0
-                if let part = nextAfterPart(next) { go(.part(part), auto: false) }
-            }
-        }
-        // A rest only before a set still to do on the screen it leads to.
-        if next.exercises[safe: index]?.sets.contains(where: { !$0.done }) == true, rest > 0 {
+        let then = Self.after(set, in: next.exercises, from: index, restSets: restSets, restExercises: restExercises)
+        index = then.index
+        // The last exercise is done: no rest; the stretching or cardio after the exercises comes on.
+        if then.over, let part = nextAfterPart(next) { go(.part(part), auto: false) }
+        if then.rest > 0 {
             restAfter = set.row
-            restTotal = rest
-            restStart = Date()
-            restEnd = Date().addingTimeInterval(TimeInterval(rest))
+            if let resting {
+                restTotal = resting.total
+                restStart = resting.start
+                restEnd = resting.end.flatMap { $0 > Date() ? $0 : nil }
+            } else {
+                restTotal = then.rest
+                restStart = Date()
+                restEnd = Date().addingTimeInterval(TimeInterval(then.rest))
+            }
         }
         // The set at hand shows what its row shows: the weight and reps of the
         // set before (as typed), the coach's ✦ change, or its own plan after a
@@ -3594,6 +3650,19 @@ struct TrailingIcon: LabelStyle {
 
 extension Array {
     subscript(safe index: Int) -> Element? { indices.contains(index) ? self[index] : nil }
+}
+
+/// The workout put into the bar over the tab bar while its screen is open.
+struct GymReturnHook: View {
+    @Environment(AppModel.self) private var model
+    let date: String
+    let take: () -> Void
+
+    var body: some View {
+        Color.clear.frame(width: 0, height: 0)
+            .accessibilityHidden(true)
+            .onChange(of: model.minimizedGym?.date) { _, hidden in if hidden == date { take() } }
+    }
 }
 
 /// The weight and reps of the set at hand, the same on the watch while they
