@@ -1199,7 +1199,7 @@ struct PlanResultContent: View {
                             ForEach(Array(result.next.enumerated()), id: \.element.id) { index, next in
                                 if index > 0 { SettingsDivider() }
                                 if let template = plans.templates.first(where: { $0.id == next.id }) {
-                                    NavigationLink(value: AppRoute.planPreview(PlanPick(templateId: template.id))) {
+                                    NavigationLink(value: AppRoute.planPreview(PlanPick(templateId: template.id, beside: true))) {
                                         HStack {
                                             VStack(alignment: .leading, spacing: 2) {
                                                 Text(next.name).font(.body).foregroundStyle(Palette.ink)

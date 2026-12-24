@@ -118,7 +118,10 @@ final class PlanSetup {
                 try await model.editProfile { goal.applied(to: $0) }
             }
             if let gymPlan {
-                model.trainingPlans = try await model.api.trainingPlanAction(["action": .string("start"), "templateId": .string(gymPlan.id)])
+                // Running already (another device, an answer lost on the way): starting it again would begin it anew.
+                if try await model.freshPlans().activeGym == nil {
+                    model.trainingPlans = try await model.api.trainingPlanAction(["action": .string("start"), "templateId": .string(gymPlan.id)])
+                }
                 self.gymPlan = nil
             }
             await model.refreshTraining()

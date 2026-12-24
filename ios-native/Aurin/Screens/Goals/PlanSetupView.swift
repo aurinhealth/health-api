@@ -45,9 +45,16 @@ private struct PlanSetupPage: View {
                              editRace: { model.push(.racePlan(draft)) }, chooseRace: { model.choosingRace = true; model.paths[.training] = [.choosePlan] },
                              withoutRace: withoutRace, editDays: { editingDays = true }, addGym: { addingGym = true },
                              editTime: { model.push(.trainingTime) }, equipment: { model.push(.equipment) }, retry: { await setup.load(model.api) })
-                .disabled(setup.busy)
+                // Started: only what was not saved is left, the plan itself is changed on its page.
+                .disabled(setup.busy || setup.started)
         }
-        .pinnedButton { button }
+        .pinnedButton {
+            VStack(spacing: 10) {
+                // By the button: under the first week nobody would see it.
+                if let error = setup.error { Text(verbatim: error).font(Typo.small).foregroundStyle(Palette.rust).fixedSize(horizontal: false, vertical: true) }
+                button
+            }
+        }
         .task(id: setup.key) {
             guard !model.demo else { return }
             // Several taps in a row load once.
@@ -77,7 +84,7 @@ private struct PlanSetupPage: View {
             ProPlanOffer()
         } else if setup.blocked == nil {
             PrimaryButton(title: L10n.tr("Začít plán"), busy: setup.busy) { Task { await decide() } }
-                .disabled(setup.busy || model.demo || setup.preview == nil || setup.failed)
+                .disabled(setup.busy || model.demo || !setup.started && (setup.preview == nil || setup.failed))
         }
     }
 
@@ -141,7 +148,6 @@ struct PlanSetupContent: View {
                       top: setup.blocked == nil && !setup.waiting ? setup.preview.map { L10n.f("Začíná %@", startText($0)) } : nil, style: .hero)
                 .accessibilityAddTraits(.isHeader)
             if setup.waiting { waiting } else if let reason = setup.blocked { blocked(reason) } else { plan }
-            if let error = setup.error { Text(verbatim: error).font(Typo.small).foregroundStyle(Palette.rust).fixedSize(horizontal: false, vertical: true) }
         }
         .padding(.top, 6)
     }

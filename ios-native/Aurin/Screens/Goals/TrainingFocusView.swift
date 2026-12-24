@@ -108,11 +108,13 @@ struct TrainingFocusView: View {
                 return next
             }
             self.profile = next
+            // An experience picked for swimming now is more than "can swim 100 m".
+            let pickedForSwim = level != nil && level != firstLevel && leading(next) == "swim"
             if let level, level != firstLevel {
                 _ = try await model.api.saveGymPreferences(["experienceBySport": .object([leading(next): .string(level)])])
                 firstLevel = level
             }
-            try await FocusChoice.saveSwimLevel(model.api, sports: sports, swims100: swims100 != firstSwims100 ? swims100 : nil)
+            try await FocusChoice.saveSwimLevel(model.api, sports: sports, swims100: swims100 != firstSwims100 && !(pickedForSwim && swims100 == true) ? swims100 : nil)
             firstSwims100 = swims100
             if stopGym { model.trainingPlans = try await model.api.trainingPlanAction(["action": .string("stop"), "sport": .string("gym")]) }
             await model.refreshTraining()

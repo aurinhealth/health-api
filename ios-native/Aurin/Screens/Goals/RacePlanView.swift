@@ -144,7 +144,7 @@ struct RacePlanContent: View {
             }
             VStack(spacing: 0) {
                 link("Začít bez závodu", withoutRace)
-                link("Uložit jen závod", saveOnly).disabled(busy)
+                link("Uložit jen závod", saveOnly).disabled(busy || race.km == nil && !race.lengths.isEmpty)
             }
             .padding(.top, 6)
             note(L10n.tr("Uložit jen závod ho přidá do kalendáře bez plánu."))

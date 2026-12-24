@@ -148,7 +148,7 @@ struct GoalsSettingsView: View {
             }
             .glassSheetBackground()
         }
-        .sheet(isPresented: $pickingDate) { RaceDateSheet(date: eventDate.map(Self.isoDay.string)) { eventDate = Self.isoDay.date(from: $0) ?? eventDate } }
+        .sheet(isPresented: $pickingDate) { RaceDateSheet(date: eventDate.map { Self.isoDay.string(from: $0) }) { eventDate = Self.isoDay.date(from: $0) ?? eventDate } }
         .sheet(item: $editing) { goal in
             switch goal {
             case .kcal: CalorieGoalSheet(store: store, auto: model.settingsToday?.nutrition.autoTarget ?? model.todayGoals?.ownKcal)
@@ -217,6 +217,10 @@ struct GoalsSettingsView: View {
 
     /// The typed length (in the shown unit) in kilometres.
     private var raceKm: Double? { Self.metric(eventKm, Self.km, scale: 10).number }
+    private static func kmText(_ km: Double) -> String {
+        let shown = Units.distance(km)
+        return Fmt.decimal(shown, digits: abs(shown - shown.rounded()) < 0.05 ? 0 : 1)
+    }
     private static func km(_ shown: Double) -> Double { shown / Units.distance(1) }
 
     private var pace: Double { Double(goal.dropFirst(5)) ?? 0.5 }
@@ -420,10 +424,7 @@ struct GoalsSettingsView: View {
         let mains = SportsChoice(profile: p).mains
         let mainSport = ["ride", "run", "swim"].allSatisfy { mains.contains($0) } ? "tri" : mains.first { ["ride", "run", "swim"].contains($0) }
         eventSport = p["eventSport"]?.string.flatMap { $0.isEmpty ? nil : $0 } ?? mainSport ?? ""
-        eventKm = (p["eventKm"]?.number).map { (km: Double) -> String in
-            let shown = Units.distance(km)
-            return Fmt.decimal(shown, digits: abs(shown - shown.rounded()) < 0.05 ? 0 : 1)
-        } ?? ""
+        eventKm = p["eventKm"]?.number.map(Self.kmText) ?? ""
         let date = p["eventDate"]?.string.flatMap { Self.isoDay.date(from: $0) }
         // An older race saved without the choice: still a race, until its day passed.
         if goalType.isEmpty, let date, date >= Calendar.current.startOfDay(for: Date()) { goalType = "race" }
@@ -439,6 +440,10 @@ struct GoalsSettingsView: View {
 
     private var changes: JSONObject {
         let race = goalType == "race"
+        let day = eventDate.map { Self.isoDay.string(from: $0) } ?? ""
+        // The saved length while its text is the same: 400 m shown as 0.2 mi would come back as 300 m.
+        let savedKm = store.profile["eventKm"]?.number
+        let km: JSONValue = savedKm.map { Self.kmText($0) == eventKm } == true ? .number(savedKm ?? 0) : Self.metric(eventKm, Self.km, scale: 10)
         let own = sportGoal.trimmingCharacters(in: .whitespacesAndNewlines)
         var body: JSONObject = [
             "goal": .string(goal), "targetWeight": Self.metric(targetWeight, Units.kg, scale: 10),
@@ -449,9 +454,9 @@ struct GoalsSettingsView: View {
             // Older apps read the choice from these words when no own words are set.
             "sportGoal": .string(own.isEmpty ? FocusChoice.goalTexts[goalType] ?? "" : own),
             "eventName": .string(race ? eventName : ""),
-            "eventDate": .string(race ? eventDate.map(Self.isoDay.string) ?? "" : ""),
+            "eventDate": .string(race ? day : ""),
             "eventSport": .string(race ? eventSport : ""),
-            "eventKm": race ? Self.metric(eventKm, Self.km, scale: 10) : .null,
+            "eventKm": race ? km : .null,
             // Auto: no hours, so the server counts the recorded training.
             "weeklyHours": trainingNow == "auto" ? .null : .field(weeklyHours)
         ]

@@ -223,6 +223,9 @@ struct AddActivitySheet: View {
                     if case .planPreview(var plan) = route {
                         plan.beside = true
                         pick(plan)
+                    } else {
+                        // It runs already: nothing to start.
+                        pick(nil)
                     }
                 }
             } else if goal != nil {

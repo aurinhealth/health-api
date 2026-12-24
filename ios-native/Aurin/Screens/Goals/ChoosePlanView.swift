@@ -10,7 +10,7 @@ struct PlanPick: Hashable {
     var race: RaceDraft? = nil
     /// A multisport plan without a race: its two or three sports.
     var sports: [String] = []
-    /// It goes with another goal (losing weight), which stays the goal.
+    /// It doesn't change the saved goal: it goes with losing weight, or was not picked as a goal.
     var beside = false
 }
 
@@ -215,7 +215,7 @@ struct PlanGoalList: View {
         heading("Oblíbené závody")
         ForEach(PopularRace.all.filter { $0.sport == sport }) { race in
             let template = plans.templates.first { $0.id == race.plan }
-            Button { pick(isCurrent(race) && plans.active != nil ? .trainingPlan : .racePlan(RaceDraft(race, today: today))) } label: {
+            Button { pick(isCurrent(race) && plans.active?.templateId == race.plan ? .trainingPlan : .racePlan(RaceDraft(race, today: today))) } label: {
                 PlanPhoto(picture: race.picture, title: race.name, subtitle: Self.line(race, today: today),
                           badge: isCurrent(race) ? L10n.tr("Současný") : nil,
                           pro: gated && !isCurrent(race) ? template?.locked == true : nil)

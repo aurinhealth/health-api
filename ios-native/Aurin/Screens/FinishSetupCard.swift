@@ -40,6 +40,7 @@ struct FinishSetupCard: View {
     @Environment(AppModel.self) private var model
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.tabShown) private var tabShown
     @AppStorage(FinishSetup.sinceKey) private var since: Double = 0
     @AppStorage(FinishSetup.goalKey) private var goal = false
     @AppStorage(FinishSetup.timeKey) private var time = false
@@ -125,11 +126,12 @@ struct FinishSetupCard: View {
             .onChange(of: allDone) { _, done in if done { Task { await finish() } } }
             .sheet(isPresented: $editingGoal) { goalSheet }
             // Back from the plan: started or not, what runs now decides whether the link stays.
-            .onAppear {
-                guard openedPlan else { return }
+            // Today stays built under the other tabs, so it is the tab that comes back.
+            .onChange(of: tabShown) { _, shown in
+                guard shown, openedPlan else { return }
                 openedPlan = false
                 Task {
-                    await loadFreePlan()
+                    await load()
                     if allDone { await finish() }
                 }
             }
@@ -218,7 +220,7 @@ struct FinishSetupCard: View {
 
     /// "Start with a free plan" and the plan's name: a link, not a step, so it has no tick.
     private func planLink(_ plan: TrainingPlans.Template) -> some View {
-        Button { openedPlan = true; model.open(.planPreview(PlanPick(templateId: plan.id))) } label: {
+        Button { openedPlan = true; model.open(.planPreview(PlanPick(templateId: plan.id, beside: true))) } label: {
             HStack(spacing: 12) {
                 // As wide as the rows' tick, so the words line up with the goal's at any text size.
                 Image(systemName: "circle").scaledFont(24, weight: .regular).hidden()
