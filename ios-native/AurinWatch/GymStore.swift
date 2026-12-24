@@ -134,7 +134,7 @@ final class GymStore: ObservableObject {
         var plan = built(sheet, date: date)
         // The notes, records and last time's sets came with the iPhone's plan.
         if let gym, gym.date == date { plan.keepInfo(from: gym) }
-        take(plan)
+        take(plan, fromServer: true)
     }
 
     private func built(_ sheet: GymDay, date: String) -> WatchGym {
@@ -175,23 +175,15 @@ final class GymStore: ObservableObject {
     }
 
     /// A plan from the iPhone or the server; sets done here that it does not
-    /// have yet stay done, in the plan and in its sheet.
-    private func take(_ plan: WatchGym) {
+    /// have yet stay done, in the plan and in its sheet (WatchGym.keepDone).
+    private func take(_ plan: WatchGym, fromServer: Bool = false) {
         var fresh = plan
         failed = false
         guard fresh.date == day else { return }
         if let gym, gym.date == fresh.date {
             var sheet = fresh.sheet.map { GymDay(date: fresh.date, values: $0, cancelled: nil) }
-            for e in fresh.exercises.indices {
-                for l in fresh.exercises[e].lifts.indices {
-                    let row = fresh.exercises[e].lifts[l].row
-                    if let mine = gym.lift(row: row), mine.done, !fresh.exercises[e].lifts[l].done {
-                        fresh.exercises[e].lifts[l] = mine
-                        if let kg = mine.kg, let reps = mine.reps {
-                            sheet?.apply(WatchGym.Done(date: fresh.date, row: row, kg: kg, reps: reps), start: GymWorkout.shared.start ?? Date())
-                        }
-                    }
-                }
+            for done in fresh.keepDone(from: gym, all: fromServer) {
+                sheet?.apply(done, start: GymWorkout.shared.start ?? Date())
             }
             fresh.sheet = sheet?.values
         } else {
@@ -222,7 +214,7 @@ final class GymStore: ObservableObject {
     func complete(row: Int, kg: Double, reps: Int) {
         guard var gym else { return }
         let plan = gym.lift(row: row)?.plannedKg
-        gym.update(row: row) { $0.kg = kg; $0.reps = reps; $0.done = true }
+        gym.update(row: row) { $0.kg = kg; $0.reps = reps; $0.done = true; $0.doneHere = Date(); $0.waiting = true }
         // The next set of the exercise starts from this one, as on the iPhone,
         // unless its plan is its own (typed in ahead there).
         if let next = gym.nextInExercise(after: row), let done = gym.lift(row: row), done.work, next.work, next.plannedKg == plan {
@@ -235,7 +227,7 @@ final class GymStore: ObservableObject {
         editSheet { $0.apply(done, start: GymWorkout.shared.start ?? Date()) }
         save()
         guard let data = done.encoded() else { return }
-        write([WatchGym.doneKey: data])
+        write([WatchGym.doneKey: data], lift: gym.liftKeys[row])
     }
 
     /// How a set went (mockup 8B), tapped during the rest: the letter goes
@@ -253,7 +245,8 @@ final class GymStore: ObservableObject {
     /// A set or its letter to the iPhone while it writes the day; else (out of
     /// reach, or it did not answer) the watch saves the sheet itself. A plan
     /// from an older iPhone, without its sheet, waits in the iPhone's queue as before.
-    private func write(_ message: [String: Any]) {
+    /// `lift`: the set in the message (liftKeys), the iPhone's from its answer on.
+    private func write(_ message: [String: Any], lift: String? = nil) {
         let message = WatchAPI.owned(message)
         guard gym?.sheet != nil else {
             guard let session = phone else { return }
@@ -268,9 +261,20 @@ final class GymStore: ObservableObject {
             goAlone()
             return
         }
-        session.sendMessage(message, replyHandler: { _ in }, errorHandler: { _ in
+        session.sendMessage(message, replyHandler: { reply in
+            // Signed out there, or another account: the watch saves the set itself.
+            let refused = reply["ok"] as? Bool == false
+            Task { @MainActor in
+                if refused { GymStore.shared.goAlone() } else if let lift { GymStore.shared.answered(lift) }
+            }
+        }, errorHandler: { _ in
             Task { @MainActor in GymStore.shared.goAlone() }
         })
+    }
+
+    private func answered(_ lift: String) {
+        gym?.answered(lift)
+        save()
     }
 
     /// The watch writes the day itself from now on: what still waits in the
@@ -317,7 +321,9 @@ final class GymStore: ObservableObject {
     private func handBack() {
         guard alone, let session = phone, session.isReachable, let gym, let values = gym.sheet,
               let data = WatchGym.Sheet(date: gym.date, values: values).encoded() else { return }
-        session.sendMessage([WatchGym.sheetKey: data], replyHandler: { reply in
+        session.sendMessage(WatchAPI.owned([WatchGym.sheetKey: data]), replyHandler: { reply in
+            // Another account is signed in there now (or none): it did not take the sheet.
+            guard reply["ok"] as? Bool != false else { return }
             // The iPhone's plan: the watch's sheet with sets ticked on the iPhone meanwhile.
             let plan = reply[WatchGym.replyKey] as? Data
             Task { @MainActor in
@@ -326,6 +332,7 @@ final class GymStore: ObservableObject {
                 guard store.gym?.sheet == values else { store.handBack(); return }
                 store.alone = false
                 store.unsent = false
+                store.gym?.answered()
                 if let plan { store.received(plan) }
             }
         }, errorHandler: { _ in })
@@ -347,7 +354,7 @@ final class GymStore: ObservableObject {
             starting = true
             defer { starting = false }
             let reply: Data? = await withCheckedContinuation { continuation in
-                session.sendMessage([WatchGym.startKey: data], replyHandler: { reply in
+                session.sendMessage(WatchAPI.owned([WatchGym.startKey: data]), replyHandler: { reply in
                     continuation.resume(returning: reply[WatchGym.replyKey] as? Data)
                 }, errorHandler: { _ in
                     continuation.resume(returning: nil)
@@ -376,18 +383,8 @@ final class GymStore: ObservableObject {
     func discard() {
         guard let gym else { return }
         let date = gym.date
-        if let session = phone {
-            for transfer in session.outstandingUserInfoTransfers
-            where [WatchGym.doneKey, WatchGym.ratedKey, WatchGym.partDoneKey].contains(where: { transfer.userInfo[$0] != nil }) {
-                transfer.cancel()
-            }
-        }
-        self.gym = nil
-        alone = false
-        unsent = false
-        partsFinished = []
-        UserDefaults.standard.removeObject(forKey: Self.savedKey)
-        let message: [String: Any] = [WatchGym.discardKey: date]
+        dropDay()
+        let message = WatchAPI.owned([WatchGym.discardKey: date])
         if let session = phone, session.isReachable {
             // The iPhone discards it (its saved copy and queue too); not
             // answering, the watch tells the server itself.
@@ -396,6 +393,35 @@ final class GymStore: ObservableObject {
             })
         } else {
             Task { await WatchAPI.discardGym(date: date) }
+        }
+    }
+
+    /// The day's workout leaves the watch, with the sets still waiting for the iPhone.
+    private func dropDay() {
+        if let session = phone {
+            for transfer in session.outstandingUserInfoTransfers
+            where [WatchGym.doneKey, WatchGym.ratedKey, WatchGym.partDoneKey].contains(where: { transfer.userInfo[$0] != nil }) {
+                transfer.cancel()
+            }
+        }
+        gym = nil
+        alone = false
+        unsent = false
+        partsFinished = []
+        UserDefaults.standard.removeObject(forKey: Self.savedKey)
+    }
+
+    /// Discarded in Training mode on the iPhone: gone here too, without a workout in
+    /// Apple Health, so a set ticked later does not bring the day back.
+    func discardedOnPhone(date: String) {
+        guard gym?.date == date else { return }
+        dropDay()
+        // The screen can be open without a session (no permission in Apple Health).
+        guard GymWorkout.shared.running || screenOpen else { return }
+        Task {
+            await GymWorkout.shared.finish(save: false)
+            // The gym screen closes itself.
+            if screenOpen { endedOnPhone = true }
         }
     }
 
@@ -443,11 +469,12 @@ final class GymStore: ObservableObject {
             return
         }
         changing = true
-        session.sendMessage([WatchGym.changeKey: data], replyHandler: { reply in
+        session.sendMessage(WatchAPI.owned([WatchGym.changeKey: data]), replyHandler: { reply in
             let data = reply[WatchGym.replyKey] as? Data
+            let refused = reply["ok"] as? Bool == false
             Task { @MainActor in
                 GymStore.shared.changing = false
-                GymStore.shared.received(data)
+                if refused { GymStore.shared.changeHere(change) } else { GymStore.shared.received(data) }
             }
         }, errorHandler: { _ in
             Task { @MainActor in

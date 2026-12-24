@@ -84,6 +84,20 @@ final class WatchSnapshotTests: XCTestCase {
         XCTAssertEqual(alarm.nextWake(after: now), WatchSnapshot.Alarm.at("08:30", on: morning))
     }
 
+    /// Snoozed at 6:30 for nine minutes: new data at 6:33 must not move the alarm to the next day.
+    func testASnoozeStaysWhenTheAlarmIsSetAgain() throws {
+        let friday = try XCTUnwrap(WatchSnapshot.Alarm.day("2026-11-06"))
+        let alarm = WatchSnapshot.Alarm(work: "06:30", weekend: "08:30")
+        let rang = try XCTUnwrap(WatchSnapshot.Alarm.at("06:30", on: friday))
+        let snoozed = rang.addingTimeInterval(9 * 60)
+        XCTAssertEqual(WatchSnapshot.Alarm.next(alarm, snoozed: snoozed, after: rang.addingTimeInterval(180)), snoozed)
+        // Over: the next wake time, Saturday's.
+        let saturday = try XCTUnwrap(Calendar.current.date(byAdding: .day, value: 1, to: friday))
+        XCTAssertEqual(WatchSnapshot.Alarm.next(alarm, snoozed: snoozed, after: snoozed.addingTimeInterval(1)),
+                       WatchSnapshot.Alarm.at("08:30", on: saturday))
+        XCTAssertNil(WatchSnapshot.Alarm.next(nil, snoozed: nil, after: rang))
+    }
+
     /// Own alarm days: a free Friday rings nothing, Friday moved to the
     /// weekend alarm rings at its time (2026-11-06 is a Friday).
     func testAlarmDays() throws {
