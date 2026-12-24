@@ -16,10 +16,11 @@
 // often don't eat ("I don't eat": pork, mushrooms, ...), comma separated.
 import { L, lang } from './lang.js';
 import { MAX_SERVINGS, parseItems, shoppingList, shoppingBody, PANTRY } from './shopping.js';
-import { dashboardProfile } from './dashboard-shared.js';
+import { dashboardProfile, shiftDate } from './dashboard-shared.js';
+import { localToday } from './user-time.js';
 import { knownDish, moveCookDay } from './cook-plan.js';
 import { cookGuide } from './cook-guide.js';
-import { recipesOn, avoidOf, combinedHouseholdDiet, getUserHouseholdContext, saveHouseholdMealPlan } from './household.js';
+import { recipesOn, avoidOf, isDate, combinedHouseholdDiet, getUserHouseholdContext, saveHouseholdMealPlan } from './household.js';
 
 export const RECIPES_FORMAT = 1;
 export const DIETS = ['everything', 'pescatarian', 'vegetarian', 'vegan'];
@@ -244,12 +245,13 @@ export async function handleRecipesApi(request, env, url, session = {}) {
   if (plan) {
     if (request.headers.get('Origin') !== url.origin) return json({ message: L('Neplatný původ požadavku.', 'Invalid request origin.') }, 403);
     const body = await request.json().catch(() => ({}));
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(body.start)) || !PLAN_MEALS.includes(body.meal) || (body.id != null && !knownDish(index, String(body.id))))
+    // Older saved dishes go as new ones come, so a day far ahead would delete the plan.
+    if (!isDate(body.start) || body.start < shiftDate(localToday(), -7) || body.start > shiftDate(localToday(), 21) || !PLAN_MEALS.includes(body.meal) || (body.id != null && !knownDish(index, String(body.id))))
       return json({ message: L('Neplatný požadavek.', 'Invalid request.') }, 400);
     const hh = await getUserHouseholdContext(env.RAW_DB || env.DB, env.USER_ID).catch(() => undefined);
     if (hh === undefined) return json({ message: L('Domácnost teď nejde načíst. Zkus to za chvíli.', "Your household can't be loaded right now. Try again in a moment.") }, 503);
     if (hh) {
-      await saveHouseholdMealPlan(env.RAW_DB || env.DB, hh.id, body.start, { [body.meal]: body.id ?? null }, env.USER_ID, { overwrite: true });
+      await saveHouseholdMealPlan(env.RAW_DB || env.DB, hh.id, body.start, { [body.meal]: body.id ?? null }, { overwrite: true });
     } else {
       await saveMealPlan(env.DB, env.USER_ID, body.start, { [body.meal]: body.id ?? null });
     }

@@ -55,9 +55,11 @@ const allowed = [/FROM workout_shares WHERE id=\?"$/, /^"DELETE FROM push_tokens
   // The night's job finds the users with a coach day note due (coach-notes.js).
   /FROM users u WHERE u\.disabled = 0 AND u\.id IN \(SELECT q\.user_id FROM coach_note_queue q WHERE q\.due_at <= \?\)/,
   // Linked household collaboration (household.js): all queries are gated behind the signed-in user's household_id lookup.
-  /^'SELECT household_id, user_id, display_name, share_avoid, diet_eating, diet_avoid_json, diet_style, joined_at FROM household_members WHERE household_id = \? ORDER BY joined_at ASC, user_id ASC'$/,
+  /^'SELECT household_id, user_id, display_name, share_avoid, diet_eating, diet_avoid_json, joined_at FROM household_members WHERE household_id = \? ORDER BY joined_at ASC, user_id ASC'$/,
   /^'SELECT user_id, date, meal, recipe_id, base_factor, carb_factor FROM household_portions WHERE household_id = \? AND user_id <> \? AND date >= \? AND date <= \?'$/,
-  /^'SELECT COUNT\(\*\) AS n FROM household_members WHERE household_id = \?'$/,
+  /^'SELECT user_id FROM household_members WHERE household_id = \?'$/,
+  // The daily job takes back the consent given for an invite that expired unused (household.js).
+  /^"UPDATE user_consents SET withdrawn_at = \? WHERE kind = 'household' AND withdrawn_at IS NULL AND user_id IN \(SELECT inviter_user_id FROM household_invites WHERE expires_at <= \?\)/,
   /^'DELETE FROM household_portions WHERE household_id = \?'$/,
   /^'DELETE FROM household_members WHERE household_id = \?'$/];
 

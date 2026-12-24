@@ -169,7 +169,7 @@ export async function planCooking({ env, central, index, profile, household = nu
   }
   const failed = error => console.error('Meal plan save failed', error.message);
   await Promise.all([
-    ...[...picksByDay(fresh)].map(([date, picks]) => (household ? saveShared(central, household.id, date, picks, env.USER_ID, { overwriteMeals: new Set([...stored.keys()].filter(k => k.startsWith(date)).map(k => k.slice(11))) }) : save(env.DB, env.USER_ID, date, picks)).catch(failed)),
+    ...[...picksByDay(fresh)].map(([date, picks]) => (household ? saveShared(central, household.id, date, picks, { overwriteMeals: new Set([...stored.keys()].filter(k => k.startsWith(date)).map(k => k.slice(11))) }) : save(env.DB, env.USER_ID, date, picks)).catch(failed)),
     household && portions.length ? saveHouseholdPortions(central, household.id, env.USER_ID, portions).catch(failed) : null
   ]);
 }

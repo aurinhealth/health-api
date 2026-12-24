@@ -8,12 +8,13 @@ import { withLang } from '../src/lang.js';
 import { scopedDb } from '../src/tenancy.js';
 import { build } from '../scripts/build-recipes.mjs';
 import { handleRecipesApi, recipeIndex, saveMealPlan } from '../src/recipes.js';
-import { handleHouseholdApi, getUserHouseholdContext, saveHouseholdMealPlan } from '../src/household.js';
+import { handleHouseholdApi, getUserHouseholdContext, saveHouseholdMealPlan, HOUSEHOLD_CONSENT_VERSIONS } from '../src/household.js';
 import { planCooking, isCookDay } from '../src/cook-plan.js';
 import { shift } from '../src/cook-days.js';
 import { cookGuide, timersOf, heatOf, scaleText } from '../src/cook-guide.js';
 import { localToday } from '../src/user-time.js';
 
+const AGREED = HOUSEHOLD_CONSENT_VERSIONS[0];
 const sql = name => readFileSync(new URL(name, import.meta.url), 'utf8');
 const TODAY = localToday(), WEEKDAY = (new Date(TODAY + 'T12:00:00Z').getUTCDay() + 6) % 7;
 
@@ -56,8 +57,8 @@ const call = async (env, method, path, body, { handler = handleRecipesApi, heade
   return { status: response.status, body: await response.json() };
 };
 const link = async (a, b) => {
-  const invite = await call(a, 'POST', '/app/api/household/invite', { avoidConsent: true, name: 'Petr' }, { handler: handleHouseholdApi });
-  assert.equal((await call(b, 'POST', '/app/api/household/accept', { avoidConsent: true, token: invite.body.token, name: 'Marie' }, { handler: handleHouseholdApi })).status, 200);
+  const invite = await call(a, 'POST', '/app/api/household/invite', { avoidConsent: AGREED, name: 'Petr' }, { handler: handleHouseholdApi });
+  assert.equal((await call(b, 'POST', '/app/api/household/accept', { avoidConsent: AGREED, token: invite.body.token, name: 'Marie' }, { handler: handleHouseholdApi })).status, 200);
 };
 const week = from => Array.from({ length: 7 }, (_, i) => ({ today: TODAY, built: { date: shift(from, i), meals: [['breakfast', 420], ['lunch', 700], ['dinner', 720]].map(([type, kcal]) => ({ type, target: { kcal }, suggestion: { kcal, carbs: 80, protein: 40, fat: 20 } })) } }));
 const planned = async (env, profile, options = {}) => {
@@ -142,7 +143,7 @@ test('cooking steps: amounts for these servings, the side for tonight, timers an
   // Without the profile the swaps would not know what the user can't eat.
   const broken = { ...env(10), DB: { ...env(10).DB, prepare: sql => { if (/dashboard_profile/.test(sql)) throw new Error('down'); return env(10).DB.prepare(sql); } } };
   assert.equal((await call(broken, 'GET', '/app/api/recipes/d1/cook?servings=1')).status, 503);
-  const vegan = await call({ ...env(20) }, 'GET', '/app/api/recipes/d1/cook?servings=1', null, { headers: { 'X-Food-Avoid': 'soy' } });
+  const vegan = await call({ ...env(20) }, 'GET', '/app/api/recipes/d1/cook?servings=1', null, { headers: { 'X-Food-Avoid-Secret': 'soy' } });
   assert.ok(vegan.body.guide.ingredients[0].instead.every(x => !/tofu/i.test(x.name)));
   const cs = await call(env(10), 'GET', '/app/api/recipes/d1/cook?servings=2', null, { lang: 'cs' });
   assert.match(cs.body.guide.steps[1].lines[0], /^Kuře opékej/);

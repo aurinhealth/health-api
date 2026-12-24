@@ -20,7 +20,6 @@ CREATE TABLE IF NOT EXISTS household_members (
   share_avoid INTEGER NOT NULL DEFAULT 0,
   diet_eating TEXT,
   diet_avoid_json TEXT,
-  diet_style TEXT,
   joined_at TEXT NOT NULL,
   PRIMARY KEY (household_id, user_id)
 );
@@ -29,11 +28,8 @@ CREATE TABLE IF NOT EXISTS household_invites (
   token TEXT PRIMARY KEY,
   inviter_user_id INTEGER NOT NULL,
   inviter_name TEXT NOT NULL,
-  household_id TEXT,
   seed_plans_json TEXT,
   expires_at TEXT NOT NULL,
-  used_by INTEGER,
-  used_at TEXT,
   created_at TEXT NOT NULL
 );
 
@@ -42,7 +38,6 @@ CREATE TABLE IF NOT EXISTS household_meal_plans (
   start TEXT NOT NULL,
   meal TEXT NOT NULL,
   recipe_id TEXT NOT NULL,
-  updated_by INTEGER,
   created_at TEXT NOT NULL,
   PRIMARY KEY (household_id, start, meal)
 );
@@ -65,7 +60,6 @@ CREATE TABLE IF NOT EXISTS household_shopping_state (
   ingredient_key TEXT NOT NULL,
   checked INTEGER NOT NULL DEFAULT 0,
   have_grams REAL NOT NULL DEFAULT 0,
-  updated_by INTEGER,
   updated_at TEXT NOT NULL,
   PRIMARY KEY (scope_key, shopping_key, ingredient_key)
 );

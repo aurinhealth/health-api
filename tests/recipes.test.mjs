@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { localToday } from '../src/user-time.js';
 import assert from 'node:assert/strict';
 import { build, coverage, untrackedKey, MIN_PER_CELL } from '../scripts/build-recipes.mjs';
 import { handleRecipesApi, recipeIndex, filterRecipes, fitsDiet } from '../src/recipes.js';
@@ -178,17 +179,18 @@ test('saved and hidden recipes: set, replace, remove, refuse unknown, origin', a
 test('Swap puts a dish on the meal for its cooking period; bad input and other origins are refused', async () => {
   const { createD1 } = await import('./helpers/d1.mjs');
   const { mealPlan } = await import('../src/recipes.js');
+  const DAY = localToday();
   const e = { ...env(), DB: createD1(), USER_ID: 7 };
   const put = (body, origin = 'https://x.test') => withLang('en', () => handleRecipesApi(new Request('https://x.test/app/api/recipes/plan', { method: 'PUT', headers: { Origin: origin, 'Content-Type': 'application/json' }, body: JSON.stringify(body) }), e, new URL('https://x.test/app/api/recipes/plan'), { signedIn: true }));
-  assert.equal((await put({ start: '2026-12-03', meal: 'lunch', id: 'a1' })).status, 200);
-  assert.deepEqual(await mealPlan(e.DB, 7, '2026-12-03'), { lunch: 'a1' });
-  assert.deepEqual(await mealPlan(e.DB, 8, '2026-12-03'), {});
-  assert.equal((await put({ start: '2026-12-03', meal: 'lunch', id: null })).status, 200);
-  assert.deepEqual(await mealPlan(e.DB, 7, '2026-12-03'), {});
+  assert.equal((await put({ start: DAY, meal: 'lunch', id: 'a1' })).status, 200);
+  assert.deepEqual(await mealPlan(e.DB, 7, DAY), { lunch: 'a1' });
+  assert.deepEqual(await mealPlan(e.DB, 8, DAY), {});
+  assert.equal((await put({ start: DAY, meal: 'lunch', id: null })).status, 200);
+  assert.deepEqual(await mealPlan(e.DB, 7, DAY), {});
   assert.equal((await put({ start: 'x', meal: 'lunch', id: 'a1' })).status, 400);
-  assert.equal((await put({ start: '2026-12-03', meal: 'brunch', id: 'a1' })).status, 400);
-  assert.equal((await put({ start: '2026-12-03', meal: 'lunch', id: 'nope' })).status, 400);
-  assert.equal((await put({ start: '2026-12-03', meal: 'lunch', id: 'a1' }, 'https://evil.test')).status, 403);
+  assert.equal((await put({ start: DAY, meal: 'brunch', id: 'a1' })).status, 400);
+  assert.equal((await put({ start: DAY, meal: 'lunch', id: 'nope' })).status, 400);
+  assert.equal((await put({ start: DAY, meal: 'lunch', id: 'a1' }, 'https://evil.test')).status, 403);
   assert.equal((await call(e, '/app/api/recipes/plan')).status, 404);
 });
 

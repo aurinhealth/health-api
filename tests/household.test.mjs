@@ -20,13 +20,17 @@ import {
   cleanupUserHousehold,
   pauseUserHousehold,
   cleanExtraExclude,
-  forgetExpiredInvites
+  forgetExpiredInvites,
+  shareSavedDiet,
+  HOUSEHOLD_CONSENT_VERSIONS
 } from '../src/household.js';
 import { build } from '../scripts/build-recipes.mjs';
+import { exportAccountStream } from '../src/account-data.js';
 import { localToday } from '../src/user-time.js';
 
 // Today and later: only a running plan is carried into a household.
 const DAY = localToday();
+const AGREED = HOUSEHOLD_CONSENT_VERSIONS[0];
 const migrationSql = readFileSync(new URL('../migrations/0045_households.sql', import.meta.url), 'utf8');
 const consentsSql = readFileSync(new URL('../migrations/0013_cookbook_and_consents.sql', import.meta.url), 'utf8');
 const schemaSql = readFileSync(new URL('../staging/schema.sql', import.meta.url), 'utf8');
@@ -106,7 +110,7 @@ test('invite flow: create, preview, self-reject, accept, already-in-household 40
   await saveMealPlan(petr.DB, 10, DAY, { lunch: 'veg_ok1' });
 
   // Create invite.
-  const invRes = await api(petr, 'POST', '/app/api/household/invite', { avoidConsent: true, name: 'Petr' });
+  const invRes = await api(petr, 'POST', '/app/api/household/invite', { avoidConsent: AGREED, name: 'Petr' });
   assert.equal(invRes.status, 200);
   const inv = await invRes.json();
   assert.match(inv.token, /^[A-Za-z0-9_-]{10,32}$/);
@@ -119,13 +123,13 @@ test('invite flow: create, preview, self-reject, accept, already-in-household 40
   assert.equal(previewSelf.isSelf, true);
 
   // Self-accept rejected.
-  assert.equal((await api(petr, 'POST', '/app/api/household/accept', { avoidConsent: true, token: inv.token })).status, 400);
+  assert.equal((await api(petr, 'POST', '/app/api/household/accept', { avoidConsent: AGREED, token: inv.token })).status, 400);
 
   // Cross-origin CSRF rejected.
-  assert.equal((await api(marie, 'POST', '/app/api/household/accept', { avoidConsent: true, token: inv.token }, { origin: 'https://evil.test' })).status, 403);
+  assert.equal((await api(marie, 'POST', '/app/api/household/accept', { avoidConsent: AGREED, token: inv.token }, { origin: 'https://evil.test' })).status, 403);
 
   // Marie accepts without sharing her avoid list.
-  const accRes = await api(marie, 'POST', '/app/api/household/accept', { avoidConsent: true, token: inv.token, name: 'Marie', shareAvoid: false });
+  const accRes = await api(marie, 'POST', '/app/api/household/accept', { avoidConsent: AGREED, token: inv.token, name: 'Marie', shareAvoid: false });
   assert.equal(accRes.status, 200);
   const acc = await accRes.json();
   assert.deepEqual(acc.household.cookDays, [3, 6]);
@@ -133,7 +137,7 @@ test('invite flow: create, preview, self-reject, accept, already-in-household 40
   assert.equal(acc.household.partners[0].avoid, null, 'partner avoid stays hidden unless shareAvoid=true');
 
   // Reusing consumed invite is rejected.
-  assert.equal((await api(other, 'POST', '/app/api/household/accept', { avoidConsent: true, token: inv.token })).status, 404);
+  assert.equal((await api(other, 'POST', '/app/api/household/accept', { avoidConsent: AGREED, token: inv.token })).status, 404);
 
   // Petr sees Marie without her avoid list while shareAvoid=false, and her pre-seeded meal plan carried over.
   const petrHh = await (await api(petr, 'GET', '/app/api/household')).json();
@@ -151,8 +155,8 @@ test('invite flow: create, preview, self-reject, accept, already-in-household 40
   assert.deepEqual(petrAfter.household.cookDays, [6]);
 
   // Already in a household cannot accept another invite (409).
-  const otherInv = await (await api(other, 'POST', '/app/api/household/invite', { avoidConsent: true, name: 'Other' })).json();
-  assert.equal((await api(marie, 'POST', '/app/api/household/accept', { avoidConsent: true, token: otherInv.token })).status, 409);
+  const otherInv = await (await api(other, 'POST', '/app/api/household/invite', { avoidConsent: AGREED, name: 'Other' })).json();
+  assert.equal((await api(marie, 'POST', '/app/api/household/accept', { avoidConsent: AGREED, token: otherInv.token })).status, 409);
 
   // Disconnect deletes household & all shared rows (GDPR Art. 17).
   const delRes = await api(marie, 'DELETE', '/app/api/household');
@@ -170,8 +174,8 @@ test('shared plan: silent combined diet/avoid, consistent picks, shared Swap via
   const petr = { ...makeEnv(core, 10), ...rEnv };
   const marie = { ...makeEnv(core, 20), ...rEnv };
 
-  const inv = await (await api(petr, 'POST', '/app/api/household/invite', { avoidConsent: true, name: 'Petr' })).json();
-  await api(marie, 'POST', '/app/api/household/accept', { avoidConsent: true, token: inv.token, name: 'Marie', shareAvoid: false });
+  const inv = await (await api(petr, 'POST', '/app/api/household/invite', { avoidConsent: AGREED, name: 'Petr' })).json();
+  await api(marie, 'POST', '/app/api/household/accept', { avoidConsent: AGREED, token: inv.token, name: 'Marie', shareAvoid: false });
 
   const ctxPetr = await getUserHouseholdContext(core, 10);
   // Marie is vegetarian + avoids peanuts (not shared); Petr eats everything + avoids mushrooms; plus non-Aurin child avoids gluten transiently.
@@ -189,7 +193,7 @@ test('shared plan: silent combined diet/avoid, consistent picks, shared Swap via
   const foodPetr = { date: DAY, meals: [{ type: 'breakfast', suggestion: { kcal: 400 } }, { type: 'lunch', suggestion: { kcal: 700, carbs: 100 } }] };
   const fresh = planMeals(index, foodPetr, { diet: combined.diet, exclude: combined.exclude, seed: `household:${ctxPetr.id}`, date: DAY, often: 'twice', stored: {} });
   assert.equal(foodPetr.meals[1].recipe.id, 'veg_ok1');
-  await saveHouseholdMealPlan(core, ctxPetr.id, DAY, fresh, 10);
+  await saveHouseholdMealPlan(core, ctxPetr.id, DAY, fresh);
 
   // Store privacy-minimal portions for Petr and load them for Marie.
   await saveHouseholdPortions(core, ctxPetr.id, 10, [{ date: DAY, meal: 'lunch', recipeId: 'veg_ok1', baseFactor: 1, carbFactor: 1.4 }]);
@@ -213,7 +217,7 @@ test('shopping state & single-device Reminders ownership work for both linked ho
 
   // Solo user shopping state + remindersMap persistence.
   const soloPut = await api(petr, 'PUT', '/app/api/household/shopping-state', {
-    shoppingKey: 'a1,b2',
+    shoppingKey: DAY,
     updates: [{ key: 'usda_sr_legacy:168877', checked: false, haveGrams: 400 }, { key: 'u:garlic', checked: true, haveGrams: 0 }]
   });
   assert.equal(soloPut.status, 200);
@@ -224,21 +228,21 @@ test('shopping state & single-device Reminders ownership work for both linked ho
   await api(petr, 'PUT', '/app/api/household/reminders-owner', {
     deviceId: 'dev-petr', deviceName: "Petr's iPhone", remindersMap: { 'usda_sr_legacy:168877': 'ext-1' }
   });
-  const soloRead = await (await api(petr, 'GET', '/app/api/household/shopping-state?key=a1,b2')).json();
+  const soloRead = await (await api(petr, 'GET', '/app/api/household/shopping-state?key=' + DAY)).json();
   assert.deepEqual(soloRead.remindersMap, { 'usda_sr_legacy:168877': 'ext-1' });
 
   // Link Petr & Marie; linked household shares shopping state and single Reminders owner.
-  const inv = await (await api(petr, 'POST', '/app/api/household/invite', { avoidConsent: true, name: 'Petr' })).json();
-  await api(marie, 'POST', '/app/api/household/accept', { avoidConsent: true, token: inv.token, name: 'Marie' });
+  const inv = await (await api(petr, 'POST', '/app/api/household/invite', { avoidConsent: AGREED, name: 'Petr' })).json();
+  await api(marie, 'POST', '/app/api/household/accept', { avoidConsent: AGREED, token: inv.token, name: 'Marie' });
 
   await api(petr, 'PUT', '/app/api/household/reminders-owner', {
     deviceId: 'dev-petr', deviceName: "Petr's iPhone", remindersMap: { 'usda_sr_legacy:168877': 'ext-hh-1' }
   });
   await api(marie, 'PUT', '/app/api/household/shopping-state', {
-    shoppingKey: 'veg_ok1',
+    shoppingKey: DAY,
     updates: [{ key: 'usda_sr_legacy:168877', checked: true, haveGrams: 250 }]
   });
-  const petrState = await (await api(petr, 'GET', '/app/api/household/shopping-state?key=veg_ok1')).json();
+  const petrState = await (await api(petr, 'GET', '/app/api/household/shopping-state?key=' + DAY)).json();
   assert.deepEqual(petrState.checked, ['usda_sr_legacy:168877']);
   assert.deepEqual(petrState.haveGrams, { 'usda_sr_legacy:168877': 250 });
   assert.equal(petrState.remindersOwner.deviceName, "Petr's iPhone");
@@ -248,7 +252,7 @@ test('shopping state & single-device Reminders ownership work for both linked ho
 test('public /h/<token> invite page renders HTML with Universal Link fallback and 404 when invalid/used', async () => {
   const core = setupEnv();
   const petr = makeEnv(core, 10), marie = makeEnv(core, 20);
-  const inv = await (await api(petr, 'POST', '/app/api/household/invite', { avoidConsent: true, name: 'Petr' })).json();
+  const inv = await (await api(petr, 'POST', '/app/api/household/invite', { avoidConsent: AGREED, name: 'Petr' })).json();
 
   const okRes = await publicHouseholdInvitePage(new Request(`https://aurin.health/h/${inv.token}`, { headers: { 'Accept-Language': 'cs' } }), core, new URL(`https://aurin.health/h/${inv.token}`), { APP_STORE_ID: '123456789' });
   assert.equal(okRes.status, 200);
@@ -260,7 +264,7 @@ test('public /h/<token> invite page renders HTML with Universal Link fallback an
   assert.equal(missing.status, 404);
 
   // Used token becomes 404.
-  await api(marie, 'POST', '/app/api/household/accept', { avoidConsent: true, token: inv.token, name: 'Marie' });
+  await api(marie, 'POST', '/app/api/household/accept', { avoidConsent: AGREED, token: inv.token, name: 'Marie' });
   const usedRes = await publicHouseholdInvitePage(new Request(`https://aurin.health/h/${inv.token}`), core, new URL(`https://aurin.health/h/${inv.token}`));
   assert.equal(usedRes.status, 404);
 });
@@ -277,8 +281,8 @@ test('health pause leaves the household; account deletion and cross-shard routin
   shard.sqlite.exec(core.sqlite.prepare("SELECT sql FROM sqlite_master WHERE name = 'dashboard_profile'").get().sql);
   shard.sqlite.prepare("INSERT INTO dashboard_profile(user_id, id, profile_json) VALUES(10, 1, ?)").run(JSON.stringify({ dietAvoid: ['milk'], cookDays: [2] }));
 
-  const inv = await (await api(petr, 'POST', '/app/api/household/invite', { avoidConsent: true, name: 'Petr' })).json();
-  const accepted = { avoidConsent: true, token: inv.token, name: 'Marie', shareAvoid: true };
+  const inv = await (await api(petr, 'POST', '/app/api/household/invite', { avoidConsent: AGREED, name: 'Petr' })).json();
+  const accepted = { avoidConsent: AGREED, token: inv.token, name: 'Marie', shareAvoid: true };
   // His list can't be read: nobody is linked and the invite still works.
   assert.equal((await api(marie, 'POST', '/app/api/household/accept', accepted, { databaseForUser: async () => { throw new Error('down'); } })).status, 503);
   assert.equal(await getUserHouseholdContext(core, 20), null);
@@ -293,7 +297,7 @@ test('health pause leaves the household; account deletion and cross-shard routin
   assert.equal(await getUserHouseholdContext(core, 20), null);
   for (const table of ['households', 'household_members', 'household_portions', 'household_invites']) assert.equal(core.sqlite.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get().n, 0, table);
   assert.ok(core.sqlite.prepare("SELECT withdrawn_at FROM user_consents WHERE user_id = 10 AND kind = 'household'").get().withdrawn_at);
-  assert.equal(core.sqlite.prepare("SELECT withdrawn_at FROM user_consents WHERE user_id = 20 AND kind = 'household'").get().withdrawn_at, null);
+  assert.ok(core.sqlite.prepare("SELECT withdrawn_at FROM user_consents WHERE user_id = 20 AND kind = 'household'").get().withdrawn_at, 'nothing is shared any more, so neither consent stays');
 
   // Deleting an account without a household is fine too.
   await cleanupUserHousehold(core, 10);
@@ -309,7 +313,7 @@ test('nobody is linked without both consents, and an invite never holds what the
   assert.equal((await refused.json()).status, 'household_consent_required');
   assert.equal(core.sqlite.prepare('SELECT COUNT(*) AS n FROM household_invites').get().n, 0);
 
-  const inv = await (await api(petr, 'POST', '/app/api/household/invite', { avoidConsent: true, name: 'Petr' })).json();
+  const inv = await (await api(petr, 'POST', '/app/api/household/invite', { avoidConsent: AGREED, name: 'Petr' })).json();
   assert.ok(consent(10).version);
   assert.doesNotMatch(core.sqlite.prepare('SELECT seed_plans_json AS seed FROM household_invites').get().seed, /mushrooms|diet/);
 
@@ -319,17 +323,112 @@ test('nobody is linked without both consents, and an invite never holds what the
 
   // What the inviter doesn't eat is read at the moment of linking, with a change made since.
   core.sqlite.prepare("UPDATE dashboard_profile SET profile_json = json_set(profile_json, '$.dietAvoid', json('[\"gluten\"]')) WHERE user_id = 10").run();
-  await api(marie, 'POST', '/app/api/household/accept', { avoidConsent: true, token: inv.token, name: 'Marie' });
+  await api(marie, 'POST', '/app/api/household/accept', { avoidConsent: AGREED, token: inv.token, name: 'Marie' });
   assert.deepEqual((await getUserHouseholdContext(core, 10)).me.dietAvoid, ['gluten']);
   assert.equal(core.sqlite.prepare('SELECT COUNT(*) AS n FROM household_invites').get().n, 0, 'a used invite is deleted');
 
   // A cancelled invite takes the consent back, an expired one is deleted.
   await api(marie, 'DELETE', '/app/api/household');
   assert.ok(consent(20).withdrawn_at);
-  await api(petr, 'POST', '/app/api/household/invite', { avoidConsent: true });
+  await api(petr, 'POST', '/app/api/household/invite', { avoidConsent: AGREED });
   assert.equal(consent(10).withdrawn_at, null);
   await forgetExpiredInvites(core, new Date(Date.now() + 8 * 864e5));
   assert.equal(core.sqlite.prepare('SELECT COUNT(*) AS n FROM household_invites').get().n, 0);
+  assert.ok(consent(10).withdrawn_at, 'and with it the consent given for it');
+  await api(petr, 'POST', '/app/api/household/invite', { avoidConsent: AGREED });
   await api(petr, 'DELETE', '/app/api/household/invite');
   assert.ok(consent(10).withdrawn_at);
+});
+
+async function linked() {
+  const core = setupEnv(), petr = makeEnv(core, 10), marie = makeEnv(core, 20), other = makeEnv(core, 30);
+  const inv = await (await api(petr, 'POST', '/app/api/household/invite', { avoidConsent: AGREED, name: 'Petr' })).json();
+  assert.equal((await api(marie, 'POST', '/app/api/household/accept', { avoidConsent: AGREED, token: inv.token, name: 'Marie' })).status, 200);
+  return { core, petr, marie, other, id: (await getUserHouseholdContext(core, 10)).id };
+}
+const count = (core, table) => core.sqlite.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get().n;
+
+test('only two accounts share a plan, and the one who is asked last is refused without a trace', async () => {
+  const { core, petr, marie, other } = await linked();
+  // Neither of the two can bring in someone the other never agreed to.
+  for (const one of [petr, marie]) assert.equal((await api(one, 'POST', '/app/api/household/invite', { avoidConsent: AGREED })).status, 409);
+  await api(marie, 'DELETE', '/app/api/household');
+
+  // Two people open the same link at once: one joins, the other gets nothing.
+  const inv = await (await api(petr, 'POST', '/app/api/household/invite', { avoidConsent: AGREED })).json();
+  const answers = await Promise.all([marie, other].map(one => api(one, 'POST', '/app/api/household/accept', { avoidConsent: AGREED, token: inv.token })));
+  assert.equal(answers.filter(a => a.status === 200).length, 1);
+  assert.ok(answers.some(a => a.status === 409 || a.status === 404));
+  assert.equal(count(core, 'households'), 1);
+  assert.equal(count(core, 'household_members'), 2);
+});
+
+test('an invite cancelled while it is being accepted links nobody', async () => {
+  const core = setupEnv(), petr = makeEnv(core, 10), marie = makeEnv(core, 20);
+  const inv = await (await api(petr, 'POST', '/app/api/household/invite', { avoidConsent: AGREED })).json();
+  const late = async () => { await api(petr, 'DELETE', '/app/api/household/invite'); return core; };
+  const answer = await api(marie, 'POST', '/app/api/household/accept', { avoidConsent: AGREED, token: inv.token }, { databaseForUser: late });
+  assert.equal(answer.status, 404);
+  for (const table of ['households', 'household_members']) assert.equal(count(core, table), 0, table);
+  assert.equal(core.sqlite.prepare("SELECT COUNT(*) AS n FROM user_consents WHERE kind = 'household' AND withdrawn_at IS NULL").get().n, 0);
+});
+
+test('a new allergy in the saved profile is in the shared plan at once', async () => {
+  const { core, marie } = await linked();
+  await shareSavedDiet(marie, { dietEating: 'vegetarian', dietAvoid: ['peanuts', 'milk'] });
+  const petrs = await getUserHouseholdContext(core, 10);
+  assert.ok(combinedHouseholdDiet(petrs, {}).exclude.split(',').includes('milk'));
+  // Without a household nothing is written.
+  await shareSavedDiet(makeEnv(core, 30), { dietAvoid: ['milk'] });
+  assert.equal(count(core, 'household_members'), 2);
+});
+
+test('disconnecting that fails leaves the plan whole, and a plan made meanwhile writes nothing after it', async () => {
+  const { core, petr, id } = await linked();
+  await saveHouseholdMealPlan(core, id, DAY, { lunch: 'veg_ok1' });
+  const broken = { prepare: sql => core.prepare(sql), batch: async () => { throw new Error('D1_ERROR: network'); } };
+  await assert.rejects(cleanupUserHousehold(broken, 10));
+  assert.equal(count(core, 'household_members'), 2);
+  assert.equal(count(core, 'household_meal_plans'), 1);
+
+  // Turning the recipes off does not lock anyone in.
+  assert.equal((await api({ ...petr, RECIPES_ENABLED: '' }, 'DELETE', '/app/api/household')).status, 200);
+  await saveHouseholdMealPlan(core, id, DAY, { lunch: 'veg_ok1' }, { overwrite: true });
+  await saveHouseholdPortions(core, id, 10, [{ date: DAY, meal: 'lunch', recipeId: 'veg_ok1' }]);
+  for (const table of ['households', 'household_members', 'household_meal_plans', 'household_portions']) assert.equal(count(core, table), 0, table);
+});
+
+test('the other person gets no account or device id, and the download has the shared plan without their list', async () => {
+  const { core, petr, marie, id } = await linked();
+  await api(petr, 'PUT', '/app/api/household/reminders-owner', { deviceId: 'dev-petr', deviceName: 'iPhone' });
+  await saveHouseholdMealPlan(core, id, DAY, { lunch: 'veg_ok1' });
+  await api(marie, 'PUT', '/app/api/household/shopping-state', { shoppingKey: DAY, updates: [{ key: 'u:garlic', checked: true }] });
+  const seen = (await (await api(marie, 'GET', '/app/api/household')).json()).household.remindersOwner;
+  assert.deepEqual(seen, { mine: false, deviceName: 'iPhone', deviceId: null });
+  assert.deepEqual((await (await api(petr, 'GET', '/app/api/household')).json()).household.remindersOwner, { mine: true, deviceName: 'iPhone', deviceId: 'dev-petr' });
+
+  const file = await new Response(exportAccountStream(petr, {})).text(), tables = file.trim().split('\n').slice(1).map(line => JSON.parse(line).table);
+  for (const table of ['households', 'household_members', 'household_meal_plans', 'household_shopping_state']) assert.ok(tables.includes(table), table);
+  assert.doesNotMatch(file, /peanuts/);
+});
+
+test('bad requests are refused: a day far away, a list without end, an empty body', async () => {
+  const { petr, core, id } = await linked();
+  const rEnv = recipeEnv();
+  await saveHouseholdMealPlan(core, id, DAY, { lunch: 'veg_ok1' });
+  for (const start of ['9999-12-31', '2026-13-45']) {
+    const req = new Request('https://aurin.health/app/api/recipes/plan', { method: 'PUT', headers: { Origin: 'https://aurin.health' }, body: JSON.stringify({ start, meal: 'lunch', id: 'veg_ok2' }) });
+    assert.equal((await withLang('en', () => handleRecipesApi(req, { ...petr, ...rEnv }, new URL(req.url), { signedIn: true }))).status, 400, start);
+  }
+  assert.equal(count(core, 'household_meal_plans'), 1);
+
+  const put = (shoppingKey, updates) => api(petr, 'PUT', '/app/api/household/shopping-state', { shoppingKey, updates });
+  assert.equal((await put('made-up', [])).status, 400);
+  assert.equal((await put(DAY, [{ key: 'constructor', checked: true }])).status, 200);
+  const statuses = [];
+  for (let page = 0; page < 5; page++) statuses.push((await put(DAY, Array.from({ length: 100 }, (_, i) => ({ key: `own:${page}-${i}`, checked: true })))).status);
+  assert.deepEqual(statuses, [200, 200, 200, 400, 400]);
+
+  const empty = new Request('https://aurin.health/app/api/household/invite', { method: 'POST', headers: { Origin: 'https://aurin.health' }, body: 'null' });
+  assert.equal((await withLang('en', () => handleHouseholdApi(empty, petr, new URL(empty.url), { signedIn: true }))).status, 400);
 });

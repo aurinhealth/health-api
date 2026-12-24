@@ -18,27 +18,32 @@ export const recipesOn = env => {
     || (/^\d+$/.test(item) && Number(item) === Number(env?.USER_ID)));
 };
 
-export const MAX_HOUSEHOLD_MEMBERS = 4;
 export const INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 export const MAX_EXTRA_EXCLUDE = 60;
+// A household links two accounts: the consent each gives is about one other
+// person, so a third one could join only after all of them agreed again.
+
 // The consent to use one's "I don't eat" list (allergies are health data, GDPR
-// art. 9) for the shared meals, from which the others may work it out even when
-// the list itself stays hidden. Each person gives it before linking, in
-// user_consents as 'household'; leaving the household or pausing health data
-// withdraws it. The version is the date of the text in the app (HouseholdConsent.swift).
-export const HOUSEHOLD_CONSENT_VERSION = '2026-12-23';
+// art. 9) for the shared meals and to show the size of one's portions, from
+// which the other may work out the list, the calorie target and the training.
+// Each person gives it before linking, in user_consents as 'household'; leaving
+// the household or pausing health data withdraws it. The app sends the version
+// of the text it showed (HouseholdConsent.swift); a new text is added here.
+export const HOUSEHOLD_CONSENT_VERSIONS = ['2026-12-24'];
 // Thursday and Sunday, for an account that has not chosen its cook days.
 export const DEFAULT_COOK_DAYS = [3, 6];
 const REMINDERS_MAP_KEY = '__reminders_map__';
 const PLAN_MEALS = ['breakfast', 'lunch', 'dinner', 'snack_am', 'snack_pm', 'snack_late'];
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+export const isDate = value => DATE_RE.test(String(value ?? '')) && new Date(value + 'T12:00:00Z').toJSON()?.slice(0, 10) === value;
 const TOKEN_RE = /^[A-Za-z0-9_-]{10,32}$/;
-const SHOPPING_KEY_RE = /^[A-Za-z0-9_:,./-]{1,300}$/;
+// Rows of one shopping list; a week of cooking has about sixty.
+const MAX_SHOPPING_ITEMS = 400;
 const ITEM_KEY_RE = /^[^\x00-\x1f]{1,160}$/;
 
 const missingTable = error => /no such table|no such column/i.test(String(error?.message || error));
 const centralDb = env => env.RAW_DB || env.DB;
-const grantConsent = (db, userId, now) => db.prepare("INSERT INTO user_consents (user_id, kind, version, granted_at, withdrawn_at) VALUES (?, 'household', ?, ?, NULL) ON CONFLICT(user_id, kind) DO UPDATE SET version = excluded.version, granted_at = excluded.granted_at, withdrawn_at = NULL").bind(Number(userId), HOUSEHOLD_CONSENT_VERSION, now);
+const grantConsent = (db, userId, version, now) => db.prepare("INSERT INTO user_consents (user_id, kind, version, granted_at, withdrawn_at) VALUES (?, 'household', ?, ?, NULL) ON CONFLICT(user_id, kind) DO UPDATE SET version = excluded.version, granted_at = excluded.granted_at, withdrawn_at = NULL").bind(Number(userId), version, now);
 const withdrawConsent = (db, userId, now) => db.prepare("UPDATE user_consents SET withdrawn_at = ? WHERE user_id = ? AND kind = 'household' AND withdrawn_at IS NULL").bind(now, Number(userId));
 // What a person saved in their profile, {} for a new account. It throws when it
 // can't be read: nobody is linked with an unknown "I don't eat" list.
@@ -46,6 +51,9 @@ async function savedProfile(db, userId) {
   const row = await db.prepare('SELECT profile_json FROM dashboard_profile WHERE user_id = ? AND id = 1').bind(Number(userId)).first();
   return (row && JSON.parse(row.profile_json || 'null')) || {};
 }
+const bodyOf = async request => { const body = await request.json().catch(() => null); return body && typeof body === 'object' ? body : {}; };
+// The shopping list of a week is kept under the week's first day.
+const shoppingWeek = raw => { const key = String(raw || '').trim(), today = localToday(); return isDate(key) && key >= shiftDate(today, -35) && key <= shiftDate(today, 35) ? key : null; };
 const json = (body, status = 200, headers = {}) => Response.json(body, { status, headers: { 'Cache-Control': 'no-store', ...headers } });
 
 const tablesReady = new WeakSet();
@@ -69,7 +77,6 @@ export async function ensureHouseholdTables(db) {
       share_avoid INTEGER NOT NULL DEFAULT 0,
       diet_eating TEXT,
       diet_avoid_json TEXT,
-      diet_style TEXT,
       joined_at TEXT NOT NULL,
       PRIMARY KEY (household_id, user_id)
     )`),
@@ -77,11 +84,8 @@ export async function ensureHouseholdTables(db) {
       token TEXT PRIMARY KEY,
       inviter_user_id INTEGER NOT NULL,
       inviter_name TEXT NOT NULL,
-      household_id TEXT,
       seed_plans_json TEXT,
       expires_at TEXT NOT NULL,
-      used_by INTEGER,
-      used_at TEXT,
       created_at TEXT NOT NULL
     )`),
     db.prepare(`CREATE TABLE IF NOT EXISTS household_meal_plans (
@@ -89,7 +93,6 @@ export async function ensureHouseholdTables(db) {
       start TEXT NOT NULL,
       meal TEXT NOT NULL,
       recipe_id TEXT NOT NULL,
-      updated_by INTEGER,
       created_at TEXT NOT NULL,
       PRIMARY KEY (household_id, start, meal)
     )`),
@@ -110,7 +113,6 @@ export async function ensureHouseholdTables(db) {
       ingredient_key TEXT NOT NULL,
       checked INTEGER NOT NULL DEFAULT 0,
       have_grams REAL NOT NULL DEFAULT 0,
-      updated_by INTEGER,
       updated_at TEXT NOT NULL,
       PRIMARY KEY (scope_key, shopping_key, ingredient_key)
     )`),
@@ -138,8 +140,9 @@ export function cleanExtraExclude(raw) {
 }
 
 // What the people the user cooks for without an account of their own don't eat.
-// In a header, so it is in no address or log, and it is never stored.
-export const avoidOf = request => cleanExtraExclude(request.headers.get('X-Food-Avoid'));
+// Never stored: not in the address, and "Secret" in the header's name makes
+// Cloudflare's request logs hide its value (Workers Logs, redaction).
+export const avoidOf = request => cleanExtraExclude(request.headers.get('X-Food-Avoid-Secret'));
 
 function parseJsonArray(text) {
   try { const arr = JSON.parse(text || '[]'); return Array.isArray(arr) ? arr.map(String) : []; } catch { return []; }
@@ -172,7 +175,7 @@ export async function getUserHouseholdContext(db, userId) {
   const hid = membership.household_id;
   const [hh, rows] = await Promise.all([
     db.prepare('SELECT id, cook_days_json, cook_moves_json, reminders_owner_user_id, reminders_owner_device, reminders_owner_device_id, reminders_map_json, created_at FROM households WHERE id = ?').bind(hid).first(),
-    db.prepare('SELECT household_id, user_id, display_name, share_avoid, diet_eating, diet_avoid_json, diet_style, joined_at FROM household_members WHERE household_id = ? ORDER BY joined_at ASC, user_id ASC').bind(hid).all()
+    db.prepare('SELECT household_id, user_id, display_name, share_avoid, diet_eating, diet_avoid_json, joined_at FROM household_members WHERE household_id = ? ORDER BY joined_at ASC, user_id ASC').bind(hid).all()
   ]);
   if (!hh) return null;
   const members = (rows.results || []).map(r => ({
@@ -181,7 +184,6 @@ export async function getUserHouseholdContext(db, userId) {
     shareAvoid: Boolean(r.share_avoid),
     dietEating: EATING.includes(r.diet_eating) ? r.diet_eating : 'everything',
     dietAvoid: parseJsonArray(r.diet_avoid_json),
-    dietStyle: r.diet_style || 'balanced',
     joinedAt: r.joined_at
   }));
   const me = members.find(m => m.userId === Number(userId)) || null;
@@ -196,9 +198,10 @@ export async function getUserHouseholdContext(db, userId) {
     partners,
     members,
     remindersOwner: hh.reminders_owner_device_id ? {
-      userId: hh.reminders_owner_user_id ? Number(hh.reminders_owner_user_id) : null,
+      mine: Number(hh.reminders_owner_user_id) === Number(userId),
       deviceName: hh.reminders_owner_device || null,
-      deviceId: hh.reminders_owner_device_id
+      // The other person needs only the name of the phone.
+      deviceId: Number(hh.reminders_owner_user_id) === Number(userId) ? hh.reminders_owner_device_id : null
     } : null,
     remindersMap: parseJsonObject(hh.reminders_map_json)
   };
@@ -209,15 +212,20 @@ export async function syncMemberDiet(db, ctx, userId, profile) {
   if (!db || !ctx?.me || !profile) return ctx;
   const nextEating = EATING.includes(profile.dietEating) ? profile.dietEating : 'everything';
   const nextAvoid = cleanAvoid(profile.dietAvoid);
-  const nextStyle = profile.dietStyle || 'balanced';
   const sameAvoid = nextAvoid.length === ctx.me.dietAvoid.length && nextAvoid.every((v, i) => v === ctx.me.dietAvoid[i]);
-  if (nextEating === ctx.me.dietEating && nextStyle === ctx.me.dietStyle && sameAvoid) return ctx;
-  await db.prepare('UPDATE household_members SET diet_eating=?, diet_avoid_json=?, diet_style=? WHERE household_id=? AND user_id=?')
-    .bind(nextEating, JSON.stringify(nextAvoid), nextStyle, ctx.id, Number(userId)).run().catch(error => { if (!missingTable(error)) throw error; });
+  if (nextEating === ctx.me.dietEating && sameAvoid) return ctx;
+  await db.prepare('UPDATE household_members SET diet_eating=?, diet_avoid_json=? WHERE household_id=? AND user_id=?')
+    .bind(nextEating, JSON.stringify(nextAvoid), ctx.id, Number(userId)).run().catch(error => { if (!missingTable(error)) throw error; });
   ctx.me.dietEating = nextEating;
   ctx.me.dietAvoid = nextAvoid;
-  ctx.me.dietStyle = nextStyle;
   return ctx;
+}
+
+// A saved profile: the other person's phone plans by a new allergy at once, not
+// only after its owner opens Food.
+export async function shareSavedDiet(env, profile) {
+  const db = centralDb(env);
+  await syncMemberDiet(db, await getUserHouseholdContext(db, env.USER_ID), env.USER_ID, profile);
 }
 
 // Strictest eating diet and combined avoid list across all linked members + transient non-Aurin avoids.
@@ -264,7 +272,10 @@ export async function householdMealPlan(db, householdId, starts) {
   return single ? (byStart.get(starts) || {}) : byStart;
 }
 
-export async function saveHouseholdMealPlan(db, householdId, start, picks, userId, { overwrite = false, overwriteMeals = null } = {}) {
+// A plan that was being made while someone disconnected writes nothing any more.
+const LINKED = 'EXISTS (SELECT 1 FROM households WHERE id = ?)';
+
+export async function saveHouseholdMealPlan(db, householdId, start, picks, { overwrite = false, overwriteMeals = null } = {}) {
   const entries = Object.entries(picks || {}).filter(([meal]) => PLAN_MEALS.includes(meal));
   if (!entries.length || !DATE_RE.test(String(start || ''))) return;
   await ensureHouseholdTables(db);
@@ -278,12 +289,12 @@ export async function saveHouseholdMealPlan(db, householdId, start, picks, userI
       }
       const doOverwrite = overwrite || (overwriteMeals instanceof Set && overwriteMeals.has(meal));
       return doOverwrite
-        ? db.prepare(`INSERT INTO household_meal_plans(household_id, start, meal, recipe_id, updated_by, created_at)
-            VALUES(?,?,?,?,?,?)
-            ON CONFLICT(household_id, start, meal) DO UPDATE SET recipe_id = excluded.recipe_id, updated_by = excluded.updated_by, created_at = excluded.created_at
-            WHERE household_meal_plans.recipe_id IS NOT excluded.recipe_id`).bind(householdId, start, meal, String(id), Number(userId), now)
-        : db.prepare(`INSERT OR IGNORE INTO household_meal_plans(household_id, start, meal, recipe_id, updated_by, created_at)
-            VALUES(?,?,?,?,?,?)`).bind(householdId, start, meal, String(id), Number(userId), now);
+        ? db.prepare(`INSERT INTO household_meal_plans(household_id, start, meal, recipe_id, created_at)
+            SELECT ?,?,?,?,? WHERE ${LINKED}
+            ON CONFLICT(household_id, start, meal) DO UPDATE SET recipe_id = excluded.recipe_id, created_at = excluded.created_at
+            WHERE household_meal_plans.recipe_id IS NOT excluded.recipe_id`).bind(householdId, start, meal, String(id), now, householdId)
+        : db.prepare(`INSERT OR IGNORE INTO household_meal_plans(household_id, start, meal, recipe_id, created_at)
+            SELECT ?,?,?,?,? WHERE ${LINKED}`).bind(householdId, start, meal, String(id), now, householdId);
     })
   ]);
 }
@@ -298,13 +309,13 @@ export async function saveHouseholdPortions(db, householdId, userId, entries) {
   await db.batch([
     db.prepare('DELETE FROM household_portions WHERE household_id = ? AND user_id = ? AND date < ?').bind(householdId, Number(userId), old),
     ...valid.map(e => db.prepare(`INSERT INTO household_portions(household_id, user_id, date, meal, recipe_id, base_factor, carb_factor, updated_at)
-      VALUES(?,?,?,?,?,?,?,?)
+      SELECT ?,?,?,?,?,?,?,? WHERE ${LINKED}
       ON CONFLICT(household_id, user_id, date, meal) DO UPDATE SET
         recipe_id = excluded.recipe_id, base_factor = excluded.base_factor, carb_factor = excluded.carb_factor, updated_at = excluded.updated_at
       WHERE household_portions.recipe_id IS NOT excluded.recipe_id
         OR ABS(household_portions.base_factor - excluded.base_factor) > 0.001
         OR ABS(household_portions.carb_factor - excluded.carb_factor) > 0.001`)
-      .bind(householdId, Number(userId), e.date, e.meal, String(e.recipeId), Number(e.baseFactor) || 1, Number(e.carbFactor) || 1, now))
+      .bind(householdId, Number(userId), e.date, e.meal, String(e.recipeId), Number(e.baseFactor) || 1, Number(e.carbFactor) || 1, now, householdId))
   ]);
 }
 
@@ -332,48 +343,67 @@ export async function loadPartnerPortions(db, householdId, excludeUserId, fromDa
   return out;
 }
 
-// GDPR Art. 17 cleanup when disconnecting household or deleting account.
+// Disconnecting, pausing health data or deleting the account ends the whole
+// shared plan for both (GDPR art. 17) and withdraws both consents. In one
+// batch: it either all happens or is tried again.
 export async function cleanupUserHousehold(db, userId) {
   if (!db || !userId) return;
-  const uid = Number(userId);
-  const runSafe = stmt => stmt.run().catch(error => { if (!missingTable(error)) throw error; });
+  const uid = Number(userId), now = new Date().toISOString();
   let hid = null;
   try {
-    const row = await db.prepare('SELECT household_id FROM household_members WHERE user_id = ?').bind(uid).first();
-    hid = row?.household_id || null;
+    hid = (await db.prepare('SELECT household_id FROM household_members WHERE user_id = ?').bind(uid).first())?.household_id || null;
   } catch (error) {
     if (missingTable(error)) return;
     throw error;
   }
-  await Promise.all([
-    runSafe(db.prepare('DELETE FROM household_invites WHERE inviter_user_id = ?').bind(uid)),
-    runSafe(db.prepare('DELETE FROM household_shopping_state WHERE scope_key = ?').bind('u:' + uid)),
-    runSafe(db.prepare('DELETE FROM household_portions WHERE user_id = ?').bind(uid)),
-    runSafe(db.prepare('DELETE FROM household_members WHERE user_id = ?').bind(uid)),
-    runSafe(withdrawConsent(db, uid, new Date().toISOString())),
-    hid ? runSafe(db.prepare('UPDATE households SET reminders_owner_user_id = NULL, reminders_owner_device = NULL, reminders_owner_device_id = NULL WHERE id = ? AND reminders_owner_user_id = ?').bind(hid, uid)) : Promise.resolve()
+  const both = 'SELECT user_id FROM household_members WHERE household_id = ?';
+  await db.batch([
+    db.prepare('DELETE FROM household_invites WHERE inviter_user_id = ?').bind(uid),
+    db.prepare('DELETE FROM household_shopping_state WHERE scope_key = ?').bind('u:' + uid),
+    withdrawConsent(db, uid, now),
+    ...(hid ? [
+      db.prepare(`UPDATE user_consents SET withdrawn_at = ? WHERE kind = 'household' AND withdrawn_at IS NULL AND user_id IN (${both})`).bind(now, hid),
+      db.prepare(`DELETE FROM household_invites WHERE inviter_user_id IN (${both})`).bind(hid),
+      db.prepare('DELETE FROM household_meal_plans WHERE household_id = ?').bind(hid),
+      db.prepare('DELETE FROM household_portions WHERE household_id = ?').bind(hid),
+      db.prepare('DELETE FROM household_shopping_state WHERE scope_key = ?').bind('h:' + hid),
+      db.prepare('DELETE FROM household_members WHERE household_id = ?').bind(hid),
+      db.prepare('DELETE FROM households WHERE id = ?').bind(hid)
+    ] : [])
   ]);
-  if (!hid) return;
-  const remaining = await db.prepare('SELECT COUNT(*) AS n FROM household_members WHERE household_id = ?').bind(hid).first().catch(() => ({ n: 0 }));
-  if ((remaining?.n || 0) <= 1) {
-    await Promise.all([
-      runSafe(db.prepare('DELETE FROM household_meal_plans WHERE household_id = ?').bind(hid)),
-      runSafe(db.prepare('DELETE FROM household_portions WHERE household_id = ?').bind(hid)),
-      runSafe(db.prepare('DELETE FROM household_shopping_state WHERE scope_key = ?').bind('h:' + hid)),
-      runSafe(db.prepare('DELETE FROM household_members WHERE household_id = ?').bind(hid)),
-      runSafe(db.prepare('DELETE FROM household_invites WHERE household_id = ?').bind(hid)),
-      runSafe(db.prepare('DELETE FROM households WHERE id = ?').bind(hid))
-    ]);
+}
+
+// What the account's download adds to its own rows (account-data.js): the
+// shared plan and the shopping list, never what the other person doesn't eat.
+export async function householdExport(db, userId) {
+  const out = [], uid = Number(userId);
+  const add = async (table, sql, ...values) => {
+    try {
+      const rows = (await db.prepare(sql).bind(...values).all()).results || [];
+      if (rows.length) out.push({ table, rows });
+    } catch (error) { if (!missingTable(error)) throw error; }
+  };
+  const ctx = await getUserHouseholdContext(db, uid);
+  if (ctx) {
+    out.push({ table: 'households', rows: [{ cook_days: ctx.cookDays, cook_moves: ctx.cookMoves, created_at: ctx.createdAt, reminders_device: ctx.remindersOwner?.mine ? ctx.remindersOwner.deviceName : null }] });
+    await add('household_meal_plans', 'SELECT start, meal, recipe_id, created_at FROM household_meal_plans WHERE household_id = ? ORDER BY start, meal', ctx.id);
   }
+  await add('household_shopping_state', 'SELECT shopping_key, ingredient_key, checked, have_grams, updated_at FROM household_shopping_state WHERE scope_key IN (?, ?)', 'u:' + uid, ctx ? 'h:' + ctx.id : '');
+  await add('household_invites', 'SELECT inviter_name, seed_plans_json, expires_at, created_at FROM household_invites WHERE inviter_user_id = ?', uid);
+  return out;
 }
 
 // Pausing health data withdraws the consent the shared meals rest on, so the
 // link goes too: the plan would otherwise go on without the person's allergies.
 export const pauseUserHousehold = cleanupUserHousehold;
 
-// Invites nobody accepted in time (cron).
+// Invites nobody accepted in time, with the consent given for them (cron).
 export async function forgetExpiredInvites(db, now = new Date()) {
-  await db.prepare('DELETE FROM household_invites WHERE expires_at <= ?').bind(now.toISOString()).run().catch(error => { if (!missingTable(error)) throw error; });
+  const at = now.toISOString();
+  await db.batch([
+    db.prepare("UPDATE user_consents SET withdrawn_at = ? WHERE kind = 'household' AND withdrawn_at IS NULL AND user_id IN (SELECT inviter_user_id FROM household_invites WHERE expires_at <= ?) AND user_id NOT IN (SELECT user_id FROM household_members)").bind(at, at),
+    db.prepare('DELETE FROM household_invites WHERE expires_at <= ?').bind(at)
+  ]).catch(error => { if (!missingTable(error)) throw error; });
 }
 
 function serializeHousehold(ctx) {
@@ -449,7 +479,8 @@ async function readShoppingState(db, scopeKey, shoppingKey, householdCtx) {
 export async function handleHouseholdApi(request, env, url, session = {}, { databaseForUser = null } = {}) {
   const path = url.pathname;
   if (path !== '/app/api/household' && !path.startsWith('/app/api/household/')) return undefined;
-  if (!recipesOn(env)) return json({ message: L('Nenalezeno.', 'Not found.') }, 404);
+  // Disconnecting works also when the recipes were turned off again.
+  if (!recipesOn(env) && !(path === '/app/api/household' && request.method === 'DELETE')) return json({ message: L('Nenalezeno.', 'Not found.') }, 404);
   if (!session.signedIn) return json({ message: L('Přihlas se do aplikace.', 'Sign in to the app.') }, 401);
   if (request.method !== 'GET' && request.headers.get('Origin') !== url.origin) {
     return json({ message: L('Neplatný původ požadavku.', 'Invalid request origin.') }, 403);
@@ -465,7 +496,7 @@ export async function handleHouseholdApi(request, env, url, session = {}, { data
     const now = new Date().toISOString();
     const [ctx, inv] = await Promise.all([
       getUserHouseholdContext(db, env.USER_ID),
-      db.prepare('SELECT token, inviter_name, expires_at FROM household_invites WHERE inviter_user_id = ? AND used_by IS NULL AND expires_at > ? ORDER BY created_at DESC LIMIT 1')
+      db.prepare('SELECT token, inviter_name, expires_at FROM household_invites WHERE inviter_user_id = ? AND expires_at > ? ORDER BY created_at DESC LIMIT 1')
         .bind(env.USER_ID, now).first().catch(error => { if (missingTable(error)) return null; throw error; })
     ]);
     return json({
@@ -478,22 +509,20 @@ export async function handleHouseholdApi(request, env, url, session = {}, { data
   // POST /app/api/household/invite
   if (path === '/app/api/household/invite' && request.method === 'POST') {
     await ensureHouseholdTables(db);
-    const body = await request.json().catch(() => ({}));
-    if (body.avoidConsent !== true) return consentMissing();
+    const body = await bodyOf(request);
+    if (!HOUSEHOLD_CONSENT_VERSIONS.includes(body.avoidConsent)) return consentMissing();
     const [ctx, profile] = await Promise.all([
       getUserHouseholdContext(db, env.USER_ID),
       savedProfile(env.DB, env.USER_ID).catch(() => null)
     ]);
     if (!profile) return profileUnavailable();
-    if (ctx && ctx.members.length >= MAX_HOUSEHOLD_MEMBERS) {
-      return json({ message: L('Domácnost už má nejvyšší počet členů.', 'Your household is already full.') }, 409);
-    }
-    const inviterName = cleanName(body.name || ctx?.me?.name || profile?.displayName || session.user?.name, 'Partner');
+    if (ctx) return json({ message: L('Jídelníček už s někým sdílíš. Nejdřív se odpoj.', 'You already share your meal plan. Disconnect first.') }, 409);
+    const inviterName = cleanName(body.name || profile?.displayName || session.user?.name, 'Partner');
     const now = new Date(), expiresAt = new Date(now.getTime() + INVITE_TTL_MS).toISOString();
     const token = randomId(16);
     // The meals planned so far go along; what the inviter doesn't eat never does, it is read when the invite is accepted.
     let seedPlans = [];
-    if (!ctx && env.DB) {
+    if (env.DB) {
       const from = shiftDate(localToday(), -7);
       seedPlans = (await env.DB.prepare('SELECT start, meal, recipe_id FROM meal_plans WHERE user_id = ? AND start >= ?')
         .bind(env.USER_ID, from).all().catch(() => ({ results: [] }))).results || [];
@@ -504,17 +533,17 @@ export async function handleHouseholdApi(request, env, url, session = {}, { data
       plans: seedPlans.map(p => ({ start: p.start, meal: p.meal, recipeId: p.recipe_id }))
     });
     await db.batch([
-      grantConsent(db, env.USER_ID, now.toISOString()),
-      db.prepare('DELETE FROM household_invites WHERE inviter_user_id = ? AND used_by IS NULL').bind(env.USER_ID),
-      db.prepare('INSERT INTO household_invites(token, inviter_user_id, inviter_name, household_id, seed_plans_json, expires_at, created_at) VALUES(?,?,?,?,?,?,?)')
-        .bind(token, env.USER_ID, inviterName, ctx?.id || null, seedPayload, expiresAt, now.toISOString())
+      grantConsent(db, env.USER_ID, body.avoidConsent, now.toISOString()),
+      db.prepare('DELETE FROM household_invites WHERE inviter_user_id = ?').bind(env.USER_ID),
+      db.prepare('INSERT INTO household_invites(token, inviter_user_id, inviter_name, seed_plans_json, expires_at, created_at) VALUES(?,?,?,?,?,?)')
+        .bind(token, env.USER_ID, inviterName, seedPayload, expiresAt, now.toISOString())
     ]);
     return json({ status: 'ok', token, url: `${url.origin}/h/${token}`, expiresAt });
   }
 
   // DELETE /app/api/household/invite
   if (path === '/app/api/household/invite' && request.method === 'DELETE') {
-    await db.prepare('DELETE FROM household_invites WHERE inviter_user_id = ? AND used_by IS NULL').bind(env.USER_ID).run()
+    await db.prepare('DELETE FROM household_invites WHERE inviter_user_id = ?').bind(env.USER_ID).run()
       .catch(error => { if (!missingTable(error)) throw error; });
     if (!await getUserHouseholdContext(db, env.USER_ID)) await withdrawConsent(db, env.USER_ID, new Date().toISOString()).run();
     return json({ status: 'ok' });
@@ -522,17 +551,16 @@ export async function handleHouseholdApi(request, env, url, session = {}, { data
 
   // GET /app/api/household/invite/:token
   if (path.startsWith('/app/api/household/invite/') && request.method === 'GET') {
-    const token = decodeURIComponent(path.slice('/app/api/household/invite/'.length));
+    const token = path.slice('/app/api/household/invite/'.length);
     if (!TOKEN_RE.test(token)) return json({ message: L('Pozvánka neexistuje.', 'Invite not found.') }, 404);
     let inv = null;
     try {
-      inv = await db.prepare('SELECT token, inviter_user_id, inviter_name, expires_at, used_by FROM household_invites WHERE token = ?').bind(token).first();
+      inv = await db.prepare('SELECT inviter_user_id, inviter_name, expires_at FROM household_invites WHERE token = ?').bind(token).first();
     } catch (error) {
       if (!missingTable(error)) throw error;
     }
     if (!inv) return json({ message: L('Pozvánka neexistuje.', 'Invite not found.') }, 404);
-    const now = new Date().toISOString();
-    const valid = !inv.used_by && inv.expires_at > now;
+    const valid = inv.expires_at > new Date().toISOString();
     const myCtx = await getUserHouseholdContext(db, env.USER_ID);
     return json({
       status: 'ok',
@@ -547,15 +575,14 @@ export async function handleHouseholdApi(request, env, url, session = {}, { data
   // POST /app/api/household/accept
   if (path === '/app/api/household/accept' && request.method === 'POST') {
     await ensureHouseholdTables(db);
-    const body = await request.json().catch(() => ({}));
+    const body = await bodyOf(request);
     const token = String(body.token || '').trim();
     if (!TOKEN_RE.test(token)) return json({ message: L('Neplatná pozvánka.', 'Invalid invite.') }, 400);
-    if (body.avoidConsent !== true) return consentMissing();
+    if (!HOUSEHOLD_CONSENT_VERSIONS.includes(body.avoidConsent)) return consentMissing();
     const now = new Date().toISOString();
-    const inv = await db.prepare('SELECT token, inviter_user_id, inviter_name, household_id, seed_plans_json, expires_at, used_by FROM household_invites WHERE token = ?').bind(token).first();
-    if (!inv || inv.used_by || inv.expires_at <= now) {
-      return json({ message: L('Tahle pozvánka už neplatí.', 'This invite is no longer valid.') }, 404);
-    }
+    const gone = () => json({ message: L('Tahle pozvánka už neplatí.', 'This invite is no longer valid.') }, 404);
+    const inv = await db.prepare('SELECT inviter_user_id, inviter_name, seed_plans_json, expires_at FROM household_invites WHERE token = ?').bind(token).first();
+    if (!inv || inv.expires_at <= now) return gone();
     if (Number(inv.inviter_user_id) === Number(env.USER_ID)) {
       return json({ message: L('Vlastní pozvánku nejde přijmout na stejném účtu.', "You can't accept your own invite on the same account.") }, 400);
     }
@@ -567,47 +594,42 @@ export async function handleHouseholdApi(request, env, url, session = {}, { data
     if (existingMe) {
       return json({ message: L('Už máš propojenou domácnost. Nejdřív ji odpoj.', 'You already have a linked household. Disconnect it first.') }, 409);
     }
-    if (existingInviter && existingInviter.members.length >= MAX_HOUSEHOLD_MEMBERS) {
-      return json({ message: L('Domácnost už má nejvyšší počet členů.', 'This household is already full.') }, 409);
-    }
+    const taken = () => json({ message: L('Kdo tě pozval, už jídelníček s někým sdílí.', 'The person who invited you already shares their meal plan.') }, 409);
+    if (existingInviter) return taken();
     // Both lists are known before the first shared meal is picked, or nobody is linked.
-    let inviter = null;
-    if (!existingInviter) {
-      inviter = await Promise.resolve(databaseForUser ? databaseForUser(Number(inv.inviter_user_id)) : db)
-        .then(own => savedProfile(own, inv.inviter_user_id)).catch(error => { console.error('Household inviter read failed', error.message); return null; });
-    }
-    if (!profile || (!existingInviter && !inviter)) return profileUnavailable();
-    const claim = await db.prepare('UPDATE household_invites SET used_by = ?, used_at = ? WHERE token = ? AND used_by IS NULL AND expires_at > ?')
-      .bind(env.USER_ID, now, token, now).run();
-    if ((claim?.meta?.changes || 0) !== 1) {
-      return json({ message: L('Tahle pozvánka už byla použitá.', 'This invite was already used.') }, 409);
-    }
+    const inviter = await Promise.resolve(databaseForUser ? databaseForUser(Number(inv.inviter_user_id)) : db)
+      .then(own => savedProfile(own, inv.inviter_user_id)).catch(error => { console.error('Household inviter read failed', error.message); return null; });
+    if (!profile || !inviter) return profileUnavailable();
     let seed = {};
     try { seed = JSON.parse(inv.seed_plans_json || '{}'); } catch { seed = {}; }
-    const hid = existingInviter?.id || randomId(16);
-    const statements = [];
-    if (!existingInviter) {
-      statements.push(
-        db.prepare('INSERT INTO households(id, cook_days_json, cook_moves_json, created_at) VALUES(?,?,?,?)').bind(hid, JSON.stringify(cleanCookDays(seed.cookDays) || DEFAULT_COOK_DAYS), JSON.stringify(cleanCookMoves(seed.cookMoves)), now),
-        db.prepare('INSERT INTO household_members(household_id, user_id, display_name, share_avoid, diet_eating, diet_avoid_json, diet_style, joined_at) VALUES(?,?,?,?,?,?,?,?)')
-          .bind(hid, Number(inv.inviter_user_id), cleanName(inv.inviter_name, 'Partner'), 0, EATING.includes(inviter.dietEating) ? inviter.dietEating : 'everything', JSON.stringify(cleanAvoid(inviter.dietAvoid)), inviter.dietStyle || 'balanced', now)
-      );
-      for (const p of (Array.isArray(seed.plans) ? seed.plans : [])) {
-        if (DATE_RE.test(p?.start) && PLAN_MEALS.includes(p?.meal) && p?.recipeId) {
-          statements.push(db.prepare('INSERT OR IGNORE INTO household_meal_plans(household_id, start, meal, recipe_id, updated_by, created_at) VALUES(?,?,?,?,?,?)')
-            .bind(hid, p.start, p.meal, String(p.recipeId), Number(inv.inviter_user_id), now));
-        }
+    const hid = randomId(16);
+    const member = (userId, name, share, eater) => db.prepare(`INSERT INTO household_members(household_id, user_id, display_name, share_avoid, diet_eating, diet_avoid_json, joined_at) SELECT ?,?,?,?,?,?,? WHERE ${LINKED}`)
+      .bind(hid, Number(userId), cleanName(name, 'Partner'), share, EATING.includes(eater.dietEating) ? eater.dietEating : 'everything', JSON.stringify(cleanAvoid(eater.dietAvoid)), now, hid);
+    // One batch: the household starts only while the invite is there (it may have
+    // been cancelled since), everything else only with the household, and an
+    // account can be in one household (UNIQUE), so of two accepts one fails whole.
+    const statements = [
+      db.prepare('INSERT INTO households(id, cook_days_json, cook_moves_json, created_at) SELECT ?,?,?,? WHERE EXISTS (SELECT 1 FROM household_invites WHERE token = ?)')
+        .bind(hid, JSON.stringify(cleanCookDays(seed.cookDays) || DEFAULT_COOK_DAYS), JSON.stringify(cleanCookMoves(seed.cookMoves)), now, token),
+      member(inv.inviter_user_id, inv.inviter_name, 0, inviter),
+      member(env.USER_ID, body.name || profile.displayName || session.user?.name, body.shareAvoid === true ? 1 : 0, profile)
+    ];
+    for (const p of (Array.isArray(seed.plans) ? seed.plans : [])) {
+      if (DATE_RE.test(p?.start) && PLAN_MEALS.includes(p?.meal) && p?.recipeId) {
+        statements.push(db.prepare(`INSERT OR IGNORE INTO household_meal_plans(household_id, start, meal, recipe_id, created_at) SELECT ?,?,?,?,? WHERE ${LINKED}`)
+          .bind(hid, p.start, p.meal, String(p.recipeId), now, hid));
       }
     }
-    const myName = cleanName(body.name || profile?.displayName || session.user?.name, 'Partner');
-    const shareAvoid = body.shareAvoid === true ? 1 : 0;
-    statements.push(
-      db.prepare('INSERT INTO household_members(household_id, user_id, display_name, share_avoid, diet_eating, diet_avoid_json, diet_style, joined_at) VALUES(?,?,?,?,?,?,?,?)')
-        .bind(hid, env.USER_ID, myName, shareAvoid, EATING.includes(profile?.dietEating) ? profile.dietEating : 'everything', JSON.stringify(cleanAvoid(profile?.dietAvoid)), profile?.dietStyle || 'balanced', now)
-    );
-    // The invite has done its job and goes with the plans it carried.
-    statements.push(grantConsent(db, env.USER_ID, now), db.prepare('DELETE FROM household_invites WHERE token = ?').bind(token));
-    await db.batch(statements);
+    // The invites of both have done their job and go with the plans they carried.
+    statements.push(grantConsent(db, env.USER_ID, body.avoidConsent, now), db.prepare('DELETE FROM household_invites WHERE token = ? OR inviter_user_id = ?').bind(token, env.USER_ID));
+    try { await db.batch(statements); } catch (error) {
+      if (/UNIQUE constraint failed/i.test(String(error?.message || error))) return taken();
+      throw error;
+    }
+    if (!await getUserHouseholdContext(db, env.USER_ID)) {
+      await withdrawConsent(db, env.USER_ID, new Date().toISOString()).run();
+      return gone();
+    }
     const ctx = await getUserHouseholdContext(db, env.USER_ID);
     return json({ status: 'ok', household: serializeHousehold(ctx) });
   }
@@ -616,7 +638,7 @@ export async function handleHouseholdApi(request, env, url, session = {}, { data
   if (path === '/app/api/household/me' && request.method === 'PATCH') {
     const ctx = await getUserHouseholdContext(db, env.USER_ID);
     if (!ctx) return json({ message: L('Nejsi v propojené domácnosti.', 'You are not in a linked household.') }, 404);
-    const body = await request.json().catch(() => ({}));
+    const body = await bodyOf(request);
     const statements = [];
     if (body.name !== undefined || body.shareAvoid !== undefined) {
       const nextName = body.name !== undefined ? cleanName(body.name, ctx.me.name) : ctx.me.name;
@@ -642,8 +664,8 @@ export async function handleHouseholdApi(request, env, url, session = {}, { data
 
   // GET /app/api/household/shopping-state
   if (path === '/app/api/household/shopping-state' && request.method === 'GET') {
-    const shoppingKey = String(url.searchParams.get('key') || '').trim();
-    if (!SHOPPING_KEY_RE.test(shoppingKey)) return json({ message: L('Neplatný klíč nákupu.', 'Invalid shopping key.') }, 400);
+    const shoppingKey = shoppingWeek(url.searchParams.get('key'));
+    if (!shoppingKey) return json({ message: L('Neplatný klíč nákupu.', 'Invalid shopping key.') }, 400);
     const ctx = await getUserHouseholdContext(db, env.USER_ID);
     const scopeKey = ctx ? 'h:' + ctx.id : 'u:' + env.USER_ID;
     const state = await readShoppingState(db, scopeKey, shoppingKey, ctx);
@@ -653,9 +675,9 @@ export async function handleHouseholdApi(request, env, url, session = {}, { data
   // PUT /app/api/household/shopping-state
   if (path === '/app/api/household/shopping-state' && request.method === 'PUT') {
     await ensureHouseholdTables(db);
-    const body = await request.json().catch(() => ({}));
-    const shoppingKey = String(body.shoppingKey || '').trim();
-    if (!SHOPPING_KEY_RE.test(shoppingKey) || !Array.isArray(body.updates) || body.updates.length > 100) {
+    const body = await bodyOf(request);
+    const shoppingKey = shoppingWeek(body.shoppingKey);
+    if (!shoppingKey || !Array.isArray(body.updates) || body.updates.length > 100) {
       return json({ message: L('Neplatný požadavek.', 'Invalid request.') }, 400);
     }
     const ctx = await getUserHouseholdContext(db, env.USER_ID);
@@ -666,10 +688,11 @@ export async function handleHouseholdApi(request, env, url, session = {}, { data
     const statements = [
       db.prepare('DELETE FROM household_shopping_state WHERE scope_key = ? AND shopping_key <> ? AND updated_at < ?').bind(scopeKey, REMINDERS_MAP_KEY, oldCutoff)
     ];
+    if (Object.keys(current.items).length + body.updates.length > MAX_SHOPPING_ITEMS) return json({ message: L('Seznam je moc dlouhý.', 'The list is too long.') }, 400);
     for (const u of body.updates) {
       const k = String(u?.key || '').trim();
       if (!ITEM_KEY_RE.test(k)) return json({ message: L('Neplatná položka.', 'Invalid item.') }, 400);
-      const prev = current.items[k] || { checked: false, haveGrams: 0 };
+      const prev = (Object.hasOwn(current.items, k) && current.items[k]) || { checked: false, haveGrams: 0 };
       const checked = u.checked === undefined ? (prev.checked ? 1 : 0) : (u.checked ? 1 : 0);
       let have = prev.haveGrams;
       if (u.haveGrams !== undefined) {
@@ -680,11 +703,11 @@ export async function handleHouseholdApi(request, env, url, session = {}, { data
       if (checked === 0 && have === 0) {
         statements.push(db.prepare('DELETE FROM household_shopping_state WHERE scope_key = ? AND shopping_key = ? AND ingredient_key = ?').bind(scopeKey, shoppingKey, k));
       } else {
-        statements.push(db.prepare(`INSERT INTO household_shopping_state(scope_key, shopping_key, ingredient_key, checked, have_grams, updated_by, updated_at)
-          VALUES(?,?,?,?,?,?,?)
+        statements.push(db.prepare(`INSERT INTO household_shopping_state(scope_key, shopping_key, ingredient_key, checked, have_grams, updated_at)
+          VALUES(?,?,?,?,?,?)
           ON CONFLICT(scope_key, shopping_key, ingredient_key) DO UPDATE SET
-            checked = excluded.checked, have_grams = excluded.have_grams, updated_by = excluded.updated_by, updated_at = excluded.updated_at`)
-          .bind(scopeKey, shoppingKey, k, checked, have, env.USER_ID, now));
+            checked = excluded.checked, have_grams = excluded.have_grams, updated_at = excluded.updated_at`)
+          .bind(scopeKey, shoppingKey, k, checked, have, now));
       }
     }
     await db.batch(statements);
@@ -695,7 +718,7 @@ export async function handleHouseholdApi(request, env, url, session = {}, { data
   // PUT /app/api/household/reminders-owner
   if (path === '/app/api/household/reminders-owner' && request.method === 'PUT') {
     await ensureHouseholdTables(db);
-    const body = await request.json().catch(() => ({}));
+    const body = await bodyOf(request);
     const deviceId = String(body.deviceId || '').trim().slice(0, 80);
     const deviceName = cleanName(body.deviceName || 'iPhone', 'iPhone');
     const release = body.release === true;
@@ -704,7 +727,7 @@ export async function handleHouseholdApi(request, env, url, session = {}, { data
     const ctx = await getUserHouseholdContext(db, env.USER_ID);
     if (ctx) {
       if (release) {
-        await db.prepare('UPDATE households SET reminders_owner_user_id = NULL, reminders_owner_device = NULL, reminders_owner_device_id = NULL WHERE id = ? AND reminders_owner_user_id = ?')
+        await db.prepare('UPDATE households SET reminders_owner_user_id = NULL, reminders_owner_device = NULL, reminders_owner_device_id = NULL, reminders_map_json = NULL WHERE id = ? AND reminders_owner_user_id = ?')
           .bind(ctx.id, env.USER_ID).run();
       } else if (map) {
         await db.prepare('UPDATE households SET reminders_owner_user_id = ?, reminders_owner_device = ?, reminders_owner_device_id = ?, reminders_map_json = ? WHERE id = ?')
@@ -723,13 +746,13 @@ export async function handleHouseholdApi(request, env, url, session = {}, { data
       const statements = [
         db.prepare('DELETE FROM household_shopping_state WHERE scope_key = ? AND shopping_key = ?').bind(scopeKey, REMINDERS_MAP_KEY),
         ...Object.entries(map).map(([k, extId]) =>
-          db.prepare('INSERT INTO household_shopping_state(scope_key, shopping_key, ingredient_key, checked, have_grams, updated_by, updated_at) VALUES(?,?,?,0,0,?,?)')
-            .bind(scopeKey, REMINDERS_MAP_KEY, JSON.stringify([k, extId]), env.USER_ID, now))
+          db.prepare('INSERT INTO household_shopping_state(scope_key, shopping_key, ingredient_key, checked, have_grams, updated_at) VALUES(?,?,?,0,0,?)')
+            .bind(scopeKey, REMINDERS_MAP_KEY, JSON.stringify([k, extId]), now))
       ];
       await db.batch(statements);
     }
     const solo = await readShoppingState(db, scopeKey, '', null);
-    return json({ status: 'ok', remindersOwner: release ? null : { userId: env.USER_ID, deviceName, deviceId }, remindersMap: solo.remindersMap });
+    return json({ status: 'ok', remindersOwner: release ? null : { mine: true, deviceName, deviceId }, remindersMap: solo.remindersMap });
   }
 
   return json({ message: L('Nenalezeno.', 'Not found.') }, 404);
@@ -755,6 +778,9 @@ h1{font-family:"New York","Iowan Old Style",Georgia,serif;font-weight:400;font-s
 </style></head><body><main>${body}</main></body></html>`;
 }
 
+// The link lets its holder in, so no search engine and no other site gets it.
+const PAGE_HEADERS = { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow', 'Referrer-Policy': 'no-referrer' };
+
 export async function publicHouseholdInvitePage(request, db, url, env = {}) {
   const m = /^\/h\/([A-Za-z0-9_-]{10,32})$/.exec(url.pathname);
   if (!m || !db) return null;
@@ -764,16 +790,16 @@ export async function publicHouseholdInvitePage(request, db, url, env = {}) {
   const now = new Date().toISOString();
   let inv = null;
   try {
-    inv = await db.prepare('SELECT token, inviter_name, expires_at, used_by FROM household_invites WHERE token = ?').bind(token).first();
+    inv = await db.prepare('SELECT token, inviter_name, expires_at FROM household_invites WHERE token = ?').bind(token).first();
   } catch (error) {
     if (!missingTable(error)) throw error;
   }
-  if (!inv || inv.used_by || inv.expires_at <= now) {
+  if (!inv || inv.expires_at <= now) {
     return new Response(inviteHtml({
       en,
       title: t('Pozvánka už neplatí', 'Invite no longer valid'),
       body: `<h1>${t('Pozvánka už neplatí', 'This invite is no longer valid')}</h1><p class="sub">${t('Pozvánka vypršela, byla použitá, nebo odkaz neexistuje.', 'The invite expired, was already used, or the link does not exist.')}</p>`
-    }), { status: 404, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } });
+    }), { status: 404, headers: PAGE_HEADERS });
   }
   const storeId = /^\d{6,12}$/.test(String(env.APP_STORE_ID || '')) ? String(env.APP_STORE_ID) : null;
   const store = storeId ? 'https://apps.apple.com/app/id' + storeId : null;
@@ -794,6 +820,6 @@ export async function publicHouseholdInvitePage(request, db, url, env = {}) {
 <p class="note" id="noapp" hidden>${store ? `<a href="${store}">${t('Stáhni si Aurin z App Store', 'Get Aurin on the App Store')}</a>` : t('Aurin je dostupný v App Store.', 'Aurin is available on the App Store.')}</p>`;
   const script = `<script>document.getElementById("open").addEventListener("click",function(){setTimeout(function(){if(!document.hidden){${store ? `location.href=${JSON.stringify(store)}` : 'document.getElementById("noapp").hidden=false'}}},1500)})</script>`;
   return new Response(inviteHtml({ en, title, description, head, body: body + script }), {
-    headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'Content-Security-Policy': scriptPolicy(script) }
+    headers: { ...PAGE_HEADERS, 'Content-Security-Policy': scriptPolicy(script) }
   });
 }
