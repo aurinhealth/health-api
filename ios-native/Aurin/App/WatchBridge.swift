@@ -154,15 +154,15 @@ final class WatchBridge: NSObject {
     /// A glass of water from the watch's Food page: through the app's outbox
     /// when it runs (Today reloads and comes back to the watch), else through the
     /// outbox file (keepAndSend).
-    func addWater(ml: Int, kind: String = "water", at: Date = Date()) async {
+    func addWater(ml: Int, kind: String = "water", at: Date = Date(), requestId: String? = nil) async {
         let kind = DrinkKind.find(kind) == nil ? "water" : kind
         // Never in the future (a watch clock ahead of the iPhone's).
         let at = min(at, Date())
         if let model = AppModel.live {
-            model.addDrinkToday(ml: ml, kind: kind, at: at)
+            model.addDrinkToday(ml: ml, kind: kind, at: at, requestId: requestId)
             return
         }
-        await Self.keepAndSend(AppModel.drinkItem(ml: ml, kind: kind, date: AppModel.localDate(at), at: at), api: APIClient())
+        await Self.keepAndSend(AppModel.drinkItem(ml: ml, kind: kind, date: AppModel.localDate(at), at: at, requestId: requestId), api: APIClient())
     }
 
     /// A write while the app's model does not run: kept in the outbox file
@@ -438,6 +438,7 @@ extension WatchBridge: WCSessionDelegate {
         let water = message[WatchSnapshot.waterKey] as? Int
         let drinkKind = message[WatchSnapshot.drinkKindKey] as? String ?? "water"
         let drinkAt = (message[WatchSnapshot.drinkAtKey] as? Double).map(Date.init(timeIntervalSince1970:)) ?? Date()
+        let drinkId = message[WatchSnapshot.drinkIdKey] as? String
         let alarmChange = (message[WatchSnapshot.AlarmChange.key] as? Data).flatMap(WatchSnapshot.AlarmChange.decode)
         let onWatch = message[WatchSnapshot.alarmOnWatchKey] as? Bool
         let alarmStopped = message[WatchSnapshot.alarmStoppedKey] as? Bool == true
@@ -448,7 +449,14 @@ extension WatchBridge: WCSessionDelegate {
         let rest = (message[WatchGym.restKey] as? Data).flatMap(WatchGym.Rest.decode)
         let draft = (message[WatchGym.draftKey] as? Data).flatMap(WatchGym.Draft.decode)
         let plan = (message[WatchPlan.requestKey] as? Data).flatMap { try? JSONDecoder().decode(WatchPlan.Request.self, from: $0) }
+        // What the watch writes into the day: nowhere when signed out, as the queued way.
+        let writes = [WatchGym.doneKey, WatchGym.ratedKey, WatchGym.changeKey, WatchGym.sheetKey, WatchGym.partDoneKey,
+                      WatchGym.startKey, WatchGym.discardKey, WatchSnapshot.waterKey].contains { message[$0] != nil }
         Task { @MainActor in
+            if writes, Outbox.account == nil, !(AppModel.live?.api ?? APIClient()).hasSession {
+                replyHandler(["ok": false])
+                return
+            }
             if let plan {
                 let steps = await planSteps(plan)
                 replyHandler(steps?.encoded().map { [WatchPlan.replyKey: $0] } ?? [:])
@@ -497,7 +505,7 @@ extension WatchBridge: WCSessionDelegate {
                 return
             }
             if let water {
-                await addWater(ml: water, kind: drinkKind, at: drinkAt)
+                await addWater(ml: water, kind: drinkKind, at: drinkAt, requestId: drinkId)
                 replyHandler(["ok": true])
                 return
             }
@@ -610,6 +618,7 @@ extension WatchBridge: WCSessionDelegate {
         let water = userInfo[WatchSnapshot.waterKey] as? Int
         let drinkKind = userInfo[WatchSnapshot.drinkKindKey] as? String ?? "water"
         let drinkAt = (userInfo[WatchSnapshot.drinkAtKey] as? Double).map(Date.init(timeIntervalSince1970:)) ?? Date()
+        let drinkId = userInfo[WatchSnapshot.drinkIdKey] as? String
         let onWatch = userInfo[WatchSnapshot.alarmOnWatchKey] as? Bool
         let alarmStopped = userInfo[WatchSnapshot.alarmStoppedKey] as? Bool == true
         let alarmSnoozed = userInfo[WatchSnapshot.alarmSnoozedKey] as? Date
@@ -627,7 +636,7 @@ extension WatchBridge: WCSessionDelegate {
             if let done { await applyGym(done) }
             if gymEnded { LiveWorkout.shared.watchEnded() }
             if let rated { await applyGym(rated) }
-            if let water { await addWater(ml: water, kind: drinkKind, at: drinkAt) }
+            if let water { await addWater(ml: water, kind: drinkKind, at: drinkAt, requestId: drinkId) }
             if let onWatch { await alarmOnWatch(onWatch) }
             if alarmStopped || alarmSnoozed != nil { await watchAlarm(stopped: alarmStopped, snoozedUntil: alarmSnoozed) }
         }

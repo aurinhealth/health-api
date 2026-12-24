@@ -666,7 +666,8 @@ final class LiveWorkout: NSObject {
               let last = lastWork ?? start else { return }
         if Date().timeIntervalSince(last) >= IdleWorkout.endAfter {
             idleEnd = last
-            openFromWatch = AppModel.localDate(last)
+            // The day it began: past midnight the last set is on another one.
+            openFromWatch = AppModel.localDate(start ?? last)
         }
     }
 

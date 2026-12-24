@@ -302,7 +302,7 @@ extension WatchBridge {
         LiveWorkout.shared.watchDiscarded()
         NotificationCenter.default.post(name: .watchGymDiscarded, object: date)
         guard let model = AppModel.live, !model.demo else { return }
-        try? await model.discardGym(date: date)
+        try? await model.discardGym(date: date, tellWatch: false)
         async let training: Void = model.refreshTraining()
         await model.refresh()
         await training
@@ -337,7 +337,8 @@ extension WatchBridge {
         let alternatives = (try? await api.gymAlternatives(date: request.date, exercise: exercise, inPlan: inPlan)) ?? []
         return alternatives.prefix(20).map {
             WatchGym.Option(name: $0.name, shown: ExerciseCatalog.shownName($0.name), kg: $0.kg,
-                            sets: $0.sets?.number.map { Int($0) }, reps: $0.reps.flatMap(Self.text))
+                            sets: $0.sets?.number.map { Int($0) }, reps: $0.reps.flatMap(Self.text),
+                            note: $0.note, isolation: $0.isolation, warmup: $0.warmup, swap: true)
         }
     }
 
@@ -363,6 +364,27 @@ extension WatchBridge {
             session.sendMessage([WatchGym.replyKey: data], replyHandler: nil, errorHandler: nil)
         }
         sendContext()
+    }
+
+    /// The day's gym was built again on the server (Build workout, the coach, the week
+    /// plan): the copy here is the old one, and a set from the watch would be saved over
+    /// the new. Today's is loaded and goes to the watch.
+    func gymRebuilt(date: String) async {
+        guard let model = AppModel.live, !model.demo else { return }
+        let account = model.scope
+        GymDayCache.remove(date: date)
+        gymDays[date] = nil
+        guard date == AppModel.localDate(Date()), let day = try? await model.gymDay(date: date), model.stillSignedIn(account) else { return }
+        gymSaved(day, date: date)
+    }
+
+    /// The workout was discarded on the iPhone: the copy here goes, and the watch drops
+    /// its own. Only while in reach: later it could take a workout started since.
+    func gymDiscarded(date: String, tellWatch: Bool) {
+        gymDays[date] = nil
+        guard tellWatch, let session = WCSession.isSupported() ? WCSession.default : nil, session.activationState == .activated,
+              session.isPaired, session.isWatchAppInstalled, session.isReachable else { return }
+        session.sendMessage([WatchGym.discardKey: date], replyHandler: nil, errorHandler: nil)
     }
 
     /// The weight and reps typed for the set at hand, to the watch's gym (only while in reach).
