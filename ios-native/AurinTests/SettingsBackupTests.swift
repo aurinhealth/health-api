@@ -46,6 +46,61 @@ final class SettingsBackupTests: XCTestCase {
         XCTAssertNil(to.string(forKey: "push.sentToken"))
     }
 
+    /// The machines set by hand in the gym come back on a new iPhone, and the
+    /// next account on this phone does not get them (iCloud review 2026-12-23).
+    func testTheGymsMachinesAreKept() throws {
+        let from = try XCTUnwrap(UserDefaults(suiteName: "SettingsBackupTests.gymFrom"))
+        let to = try XCTUnwrap(UserDefaults(suiteName: "SettingsBackupTests.gymTo"))
+        for (suite, defaults) in [("SettingsBackupTests.gymFrom", from), ("SettingsBackupTests.gymTo", to)] {
+            defaults.removePersistentDomain(forName: suite)
+            addTeardownBlock { defaults.removePersistentDomain(forName: suite) }
+        }
+        from.set(["gym1|Seated Cable Row|lb": [15.0, 2.5, 10, 2]], forKey: "weightStacks")
+        from.set(["gym1|Seated Cable Row": true], forKey: "machineUses")
+        from.set(["Leg Press": "machine"], forKey: "plateBars")
+        from.set(["T-Bar Row": 1], forKey: "platePegs")
+        from.set(["Seated Cable Row"], forKey: LiftUnits.key)
+        from.set(["Single-Arm Cable Row"], forKey: "sidesBoth")
+        let data = try PropertyListSerialization.data(fromPropertyList: SettingsBackup.current(from), format: .binary, options: 0)
+        let back = try XCTUnwrap(PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any])
+        SettingsBackup.apply(back, to: to)
+        XCTAssertEqual(to.dictionary(forKey: "weightStacks") as? [String: [Double]], ["gym1|Seated Cable Row|lb": [15, 2.5, 10, 2]])
+        XCTAssertEqual(to.dictionary(forKey: "machineUses") as? [String: Bool], ["gym1|Seated Cable Row": true])
+        XCTAssertEqual(to.dictionary(forKey: "plateBars") as? [String: String], ["Leg Press": "machine"])
+        XCTAssertEqual(to.dictionary(forKey: "platePegs") as? [String: Int], ["T-Bar Row": 1])
+        XCTAssertEqual(to.stringArray(forKey: LiftUnits.key), ["Seated Cable Row"])
+        XCTAssertEqual(to.stringArray(forKey: "sidesBoth"), ["Single-Arm Cable Row"])
+        SettingsBackup.forget(to)
+        XCTAssertNil(to.object(forKey: "weightStacks"))
+        XCTAssertNil(to.object(forKey: LiftUnits.key))
+    }
+
+    /// Signing out without signal: what the server does not have waits for the
+    /// same account, once, and another account never gets it.
+    func testUnsentSettingsWaitForTheirAccount() throws {
+        let suite = "SettingsBackupTests.unsent"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defaults.removePersistentDomain(forName: suite)
+        addTeardownBlock { defaults.removePersistentDomain(forName: suite) }
+        defaults.set(["gym1|Leg Press": true], forKey: "machineUses")
+        // Not yet known what the account keeps: nothing is put aside.
+        SettingsBackup.keepUnsent(account: 7, in: defaults)
+        XCTAssertNil(SettingsBackup.takeUnsent(account: 7, from: defaults))
+        defaults.set(7, forKey: "settingsBackup.checkedFor")
+        SettingsBackup.keepUnsent(account: 7, in: defaults)
+        SettingsBackup.forget(defaults)
+        XCTAssertNil(SettingsBackup.takeUnsent(account: 8, from: defaults))
+        let kept = try XCTUnwrap(SettingsBackup.takeUnsent(account: 7, from: defaults))
+        XCTAssertEqual(kept["machineUses"] as? [String: Bool], ["gym1|Leg Press": true])
+        XCTAssertNil(SettingsBackup.takeUnsent(account: 7, from: defaults))
+        // Already on the server: nothing waits.
+        defaults.set(["gym1|Leg Press": true], forKey: "machineUses")
+        let sent = try PropertyListSerialization.data(fromPropertyList: SettingsBackup.current(defaults), format: .binary, options: 0)
+        defaults.set(sent, forKey: "settingsBackup.sent")
+        SettingsBackup.keepUnsent(account: 7, in: defaults)
+        XCTAssertNil(SettingsBackup.takeUnsent(account: 7, from: defaults))
+    }
+
     /// Signing out: the next account on this phone starts without them (app review 2026-12-18, N6).
     func testSigningOutForgetsTheSettings() throws {
         let suite = "SettingsBackupTests.forget"
