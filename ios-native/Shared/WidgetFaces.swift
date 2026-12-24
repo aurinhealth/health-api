@@ -882,7 +882,8 @@ struct WeekFace: View {
         let sports = ["ride": "Jízda", "run": "Běh", "swim": "Plavání", "strength": "Posilovna", "gym": "Posilovna"]
         var words: [String] = [Self.weekday(day.date, long: true)]
         if let sport = day.sport, let name = sports[sport] { words.append(L10n.tr(name)) }
-        words.append(label(day))
+        let missed = day.sport != nil && day.minutes == 0 && day.planned == 0
+        words.append(missed ? L10n.tr("vynecháno") : label(day))
         if day.sport != nil, day.minutes == 0, day.planned > 0 { words.append(L10n.tr("naplánováno")) }
         return words.joined(separator: ", ")
     }

@@ -485,7 +485,9 @@ struct AddFoodSheet: View {
         var parts = [L10n.tr("1 porce")]
         if let s = r.servings {
             let number = Fmt.decimal(s, digits: s.rounded() == s ? 0 : 1)
-            parts.append(L10n.plural("z %@ porcí", number, L10n.language == "cs" && s.rounded() != s ? 1 : Int(s)))
+            // A part of a serving: "z 1,5 porce", "of 1.5 servings"; French keeps the singular below 2.
+            let part = L10n.language == "cs" ? 1 : L10n.language == "fr" ? Int(s) : 2
+            parts.append(L10n.plural("z %@ porcí", number, s.rounded() == s ? Int(s) : part))
         }
         let count = r.ingredients?.count ?? 0
         if count > 0 { parts.append(L10n.plural("%lld surovin", count)) }
