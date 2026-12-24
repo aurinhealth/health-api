@@ -993,6 +993,7 @@ struct GymBuilderView: View {
         guard let p = proposal, let id = p.draftId else { return }
         await run("confirm") {
             try await model.api.confirmGym(draftId: id, rows: p.rows)
+            Task { await WatchBridge.shared.gymRebuilt(date: date) }
             saved = true
             withMotion(.snappy) { savedNote = true }
             if template == nil { GymLength.remember(minutes); GymKeptProposal.clear() }

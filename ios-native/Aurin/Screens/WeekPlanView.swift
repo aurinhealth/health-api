@@ -734,7 +734,7 @@ struct WeekPlanView: View {
                     : !WeekOpenDays.shown([day], on: date, today: today, chosen: chosen, sessions: planned.map(\.sport)).isEmpty else {
                     throw APIError.message(L10n.tr("Týden se mezitím změnil. Vygeneruj ho znovu v Nastavení plánu."))
                 }
-                try await WeekPlanGenerator.add(model, sport: day.sport, date: date, available: minutes, environment: environment ?? "outdoor")
+                try await WeekPlanGenerator.add(model, sport: day.sport, date: date, available: minutes, environment: environment)
             }
             let before = Set(planned.map(\.id))
             if moving {
@@ -1076,6 +1076,9 @@ struct WeekPlanEditor: View {
         let current = activity.minutes ?? 60
         return Double(WeekPlanSport.minMinutes(sport))...max(Double(WeekPlanSport.maxMinutes(sport)), current)
     }
+    /// The workout's length on the slider; one shorter than the slider starts at its beginning
+    /// and opening it changes nothing.
+    private var current: Double { min(max(activity.minutes ?? 60, range.lowerBound), range.upperBound) }
     /// The length changes for a ride, run or swim with its event, and for a gym plan.
     private var resizable: Bool { activity.eventId != nil || sport == "gym" }
 
@@ -1137,7 +1140,9 @@ struct WeekPlanEditor: View {
             .buttonStyle(.plain)
             .disabled(busy)
         }
-        .onAppear { length = min(max(activity.minutes ?? 60, range.lowerBound), range.upperBound) }
+        .onAppear { length = current }
+        // Refused, or the nearest length there is: the slider shows what the plan has.
+        .onChange(of: busy) { if !busy { length = current } }
         .onChange(of: length) {
             guard !dragging else { return }
             pending?.cancel()
@@ -1150,7 +1155,7 @@ struct WeekPlanEditor: View {
 
     private func commitLength() {
         pending?.cancel()
-        if Int(length) != Int((activity.minutes ?? 0).rounded()) { resize(Int(length)) }
+        if Int(length) != Int(current.rounded()) { resize(Int(length)) }
     }
 }
 

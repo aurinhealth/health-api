@@ -26,6 +26,13 @@ final class DeleteSetStepTests: XCTestCase {
         XCTAssertEqual(TrainingModeView.indexAfterDelete(list, index: 1), 2)
     }
 
+    /// An earlier exercise deleted whole: the one under way stays on the screen.
+    func testTheExercisesAfterADeletedOneMoveUp() {
+        XCTAssertEqual(TrainingModeView.moved(2, gone: 0), 1)
+        XCTAssertEqual(TrainingModeView.moved(1, gone: 1), 1)
+        XCTAssertEqual(TrainingModeView.moved(1, gone: 2), 1)
+    }
+
     /// The drop sets of the lateral raise swiped away: the triceps extension
     /// comes on and its fields are filled again, not left at the raise's 10 kg
     /// (Petr 2026-11-29).

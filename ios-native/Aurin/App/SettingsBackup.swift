@@ -4,7 +4,7 @@ import Foundation
 /// user chose in the app (look, units, language, rest timer, reminders, the
 /// "+" menu…) goes to the server when they leave the app, and a fresh install
 /// takes it back after signing in, so deleting the app or a new iPhone keeps
-/// it. What belongs to this phone (Apple Health and calendar access, the heart
+/// it. What belongs to this phone (Apple Health with its switches, calendar access, the heart
 /// rate strap, the alarms, caches) stays out.
 @MainActor
 enum SettingsBackup {
@@ -17,8 +17,7 @@ enum SettingsBackup {
         "writeIntervals", "writeWahoo", "weekPlan.mode", "calendarMode", "favoriteActivityTypes",
         "plusMenu.layout", PlusItem.storageKey, QuickAction.storageKey,
         "foodListOrder", DrinkPrefs.favoritesKey, DrinkFigureKind.storageKey, DrinkFigureKind.animateKey,
-        JournalSwitch.key, DeviceLocation.followKey, StoredIcons.key,
-        "appleHealth.export"
+        JournalSwitch.key, DeviceLocation.followKey, StoredIcons.key
     ]
     /// Every reminder (Reminders.swift, PushRegistration's morning and coach
     /// ones) and every kind of shared picture's options.
@@ -49,7 +48,6 @@ enum SettingsBackup {
         if let text = saved.data, let data = Data(base64Encoded: text),
            let values = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any] {
             apply(values)
-            AppleHealthExport.shared.reloadPrefs()
         }
         UserDefaults.standard.set(account, forKey: checkedKey)
     }
