@@ -151,6 +151,16 @@ final class WeekPlanTests: XCTestCase {
         XCTAssertEqual(add[1]["after"], .number(0))
     }
 
+    /// A gym day's new length replaces the day's plan and keeps its time.
+    func testResizedGymTakesTheDaysPlace() throws {
+        let json = #"{"id":"g","sport":"strength","status":"planned","title":"Full Body","date":"2026-10-08","time":"17:30","minutes":70,"eventId":"planned:9"}"#
+        let gym = try JSONDecoder().decode(CalendarActivity.self, from: Data(json.utf8))
+        let add = WeekPlanGenerator.resized(gym, draftId: 5, rows: [[.string("WORK")]])
+        XCTAssertEqual(add, ["sport": .string("gym"), "date": .string("2026-10-08"), "draftId": .number(5),
+                             "rows": .array([.array([.string("WORK")])]), "startTime": .string("17:30")])
+        XCTAssertEqual(WeekPlanGenerator.removals([gym]), [["date": .string("2026-10-08"), "eventId": .string("planned:9"), "gym": .bool(true)]])
+    }
+
     func testDayChoices() {
         var choice = WeekPlanChoice(days: Array(repeating: [], count: 7), rest: [6])
         choice.toggle("ride", day: 0)
