@@ -18,11 +18,20 @@ enum SundayWeek {
         return AppModel.localDate(monday)
     }
 
+    /// Planned sessions done: planned minus missed, as the server's headline, and never
+    /// more than was done at all (Sunday's session still ahead is not missed yet).
+    /// The done count alone has the unplanned ones too: "5 of 3".
+    static func done(_ summary: WeekSummary) -> Int {
+        let w = summary.workouts
+        guard w.planned > 0 else { return w.done }
+        return max(0, min(w.done, w.planned - (summary.stoodOut?.missed?.count ?? 0)))
+    }
+
     /// "4 of 5 sessions done this week." or, without a plan, "3 workouts this week."
     /// (never "3 of 0"); nil for a week with nothing in it.
     static func text(_ summary: WeekSummary) -> String? {
         let w = summary.workouts
-        if w.planned > 0 { return L10n.f("%@ z %@ tréninků tohoto týdne hotovo.", String(w.done), String(w.planned)) }
+        if w.planned > 0 { return L10n.f("%@ z %@ tréninků tohoto týdne hotovo.", String(done(summary)), String(w.planned)) }
         if w.done == 1 { return L10n.tr("1 trénink tento týden.") }
         return w.done > 1 ? L10n.f("%@ tréninků tento týden.", String(w.done)) : nil
     }
