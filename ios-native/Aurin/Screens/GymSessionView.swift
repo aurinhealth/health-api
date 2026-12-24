@@ -144,7 +144,7 @@ struct GymSessionView: View {
 
     var body: some View {
         DetailScreen(glow: planned || showsDone ? Palette.Glow.gym : Palette.Glow.training,
-                     title: overview ? (proposal ? L10n.pick("Návrh trenéra", "Coach proposal") : L10n.pick("Před startem", "Before the start"))
+                     title: overview ? (proposal ? L10n.pick("Návrh kouče", "Coach proposal") : L10n.pick("Před startem", "Before the start"))
                          : planned || showsDone ? L10n.tr("Posilovna").uppercased(with: Fmt.locale) : day?.planName ?? "Posilovna",
                      pinTitle: planned || showsDone, training: overview) {
             content
@@ -855,7 +855,7 @@ struct GymSessionView: View {
         .padding(.horizontal, 16)
         .transition(.opacity)
         .task(id: undo.id) {
-            try? await Task.sleep(for: .seconds(TrainingModeView.undoRemoveSeconds))
+            try? await Task.sleep(for: .seconds(UIAccessibility.isVoiceOverRunning ? 20 : TrainingModeView.undoRemoveSeconds))
             if swapUndo?.id == undo.id { withMotion(.snappy) { swapUndo = nil } }
         }
     }

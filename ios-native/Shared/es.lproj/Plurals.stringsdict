@@ -5,7 +5,7 @@
 	<key>%@ %% za %lld týdnů</key>
 	<dict>
 		<key>NSStringLocalizedFormatKey</key>
-		<string>%@%% en %#@n@</string>
+		<string>%@ %% en %#@n@</string>
 		<key>n</key>
 		<dict>
 			<key>NSStringFormatSpecTypeKey</key>
@@ -712,9 +712,9 @@
 			<key>NSStringFormatValueTypeKey</key>
 			<string>lld</string>
 			<key>one</key>
-			<string>%lld mensaje al entrenador restante esta semana.</string>
+			<string>Queda %lld mensaje al entrenador esta semana.</string>
 			<key>other</key>
-			<string>%lld mensajes al entrenador restantes esta semana.</string>
+			<string>Quedan %lld mensajes al entrenador esta semana.</string>
 		</dict>
 	</dict>
 	<key>Z knihovny, %lld tréninků</key>
@@ -888,9 +888,9 @@
 			<key>NSStringFormatValueTypeKey</key>
 			<string>lld</string>
 			<key>one</key>
-			<string>prueba</string>
+			<string>test</string>
 			<key>other</key>
-			<string>pruebas</string>
+			<string>tests</string>
 		</dict>
 	</dict>
 	<key>testů FTP</key>
@@ -904,9 +904,9 @@
 			<key>NSStringFormatValueTypeKey</key>
 			<string>lld</string>
 			<key>one</key>
-			<string>prueba FTP</string>
+			<string>test de FTP</string>
 			<key>other</key>
-			<string>pruebas FTP</string>
+			<string>tests de FTP</string>
 		</dict>
 	</dict>
 	<key>testů síly</key>
@@ -920,9 +920,9 @@
 			<key>NSStringFormatValueTypeKey</key>
 			<string>lld</string>
 			<key>one</key>
-			<string>prueba de fuerza</string>
+			<string>test de fuerza</string>
 			<key>other</key>
-			<string>pruebas de fuerza</string>
+			<string>tests de fuerza</string>
 		</dict>
 	</dict>
 	<key>tréninků</key>
@@ -1519,6 +1519,38 @@
 			<string>%lld día completo</string>
 			<key>other</key>
 			<string>%lld días completos</string>
+		</dict>
+	</dict>
+	<key>%lld z %lld dnů v cíli</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%lld de %#@n@</string>
+		<key>n</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld día en el objetivo</string>
+			<key>other</key>
+			<string>%lld días en el objetivo</string>
+		</dict>
+	</dict>
+	<key>%lld z %lld minulých dnů v cíli</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%lld de %#@n@</string>
+		<key>n</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld día pasado en el objetivo</string>
+			<key>other</key>
+			<string>%lld días pasados en el objetivo</string>
 		</dict>
 	</dict>
 </dict>

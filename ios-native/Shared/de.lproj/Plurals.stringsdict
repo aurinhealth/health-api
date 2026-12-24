@@ -5,7 +5,7 @@
 	<key>%@ %% za %lld týdnů</key>
 	<dict>
 		<key>NSStringLocalizedFormatKey</key>
-		<string>%@%% in %#@n@</string>
+		<string>%@ %% in %#@n@</string>
 		<key>n</key>
 		<dict>
 			<key>NSStringFormatSpecTypeKey</key>
@@ -984,9 +984,9 @@
 			<key>NSStringFormatValueTypeKey</key>
 			<string>lld</string>
 			<key>one</key>
-			<string>Krafttraining-Einheit</string>
+			<string>Krafttrainingseinheit</string>
 			<key>other</key>
-			<string>Krafttraining-Einheiten</string>
+			<string>Krafttrainingseinheiten</string>
 		</dict>
 	</dict>
 	<key>týdnů</key>
@@ -1519,6 +1519,38 @@
 			<string>%lld ganzer Tag</string>
 			<key>other</key>
 			<string>%lld ganze Tage</string>
+		</dict>
+	</dict>
+	<key>%lld z %lld dnů v cíli</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%lld von %#@n@</string>
+		<key>n</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld Tag im Ziel</string>
+			<key>other</key>
+			<string>%lld Tagen im Ziel</string>
+		</dict>
+	</dict>
+	<key>%lld z %lld minulých dnů v cíli</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%lld von %#@n@</string>
+		<key>n</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld vergangenen Tag im Ziel</string>
+			<key>other</key>
+			<string>%lld vergangenen Tagen im Ziel</string>
 		</dict>
 	</dict>
 </dict>

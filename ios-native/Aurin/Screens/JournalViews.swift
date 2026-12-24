@@ -682,10 +682,10 @@ struct JournalFollowUps: View {
     private func stepper(_ f: JournalFollow) -> some View {
         let value = values[f.key] ?? f.initial ?? 0
         return HStack(spacing: 12) {
-            stepButton("minus", label: "Méně") { change(f, by: -(f.step ?? 1)) }
+            stepButton("minus", label: "Méně", of: f, value) { change(f, by: -(f.step ?? 1)) }
             Text(verbatim: JournalText.amount(value)).font(Typo.number(24)).foregroundStyle(Palette.ink)
                 .frame(minWidth: 34)
-            stepButton("plus", label: "Více") { change(f, by: f.step ?? 1) }
+            stepButton("plus", label: "Více", of: f, value) { change(f, by: f.step ?? 1) }
         }
     }
 
@@ -711,14 +711,15 @@ struct JournalFollowUps: View {
         }
     }
 
-    private func stepButton(_ symbol: String, label: String, action: @escaping () -> Void) -> some View {
+    private func stepButton(_ symbol: String, label: String, of f: JournalFollow, _ value: Double, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: symbol).scaledFont(13, weight: .semibold, cap: .denseCap).foregroundStyle(Palette.ink)
                 .frame(width: 30, height: 30).background(Palette.track, in: Circle())
                 .tapTarget(width: 30, height: 30)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(L10n.tr(label))
+        .accessibilityLabel(f.label + ", " + L10n.tr(label))
+        .accessibilityValue(JournalText.amount(value) + (f.unit.map { " " + $0 } ?? ""))
     }
 
     private func change(_ f: JournalFollow, by step: Double) {
@@ -855,6 +856,7 @@ struct JournalValueSheet: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(L10n.tr(label))
+        .accessibilityValue(JournalText.amount(amount) + " " + item.unitText(for: amount))
     }
 
     /// 1 ✓ with the value, 0 ✕, nil clears.

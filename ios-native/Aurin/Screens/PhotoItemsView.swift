@@ -224,6 +224,7 @@ struct PhotoItemsView: View {
                 if typeSize >= .xxLarge { Spacer(minLength: 0) }
                 Text(Fmt.int(product.kcal(for: amount))).font(.subheadline.weight(.semibold)).monospacedDigit()
                     .foregroundStyle(Palette.ink).frame(minWidth: 36, alignment: .trailing)
+                    .accessibilityLabel(Fmt.int(product.kcal(for: amount)) + " kcal")
             }
         }
         .padding(.vertical, 6)
@@ -233,7 +234,7 @@ struct PhotoItemsView: View {
         let portion = item.wrappedValue.product.perPortion, step = portion ? 0.5 : 10
         let amount = item.wrappedValue.amount
         return HStack(spacing: 6) {
-            stepButton("minus", L10n.tr("Méně")) { set(item, max(step, amount - step)) }
+            stepButton("minus", L10n.tr("Méně"), item.wrappedValue) { set(item, max(step, amount - step)) }
             Button { editing = item.wrappedValue } label: {
                 Text(verbatim: PhotoItem.amountText(amount, item.wrappedValue.product))
                     .font(.footnote).foregroundStyle(Palette.ink).monospacedDigit().lineLimit(1).frame(minWidth: 48, minHeight: 44)
@@ -241,7 +242,7 @@ struct PhotoItemsView: View {
             }
             .buttonStyle(.plain)
             .accessibilityHint("Upravit množství")
-            stepButton("plus", L10n.tr("Více")) { set(item, min(portion ? 10 : 2000, amount + step)) }
+            stepButton("plus", L10n.tr("Více"), item.wrappedValue) { set(item, min(portion ? 10 : 2000, amount + step)) }
         }
     }
 
@@ -250,14 +251,15 @@ struct PhotoItemsView: View {
         item.wrappedValue.was = nil
     }
 
-    private func stepButton(_ symbol: String, _ label: String, action: @escaping () -> Void) -> some View {
+    private func stepButton(_ symbol: String, _ label: String, _ item: PhotoItem, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: symbol).scaledFont(11, weight: .bold, cap: .denseCap).foregroundStyle(Palette.ink)
                 .frame(width: 26, height: 26).background(Palette.track, in: Circle())
                 .tapTarget(width: 26, height: 26)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(label)
+        .accessibilityLabel(label + ", " + item.product.name)
+        .accessibilityValue(PhotoItem.amountText(item.amount, item.product))
     }
 
     private func remove(_ id: UUID) {

@@ -93,9 +93,9 @@
 			<key>NSStringFormatValueTypeKey</key>
 			<string>lld</string>
 			<key>one</key>
-			<string>%lld sortie</string>
+			<string>%lld course à pied</string>
 			<key>other</key>
-			<string>%lld sorties</string>
+			<string>%lld courses à pied</string>
 		</dict>
 	</dict>
 	<key>%lld cviků</key>
@@ -453,7 +453,7 @@
 	<key>%lld týdnů od %@</key>
 	<dict>
 		<key>NSStringLocalizedFormatKey</key>
-		<string>%#@n@ depuis %@</string>
+		<string>%#@n@ à partir du %@</string>
 		<key>n</key>
 		<dict>
 			<key>NSStringFormatSpecTypeKey</key>
@@ -808,9 +808,9 @@
 			<key>NSStringFormatValueTypeKey</key>
 			<string>lld</string>
 			<key>one</key>
-			<string>jour depuis les saignements</string>
+			<string>jour depuis le saignement</string>
 			<key>other</key>
-			<string>jours depuis les saignements</string>
+			<string>jours depuis le saignement</string>
 		</dict>
 	</dict>
 	<key>dní v řadě</key>
@@ -1519,6 +1519,38 @@
 			<string>%lld jour complet</string>
 			<key>other</key>
 			<string>%lld jours complets</string>
+		</dict>
+	</dict>
+	<key>%lld z %lld dnů v cíli</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%lld sur %#@n@</string>
+		<key>n</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld jour à l’objectif</string>
+			<key>other</key>
+			<string>%lld jours à l’objectif</string>
+		</dict>
+	</dict>
+	<key>%lld z %lld minulých dnů v cíli</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%lld sur %#@n@</string>
+		<key>n</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld jour passé à l’objectif</string>
+			<key>other</key>
+			<string>%lld jours passés à l’objectif</string>
 		</dict>
 	</dict>
 </dict>

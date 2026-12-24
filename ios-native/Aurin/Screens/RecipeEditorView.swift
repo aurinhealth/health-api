@@ -116,13 +116,14 @@ struct RecipeEditorView: View {
                             HStack(spacing: 10) {
                                 TextField("100", text: $item.amount).keyboardType(.decimalPad).multilineTextAlignment(large ? .leading : .trailing)
                                     .font(Typo.number(20)).frame(width: 70)
+                                    .accessibilityLabel(L10n.f("%@: %@", item.product.name, L10n.tr("Množství")))
                                 Text(verbatim: L10n.tr(item.product.perPortion ? "ks" : item.product.unit)).font(Typo.caption).foregroundStyle(Palette.muted)
                                 if large { Spacer(minLength: 0) }
                                 Button { items.removeAll { $0.id == item.id } } label: {
-                                    Image(systemName: "xmark.circle.fill").foregroundStyle(Palette.faint)
+                                    Image(systemName: "xmark.circle.fill").foregroundStyle(Palette.faint).tapTarget(width: 20, height: 20)
                                 }
                                 .buttonStyle(.plain)
-                                .accessibilityLabel("Odebrat surovinu")
+                                .accessibilityLabel(L10n.f("Odebrat %@", item.product.name))
                             }
                         }
                         .padding(.vertical, 10)

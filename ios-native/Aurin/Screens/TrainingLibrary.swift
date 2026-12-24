@@ -979,7 +979,7 @@ struct LibraryBrickSheet: View {
                     }
                     if let error { Text(error).font(Typo.small).foregroundStyle(Palette.rust) }
                 }
-                Text("Spojený brick pošlete z dne v týdnu do Apple Watch jako jeden multisport trénink.")
+                Text("Spojený brick pošleš z dne v týdnu do Apple Watch jako jeden multisport trénink.")
                     .font(Typo.caption).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
             }
             .padding(24)

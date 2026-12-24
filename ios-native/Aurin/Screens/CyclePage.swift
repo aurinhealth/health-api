@@ -149,7 +149,7 @@ struct CycleContent: View {
         if ahead.inDays == 0 {
             return String(format: L10n.pick("Další balení začne %@", "Next pack starts %@"), ShareText.short(ISODay.shift(ahead.to, 1)))
         }
-        return ahead.inDays == 1 ? L10n.pick("Zítra", "Tomorrow") : String(format: L10n.pick("Zbývá dní: %@", "In %@ days"), String(ahead.inDays))
+        return ahead.inDays == 1 ? L10n.pick("Zítra", "Tomorrow") : String(format: L10n.pick("Za %@ " + (ahead.inDays < 5 ? "dny" : "dní"), "In %@ days"), String(ahead.inDays))
     }
 
     private func weeks(_ ahead: CycleDays.Ahead) -> some View {
@@ -339,7 +339,7 @@ struct CycleStrip: View {
         }
         .buttonStyle(.plain)
         .zIndex(now ? 1 : 0)
-        .accessibilityLabel(Fmt.weekdayDayMonth(date) + ", " + CycleDays.spoken(mark, hormonal: days.state.hormonal))
+        .accessibilityLabel(([Fmt.weekdayDayMonth(date), CycleDays.spoken(mark, hormonal: days.state.hormonal)] + days.symptoms(date).map(CycleText.symptom)).joined(separator: ", "))
         .accessibilityAddTraits(now ? .isSelected : [])
     }
 

@@ -41,7 +41,7 @@ enum WidgetStyle {
         if Units.imperial { return int(Units.volume(ml ?? 0)) + "\u{00A0}" + Units.volumeUnit }
         let litres = (ml ?? 0) / 1000
         let digits = (litres * 10).rounded() == litres * 10 ? (litres.rounded() == litres ? 0 : 1) : 2
-        return litres.formatted(.number.precision(.fractionLength(digits)).locale(L10n.locale)) + "\u{00A0}" + (L10n.isEnglish ? "L" : "l")
+        return litres.formatted(.number.precision(.fractionLength(digits)).locale(L10n.locale)) + "\u{00A0}" + (L10n.language == "en" ? "L" : "l")
     }
 
     /// The sport's figure, as Training's discs draw it (SportDisc): gym is the lifting figure.
@@ -873,6 +873,19 @@ struct WeekFace: View {
                 .lineLimit(1).minimumScaleFactor(0.7)
         }
         .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(verbatim: spoken(day)))
+    }
+
+    /// The disc's sport in words too: "Mon, Ride, 55 min, planned".
+    private func spoken(_ day: WidgetWeek.Day) -> String {
+        let sports = ["ride": "Jízda", "run": "Běh", "swim": "Plavání", "strength": "Posilovna", "gym": "Posilovna"]
+        var words: [String] = [Self.weekday(day.date, long: true)]
+        if let sport = day.sport, let name = sports[sport] { words.append(L10n.tr(name)) }
+        let missed = day.sport != nil && day.minutes == 0 && day.planned == 0
+        words.append(missed ? L10n.tr("vynecháno") : label(day))
+        if day.sport != nil, day.minutes == 0, day.planned > 0 { words.append(L10n.tr("naplánováno")) }
+        return words.joined(separator: ", ")
     }
 
     /// "rest", "55 min", today with more still planned "42 + 45 min", a missed day "–".
@@ -1103,6 +1116,7 @@ struct NightValuesFace: View {
 
     var body: some View {
         let values = h == nil || (today != nil && h?.date != today) ? [] : h?.values ?? []
+        let title: String? = values.isEmpty ? emptyText : h?.nightTitle
         VStack(alignment: .leading, spacing: 8) {
             WidgetLabel(text: L10n.tr("Noční hodnoty"), alignment: .leading)
             Text(verbatim: values.isEmpty ? emptyText : (h?.nightTitle ?? L10n.tr("Minulá noc")))
@@ -1122,7 +1136,7 @@ struct NightValuesFace: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(verbatim: ([L10n.tr("Noční hodnoty"), h?.nightTitle].compactMap { $0 }
+        .accessibilityLabel(Text(verbatim: ([L10n.tr("Noční hodnoty"), title].compactMap { $0 }
             + values.map { L10n.tr($0.label) + " " + $0.text + " " + $0.unit }).joined(separator: ", ")))
     }
 

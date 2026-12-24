@@ -457,7 +457,7 @@
 "Povolit AI" = "Allow AI";
 "Poznat z fotky nebo webu" = "Detect from photos or website";
 "Poznámka" = "Note";
-"Poznámka pro trenéra (nohy těžké, spal jsem málo…)" = "Note for the coach (heavy legs, short on sleep…)";
+"Poznámka pro kouče (nohy těžké, spal jsem málo…)" = "Note for the coach (heavy legs, short on sleep…)";
 "Počet" = "Count";
 "Pracovní dny" = "Weekdays";
 "Prahové hodnoty" = "Thresholds";
@@ -724,7 +724,6 @@
 "Série %@" = "Set %@";
 "Smazat sérii" = "Delete set";
 "Drop série" = "Drop set";
-"Zahřívací série" = "Warm-up set";
 "Levá strana série" = "Set, left side";
 "Pravá strana série" = "Set, right side";
 "pravá strana" = "right side";
@@ -982,7 +981,7 @@
 "aktivita" = "activity";
 "aktivity" = "activities";
 "automaticky" = "automatic";
-"barva = tvoje připravenost ten den" = "colour = your readiness that day";
+"barva = tvoje připravenost ten den" = "color = your readiness that day";
 "bez cíle" = "no goal set";
 "Cíl splněn" = "Goal met";
 "bez dat" = "no data";
@@ -1509,7 +1508,7 @@
 "plán bez aktivity" = "a plan with no activity";
 "naplánováno dopředu" = "planned ahead";
 "aktivita navíc, třeba chůze" = "an extra activity, a walk for instance";
-"Co znamenají barvy" = "What the colours mean";
+"Co znamenají barvy" = "What the colors mean";
 "Přesunout" = "Move";
 "Zrušit %@?" = "Cancel %@?";
 "Nechat" = "Keep";
@@ -1793,11 +1792,11 @@
 "90 dní" = "90 days";
 "Typ aktivity" = "Activity type";
 "Hledat sport" = "Search sports";
-"Oblíbené" = "Favourites";
+"Oblíbené" = "Favorites";
 "Všechny sporty" = "All sports";
 "Změnit typ aktivity" = "Change activity type";
 "Další volby" = "More options";
-"Přidat do oblíbených" = "Add to favourites";
+"Přidat do oblíbených" = "Add to favorites";
 "Google Health dovolí změnu jen ve své aplikaci." = "Google Health only allows the change in its own app.";
 "Apple Health dovolí změnu jen v aplikaci, která trénink zapsala." = "Apple Health only allows the change in the app that recorded the workout.";
 "Uloženo do Apple Health" = "Saved to Apple Health";
@@ -1961,7 +1960,7 @@
 "Rozbalit menu" = "Show menu";
 "Synchronizováno" = "Synced";
 "Nepodařilo se. Zkusit znovu" = "Didn’t work. Try again";
-"Pitný cíl splněn" = "Water goal reached";
+"Cíl pití splněn" = "Water goal reached";
 "Pití dnes" = "Drinks today";
 "Podle druhu" = "By kind";
 "Dopoledne" = "Late morning";
@@ -2491,7 +2490,7 @@
 "Sbalit" = "Collapse";
 "Rozbalit" = "Expand";
 "Doporučovat méně" = "Recommend less";
-"Doporučuješ méně" = "Recommended less";
+"Doporučuju méně" = "Recommended less";
 "Doporučovat znovu" = "Recommend again";
 "Odmítnout" = "Decline";
 "Aktivita dne odmítnuta" = "Activity of the day declined";
@@ -3244,7 +3243,7 @@
 "Odhad času se ukáže, až bude známé tvoje prahové tempo." = "The time estimate shows once your threshold pace is known.";
 "Teď zhruba %@. Cílové tempo %@, plán ho během týdnů zpřesní." = "About %@ now. Goal pace %@; the plan refines it over the weeks.";
 "Na závod %@ W, odhad času %@." = "For the race %@ W, estimated time %@.";
-"Odhad platí pro stoupání se sklonem 6 %." = "The estimate is for a 6 % climb.";
+"Odhad platí pro stoupání se sklonem 6 %." = "The estimate is for a 6% climb.";
 "Bez FTP počítám s 2,5 W/kg." = "Without an FTP I assume 2.5 W/kg.";
 "Teď zhruba" = "About now";
 "Cílové tempo" = "Goal pace";
@@ -3260,7 +3259,7 @@
 "Zadat cílový čas" = "Set a goal time";
 "Změnit cílový čas" = "Change the goal time";
 "odhad času" = "estimated time";
-"Odhad pro stoupání se sklonem 6 % bez větru." = "Estimate for a 6 % climb without wind.";
+"Odhad pro stoupání se sklonem 6 % bez větru." = "Estimate for a 6% climb without wind.";
 "Odhad pro terén bez velkých kopců, kopce ho prodlouží." = "Estimate for terrain without big climbs; climbs make it longer.";
 "Odhad na rovině bez větru, kopce ho prodlouží." = "Estimate on the flat without wind; climbs make it longer.";
 "Odhad maxima z nejlepší série do 12 opakování." = "Estimated max from the best set of up to 12 repetitions.";
@@ -3474,7 +3473,6 @@
 "Nikdy je neprodáváme ani nepoužíváme k reklamě." = "We never sell it or use it for ads.";
 "Pokračováním souhlasíš s [podmínkami](https://aurin.health/terms?lang=cs) a [zásadami ochrany soukromí](https://aurin.health/privacy?lang=cs)." = "By continuing you agree to the [Terms](https://aurin.health/terms) and [Privacy Policy](https://aurin.health/privacy).";
 "Výživa" = "Nutrition";
-"Z fotky" = "From a photo";
 "Aurin na hodinkách" = "Aurin on the watch";
 "Režim tréninku otevře posilovnu na hodinkách. Hodinky posílají tep každých 5 sekund a do Zdraví uloží jeden trénink." = "Training mode opens the gym on the watch. The watch sends heart rate every 5 seconds and saves one workout to Health.";
 "Aurin na hodinkách měří v Režimu tréninku" = "Aurin on the watch measures in Training mode";
@@ -3770,7 +3768,7 @@
 "Bricky" = "Bricks";
 "Do Apple Watch jako jeden multisport trénink." = "Goes to Apple Watch as one multisport workout.";
 "Hned potom" = "Right after";
-"Spojený brick pošlete z dne v týdnu do Apple Watch jako jeden multisport trénink." = "Send the joined brick from its day in the week to Apple Watch as one multisport workout.";
+"Spojený brick pošleš z dne v týdnu do Apple Watch jako jeden multisport trénink." = "Send the joined brick from its day in the week to Apple Watch as one multisport workout.";
 "Stáhneš, pozastavíš, nebo smažeš" = "Download, pause or delete";
 "Všechno si stáhneš, zdravotní data pozastavíš, nebo smažeš účet, přímo tady." = "Download everything, pause your health data or delete the account, right here.";
 "Odvolá souhlas a smaže tvoje zdravotní data. Účet a Pro zůstanou." = "Withdraws your consent and deletes your health data. Your account and Pro stay.";
@@ -3822,7 +3820,7 @@
 "Zatím žádný trénink" = "No workout yet";
 "Nic naplánováno" = "Nothing planned";
 "asi %@ kcal" = "about %@ kcal";
-"Tréninky se počítají ze %@ %% toho, co spálí." = "Workouts count at %@ %% of what they burn.";
+"Tréninky se počítají ze %@ %% toho, co spálí." = "Workouts count at %@%% of what they burn.";
 "Bez limitu" = "No limit";
 "Délka kardia" = "Cardio length";
 "Bez limitu čas jen běží a zastavíš ho, až budeš hotový." = "With no limit the time just runs; you stop it when you are done.";
@@ -4236,7 +4234,7 @@
 "Dočasný chat" = "Temporary chat";
 "Kouč si tenhle chat nezapamatuje. Klepni a začni ho." = "The coach won't remember this chat. Tap to start one.";
 "Kouč si tenhle chat nezapamatuje" = "The coach won't remember this chat";
-"Dál vidí tvoje data a to, co už ví. Nic odtud se mu neuloží do paměti a Aurin chat smaže, až odejdeš. Potvrzené tréninky a jídlo zůstanou." = "He still sees your data and what he already knows. Nothing here goes into his memory, and Aurin deletes the chat when you leave. Workouts and food you confirm stay.";
+"Dál vidí tvoje data a to, co už ví. Nic odtud se mu neuloží do paměti a Aurin chat smaže, až odejdeš. Potvrzené tréninky a jídlo zůstanou." = "It still sees your data and what it already knows. Nothing here goes into its memory, and Aurin deletes the chat when you leave. Workouts and food you confirm stay.";
 /* Chart legends: weekly load, steps today, form forecast, weight, race goal (chart review points 5, 7, 8) */
 "naplánováno" = "planned";
 "kroky zatím" = "steps so far";
@@ -5093,7 +5091,7 @@
 "%@ v plánu navíc" = "%@ more planned";
 "skončí nad cílem" = "lands above target";
 "skončí v cíli" = "lands in target";
-"v cíli" = "in target";
+"v cíli" = "on target";
 "skončí pod cílem" = "lands below target";
 "pod cílem" = "below target";
 "cíl námahy" = "target";
@@ -5632,7 +5630,7 @@
 "Pomůžeš nám zpřesnit funkci Moje technika? Když zvolíš Sdílet, po každé natočené sérii pošleš Aurinu její měření: cvik, napočítaná opakování s tempem a verdikty, nastavení kamery a polohu 15 bodů těla (včetně nosu a uší) v každém snímku. Žádné video, žádný obrázek. Bereme je jako údaje o zdraví a používáme je jen ke kontrole toho, jak Moje technika počítá a hodnotí. Uchováváme je nejdéle 180 dní. Je to dobrovolné a Moje technika funguje stejně i bez toho. Natáčej jen sebe. Sdílení kdykoli vypneš v Nastavení → Soukromí a data, a sdílená měření se tím smažou." = "Help us make My form more accurate? If you choose Share, after each filmed set you send Aurin its measurements: the exercise, the counted reps with tempo and verdicts, the camera settings and the position of 15 body points (including nose and ears) in every frame. No video, no picture. We treat this as health data and use it only to check how My form counts and judges. We keep it for at most 180 days. It’s optional, and My form works the same without it. Film only yourself. Turn sharing off any time in Settings → Privacy and data, which deletes what you shared.";
 "Měření z Moje technika" = "My form measurements";
 "Sdílet měření natočených sérií s Aurinem, bez videa" = "Share the measurements of filmed sets with Aurin, no video";
-"Širokoúhlý objektiv" = "Ultra-wide lens";
+"Ultraširokoúhlý objektiv" = "Ultra-wide lens";
 "Hlavní objektiv" = "Main lens";
 "v pořádku" = "fine";
 "uprav" = "adjust";
@@ -6223,7 +6221,7 @@
 "Nápoj" = "Drink";
 "Další nápoje" = "More drinks";
 "Předchozí nápoje" = "Previous drinks";
-"Přidat na poličku" = "Add a drink";
+"Přidat nápoj" = "Add a drink";
 "Týden je uzavřený" = "Week closed";
 "Týden začíná dnes" = "Week starts today";
 "Zatím žádný celý den" = "No full days yet";
@@ -6248,7 +6246,6 @@
 "Bez počítání" = "Not counted";
 "cíl %@ kcal" = "target %@ kcal";
 "zbývá %@ kcal" = "%@ kcal left";
-"na cíli" = "on target";
 "%@ kcal nad cílem" = "%@ kcal over target";
 "%@ kcal pod cílem" = "%@ kcal under target";
 "Vidíš poslední uložený týden." = "Showing the last saved week.";
@@ -6280,8 +6277,6 @@
 "První denní průměr uvidíš po prvním celém zapsaném dni." = "Your first daily average appears after your first fully logged day.";
 "Pití tento týden" = "Water this week";
 "Zatím žádný den" = "No days yet";
-"%@ z %@ dnů v cíli" = "%@ of %@ days at goal";
-"%@ z %@ minulých dnů v cíli" = "%@ of %@ past days at goal";
 "Bilance týdne" = "Week balance";
 "Hora je tak vysoká jako cíl dne. Zelená část je to, co máš snědené." = "Each mountain is as high as the day's target. The green part is what you ate.";
 "Fialový vrchol přidává trénink. Vyplní se, když sníš i jeho část." = "Training adds the violet top. It fills in once you eat its share too.";

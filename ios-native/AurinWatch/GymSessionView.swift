@@ -590,7 +590,7 @@ struct GymSessionView: View {
         var text: String
         if lift.warmup {
             // Not "Rozcvička": that is the day's warm-up part (GymPartView).
-            text = W.tr("Zahřívací série", "Warm-up set")
+            text = W.tr("Rozcvičovací série", "Warm-up set")
         } else if lift.drop {
             text = "Drop"
         } else {
@@ -1024,7 +1024,7 @@ struct GymSessionView: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(W.tr("Zahodit trénink?", "Discard workout?")).watchFont(16, .semibold).foregroundStyle(W.ink)
                 Text(sets > 0
-                     ? W.tr("Dnešní hotové série (\(sets)) se smažou a do Zdraví nic nepůjde.", "The \(sets) sets done today are deleted and nothing goes to Apple Health.")
+                     ? W.tr("Dnešní hotové série (\(sets)) se smažou a do Zdraví nic nepůjde.", sets == 1 ? "The set done today is deleted and nothing goes to Apple Health." : "The \(sets) sets done today are deleted and nothing goes to Apple Health.")
                      : W.tr("Trénink zmizí z dneška a do Zdraví nic nepůjde.", "The workout leaves today and nothing goes to Apple Health."))
                     .watchFont(12).foregroundStyle(W.muted)
                     .fixedSize(horizontal: false, vertical: true)

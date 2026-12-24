@@ -143,6 +143,15 @@ enum L10n {
         return text
     }
 
+    /// "v sobotu dopoledne", "Saturday morning": a weekday and its part. In Spanish
+    /// "sábado mañana" would read "Saturday tomorrow".
+    static func dayPart(_ day: String, _ part: String) -> String {
+        if language == "es" {
+            return day + " por la " + (["ráno", "dopoledne"].contains(part) ? "mañana" : part == "odpoledne" ? "tarde" : "noche")
+        }
+        return day + " " + tr(part)
+    }
+
     /// A translated format with arguments: L10n.f("%@ z %@", a, b).
     static func f(_ format: String, _ args: CVarArg...) -> String {
         String(format: tr(format), locale: locale, arguments: args)

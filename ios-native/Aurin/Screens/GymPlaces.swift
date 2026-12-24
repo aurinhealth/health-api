@@ -53,7 +53,7 @@ struct GymPlaceView: View {
         .animation(.easeOut(duration: 0.2), value: toast)
         .task(id: toast) {
             guard toast != nil else { return }
-            try? await Task.sleep(for: .seconds(5))
+            try? await Task.sleep(for: .seconds(UIAccessibility.isVoiceOverRunning ? 20 : 5))
             if !Task.isCancelled { toast = nil }
         }
         .sheet(item: $info) { station in
@@ -344,7 +344,7 @@ struct GymPlaceView: View {
         .background(Palette.card, in: Capsule())
         .shadow(color: .black.opacity(0.12), radius: 14, y: 6)
         .padding(.horizontal, 20).padding(.bottom, 14)
-        .transition(.move(edge: .bottom).combined(with: .opacity))
+        .motionTransition(.move(edge: .bottom).combined(with: .opacity))
     }
 }
 

@@ -147,8 +147,8 @@ struct WorkoutComplete: View {
             let target = missed == 0
                 ? L10n.pick("Všechny podle plánu.", "All of them on target.")
                 : missed == 1
-                ? L10n.pick("U jedné chyběla váha nebo opakování.", "1 set came up short of the target.")
-                : String(format: L10n.pick("U %@ chyběla váha nebo opakování.", "%@ sets came up short of the target."), String(missed))
+                ? L10n.pick("Jedna byla pod plánem.", "1 set came up short of the target.")
+                : String(format: L10n.pick("Pod plánem: %@.", "%@ sets came up short of the target."), String(missed))
             return sets + " " + target
         }
     }
