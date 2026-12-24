@@ -1,6 +1,6 @@
 import { L, isImperial, num, plural } from './lang.js';
 import { availabilityOn, parseTimeWindow } from './training-availability.js';
-import { planWeekRoles, roleTime, weekTargets, roleTss, ROLE_LABELS, ROLE_FOCUS, SHARE, weekLoadsBefore, weeklyRunCap, capRunVolume, weeklyRideCap, capRideLength, noviceSports, NOVICE_CTL, committedRunMinutes, isRunActivity, hrvWeekTrendDown, hrvSourceRows } from './week-planner.js';
+import { planWeekRoles, rolesAfterRace, roleTime, weekTargets, roleTss, ROLE_LABELS, ROLE_FOCUS, SHARE, weekLoadsBefore, weeklyRunCap, capRunVolume, weeklyRideCap, capRideLength, noviceSports, NOVICE_CTL, committedRunMinutes, isRunActivity, hrvWeekTrendDown, hrvSourceRows } from './week-planner.js';
 import { timeZone } from "./user-time.js";
 import { weatherKitConfigured, weatherKitWeek, weatherKitHours } from "./weatherkit.js";
 import { triathlonSplit } from "./triathlon-split.js";
@@ -451,7 +451,8 @@ export function weekProposal({ prefs, start, today, week = {}, fitness = {}, sta
   const planOn = plan?.plan ? planSports(plan.plan) : [];
   const proposedPrefs = proposeEmptyDays({ prefs, start, today, week, focus, history, split, planSports: planOn });
   const warnings = [], existing = (week.days || []).filter(d => d.date >= start && d.date <= shift(start, 6));
-  if(prefs.weeklyActivities==null&&historyEstimate.status!=='ready')warnings.push({text:historyEstimate.message});
+  // The estimate only picks days: with days of the athlete's own nothing is held to its count.
+  if(prefs.weeklyActivities==null&&historyEstimate.status!=='ready'&&!(prefs.days||[]).some(d=>d.length))warnings.push({text:historyEstimate.message});
   const off = ['ride', 'run', 'swim', 'gym'].filter(s => !planOn.includes(s) && !allowedSport(focus, s) && (prefs.days || []).some(d => d.includes(s)));
   if (off.length) warnings.push({ text: L('Vypnuto v Nastavení, do týdne nedávám: ', 'Off in Settings, left out of the week: ') + off.map(s => L({ ride: 'kolo', run: 'běh', swim: 'plavání', gym: 'posilovna' }[s], s)).join(', ') + '.' });
   for (const d of existing.filter(d => d.date >= today)) {
@@ -486,7 +487,7 @@ export function weekProposal({ prefs, start, today, week = {}, fitness = {}, sta
   const shownNovices = Object.fromEntries(Object.entries(novices).filter(([s]) => weekSports.includes(s)));
   const readiness = backWeek || novice ? 'red' : (afterLongIllness || low) && formReadiness === 'green' ? 'yellow' : formReadiness;
   const roleOptions = { ...(split?.weak ? { avoid: split.learning, prefer: split.strong } : {}), ...(plan?.roles || {}), ...roleTime(proposedPrefs, start) };
-  const roles = planWeekRoles(proposedPrefs.days, { readiness, ...roleOptions });
+  const roles = rolesAfterRace(planWeekRoles(proposedPrefs.days, { readiness, ...roleOptions }), start, focus);
   // An easy day back has no long session either: day 1 is recovery, the others endurance.
   // A gym session keeps its own role (its length is capped below); the label and the load share follow the new role.
   weekDates.forEach((d, i) => { if (backOn[i] != null) for (const item of roles[i]?.items || []) if (item.sport !== 'gym' && (['long', 'quality'].includes(item.role) || backOn[i] === 0)) { const role = backOn[i] === 0 ? 'recovery' : 'endurance'; Object.assign(item, { share: item.share != null && SHARE[item.role] ? item.share * SHARE[role] / SHARE[item.role] : SHARE[role], role, focus: role, label: ROLE_LABELS[role] }); } });

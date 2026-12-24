@@ -14,7 +14,7 @@ import { cycleState, cycleTrainingCaution, partsForAI } from "./cycle-model.js";
 import { L, plural as pluralWord } from "./lang.js";
 import { readinessFor } from "./readiness.js";
 import { readinessParts } from "./app-health.js";
-import { racePhase } from "./athlete-focus.js";
+import { racePhase, easyDaysAfterRace, pastRaces } from "./athlete-focus.js";
 import { sessionLoad } from "./training-load.js";
 import { MAX_MINUTES } from "./workout-model.js";
 import { sorePartsFor } from "./pain-words.js";
@@ -612,13 +612,12 @@ export function buildCyclingCoachV2({date,daily,week,fitness,health,gym,preferen
     // swim the athlete chooses stays theirs.
     if(sport==="swim"&&sore.some(a=>a.id==="shoulder"))adaptations.push(L("bolest ramene: bez packelí a piškotu; plavání můžeš na pár dní vynechat","sore shoulder: no paddles or pull buoy; you can also take a few days off swimming"));
     // R6 (Petr 2026-11-26): easy days after the main race, only a
-    // recommendation the athlete's "harder" ends (insisted): run 5 and 10 km
-    // none, half marathon 5 days, marathon 14, ultra 21; a ride under 2 h none,
-    // 2 to 4 h 2 days, longer 3. Coach practice.
-    const pr=focus?.pastRace;
-    if(pr&&pr.sport===sport&&!insisted&&(sport==="run"||sport==="ride")){
-      const raceHours=completedAll.filter(a=>a.date===pr.date).reduce((t,a)=>t+n(a.durationHours,0),0)||(sport==="ride"?n(pr.km,0)/30:0);
-      const easyDays=sport==="run"?(pr.km<=15?0:pr.km<=30?5:pr.km<=45?14:21):raceHours<2?0:raceHours<=4?2:3;
+    // recommendation the athlete's "harder" ends (insisted); how many: athlete-focus.js easyDaysAfterRace.
+    // Of more races the one whose easy days end last.
+    const [after]=insisted?[]:pastRaces(focus).filter(r=>r.sport===sport).map(pr=>({pr,easyDays:easyDaysAfterRace(pr,completedAll.filter(a=>a.date===pr.date).reduce((t,a)=>t+n(a.durationHours,0),0))}))
+      .sort((a,b)=>(b.easyDays-b.pr.daysAgo)-(a.easyDays-a.pr.daysAgo));
+    if(after){
+      const {pr,easyDays}=after;
       if(pr.daysAgo>=1&&pr.daysAgo<=easyDays&&(quality()||kind==="long_endurance")){kind="endurance";adaptations.push(L(pr.daysAgo+". den po závodě z "+easyDays+": lehce (doporučení, jde změnit na těžší)","day "+pr.daysAgo+" of "+easyDays+" after your race: easy (a suggestion, you can ask for harder)"));}
     }
     // R4 (Petr 2026-11-26): the trial session after Zranění, firm: easy and
@@ -723,7 +722,7 @@ export function buildCyclingCoachV2({date,daily,week,fitness,health,gym,preferen
     // sportReturns (coach-pick.js, longestRun), read with the breaks.
     const ran=within(14).length||Boolean(returns?.last?.run&&recent(returns.last.run,14));
     // R6: the main race does not count as the longest run.
-    const raceDay=focus?.pastRace?.date,notRace=d=>d!==raceDay;
+    const raceDays=pastRaces(focus).map(r=>r.date),raceDay=raceDays[0],notRace=d=>!raceDays.includes(d);
     const fromReturns=Array.isArray(returns?.runs)?Math.max(0,...returns.runs.filter(r=>notRace(r.day)).map(r=>n(r.minutes,0))):n(returns?.longestRun,0);
     const longest=ran?Math.max(0,fromReturns,...within(30).filter(a=>notRace(a.date)).map(a=>n(a.durationHours,0)*60)):0;
     const limit=Math.max(30,Math.round(longest*1.1/5)*5);

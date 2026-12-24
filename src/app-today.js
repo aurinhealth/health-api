@@ -588,7 +588,7 @@ export function buildToday({ date, hour = null, nightSigns = null, morning = nul
     tonight: plan ? { date: sleepDay, bedtime: clock(plan.bed), wake: clock(plan.wake), need: tonightNeed, wakeSet: plan.wakeSource === "setting", source: latestNightSource(nights, date), ...(plan.pin ? { wakePin: plan.pin } : {}) }
       // A night shift: the need and the source without a bedtime, not "no plan yet".
       : offBed ? { date: sleepDay, bedtime: null, wake: null, need: tonightNeed, nightShift: true, source: latestNightSource(nights, date) } : null,
-    steps: { today: num(todayRow.steps), goal: STEP_GOAL, week: last(7, "steps"), month: last(30, "steps"), hourly: byHour[date] ? byHour[date].map(v => Math.round(v)) : null, usual, hour, activeKcal: activeKcal(num(todayRow.activeCalories), watchExtra), activeKcalExcluded: watchExtra || null, activeMinutes: activeMinutes(google, date) },
+    steps: { today: num(todayRow.steps), goal: num(profile.stepsGoal) || STEP_GOAL, week: last(7, "steps"), month: last(30, "steps"), hourly: byHour[date] ? byHour[date].map(v => Math.round(v)) : null, usual, hour, activeKcal: activeKcal(num(todayRow.activeCalories), watchExtra), activeKcalExcluded: watchExtra || null, activeMinutes: activeMinutes(google, date) },
     weight: weights.length ? { latest: weights.at(-1).value, goal: num(profile.targetWeight), series: weights } : null,
     weather: todayWeather(location, forecast, date)
   };

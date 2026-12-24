@@ -71,7 +71,7 @@ const reading = $('.reading'), hor = $('#today .horizon')
 let W,H,U,top0 = {}
 function measure() {
   W = document.documentElement.clientWidth; H = $('#today .scene').offsetHeight; U = dial.offsetWidth/42
-  for(const id of ['today','muscles']) top0[id] = [$('#'+id).offsetTop,$('#'+id).offsetHeight-H]
+  top0.today = [$('#today').offsetTop,$('#today').offsetHeight-H]
   drawHero(); scroll()
 }
 let count = still ? 78 : 0, mouse = [0,0]
@@ -276,28 +276,250 @@ act($('#week'),2.6,t => {
   all('.card').forEach((c,i) => { const k = out((t-.7-i*.5)/.7); c.style.opacity = k; c.style.transform = `translateY(${(1-k)*5}svh)` })
 })
 
-/* 3. Muscles: the day moves with the scroll, and the body turns. The whole figure is Thursday's; Friday and Saturday
-   are only the legs, laid over it, and load after it. */
-const sets = ['f','fri','sat'].map(name => [...Array(72)].map((_,i) => { const m = new Image(); m.dataset.src = '/site/home/muscles/'+name+String(i).padStart(2,'0')+'.webp'; return m }))
-const loadSet = list => Promise.all(list.map(m => new Promise(done => { m.onload = m.onerror = done; m.src = m.dataset.src }))).then(() => queue())
-new IntersectionObserver((es,o) => { if(es.some(e => e.isIntersecting)) { o.disconnect(); loadSet(sets[0]).then(() => { loadSet(sets[1]); loadSet(sets[2]) }) } },{rootMargin:'160% 0px'}).observe($('#muscles'))
-const figure = all('.m'), when = all('.when button'), rows = all('.row em')
-const state = ['#e2573c','#e6ad2c','#7fb8a6']
-let shown = -1
-function drawBody(y) {
-  const p = clamp((y-top0.muscles[0])/top0.muscles[1]), d = p*2.6-.3, at = clamp(d,0,2)
-  const lo = Math.min(1,Math.floor(at)), k = ease((at-lo-.3)/.4), n = Math.round(clamp(p)*72)%72
-  const ready = m => m.complete && m.naturalWidth
-  if(ready(sets[0][n])) figure.forEach((el,i) => {
-    const m = sets[i][n], on = ready(m), seen = !i || on && d>i-1
-    if(on && el.src!==m.src) el.src = m.src
-    if(i) el.style.opacity = seen ? clamp(lo+k-i+1) : 0
+/* 3. Muscles: a figure the visitor turns and taps. Each of its 72 turns has a picture of the light on white muscles (s) and
+   one that says which muscle a point is (i); the colours are painted here, so any muscle can have any colour at any time.
+   A tapped muscle gets a workout from figure/workouts.json (scripts/site-home-figure.mjs). Nothing is sent or stored. */
+;(() => {
+  const box = $('#muscles'), q = s => box.querySelector(s), t = words.muscles, path = '/site/home/figure/', fig = q('.fig'), cv = q('canvas'), tip = q('.tip'), body = q('.body2')
+  const calm = still, N = 72
+  const IDS = ['quads','hamstrings','glutes','calves','glutes','glutes','chest','back','lower_back','traps','shoulders','shoulders','rear_delts','biceps','triceps','forearms','core']
+  const NAME = t.names, KEYS = Object.keys(NAME), ONE = new Set(t.one)
+  const BACK = new Set(['hamstrings','glutes','calves','back','lower_back','traps','rear_delts','triceps'])
+  const FRESH = [127,190,170], WARM = [234,178,48], TIRED = [230,86,60], BONE = [238,233,224]
+  // hours until fresh on Thursday at 18:00: this morning's run is in the legs
+  const run = {quads:40,hamstrings:40,glutes:40,calves:20}
+  let plans = null, failed = false, day = 0, picked = [], minutes = 45, plan = null, ticks = [], logged = [], swaps = {}, auto = 0
+
+  // What the run and the workouts logged up to this day leave: a workout never tires the days before it.
+  const left = id => Math.max(0,(run[id] || 0) - 24 * day,...logged.filter(x => x.day <= day).map(x => (x.tired[id] || 0) - 24 * (day - x.day)))
+  const hours = id => Math.max(left(id),plan && !plan.done ? (plan.tired[id] || 0) * share() : 0)
+  const share = () => ticks.length ? ticks.filter(Boolean).length / ticks.length : 0
+  const level = h => h >= 24 ? 2 : h > 0 ? 1 : 0, state = id => level(hours(id)), rested = id => level(left(id)) < 2
+  const mix = (a,b,t) => a.map((v,i) => v + (b[i] - v) * t)
+  const heat = h => h <= 0 ? FRESH : h < 24 ? mix(FRESH,WARM,clamp(.55 + h / 40)) : mix(WARM,TIRED,clamp((h - 18) / 12))
+  // The first day whose evening finds it fresh.
+  const back = h => day + Math.ceil(h / 24), when = h => t.on[back(h) % 7]
+
+  // ---- the picture
+  const gl = cv.getContext('webgl',{alpha:true,premultipliedAlpha:true,antialias:false}); let prog, blend
+  const frames = []
+  const src = (k,i) => path + k + String(i).padStart(2,'0') + '.webp?v=' + words.v
+  function init() {
+    const sh = (t,s) => { const x = gl.createShader(t); gl.shaderSource(x,s); gl.compileShader(x); return x }
+    prog = gl.createProgram()
+    gl.attachShader(prog,sh(gl.VERTEX_SHADER,'attribute vec2 p;varying vec2 u;void main(){u=vec2(p.x*.5+.5,.5-p.y*.5);gl_Position=vec4(p,0.,1.);}'))
+    gl.attachShader(prog,sh(gl.FRAGMENT_SHADER,`precision highp float;varying vec2 u;uniform sampler2D s0,s1,i0,i1,pal;uniform float t;
+      const vec2 R=vec2(768.,1200.);
+      vec4 of(sampler2D m,vec2 c){float k=floor(texture2D(m,(c+.5)/R).r*255./12.+.5);vec4 p=texture2D(pal,vec2((k+.5)/32.,.5));return vec4(pow(p.rgb,vec3(2.2))*p.a*2.,p.a);}
+      vec4 look(sampler2D s,sampler2D m){vec4 a=texture2D(s,u);vec2 c=u*R-.5,f=fract(c);c=floor(c);
+        vec4 k=mix(mix(of(m,c),of(m,c+vec2(1.,0.)),f.x),mix(of(m,c+vec2(0.,1.)),of(m,c+vec2(1.,1.)),f.x),f.y);
+        float l=pow(a.r,2.2)/.503;vec3 o=k.rgb*l+max(0.,k.a-.5)*.16*k.rgb;return vec4(pow(clamp(o,0.,1.),vec3(1./2.2))*a.a,a.a);}
+      void main(){gl_FragColor=mix(look(s0,i0),look(s1,i1),t);}`))
+    gl.linkProgram(prog); gl.useProgram(prog)
+    gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW)
+    gl.enableVertexAttribArray(0); gl.bindAttribLocation(prog,0,'p'); gl.vertexAttribPointer(gl.getAttribLocation(prog,'p'),2,gl.FLOAT,false,0,0)
+    ;['s0','s1','i0','i1','pal'].forEach((n,i) => gl.uniform1i(gl.getUniformLocation(prog,n),i))
+    kept = new Map(); blend = gl.getUniformLocation(prog,'t')
+    gl.activeTexture(gl.TEXTURE4); palette = texture(null,true)
+  }
+  // The turns around the figure's own are decoded off the main thread and wait on the graphics card, the oldest leave.
+  let kept = new Map(), palette
+  const KEEP = 24, AHEAD = 9
+  function texture(img,near) {
+    const x = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D,x)
+    for(const [k,v] of [[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE],[gl.TEXTURE_MIN_FILTER,near ? gl.NEAREST : gl.LINEAR],[gl.TEXTURE_MAG_FILTER,near ? gl.NEAREST : gl.LINEAR]]) gl.texParameteri(gl.TEXTURE_2D,k,v)
+    if(img) gl.texImage2D(gl.TEXTURE_2D,0,near ? gl.LUMINANCE : gl.LUMINANCE_ALPHA,near ? gl.LUMINANCE : gl.LUMINANCE_ALPHA,gl.UNSIGNED_BYTE,img)
+    return x
+  }
+  const turned = n => ((n % N) + N) % N
+  // A picture that does not come is asked for again after a while, three times at most.
+  function load(n) {
+    const f = frames[n] ||= {tries:0,after:0}
+    if(f.files || f.loading || f.tries > 2 || performance.now() < f.after) return f
+    f.loading = true
+    Promise.all([...'si'].map(k => fetch(src(k,n)).then(r => r.ok ? r.blob() : Promise.reject(r.status)))).then(b => { f.files = b },() => missed(f)).then(() => { f.loading = false; if(f.files) wake() })
+    return f
+  }
+  const missed = f => { f.files = null; f.tries++; f.after = performance.now() + 4000 * f.tries }
+  const pixels = file => createImageBitmap(file,{premultiplyAlpha:'none',colorSpaceConversion:'none'})
+  // Decodes one turn: its map for the finger, and with WebGL both pictures for the card.
+  function prepare(n) {
+    const f = load(n); if(!f.files || f.busy || (prog ? kept.has(n) : f.map)) return
+    f.busy = true
+    Promise.all([pixels(f.files[1]),prog && pixels(f.files[0])]).then(([map,light]) => {
+      f.busy = false; f.map?.close(); f.map = map
+      if(prog && light) {
+        gl.activeTexture(gl.TEXTURE4); kept.set(n,[texture(light),texture(map,true)]); light.close()
+        if(kept.size > KEEP) { const old = kept.keys().next().value; kept.get(old).forEach(x => gl.deleteTexture(x)); kept.delete(old); frames[old].map?.close(); frames[old].map = null }
+      }
+      wake()
+    }).catch(() => { f.busy = false; missed(f) })
+  }
+  function use(n,unit) {
+    const two = kept.get(n); kept.delete(n); kept.set(n,two)
+    two.forEach((x,k) => { gl.activeTexture(gl.TEXTURE0 + unit + k * 2); gl.bindTexture(gl.TEXTURE_2D,x) })
+  }
+
+  // ---- turning: 0 is the front, 36 the back
+  let intro = 0, before = 0, turn = 0, goal = 0, speed = 0, free = true, drag = null, frame = 0, last = 0, on = false, over = null, seen = false, moved = 0
+  const colour = IDS.map(() => FRESH.concat(.5)).concat([BONE.concat(.5),BONE.concat(.5)]), pal = new Uint8Array(128)
+  function draw(t) {
+    frame = 0; if(!on || !prog) return
+    const dt = Math.min(50,t - last || 16) / 1000; last = t; let busy = false
+    if(!drag) {
+      if(free && seen && !calm && frames.filter(f => f?.files).length === N && kept.size > AHEAD) { free = false; intro = t }
+      if(intro) { const k = clamp((t - intro) / 3200); goal = turn = N * (k < .5 ? 4 * k ** 3 : 1 - (2 - 2 * k) ** 3 / 2); busy = true; if(k === 1) { intro = 0; goal = turn = 0 } }   // one turn on arrival says it can be turned
+      if(Math.abs(speed) > .02) { goal += speed * dt * 60; speed *= Math.exp(-dt * 5); busy = true; if(Math.abs(speed) <= .02) { speed = 0; goal = Math.round(goal) } }
+      const d = goal - turn; turn = calm ? goal : turn + d * (1 - Math.exp(-dt * 5.5)); if(Math.abs(d) > .01) busy = true
+    }
+    const k = calm ? 1 : 1 - Math.exp(-dt * 7), any = picked.length > 0
+    colour.forEach((c,i) => {
+      const id = IDS[i], lit = picked.includes(id), want = (id ? heat(hours(id)) : BONE).concat(lit ? .64 + (calm ? 0 : Math.sin(t / 420) * .035) : id && id === over ? .6 : any ? .34 : .5)
+      want.forEach((v,j) => { c[j] += (v - c[j]) * (lit && j === 3 ? Math.max(k,.12) : k); if(Math.abs(v - c[j]) > (j === 3 ? .004 : .6)) busy = true })
+      if(lit && !calm) busy = true
+      for(let j = 0; j < 3; j++) pal[(i + 1) * 4 + j] = c[j]; pal[(i + 1) * 4 + 3] = c[3] * 255
+    })
+    pal.set(pal.slice(19 * 4,20 * 4),0)
+    // What the turn needs now and next, in the direction it goes. A turn that is not decoded yet leaves the last one standing.
+    const a = Math.floor(turn), n = turned(a), way = turn < before ? -1 : 1; let mixin = turn - a; before = turn
+    if(!drag && !intro && Math.abs(goal - turn) < .3 && Number.isInteger(goal)) mixin = Math.round(mixin)
+    for(let i = 0; i <= AHEAD; i++) prepare(turned(a + (way > 0 ? i : 1 - i)))
+    if(kept.has(n) && kept.has(turned(n + 1))) {
+      use(n,0); use(turned(n + 1),1)
+      gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D,palette); gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,32,1,0,gl.RGBA,gl.UNSIGNED_BYTE,pal)
+      gl.uniform1f(blend,clamp(mixin * 2 - .5)); gl.drawArrays(gl.TRIANGLES,0,3); fig.classList.add('live')
+    }
+    if(busy) wake()
+  }
+  const wake = () => { if(on && !prog) prepare(0); else if(on) frame ||= requestAnimationFrame(draw) }
+  const probe = document.createElement('canvas').getContext('2d',{willReadFrequently:true}); probe.canvas.width = probe.canvas.height = 1
+  function under(e) {
+    const r = cv.getBoundingClientRect(), f = frames[prog ? turned(Math.round(turn)) : 0]; if(!f?.map) return null
+    const x = (e.clientX - r.left) / r.width * 768, y = (e.clientY - r.top) / r.height * 1200
+    // a finger is wide: look around the point when it misses
+    for(const [dx,dy] of [[0,0],[9,0],[-9,0],[0,9],[0,-9],[18,0],[-18,0],[0,18],[0,-18]]) {
+      probe.clearRect(0,0,1,1); probe.drawImage(f.map,x + dx,y + dy,1,1,0,0,1,1)
+      const id = IDS[Math.round(probe.getImageData(0,0,1,1).data[0] / 12) - 1]; if(id) return id
+    }
+    return null
+  }
+  fig.addEventListener('pointerdown',e => { if(e.target.closest('button') || e.button) return; drag = {x:e.clientX,from:turn,at:e.clientX,moved:false}; free = false; intro = 0; speed = 0; fig.setPointerCapture(e.pointerId) })
+  fig.addEventListener('pointermove',e => {
+    if(drag) {
+      if(prog && Math.abs(e.clientX - drag.x) > 5) { drag.moved = true; fig.classList.add('held'); tip.style.opacity = 0 }
+      if(drag.moved) { speed = -(e.clientX - drag.at) / fig.clientWidth * 20; drag.at = e.clientX; moved = e.timeStamp; turn = goal = drag.from - (e.clientX - drag.x) / fig.clientWidth * 40; wake() }
+      return
+    }
+    if(e.pointerType === 'touch') return
+    const id = under(e), r = fig.getBoundingClientRect(); if(id !== over) { over = id; fig.classList.toggle('over',!!id); wake() }
+    if(id) { tip.textContent = NAME[id]; tip.style.left = e.clientX - r.left + 'px'; tip.style.top = e.clientY - r.top + 'px' } tip.style.opacity = id ? 1 : 0
   })
-  $('.when u').style.transform = `translateX(${(lo+k)*100}%)`
-  const day = lo+(k>.5 ? 1 : 0)
-  if(day!==shown) { shown = day; when.forEach((b,i) => { b.classList.toggle('on',i===day); b.ariaPressed = i===day }); rows.forEach(r => { r.style.setProperty('--state',state[day]); r.textContent = words.state[day] }); $('.verdict').textContent = words.verdict[day]; $('#muscles .scene').style.setProperty('--glow',['#57302f','#4d4322','#1c5a50'][day]) }
-}
-when.forEach((b,i) => b.onclick = () => scrollTo({top:top0.muscles[0]+top0.muscles[1]*(i+.3)/2.6,behavior:still?'auto':'smooth'}))
+  const up = e => { if(!drag) return; const dragged = drag.moved; drag = null; if(calm || e.timeStamp - moved > 80) speed = 0; if(dragged && Math.abs(speed) <= .02) goal = Math.round(goal); fig.classList.remove('held'); if(!dragged && e.type === 'pointerup') { const id = under(e); id ? pick(id) : clear() } wake() }
+  fig.addEventListener('pointerup',up); fig.addEventListener('pointercancel',up)
+  fig.addEventListener('pointerleave',() => { over = null; tip.style.opacity = 0; wake() })
+  function face(id) { if(!prog) return; const to = BACK.has(id) ? 36 : 0, base = Math.round((turn - to) / N) * N + to; free = false; intro = 0; speed = 0; if(Math.abs(turn - base) > 6) goal = base + (to ? -2 : 2); else goal = Math.round(turn) }
+
+  // ---- what it means
+  const names = l => l.map((id,i) => i ? NAME[id].toLowerCase() : NAME[id]).join(t.and)
+  // [for one muscle, for more]; {m} is the muscle, {d} the day
+  const say = (two,l,d) => two[l.length > 1 || !ONE.has(l[0]) ? 1 : 0].replace('{m}',names(l)).replace('{d}',d)
+  function make() {
+    clearInterval(auto); const ids = KEYS.filter(k => picked.includes(k)), v = plans?.[ids.join('+')]?.[minutes]; ticks = []
+    plan = v && picked.every(rested) ? {min:v[0],list:v[1],tired:tired(v[2]),done:false} : null
+    if(plan) ticks = plan.list.flatMap(x => Array(x[3]).fill(false))
+  }
+  const tired = l => { const o = {}; for(const [id,,h] of l) { const k = IDS[['quads','hamstrings','glutes','calves','adductors','abductors','chest','back','lower_back','traps','shoulders','side_delts','rear_delts','biceps','triceps','forearms','core'].indexOf(id)]; o[k] = Math.max(o[k] || 0,h) } return o }
+  function pick(id) {
+    over = null; tip.style.opacity = 0
+    if(plan?.done) picked = []
+    // a second fresh muscle joins the first, a third starts again
+    if(picked.includes(id)) picked = picked.filter(x => x !== id)
+    else picked = picked.length === 1 && picked.concat(id).every(rested) ? [...picked,id] : [id]
+    if(!picked.length) return clear()
+    make(); face(id); show(true); wake(); fetchPlans()
+    // on a phone the workout is under the figure: bring both into view
+    const top = fig.getBoundingClientRect().top; if(innerWidth < innerHeight && Math.abs(top - 64) > 30) scrollBy({top:top - 64,behavior:calm ? 'auto' : 'smooth'})
+  }
+  function clear() { clearInterval(auto); picked = []; plan = null; ticks = []; show(true); wake() }
+  const el = (tag,cls,text) => { const e = document.createElement(tag); if(cls) e.className = cls; if(text != null) e.textContent = text; if(tag === 'button') e.type = 'button'; return e }
+  const pill = () => { const s = Math.max(...picked.map(state)), p = el('span','st',t.state[s]); p.style.setProperty('--c',`rgb(${heat(Math.max(...picked.map(id => hours(id))))})`); return p }
+  function go(label,fn) { const b = el('button','do',label); b.onclick = fn; return b }
+  // The rebuilt panel gives the keyboard its place back, and the screen reader hears only the heading and the state.
+  function show(anew) {
+    const from = document.activeElement, inside = body.contains(from), time = inside && from.closest('.time3')
+    render(anew)
+    const h = q('h3'); if(inside) { h.tabIndex = -1; (time ? q('.time3 [aria-pressed=true]') : h)?.focus({preventScroll:true}) }
+    const told = [h.textContent,q('.st')?.textContent].filter(Boolean).join(' '); if(q('.hear').textContent !== told) q('.hear').textContent = told
+  }
+  function render(anew) {
+    q('.keys').querySelectorAll('button').forEach((b,i) => b.setAttribute('aria-pressed',picked.includes(KEYS[i])))
+    q('.week5').querySelectorAll('button').forEach((b,i) => b.setAttribute('aria-pressed',i === day))
+    const w = el('div',anew ? 'in' : ''); body.replaceChildren(w)
+    if(!picked.length) {
+      const legs = KEYS.filter(k => state(k) === 2)
+      w.append(el('h3','',!legs.length ? KEYS.some(k => state(k)) ? t.nearly : t.fresh : day ? say(t.still,legs.slice(0,2)) : t.ran),
+        el('p','sub',legs.length ? t.green : t.any)); return
+    }
+    const weary = picked.find(id => !rested(id))
+    if(!plan && !weary) { w.append(el('h3','',names(picked)),pill()); if(failed) w.append(el('p','sub',t.offline),go(t.retry,fetchPlans)); return }
+    if(!plan) {
+      const h = left(weary), to = back(h)
+      w.append(el('h3','',say(t.tired,[weary])),pill(),el('p','sub',say(t.until,[weary],when(h)))); if(to < t.to.length) w.append(go(t.go.replace('{d}',t.to[to]),() => { setDay(to) })); return
+    }
+    if(plan.done) {
+      const h = Math.max(...picked.map(left)), now = Math.max(...picked.map(state))
+      w.append(el('h3','',say(day === plan.day ? t.logged : [t.again,t.back,t.still][now],picked.filter(id => plan.tired[id]))),pill(),el('p','sub',h <= 0 ? t.ready : t.by.replace('{d}',when(h)) + (day === plan.day ? ' ' + t.watch : '')),go(t.another,clear)); return
+    }
+    const bar = el('div','bar3'), time = el('div','time3'); time.setAttribute('role','group'); time.setAttribute('aria-label',t.free)
+    for(const m of [30,45,60]) { const b = el('button','',m + (m === 60 ? '\u00a0min' : '')); b.setAttribute('aria-pressed',m === minutes); b.setAttribute('aria-label',m + ' ' + t.minutes); b.onclick = () => { minutes = m; make(); show(); wake() }; time.append(b) }
+    bar.append(time,el('small','',t.takes.replace('{n}',plan.min)))
+    const ol = el('ol'); let at = 0
+    for(const x of plan.list) {
+      const li = el('li'), s = swaps[x[0]], n = s ? s[0] : plans.ex[x[0]], kg = s ? s[1] : x[1], b = el('button','ex'), sets = el('div','sets'), first = at
+      b.append(el('b','',n),el('small','',x[3] + ' × ' + (s ? s[2] : x[2]) + ', ' + (kg ? kg.toLocaleString(words.locale) + '\u00a0kg' : t.own))); b.setAttribute('aria-label',t.swap + ' ' + n)
+      b.onclick = () => { const here = plan.list.filter(y => y !== x).map(y => swaps[y[0]]?.[0] || plans.ex[y[0]]), l = plans.swap[x[0]].filter(a => !here.includes(a[0])), i = l.findIndex(a => a[0] === s?.[0]); swaps[x[0]] = l[i + 1]; show(); body.querySelectorAll('.ex')[plan.list.indexOf(x)].focus({preventScroll:true}) }
+      for(let j = 0; j < x[3]; j++) { const k = at++, c = el('button',ticks[k] ? 'y' : ''); c.append(el('i')); c.setAttribute('aria-label',n + ', ' + t.set + ' ' + (j + 1)); c.setAttribute('aria-pressed',ticks[k]); c.style.background = 'none'
+        c.onclick = () => { const y = !ticks[k]; for(let m = first; m < first + x[3]; m++) if(y ? m <= k : m >= k) ticks[m] = y; tick() }; sets.append(c) }
+      li.append(b,sets); ol.append(li)
+    }
+    w.append(el('h3','',names(picked)),pill(),bar,ol,go(t.all,() => { clearInterval(auto); auto = setInterval(() => { const i = ticks.indexOf(false); if(i >= 0) ticks[i] = true; tick() },calm ? 1 : 190) }))
+    if(picked.length < 2) w.append(el('p','sub',t.more))
+  }
+  function tick() {
+    body.querySelectorAll('.sets button').forEach((b,i) => { b.classList.toggle('y',ticks[i]); b.setAttribute('aria-pressed',ticks[i]) })
+    const p = pill(); q('.st')?.replaceWith(p); wake()
+    if(ticks.every(Boolean)) { clearInterval(auto); setTimeout(() => { if(!plan || plan.done || !ticks.every(Boolean)) return; plan.done = true; plan.day = day; logged.push({day,tired:plan.tired}); show(true); wake() },calm ? 0 : 650) }
+  }
+  function setDay(d) {
+    day = d; if(plan?.done && d < plan.day) { picked = []; plan = null }
+    if(picked.length && !plan?.done) make()
+    show(!plan?.done); wake()
+  }
+
+  t.days.forEach((d,i) => { const b = el('button','',d); b.setAttribute('aria-label',t.day[i]); b.onclick = () => setDay(i); q('.week5').append(b) })
+  for(const id of KEYS) { const b = el('button','',NAME[id]); b.onclick = () => pick(id); q('.keys').append(b) }
+  if(gl) {
+    init()
+    // Safari takes the graphics back from a page in the background: the still picture stands in until it returns.
+    cv.addEventListener('webglcontextlost',e => { e.preventDefault(); prog = null; fig.classList.remove('live') })
+    cv.addEventListener('webglcontextrestored',() => { init(); wake() })
+  }
+  show()
+  let asked = false
+  function fetchPlans() {
+    if(plans || asked) return
+    asked = true; failed = false
+    fetch(path + 'workouts.json?v=' + words.v).then(r => r.json()).then(p => { plans = p },() => { failed = true }).then(() => { asked = false; if(picked.length && !plan) { make(); show(true); wake() } })
+  }
+  // The turn on arrival waits until the figure is really on the screen.
+  new IntersectionObserver((es,o) => { if(es.at(-1).isIntersecting) { seen = true; o.disconnect(); wake() } },{threshold:.4}).observe(fig)
+  new IntersectionObserver(es => {
+    on = es.at(-1).isIntersecting; if(!on) return
+    last = performance.now(); load(0); wake()
+    if(prog) for(let i = 0; i < N; i++) setTimeout(load,i * 25,i)
+    fetchPlans()
+  },{rootMargin:'100% 0px'}).observe(fig)
+})()
 
 /* 4. The coach answers message by message. */
 {
@@ -402,7 +624,6 @@ function scroll() {
   queued = false
   const y = Math.max(0,scrollY)
   hero(y)
-  if(Math.abs(y-top0.muscles[0]-top0.muscles[1]/2)<top0.muscles[1]/2+H) drawBody(y)
   bar.classList.toggle('light',lights.some(e => { const r = e.getBoundingClientRect(); return r.top<50 && r.bottom>50 }))
   if(y!==last) bar.classList.toggle('away',y>last && y>H*.02); last = y
 }

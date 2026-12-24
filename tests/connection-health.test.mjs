@@ -130,3 +130,17 @@ test("a D1 reset while writing the connection's state is tried again, not report
   assert.equal(failures, -1);
   assert.equal((await readConnectionHealth({ ...env, DB: scopedDb(db, 4) })).google.needsReconnect, true);
 });
+
+test("a write refused during a backup is tried by the user's database only, not again on top of it", async () => {
+  const db = createD1();
+  await db.prepare("CREATE TABLE IF NOT EXISTS sync_status (user_id INTEGER NOT NULL,sync_name TEXT NOT NULL,status TEXT,started_at TEXT,finished_at TEXT,details_json TEXT,updated_at TEXT,PRIMARY KEY(user_id,sync_name))").run();
+  let tries = 0;
+  const refuse = () => { tries++; return Promise.reject(new Error("D1_ERROR: Currently processing a long-running export.")); };
+  const statement = { bind: () => statement, run: refuse, first: refuse, all: refuse };
+  const env = { ...envFor(db), DB: scopedDb({ prepare: () => statement, batch: refuse }, 4) };
+  const real = setTimeout, error = console.error;
+  globalThis.setTimeout = fn => real(fn, 0);
+  console.error = () => {};
+  try { await markConnectionOk(env, "google"); } finally { globalThis.setTimeout = real; console.error = error; }
+  assert.equal(tries, 5);
+});

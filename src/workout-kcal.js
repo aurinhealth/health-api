@@ -126,7 +126,7 @@ export function plannedKcalPerHour(workout = {}, rates = null, weightKg = null, 
 export function sessionOfRow(row) {
   let p; try { p = JSON.parse(row.payload_json || "{}"); } catch { return null; }
   if (row.data_type === "exercise") {
-    const e = p.exercise || {}, active = String(e.activeDuration || "").match(/([0-9.]+)s/i);
+    const e = p.exercise || {}, active = String(e.activeDuration || "").match(/^([0-9.]+)s$/i);
     const hours = active ? Number(active[1]) / 3600 : (Date.parse(row.end_time) - Date.parse(row.start_time)) / 3600000;
     return { at: row.start_time, type: watchType(String(e.exerciseType || "")) || "Workout", name: e.displayName || "", kcal: Number(e.metricsSummary?.caloriesKcal || 0), hours };
   }

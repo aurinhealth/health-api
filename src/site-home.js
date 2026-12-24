@@ -7,7 +7,7 @@ import {homeCopy} from './site-home-copy.js';
 import {overviewCopy} from './site-overview-copy.js';
 
 // Goes up with every change of home.css, home.js or a picture, so a browser never mixes an old one with a new page.
-const VERSION = 8;
+const VERSION = 9;
 export const HOME_SCRIPT = `/site/home/home.js?v=${VERSION}`;
 export const HOME_STYLES = `/site/home/home.css?v=${VERSION}`;
 
@@ -80,13 +80,11 @@ ${t.hours.map(([, time, half, title, text]) => `<div class="hour"><b>${time}<sma
 <ol class="days" role="list">${WEEK.map(day).join('\n')}</ol>
 <div class="tabs" role="group" aria-label="${t.week.show}">${SPORTS.map(s => `<button type="button" data-s="${s}" aria-pressed="false">${t.sports[s]}</button>`).join('')}</div></section>
 
-<section id="muscles" class="pin" style="--len:280"><div class="scene">
-<div class="body"><div class="floor"></div><img class="m" src="/site/home/muscles/f00.webp" alt="${t.muscles.alt}" width="640" height="1000" loading="lazy"><img class="m legs" alt=""><img class="m legs" alt=""></div>
-<div class="words">${head2(t.muscles)}</div>
-<div class="cast"><div class="when">${t.muscles.days.map((d, n) => `<button type="button" aria-pressed="${!n}">${d}</button>`).join('')}<u></u></div>
-${t.muscles.rows.map(r => `<div class="row"><span>${r}</span><em>${t.words.state[0]}</em></div>`).join('')}
-<p class="verdict">${t.words.verdict[0]}</p></div>
-</div></section>
+<section id="muscles"><div class="mwords">${head2(t.muscles)}</div>
+<div class="fig"><div class="floor"></div><img src="/site/home/figure/still.webp?v=${VERSION}" alt="${t.muscles.alt}" width="640" height="1000" loading="lazy" draggable="false"><canvas width="768" height="1200" aria-hidden="true"></canvas><span class="tip" aria-hidden="true"></span>
+<div class="keys" role="group" aria-label="${t.muscles.pick}"></div></div>
+<div class="panel"><div class="week5" role="group" aria-label="${t.muscles.choose}"></div><div class="body2"></div><p class="hear" aria-live="polite"></p></div>
+<p class="mfine">${t.muscles.note}</p></section>
 
 <section id="coach"><div class="orb"></div>
 ${phone('', image('coach', t.phones.coach), `<button type="button" aria-label="${t.coach.confirm}"></button><button type="button" aria-label="${t.coach.no}"></button>`)}
@@ -129,7 +127,7 @@ ${faq.map(([q, a]) => `<details><summary>${q}</summary><p>${a}</p></details>`).j
 ${store ? `<div class="store">${qr}<div><p>${t.end.scan}</p><a class="pill" href="${storeUrl}">${t.end.open}</a></div></div>` : soon}</section>
 </main>
 ${footer}
-<script type="application/json" id="words">${JSON.stringify({...t.words, chat: CHAT, empty: shot('coach-empty'), full: shot('coach'), ride: t.sports.ride, reel: `/site/home/reel/${cs ? 'cs/' : ''}`, long: !cs, talk: TALK[lang], v: VERSION, hours: t.hours.map(h => h[0])}).replace(/</g, '\\u003c')}</script>
+<script type="application/json" id="words">${JSON.stringify({...t.words, muscles: t.muscles.app, chat: CHAT, empty: shot('coach-empty'), full: shot('coach'), ride: t.sports.ride, reel: `/site/home/reel/${cs ? 'cs/' : ''}`, long: !cs, talk: TALK[lang], v: VERSION, hours: t.hours.map(h => h[0])}).replace(/</g, '\\u003c')}</script>
 <script src="${HOME_SCRIPT}"></script>
 </body></html>`;
 }
