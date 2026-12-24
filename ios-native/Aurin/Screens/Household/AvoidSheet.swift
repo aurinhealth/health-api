@@ -169,6 +169,8 @@ struct AvoidSheet: View {
     @State private var changed: Int?
     @State private var problem: String?
     @State private var closing = false
+    /// A change is on its way.
+    @State private var pending = false
     @State private var saving: Task<Void, Never>?
     /// The list as it was last saved.
     @State private var saved: [String]?
@@ -190,7 +192,7 @@ struct AvoidSheet: View {
             .padding(.bottom, 20)
         }
         .pinnedButton { PrimaryButton(title: L10n.tr("Hotovo"), busy: closing, action: finish).disabled(closing) }
-        .interactiveDismissDisabled(closing)
+        .interactiveDismissDisabled(closing || pending)
     }
 
     /// Closes only when the list is saved: a food someone must not eat is never lost without a word.
@@ -215,6 +217,7 @@ struct AvoidSheet: View {
         let last = chosen
         problem = nil
         if chosen.contains(key) { chosen.removeAll { $0 == key } } else if chosen.count < MealPlanSettings.maxAvoid { chosen.append(key) }
+        pending = true
         let next = chosen, earlier = saving
         saving = Task {
             await earlier?.value
@@ -224,13 +227,18 @@ struct AvoidSheet: View {
             if let failed = await save(next) {
                 problem = failed
                 changed = nil
+                pending = false
+                // Also when the sheet is already closed: the food is not on the list.
+                model.notice = failed
                 // Back to what is saved, unless something was tapped meanwhile.
                 if next == chosen { chosen = saved ?? last }
                 return
             }
             saved = next
+            problem = nil
+            pending = false
             let after = dishes
-            withMotion { changed = store.week?.cooking?.days == nil || store.week?.avoidCheck == true ? nil : after.filter { before[$0.key] != nil && before[$0.key] != $0.value }.count }
+            withMotion { changed = store.failed || store.week?.cooking?.days == nil || store.week?.avoidCheck == true ? nil : after.filter { before[$0.key] != nil && before[$0.key] != $0.value }.count }
         }
     }
 }

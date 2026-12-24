@@ -38,6 +38,20 @@ final class CookBatchTests: XCTestCase {
         XCTAssertNil(next.steps[0].heat)
     }
 
+    /// Turkey in place of a steak or pork: cooked through, never to the old temperature.
+    func testPoultryIsCookedThrough() {
+        var guide = guide
+        guide.steps = [.init(title: "Get ready", lines: ["Trim."], ingredients: [0]),
+                       .init(title: "Cook", lines: ["Fry to 63 °C in the thickest part."], ingredients: [0], heat: .init(celsius: 63, place: "thickest"))]
+        let swap = CookChange(ingredient: 0, kind: .swapped, instead: .init(k: "usda_sr_legacy:171098", name: "Turkey breast"))
+        let next = guide.adjusted([swap])
+        XCTAssertNil(next.steps[0].heat)
+        XCTAssertEqual(next.steps[1].heat?.celsius, 74)
+        XCTAssertFalse(next.steps[1].lines.contains { $0.contains("63") })
+        guide.steps[1].heat = nil
+        XCTAssertEqual(guide.adjusted([swap]).steps[1].heat?.celsius, 74)
+    }
+
     func testDividingABox() {
         let box = eaters("2026-10-09", "lunch")
         let mine = box.dividing(mine: 1.5, freshSide: true)

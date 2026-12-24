@@ -283,7 +283,7 @@ final class RemindersSync {
     /// prompts if an unverified duplicate list matches our title, then reconciles desired items.
     /// `desired` is asked for when the run starts writing; `take` gets the ticks made in Reminders before the next run.
     func sync(
-        desired: @escaping @MainActor () -> [RemindersReconciler.DesiredReminderItem],
+        desired: @escaping @MainActor () -> [RemindersReconciler.DesiredReminderItem]?,
         serverOwner: RemindersOwner?,
         serverMap: [String: String]?,
         api: APIClient,
@@ -294,7 +294,7 @@ final class RemindersSync {
     }
 
     private func run(
-        desired: @MainActor () -> [RemindersReconciler.DesiredReminderItem],
+        desired: @MainActor () -> [RemindersReconciler.DesiredReminderItem]?,
         serverOwner: RemindersOwner?,
         serverMap: [String: String]?,
         api: APIClient,
@@ -341,7 +341,7 @@ final class RemindersSync {
     }
 
     /// Called when the user responds to the unverified duplicate list alert.
-    func confirmDuplicateListChoice(useExisting: Bool, api: APIClient, desired: @escaping @MainActor () -> [RemindersReconciler.DesiredReminderItem], serverMap: [String: String]?,
+    func confirmDuplicateListChoice(useExisting: Bool, api: APIClient, desired: @escaping @MainActor () -> [RemindersReconciler.DesiredReminderItem]?, serverMap: [String: String]?,
                                     take: @escaping @MainActor ([String: Bool]) -> Void) async {
         pendingDuplicateListPrompt = false
         let candidateId = duplicateCandidateId
@@ -462,7 +462,7 @@ final class RemindersSync {
 
     private func performSync(
         calendar: EKCalendar,
-        desired wanted: @MainActor () -> [RemindersReconciler.DesiredReminderItem],
+        desired wanted: @MainActor () -> [RemindersReconciler.DesiredReminderItem]?,
         knownMap: [String: String],
         api: APIClient,
         forceOwnerWrite: Bool,
@@ -472,13 +472,13 @@ final class RemindersSync {
         let existing = await fetchSnapshots(in: calendar)
         guard asked == round else { return }
         // No waiting from here to `take`, so a tick made meanwhile is never overwritten.
-        let desired = wanted()
+        guard let desired = wanted() else { status = .off; return }
         let byLocal = Dictionary(existing.map { ($0.identifier, $0.externalIdentifier) }, uniquingKeysWith: { a, _ in a })
-        let knownMap = knownMap.merging(localIds.compactMapValues { byLocal[$0] }) { _, now in now }
+        let known = knownMap.merging(localIds.compactMapValues { byLocal[$0] }) { _, now in now }
         let plan = RemindersReconciler.reconcile(
             desired: desired,
             existing: existing,
-            knownMap: knownMap,
+            knownMap: known,
             previousChecked: lastChecked
         )
 

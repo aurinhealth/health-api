@@ -171,7 +171,7 @@ struct MealsWeekContent: View {
         if iAmAway {
             MealHeading(L10n.tr("Mimo domov"))
         } else if cooksToday, let through = store.batchDays(date).last {
-            let done = store.isCooked(date, "dinner") || day?.meals.first { $0.type == "dinner" }.map(logged) == true
+            let done = store.isDinnerCooked(date) || day?.meals.first { $0.type == "dinner" }.map(logged) == true
             let name = done ? L10n.tr("Večeře uvařená") : date == today ? L10n.tr("Dnes vaříš") : L10n.f("Vaření %@", Fmt.weekdayShort(date))
             if through == date { MealHeading(name) } else { MealHeading(name, L10n.f("Vystačí do oběda %@", Fmt.weekdayShort(through))) }
         } else if let target = day?.target {
@@ -420,7 +420,7 @@ struct MealCard: View {
             if dish != nil { SoftButton(title: "Zobrazit recept", action: open) }
         } else if let dish {
             HStack(spacing: 8) {
-                if dish.batch?.leftover == true || store.isCooked(date, meal.type) {
+                if dish.batch?.leftover == true || store.isCooked(date, dish) {
                     SoftButton(title: "Zobrazit recept", action: open)
                     SoftButton(title: "Zapsat", strong: true) { store.log(model, meal, date: date) }
                 } else {

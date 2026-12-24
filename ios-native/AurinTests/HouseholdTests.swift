@@ -133,14 +133,14 @@ final class HouseholdTests: XCTestCase {
     func testCookedPotIsNotBoughtAgain() throws {
         let store = store(try week())
         let dish = try XCTUnwrap(store.week?.meal("2026-10-08", "dinner")?.recipe)
-        XCTAssertFalse(store.isCooked("2026-10-08", "dinner"))
+        XCTAssertFalse(store.isDinnerCooked("2026-10-08"))
         let guide = CookGuide(id: "pot", title: "Pot", servings: 2, carbServings: 2, cookedPerServing: .init(dish: 1, carb: 0), ingredients: [], steps: [])
         store.finished(CookSession(dish: dish, date: "2026-10-08", meal: "dinner", planned: store.batch(dish, date: "2026-10-08", meal: "dinner"), plannedGuide: guide, guide: guide))
-        XCTAssertTrue(store.isCooked("2026-10-08", "dinner"))
-        XCTAssertFalse(store.isCooked("2026-10-09", "dinner"))
+        XCTAssertTrue(store.isDinnerCooked("2026-10-08"))
+        XCTAssertFalse(store.isDinnerCooked("2026-10-09"))
         store.reset()
         store.show(try week())
-        XCTAssertFalse(store.isCooked("2026-10-08", "dinner"))
+        XCTAssertFalse(store.isDinnerCooked("2026-10-08"))
     }
 
     /// An expired session keeps the people of this account, signing out does not.

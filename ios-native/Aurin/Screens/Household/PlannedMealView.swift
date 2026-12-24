@@ -44,7 +44,7 @@ struct PlannedMealView: View {
     private var logged: Bool { planned.map(MealPlanStore.isLogged) ?? false }
     private var leftover: Bool { preview == nil && dish?.batch?.leftover == true }
     /// Cooked to the last step on this phone, not logged yet.
-    private var cooked: Bool { preview == nil && store.isCooked(date, meal) }
+    private var cooked: Bool { preview == nil && store.isCooked(date, dish) }
     private var id: String { dish?.id ?? simple?.id ?? "" }
     private var saved: Bool { store.marks?.saved.contains(id) ?? dish?.saved ?? false }
 
@@ -267,7 +267,7 @@ struct PlannedMealView: View {
             }
             .padding(.top, 30)
         }
-        let eaters = store.eaters(date, meal)
+        let eaters = store.eaters(date, store.planned(date, meal))
         if eaters.count > 1 {
             VStack(alignment: .leading, spacing: 10) {
                 MealHeading(L10n.tr("Kdo co dostane"))

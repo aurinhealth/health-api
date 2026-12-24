@@ -555,7 +555,7 @@ struct MoveCookDaySheet: View {
 
     private var today: String { AppModel.localDate(Date()) }
     private var days: [String] { store.week?.days.map(\.date) ?? [] }
-    private func canFrom(_ day: String) -> Bool { day >= today && store.cookDates.contains(day) && !store.isCooked(day, "dinner") && store.current?.meal(day, "dinner").map(MealPlanStore.isLogged) != true }
+    private func canFrom(_ day: String) -> Bool { day >= today && store.cookDates.contains(day) && !store.isDinnerCooked(day) && store.current?.meal(day, "dinner").map(MealPlanStore.isLogged) != true }
     private func canTo(_ day: String) -> Bool { from != nil && day >= today && !store.cookDates.contains(day) && store.current?.meal(day, "dinner").map(MealPlanStore.isLogged) != true }
 
     var body: some View {

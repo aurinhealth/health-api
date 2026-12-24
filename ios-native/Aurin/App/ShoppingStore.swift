@@ -28,6 +28,7 @@ final class ShoppingStore {
     @ObservationIgnored private var carried: Set<String> = []
     /// Grows with each tap and each answer to one: a list asked for before that is older.
     @ObservationIgnored private var edits = 0
+    @ObservationIgnored private var sending = false
     private let defaults: UserDefaults
 
     init(defaults: UserDefaults = .standard) { self.defaults = defaults }
@@ -43,7 +44,7 @@ final class ShoppingStore {
     // MARK: Loading
 
     func load(_ model: AppModel, plan: MealPlanStore) async {
-        guard !model.demo, let request = plan.shoppingRequest, let start = plan.week?.start else { return }
+        guard !model.demo, !AppModel.accountUnconfirmed, let request = plan.shoppingRequest, let start = plan.week?.start else { return }
         if week != start {
             week = start
             restore()
@@ -121,6 +122,7 @@ final class ShoppingStore {
         edits += 1
         for tick in ticks {
             apply(tick)
+            if tick.haveGrams == 0 { carried.remove(tick.key) }
             var kept = waiting[tick.key] ?? ShoppingTick(key: tick.key)
             kept.checked = tick.checked ?? kept.checked
             kept.haveGrams = tick.haveGrams ?? kept.haveGrams
@@ -131,13 +133,23 @@ final class ShoppingStore {
         Task { await sendWaiting(model) }
     }
 
+    /// One answer at a time, so an older one never lands over a newer tick.
     private func sendWaiting(_ model: AppModel) async {
+        guard !sending, !AppModel.accountUnconfirmed else { return }
+        sending = true
+        defer { sending = false }
+        while await sendOnce(model) {}
+    }
+
+    /// True when there is more to send.
+    private func sendOnce(_ model: AppModel) async -> Bool {
         let sent = Array(waiting.values.prefix(100))
         guard !sent.isEmpty, !week.isEmpty, case let (start, account) = (week, model.scope),
-              let state = try? await model.api.saveShoppingTicks(start, sent), model.stillSignedIn(account), week == start else { return }
+              let state = try? await model.api.saveShoppingTicks(start, sent), model.stillSignedIn(account), week == start else { return false }
         edits += 1
         for tick in sent where waiting[tick.key] == tick { waiting[tick.key] = nil }
         take(state)
+        return !waiting.isEmpty
     }
 
     /// Leaves the screens; the ticks wait on the phone for the same account.
@@ -248,14 +260,16 @@ final class ShoppingStore {
 
     // MARK: Reminders
 
-    private var desired: [RemindersReconciler.DesiredReminderItem] {
-        groups.flatMap(\.lines).map { .init(key: $0.id, title: text($0), checked: false) } + bought.map { .init(key: $0.id, title: text($0), checked: true) }
+    /// nil when the list left the screens (an expired session): Reminders then stay as they are.
+    private var desired: [RemindersReconciler.DesiredReminderItem]? {
+        guard answer != nil else { return nil }
+        return groups.flatMap(\.lines).map { .init(key: $0.id, title: text($0), checked: false) } + bought.map { .init(key: $0.id, title: text($0), checked: true) }
     }
 
     /// The list in Reminders as it is here, and the ticks made there back.
     /// `claim`: this phone takes it over from the other one.
     func syncReminders(_ model: AppModel, _ reminders: RemindersSync = .shared, claim: Bool = false) async {
-        guard !model.demo, answer != nil else { return }
+        guard !model.demo, !AppModel.accountUnconfirmed, answer != nil else { return }
         await reminders.sync(desired: { self.desired }, serverOwner: remindersOwner, serverMap: remindersMap, api: model.api, claimOwnership: claim) { self.took($0, model) }
         if claim, case .active = reminders.status { ownReminders(reminders) }
     }

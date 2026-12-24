@@ -233,7 +233,29 @@ enum MealShopping {
     }
 }
 
+extension CookGuide.Instead {
+    /// Chicken and turkey breast (PROTEIN in src/cook-guide.js): never served under 74 °C.
+    var isPoultry: Bool { ["usda_sr_legacy:171077", "usda_sr_legacy:171098"].contains(k) }
+}
+
 extension CookGuide {
+    static let poultryHeat = 74
+
+    /// Poultry in place of a steak or a salmon: their lower temperature, in the check and in the text, is raised,
+    /// and a recipe without one gets the check at the last step with the meat.
+    private mutating func cookThrough(_ ingredient: Int) {
+        guard let first = steps.firstIndex(where: { $0.ingredients.contains(ingredient) }), let last = steps.lastIndex(where: { $0.ingredients.contains(ingredient) }) else { return }
+        var checks = steps.indices.filter { $0 >= first && steps[$0].heat != nil }
+        if checks.isEmpty { checks = [last] }
+        for s in checks {
+            if let old = steps[s].heat?.celsius, old < Self.poultryHeat {
+                steps[s].lines = steps[s].lines.map { $0.replacingOccurrences(of: "\\b\(old)(\\s?°C)", with: "\(Self.poultryHeat)$1", options: .regularExpression) }
+            }
+            steps[s].heat = Heat(celsius: max(Self.poultryHeat, steps[s].heat?.celsius ?? 0), place: "thickest")
+            steps[s].lines.insert(L10n.f("Propeč na %@ °C v nejsilnějším místě.", String(Self.poultryHeat)), at: 0)
+        }
+    }
+
     /// The guide for what is really in the pot. `self` is the server's guide for
     /// the new number of servings; it knows the amounts, not what was missing.
     func adjusted(_ changes: [CookChange]) -> CookGuide {
@@ -268,6 +290,7 @@ extension CookGuide {
                 if food.kind == "protein", to.k == "extra:tofu_firm" {
                     for s in guide.steps.indices where guide.steps[s].ingredients.contains(change.ingredient) { guide.steps[s].heat = nil }
                 }
+                if to.isPoultry { guide.cookThrough(change.ingredient) }
             }
             for s in guide.steps.indices where guide.steps[s].ingredients.contains(change.ingredient) {
                 if let line { guide.steps[s].lines.insert(line, at: 0) }
