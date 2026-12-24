@@ -2541,7 +2541,7 @@ final class SnapshotTests: XCTestCase {
             .init(id: 6, name: "Salt", kind: "extra", grams: 0, exact: 0, toTaste: true)
         ], steps: [
             .init(title: "Get ready", minutes: 10, lines: ["Trim the beans.", "Peel and chop the garlic.", "Cut the chicken into pieces."], ingredients: [0, 1, 3, 6]),
-            .init(title: "Cook the chicken", lines: ["Heat 40 g olive oil in a pan.", "Fry the chicken for 6 min."], ingredients: [0, 2], timers: [.init(seconds: 360, label: "Chicken")], heat: .init(celsius: 74, place: "in the thickest piece")),
+            .init(title: "Cook the chicken", lines: ["Heat 40 g olive oil in a pan.", "Fry the chicken for 6 min."], ingredients: [0, 2], timers: [.init(seconds: 360, label: "Chicken")], heat: .init(celsius: 74, place: "thickest")),
             .init(title: "Cook the green beans", lines: ["Boil the beans for 5 min, then drain."], ingredients: [1], timers: [.init(seconds: 300, label: "Green beans")]),
             .init(title: "Divide the batch", lines: ["Split into 3 meals.", "Refrigerate within 2 hours at 5 °C or below."], ingredients: [4])
         ])
@@ -2576,6 +2576,10 @@ final class SnapshotTests: XCTestCase {
         // The dish.
         try screen("household-dish", height: 2100, window: true) { PlannedMealView(date: today, meal: "dinner", store: store, guide: guide) }
         try screen("household-dish-swap", height: 1500, window: true) { PlannedMealView(date: today, meal: "dinner", preview: DishPreview(date: today, meal: "dinner", dish: week.meal(today, "dinner")?.swaps?.first, replaces: chicken), store: store) }
+        // A box from the fridge, and four people at the table.
+        try screen("household-dish-box", height: 1300, window: true) { PlannedMealView(date: "2026-10-09", meal: "lunch", store: store, guide: guide) }
+        let four = CookMeal(date: today, meal: "dinner", eaters: [("me", "Petr", 1.0), ("l:1", "Marie", 0.8), ("l:2", "Tom", 0.7), ("l:3", "Ella", 0.55)].map { Eater(id: $0.0, name: $0.1, base: $0.2, carb: $0.2) })
+        try screen("household-portions-four", height: 560) { PortionsCard(meal: four, guide: guide, names: planned.plate ?? []).padding(PageGrid.margin) }
         try screen("household-swap", window: true) { SwapSheet(date: today, meal: "dinner", store: store) }
         // Cooking: the ingredients, a step with its timer and the temperature, the last step, cooked.
         now.start(session)
@@ -2614,7 +2618,7 @@ final class SnapshotTests: XCTestCase {
         try screen("household-person-child", height: 1000, window: true) { PersonView(store: store, person: HouseholdPerson(name: "Tom", child: true)) }
         try screen("household-away", height: 1000, window: true) { AwaySheet(store: store) }
         try screen("household-move-day", window: true) { MoveCookDaySheet(store: store) }
-        try screen("household-avoid", height: 1400, window: true) { AvoidSheet(title: "I don't eat", chosen: ["fish", "celery", "pork"], store: store) { _ in } }
+        try screen("household-avoid", height: 1400, window: true) { AvoidSheet(title: "I don't eat", chosen: ["fish", "celery", "pork"], store: store) { _ in nil } }
         try screen("household-setup-1", height: 1000, window: true) { MealPlanSetupView(store: store, plan: settings, others: true) }
         try screen("household-setup-2", height: 1500, window: true) { MealPlanSetupView(store: store, plan: settings, step: 2, others: true) }
         try screen("household-invite", window: true) { HouseholdInviteView(token: "abcdefgh12345678", store: store, preview: InvitePreview(valid: true, inviterName: "Marie", alreadyInHousehold: false, isSelf: false)) }

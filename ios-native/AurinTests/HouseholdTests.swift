@@ -99,6 +99,62 @@ final class HouseholdTests: XCTestCase {
         XCTAssertNil(CookingNow(defaults: defaults, notifies: false).session)
     }
 
+    /// A plan from before the cook days: the dish has a batch without the meals it covers.
+    func testOlderBatchDecodes() throws {
+        let dish = try JSONDecoder().decode(PlannedDish.self, from: Data(#"{"id":"pot","title":"Pot","kind":"batch","batch":{"cook":"2026-10-08","days":2}}"#.utf8))
+        XCTAssertNil(dish.batch?.covers)
+        XCTAssertEqual(CookBatch.of(dish, date: "2026-10-08", meal: "dinner") { _, _ in [Eater(id: Eater.me, name: "Petr", base: 1, carb: 1)] }.meals.count, 1)
+    }
+
+    /// Logged without signal: the meal is done at once, taken back it is open again.
+    func testLoggedMealShowsBeforeTheServerHasIt() throws {
+        let week = try week()
+        let log = OutboxOverlay(kind: .food, date: "2026-10-08", id: -5, name: "Pot", meal: "dinner", kcal: 700)
+        let logged = week.logging([log])
+        XCTAssertEqual(logged.meal("2026-10-08", "dinner")?.entries.map(\.name), ["Pot"])
+        XCTAssertEqual(logged.meal("2026-10-08", "dinner")?.kcal, 700)
+        XCTAssertEqual(logged.logging([log]), logged)
+        let undone = logged.logging([OutboxOverlay(kind: .removeFood, date: "2026-10-08", id: -5)])
+        XCTAssertEqual(undone.meal("2026-10-08", "dinner")?.entries.count, 0)
+        XCTAssertEqual(undone.meal("2026-10-08", "dinner")?.kcal, 0)
+    }
+
+    /// A bigger box for me: its numbers grow, the other person's box is smaller by the same food.
+    func testMyShareOfABox() throws {
+        let store = store(try week())
+        store.people.put(HouseholdPerson(name: "Marie"))
+        store.eat("2026-10-09", atDinner: false, share: 1.2)
+        XCTAssertEqual(try XCTUnwrap(store.day("2026-10-09")?.meals.first?.recipe?.eatKcal), 840, accuracy: 0.5)
+        XCTAssertEqual(store.eaters("2026-10-09", "lunch").map { ($0.base * 100).rounded() }, [120, 80])
+        // The pot's own dinner stays as planned.
+        XCTAssertEqual(store.eaters("2026-10-08", "dinner").map(\.base), [1, 1])
+    }
+
+    func testCookedPotIsNotBoughtAgain() throws {
+        let store = store(try week())
+        let dish = try XCTUnwrap(store.week?.meal("2026-10-08", "dinner")?.recipe)
+        XCTAssertFalse(store.isCooked("2026-10-08", "dinner"))
+        let guide = CookGuide(id: "pot", title: "Pot", servings: 2, carbServings: 2, cookedPerServing: .init(dish: 1, carb: 0), ingredients: [], steps: [])
+        store.finished(CookSession(dish: dish, date: "2026-10-08", meal: "dinner", planned: store.batch(dish, date: "2026-10-08", meal: "dinner"), plannedGuide: guide, guide: guide))
+        XCTAssertTrue(store.isCooked("2026-10-08", "dinner"))
+        XCTAssertFalse(store.isCooked("2026-10-09", "dinner"))
+        store.reset()
+        store.show(try week())
+        XCTAssertFalse(store.isCooked("2026-10-08", "dinner"))
+    }
+
+    /// An expired session keeps the people of this account, signing out does not.
+    func testPeopleStayUntilTheOwnerLeaves() throws {
+        let store = store(try week())
+        store.people.put(HouseholdPerson(name: "Marie", avoid: ["fish"]))
+        store.hide()
+        XCTAssertNil(store.week)
+        XCTAssertEqual(HouseholdPeople(defaults: defaults).people.map(\.name), ["Marie"])
+        // Paused health data: what anyone doesn't eat stays on the phone.
+        defaults.set(true, forKey: AppModel.healthPausedKey)
+        XCTAssertNil(HouseholdPeople.avoidHeader(defaults))
+    }
+
     func testInviteLinks() {
         XCTAssertEqual(AppRoute(url: URL(string: "https://aurin.health/h/abcdefgh12345678")!), .householdInvite("abcdefgh12345678"))
         XCTAssertEqual(AppRoute(url: URL(string: "aurin://open/household/abcdefgh12345678")!), .householdInvite("abcdefgh12345678"))

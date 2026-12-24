@@ -18,10 +18,16 @@ final class ShoppingStore {
     private(set) var remindersOwner: RemindersOwner?
     private(set) var remindersMap: [String: String]?
     private(set) var failed = false
+    /// Pantry foods the user has at home; only on this phone.
+    private(set) var atHome: Set<String> = []
     /// Ticks the server has not taken yet (no signal), sent again with the next load.
     private var waiting: [String: ShoppingTick] = [:]
     @ObservationIgnored private var asked: ShoppingRequest?
     @ObservationIgnored private var week = ""
+    /// Own items of last week still to buy, until the new week's list has them.
+    @ObservationIgnored private var carried: Set<String> = []
+    /// Grows with each tap and each answer to one: a list asked for before that is older.
+    @ObservationIgnored private var edits = 0
     private let defaults: UserDefaults
 
     init(defaults: UserDefaults = .standard) { self.defaults = defaults }
@@ -30,6 +36,8 @@ final class ShoppingStore {
         var week: String
         var checked: [String]
         var have: [String: Double]
+        var carried: [String]? = nil
+        var atHome: [String]? = nil
     }
 
     // MARK: Loading
@@ -40,36 +48,58 @@ final class ShoppingStore {
             week = start
             restore()
         }
+        let account = model.scope, before = edits
         async let ticks = try? model.api.shoppingTicks(start)
         if request != asked || answer == nil || failed {
             do {
                 let fresh = request.isEmpty ? ShoppingAnswer(sections: [], pantry: []) : try await model.api.shopping(request)
+                guard model.stillSignedIn(account), week == start else { return }
                 answer = fresh
                 asked = request
                 failed = false
                 if let data = try? JSONEncoder().encode(fresh) { SnapshotCache.save(data, key: Self.cacheKey) }
+                keep()
             } catch {
+                guard model.stillSignedIn(account) else { return }
                 if !AppModel.isCancellation(error) { failed = true }
             }
         }
-        if let state = await ticks {
-            take(state)
-            await sendWaiting(model)
-        }
+        let state = await ticks
+        guard let state, model.stillSignedIn(account), week == start else { return }
+        // Something was tapped while it was on the way: its own answer is newer.
+        if before == edits { take(state) }
+        await sendWaiting(model)
     }
 
     private func restore() {
-        answer = SnapshotCache.load(ShoppingAnswer.self, key: Self.cacheKey)?.value
         asked = nil
+        edits += 1
         let kept = defaults.data(forKey: Self.stateKey).flatMap { try? JSONDecoder().decode(Kept.self, from: $0) }
-        checked = kept?.week == week ? Set(kept?.checked ?? []) : []
-        have = kept?.week == week ? kept?.have ?? [:] : [:]
-        waiting = kept?.week == week ? defaults.data(forKey: Self.waitingKey).flatMap { try? JSONDecoder().decode([String: ShoppingTick].self, from: $0) } ?? [:] : [:]
+        atHome = Set(kept?.atHome ?? [])
+        if let kept, kept.week == week {
+            answer = SnapshotCache.load(ShoppingAnswer.self, key: Self.cacheKey)?.value
+            checked = Set(kept.checked)
+            have = kept.have
+            carried = Set(kept.carried ?? [])
+            waiting = defaults.data(forKey: Self.waitingKey).flatMap { try? JSONDecoder().decode([String: ShoppingTick].self, from: $0) } ?? [:]
+        } else {
+            // A new week: last week's food is gone, own items nobody bought stay.
+            answer = nil
+            checked = []
+            waiting = [:]
+            carried = Set((kept?.have ?? [:]).keys.filter { $0.hasPrefix(Self.ownPrefix) }).subtracting(kept?.checked ?? [])
+            have = Dictionary(uniqueKeysWithValues: carried.map { ($0, 1) })
+            keep()
+        }
     }
 
     private func take(_ state: ShoppingTicks) {
         checked = Set(state.checked)
         have = state.haveGrams
+        for key in carried where have[key] == nil && !checked.contains(key) && waiting[key] == nil {
+            waiting[key] = ShoppingTick(key: key, checked: false, haveGrams: 1)
+        }
+        carried = []
         remindersOwner = state.remindersOwner
         remindersMap = state.remindersMap
         // What was tapped here since wins over the server's older state.
@@ -83,11 +113,12 @@ final class ShoppingStore {
     }
 
     private func keep() {
-        defaults.set(try? JSONEncoder().encode(Kept(week: week, checked: Array(checked), have: have)), forKey: Self.stateKey)
+        defaults.set(try? JSONEncoder().encode(Kept(week: week, checked: Array(checked), have: have, carried: Array(carried), atHome: Array(atHome))), forKey: Self.stateKey)
         defaults.set(try? JSONEncoder().encode(waiting), forKey: Self.waitingKey)
     }
 
     func set(_ model: AppModel, _ ticks: [ShoppingTick]) {
+        edits += 1
         for tick in ticks {
             apply(tick)
             var kept = waiting[tick.key] ?? ShoppingTick(key: tick.key)
@@ -102,20 +133,30 @@ final class ShoppingStore {
 
     private func sendWaiting(_ model: AppModel) async {
         let sent = Array(waiting.values.prefix(100))
-        guard !sent.isEmpty, !week.isEmpty, let state = try? await model.api.saveShoppingTicks(week, sent) else { return }
+        guard !sent.isEmpty, !week.isEmpty, case let (start, account) = (week, model.scope),
+              let state = try? await model.api.saveShoppingTicks(start, sent), model.stillSignedIn(account), week == start else { return }
+        edits += 1
         for tick in sent where waiting[tick.key] == tick { waiting[tick.key] = nil }
         take(state)
     }
 
-    func reset() {
+    /// Leaves the screens; the ticks wait on the phone for the same account.
+    func hide() {
         answer = nil
         checked = []
         have = [:]
         waiting = [:]
+        carried = []
+        atHome = []
         asked = nil
         week = ""
         remindersOwner = nil
         remindersMap = nil
+    }
+
+    /// Nothing stays for the next account.
+    func reset() {
+        hide()
         defaults.removeObject(forKey: Self.stateKey)
         defaults.removeObject(forKey: Self.waitingKey)
     }
@@ -183,6 +224,13 @@ final class ShoppingStore {
     var pantry: [ShoppingAnswer.Pantry] { answer?.pantry ?? [] }
     func isBuying(_ food: ShoppingAnswer.Pantry) -> Bool { have[Self.ownPrefix + food.name] != nil }
 
+    func setPantry(_ model: AppModel, _ food: ShoppingAnswer.Pantry, buy: Bool) {
+        if buy { atHome.remove(food.k); add(model, food.name) } else {
+            atHome.insert(food.k)
+            if isBuying(food) { set(model, [ShoppingTick(key: Self.ownPrefix + food.name, checked: false, haveGrams: 0)]) } else { keep() }
+        }
+    }
+
     func add(_ model: AppModel, _ name: String) {
         let clean = String(name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(80))
         guard !clean.isEmpty else { return }
@@ -196,6 +244,39 @@ final class ShoppingStore {
     /// "Eggs, 8 pcs" as a line of text, for Reminders and the share sheet.
     func text(_ line: Line) -> String {
         line.item.map { line.name + ", " + FoodAmountText.toBuy($0, grams: line.missing) } ?? line.name
+    }
+
+    // MARK: Reminders
+
+    private var desired: [RemindersReconciler.DesiredReminderItem] {
+        groups.flatMap(\.lines).map { .init(key: $0.id, title: text($0), checked: false) } + bought.map { .init(key: $0.id, title: text($0), checked: true) }
+    }
+
+    /// The list in Reminders as it is here, and the ticks made there back.
+    /// `claim`: this phone takes it over from the other one.
+    func syncReminders(_ model: AppModel, _ reminders: RemindersSync = .shared, claim: Bool = false) async {
+        guard !model.demo, answer != nil else { return }
+        await reminders.sync(desired: { self.desired }, serverOwner: remindersOwner, serverMap: remindersMap, api: model.api, claimOwnership: claim) { self.took($0, model) }
+        if claim, case .active = reminders.status { ownReminders(reminders) }
+    }
+
+    func chooseReminders(_ model: AppModel, _ reminders: RemindersSync = .shared, existing: Bool) async {
+        await reminders.confirmDuplicateListChoice(useExisting: existing, api: model.api, desired: { self.desired }, serverMap: remindersMap) { self.took($0, model) }
+        if case .active = reminders.status { ownReminders(reminders) }
+    }
+
+    /// The phone knows it is the one before the server's list says so.
+    private func ownReminders(_ reminders: RemindersSync) { remindersOwner = RemindersOwner(deviceName: reminders.deviceName, deviceId: reminders.deviceId) }
+
+    func leaveReminders(_ model: AppModel, _ reminders: RemindersSync = .shared) async {
+        await reminders.disable(removeManagedReminders: true, api: model.api)
+        remindersOwner = nil
+        remindersMap = nil
+    }
+
+    private func took(_ ticks: [String: Bool], _ model: AppModel) {
+        let changed = ticks.filter { checked.contains($0.key) != $0.value }
+        if !changed.isEmpty { set(model, changed.map { ShoppingTick(key: $0.key, checked: $0.value) }) }
     }
 
     var shareText: String {

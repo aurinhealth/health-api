@@ -22,17 +22,29 @@ final class MealPlanStore {
     private(set) var swapped: Set<String> = []
     /// My share of a box when I set its weight: "2026-10-09:lunch" → factor.
     private(set) var shares: [String: Double] = [:]
-    private static let swappedKey = "meals.swapped.v1", sharesKey = "meals.shares.v1", invitedKey = "meals.invited.v1"
+    /// Dishes cooked to the last step here, also when nobody logged them: "2026-10-08:dinner:chicken".
+    private(set) var cooked: Set<String> = []
+    /// The person on this phone the open invitation is for.
+    private(set) var invited: String?
+    /// The accounts were disconnected from the other side; said once.
+    private(set) var ended = false
+    private static let swappedKey = "meals.swapped.v1", sharesKey = "meals.shares.v1", invitedKey = "meals.invited.v1",
+                       cookedKey = "meals.cooked.v1", partnersKey = "meals.partners.v1", endedKey = "meals.ended.v1"
 
     let people: HouseholdPeople
     private let defaults: UserDefaults
     @ObservationIgnored private var revision = -1
+    /// What was logged on this phone and the loaded week does not count yet.
+    @ObservationIgnored private weak var writes: WriteQueue?
 
     init(people: HouseholdPeople = .shared, defaults: UserDefaults = .standard) {
         self.people = people
         self.defaults = defaults
         swapped = Set(defaults.stringArray(forKey: Self.swappedKey) ?? [])
         shares = defaults.dictionary(forKey: Self.sharesKey) as? [String: Double] ?? [:]
+        cooked = Set(defaults.stringArray(forKey: Self.cookedKey) ?? [])
+        invited = defaults.string(forKey: Self.invitedKey)
+        ended = defaults.bool(forKey: Self.endedKey)
     }
 
     // MARK: Loading
@@ -40,29 +52,52 @@ final class MealPlanStore {
     /// This week, Monday to Sunday. What was saved shows at once.
     func load(_ model: AppModel, force: Bool = false) async {
         guard !model.demo else { return }
+        writes = model.writes
         let monday = AppModel.monday(of: AppModel.localDate(Date()))
         if week?.start != monday { week = SnapshotCache.load(MealWeek.self, key: Self.weekKey)?.value }
         guard force || revision != model.dataRevision || week?.start != monday || failed else { return }
-        let asked = model.dataRevision
+        let asked = model.dataRevision, account = model.scope, counted = Set(model.writes.sentFoods.map(\.id))
         do {
             async let shared = try? model.api.household()
             let fresh = try await model.api.mealWeek(date: monday, cacheKey: Self.weekKey)
-            if let answer = await shared {
-                household = answer.household
-                inviteURL = answer.pendingInvite.flatMap { URL(string: $0.url) }
-                // They joined with their own account: the person kept on this phone would count twice.
-                if household?.partners.isEmpty == false, let id = defaults.string(forKey: Self.invitedKey) {
-                    if let person = people.people.first(where: { $0.id.uuidString == id }) { people.remove(person) }
-                    defaults.removeObject(forKey: Self.invitedKey)
-                }
-            }
+            let answer = await shared
+            guard model.stillSignedIn(account) else { return }
+            if let answer { take(answer) }
             week = fresh
+            model.writes.forgetFoods(counted)
             revision = asked
             failed = false
         } catch {
-            guard !AppModel.isCancellation(error) else { return }
+            guard !AppModel.isCancellation(error), model.stillSignedIn(account) else { return }
             failed = true
         }
+    }
+
+    private func take(_ answer: HouseholdAnswer) {
+        household = answer.household
+        inviteURL = answer.pendingInvite.flatMap { URL(string: $0.url) }
+        let before = defaults.stringArray(forKey: Self.partnersKey) ?? [], now = household?.partners.map(\.name) ?? []
+        if !before.isEmpty, now.isEmpty {
+            for name in before { people.drop(Eater.partner(name)) }
+            setEnded(true)
+        }
+        defaults.set(now, forKey: Self.partnersKey)
+        if !now.isEmpty {
+            // They joined with their own account: the person kept on this phone would count twice.
+            if let invited, let person = people.people.first(where: { $0.id.uuidString == invited }) { people.remove(person) }
+            setInvited(nil)
+            setEnded(false)
+        } else if inviteURL == nil { setInvited(nil) }
+    }
+
+    private func setInvited(_ id: String?) {
+        invited = id
+        defaults.set(id, forKey: Self.invitedKey)
+    }
+
+    func setEnded(_ on: Bool) {
+        ended = on
+        defaults.set(on, forKey: Self.endedKey)
     }
 
     /// Everything that shows the plan again after a change to it.
@@ -72,26 +107,36 @@ final class MealPlanStore {
     }
 
     func loadMarks(_ model: AppModel) async {
-        guard !model.demo, let fresh = try? await model.api.recipeMarks() else { return }
+        let account = model.scope
+        guard !model.demo, let fresh = try? await model.api.recipeMarks(), model.stillSignedIn(account) else { return }
         marks = fresh
     }
 
-    func reset() {
+    /// Leaves the screens; what is kept on the phone waits for the same account
+    /// (an expired session, paused health data).
+    func hide() {
         week = nil
         failed = false
         household = nil
         inviteURL = nil
         marks = nil
+        revision = -1
+    }
+
+    /// Nothing stays for the next account.
+    func reset() {
+        hide()
         swapped = []
         shares = [:]
-        revision = -1
-        defaults.removeObject(forKey: Self.swappedKey)
-        defaults.removeObject(forKey: Self.sharesKey)
-        defaults.removeObject(forKey: Self.invitedKey)
+        cooked = []
+        invited = nil
+        ended = false
+        for key in [Self.swappedKey, Self.sharesKey, Self.cookedKey, Self.invitedKey, Self.partnersKey, Self.endedKey] { defaults.removeObject(forKey: key) }
     }
 
     /// For the tests' pictures and the demo.
-    func show(_ week: MealWeek?, household: SharedHousehold? = nil, failed: Bool = false, marks: RecipeMarks? = nil) {
+    func show(_ week: MealWeek?, household: SharedHousehold? = nil, failed: Bool = false, marks: RecipeMarks? = nil, writes: WriteQueue? = nil) {
+        self.writes = writes
         self.week = week
         self.household = household
         self.failed = failed
@@ -102,13 +147,23 @@ final class MealPlanStore {
 
     var isSetUp: Bool { week?.cooking?.days != nil }
 
-    /// A day as it will be eaten: a box moved to dinner trades places with the day's dinner.
-    func day(_ date: String) -> FoodSnapshot? { week?.day(date).map(arranged) }
+    /// The week with what was logged on this phone since it loaded.
+    var current: MealWeek? {
+        guard let week, let foods = writes?.foods, !foods.isEmpty else { return week }
+        return week.logging(foods)
+    }
+
+    /// A day as it will be eaten: a box moved to dinner trades places with the
+    /// day's dinner, and a box whose weight I set gives what is in it.
+    func day(_ date: String) -> FoodSnapshot? { current?.day(date).map(arranged) }
 
     func arranged(_ day: FoodSnapshot) -> FoodSnapshot {
+        var day = day
+        if let share = shares[day.date + ":lunch"], let i = day.meals.firstIndex(where: { $0.type == "lunch" }), let dish = day.meals[i].recipe, dish.batch?.leftover == true {
+            day.meals[i].recipe = dish.sized(share)
+        }
         guard swapped.contains(day.date), let lunch = day.meals.firstIndex(where: { $0.type == "lunch" }), let dinner = day.meals.firstIndex(where: { $0.type == "dinner" }),
               day.meals[lunch].recipe?.batch?.leftover == true, day.meals[dinner].recipe?.kind != "batch" else { return day }
-        var day = day
         let a = day.meals[lunch], b = day.meals[dinner]
         day.meals[lunch].recipe = b.recipe
         day.meals[lunch].swaps = b.swaps
@@ -141,7 +196,20 @@ final class MealPlanStore {
     /// The days a pot cooked on `day` feeds, for the week strip.
     func batchDays(_ day: String) -> [String] {
         guard let dish = week?.meal(day, "dinner")?.recipe, let batch = dish.batch, batch.cook == day else { return [] }
-        return batch.covers.map(\.date)
+        return (batch.covers ?? []).map(\.date)
+    }
+
+    private static func pot(_ dish: String, _ date: String, _ meal: String) -> String { date + ":" + meal + ":" + dish }
+
+    func isCooked(_ date: String, _ meal: String) -> Bool {
+        current?.meal(date, meal)?.recipe.map { cooked.contains(Self.pot($0.id, date, meal)) } ?? false
+    }
+
+    /// The last step is done: the plan offers to log it, not to cook it again.
+    func finished(_ session: CookSession) {
+        let old = AppModel.shift(AppModel.localDate(Date()), by: -7) ?? ""
+        cooked = cooked.filter { $0 >= old }.union([Self.pot(session.dish.id, session.date, session.meal)])
+        defaults.set(Array(cooked), forKey: Self.cookedKey)
     }
 
     /// Cook days of the shown week, moves included.
@@ -154,8 +222,11 @@ final class MealPlanStore {
 
     // MARK: Who eats
 
-    var myName: String {
-        household?.me.name ?? UserDefaults.standard.string(forKey: AppModel.displayNameKey)?.split(separator: " ").first.map(String.init)?.nilIfBlank ?? L10n.tr("Ty")
+    var myName: String { household?.me.name ?? ownName ?? L10n.tr("Ty") }
+
+    /// My first name for the other person, nil when the app does not know it.
+    var ownName: String? {
+        [AppModel.displayNameKey, AvatarStore.nameKey].lazy.compactMap { UserDefaults.standard.string(forKey: $0)?.split(separator: " ").first.map(String.init)?.nilIfBlank }.first
     }
 
     /// Everyone at the table with their usual share, the user first.
@@ -172,19 +243,20 @@ final class MealPlanStore {
     func eaters(_ date: String, _ meal: String) -> [Eater] {
         let shared = meal == "lunch" || meal == "dinner"
         let dish = week?.meal(date, meal)?.recipe
-        return table.compactMap { person in
+        let list = table.compactMap { person -> Eater? in
             guard !people.isAway(person.id, on: date), shared || person.id == Eater.me else { return nil }
             var eater = person
             if person.id == Eater.me {
-                let share = shares[date + ":" + meal] ?? 1
-                eater.base = (dish?.myBase ?? 1) * share
-                eater.carb = (dish?.myCarb ?? 1) * share
+                eater.base = dish?.myBase ?? 1
+                eater.carb = dish?.myCarb ?? 1
             } else if let theirs = dish?.partnerPortions?.first(where: { Eater.partner($0.name) == person.id }) {
                 eater.base = theirs.base
                 eater.carb = theirs.carb
             }
             return eater
         }
+        guard dish?.batch?.leftover == true, let share = shares[date + ":" + meal] else { return list }
+        return list.dividing(mine: share, freshSide: dish?.freshSide == true)
     }
 
     /// Everyone's lunches and dinners this week, the days away not counted.
@@ -231,10 +303,16 @@ final class MealPlanStore {
 
     /// `person`: whom on this phone the link is for; they give way to the account once it joins.
     func invite(_ model: AppModel, person: HouseholdPerson? = nil) async throws -> URL {
-        let url = try await model.api.inviteToHousehold(name: myName)
+        let url = try await model.api.inviteToHousehold(name: ownName)
         inviteURL = url
-        if let person { defaults.set(person.id.uuidString, forKey: Self.invitedKey) }
+        setInvited(person?.id.uuidString)
         return url
+    }
+
+    func cancelInvite(_ model: AppModel) async throws {
+        try await model.api.cancelInvite()
+        inviteURL = nil
+        setInvited(nil)
     }
 
     func joined(_ answer: HouseholdAnswer) { household = answer.household }
@@ -243,6 +321,7 @@ final class MealPlanStore {
         await change(model) {
             try await model.api.leaveHousehold()
             for partner in household?.partners ?? [] { people.drop(Eater.partner(partner.name)) }
+            defaults.removeObject(forKey: Self.partnersKey)
             household = nil
         }
     }
@@ -251,10 +330,10 @@ final class MealPlanStore {
 
     /// One portion as the dish's own entry, with Undo above the tab bar.
     func log(_ model: AppModel, _ meal: FoodSnapshot.Meal, date: String) {
+        guard !model.demo else { return }
         var ids: [Int] = [], names: [String] = []
         if let dish = meal.recipe {
-            let share = shares[date + ":lunch"].flatMap { dish.batch?.leftover == true ? $0 : nil } ?? 1
-            ids = [log(model, dish, amount: share, meal: meal.type, date: date)]
+            ids = [log(model, dish, meal: meal.type, date: date)]
             names = [dish.title]
         } else if let simple = meal.simple {
             ids = simple.foods.map { model.loggedFood(product: $0.product, amount: $0.grams, meal: meal.type, day: date) }
@@ -265,19 +344,21 @@ final class MealPlanStore {
 
     /// `values`: what one portion gives after something was missing.
     @discardableResult
-    func log(_ model: AppModel, _ dish: PlannedDish, values: CookGuide.Per100? = nil, amount: Double = 1, meal: String, date: String) -> Int {
+    func log(_ model: AppModel, _ dish: PlannedDish, values: CookGuide.Per100? = nil, meal: String, date: String) -> Int {
         var portion = FoodProduct(name: dish.title, calories_100g: values?.kcal ?? dish.eatKcal, protein_100g: values?.protein ?? dish.eatProtein,
                                   carbs_100g: values?.carbs ?? dish.eatCarbs, fat_100g: values?.fat ?? dish.eatFat, nutrition_basis: "portion")
         // Not kept as a food of the user's own.
         portion.source = "composed"
-        return model.loggedFood(product: portion, amount: amount, meal: meal, day: date)
+        return model.loggedFood(product: portion, amount: 1, meal: meal, day: date)
     }
 
     // MARK: Shopping
 
     /// What to buy from today to the end of the week, or nil with no plan.
     var shoppingRequest: ShoppingRequest? {
-        guard let week, week.cooking?.days != nil else { return nil }
+        guard var week = current, week.cooking?.days != nil else { return nil }
+        // A pot cooked here but not logged needs no shopping either.
+        for d in week.days.indices { for m in week.days[d].meals.indices where isCooked(week.days[d].date, week.days[d].meals[m].type) { week.days[d].meals[m].recipe?.done = true } }
         return MealShopping.request(week, today: AppModel.localDate(Date()), logged: Self.isLogged) { self.eaters($0, $1) }
     }
 }

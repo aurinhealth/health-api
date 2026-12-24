@@ -207,8 +207,8 @@ struct ShoppingListView: View {
                         let buying = store.isBuying(food)
                         HStack(spacing: 8) {
                             Text(verbatim: food.name).scaledFont(16).foregroundStyle(Palette.ink).frame(maxWidth: .infinity, alignment: .leading)
-                            choice("Mám", on: !buying) { store.set(model, [ShoppingTick(key: ShoppingStore.ownPrefix + food.name, checked: false, haveGrams: 0)]) }
-                            choice("Koupit", on: buying) { store.add(model, food.name) }
+                            choice("Mám", on: !buying && store.atHome.contains(food.k)) { store.setPantry(model, food, buy: false) }
+                            choice("Koupit", on: buying) { store.setPantry(model, food, buy: true) }
                         }
                         .frame(minHeight: 60)
                     }
@@ -251,7 +251,7 @@ struct ShoppingListView: View {
                     SettingsToggle(title: L10n.tr("Seznam v Připomínkách"), isOn: Binding(get: { false }, set: { _ in asking = true }), disabled: model.demo)
                 case .syncing, .active:
                     SettingsToggle(title: reminders.defaultListTitle, subtitle: reminders.status == .syncing ? L10n.tr("Synchronizuje se") : L10n.tr("Synchronizováno"),
-                                   isOn: Binding(get: { true }, set: { _ in Task { await reminders.disable(removeManagedReminders: true, api: model.api) } }))
+                                   isOn: Binding(get: { true }, set: { _ in Task { await store.leaveReminders(model, reminders) } }))
                 case .denied:
                     remark(L10n.tr("Přístup zamítnut"), L10n.tr("Seznam v Aurinu funguje dál. Přístup povolíš v Nastavení iPhonu."))
                     if let url = URL(string: UIApplication.openSettingsURLString) { Link(destination: url) { SettingsRow(title: L10n.tr("Otevřít Nastavení")) } }
@@ -293,20 +293,7 @@ struct ShoppingListView: View {
         }
     }
 
-    private var desired: [RemindersReconciler.DesiredReminderItem] {
-        store.groups.flatMap(\.lines).map { .init(key: $0.id, title: store.text($0), checked: false) } + store.bought.map { .init(key: $0.id, title: store.text($0), checked: true) }
-    }
-
-    /// Ticks made in Reminders come back here.
-    private func take(_ ticks: [String: Bool]) {
-        let changed = ticks.filter { store.checked.contains($0.key) != $0.value }
-        if !changed.isEmpty { store.set(model, changed.map { ShoppingTick(key: $0.key, checked: $0.value) }) }
-    }
-
-    private func pull() async {
-        guard !model.demo, store.answer != nil else { return }
-        take(await reminders.sync(desired: desired, serverOwner: store.remindersOwner, serverMap: store.remindersMap, api: model.api))
-    }
+    private func pull() async { await store.syncReminders(model, reminders) }
 
     private func push(now: Bool = false) {
         guard reminders.isEnabled || now else { return }
@@ -316,15 +303,18 @@ struct ShoppingListView: View {
     private func turnOn() {
         Task {
             reminders.isEnabled = true
-            take(await reminders.sync(desired: desired, serverOwner: store.remindersOwner, serverMap: store.remindersMap, api: model.api, claimOwnership: store.remindersOwner?.deviceId == nil))
+            await store.syncReminders(model, reminders, claim: store.remindersOwner?.deviceId == nil)
         }
     }
 
-    private func take() { Task { take(await reminders.takeoverOwnership(desired: desired, serverMap: store.remindersMap, api: model.api)) } }
-
-    private func choose(existing: Bool) {
-        Task { take(await reminders.confirmDuplicateListChoice(useExisting: existing, api: model.api, desired: desired, serverMap: store.remindersMap)) }
+    private func take() {
+        Task {
+            reminders.isEnabled = true
+            await store.syncReminders(model, reminders, claim: true)
+        }
     }
+
+    private func choose(existing: Bool) { Task { await store.chooseReminders(model, reminders, existing: existing) } }
 }
 
 /// The list as plain text for Messages, Notes and others.

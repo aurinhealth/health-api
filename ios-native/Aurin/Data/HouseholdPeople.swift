@@ -127,6 +127,8 @@ final class HouseholdPeople {
 
     /// X-Food-Avoid-Secret of the plan's requests: what the people on this phone don't eat, without names.
     nonisolated static func avoidHeader(_ defaults: UserDefaults = .standard) -> String? {
+        // Nothing about what anyone doesn't eat while the health data are paused.
+        guard !defaults.bool(forKey: AppModel.healthPausedKey) else { return nil }
         let people: [HouseholdPerson] = load(peopleKey, defaults) ?? []
         let keys = Set(people.flatMap(\.avoid)).sorted().prefix(60)
         return keys.isEmpty ? nil : keys.joined(separator: ",")

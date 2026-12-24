@@ -18,7 +18,7 @@ struct MealPlanView: View {
                 if plan.ready {
                     PeopleSection(store: store)
                     MealsSection(plan: plan, store: store)
-                    CookDaysSection(plan: plan, store: store, move: store.cookDates.isEmpty ? nil : { sheet = .move })
+                    CookDaysSection(plan: plan, store: store, move: plan.days.count == 7 || plan.days.isEmpty ? nil : { sheet = .move })
                     VStack(alignment: .leading, spacing: 10) {
                         MealHeading(L10n.tr("Jídlo"))
                         VStack(spacing: 0) {
@@ -62,8 +62,7 @@ struct MealPlanView: View {
         .sheet(item: $sheet) { which in
             switch which {
             case .avoid: AvoidSheet(title: "Nejím", chosen: plan.avoid, store: store) { next in
-                plan.avoid = next
-                await plan.saveAvoid(model, store)
+                await plan.save(avoid: next, model, store)
             } done: { await plan.confirmAvoid(model, store) }
             case .away: AwaySheet(store: store)
             case .move: MoveCookDaySheet(store: store)
@@ -96,6 +95,8 @@ struct PeopleSection: View {
     let store: MealPlanStore
     @State private var naming = false
     @State private var name = ""
+    /// Just added: their portion and food come next.
+    @State private var opened: HouseholdPerson?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -120,12 +121,15 @@ struct PeopleSection: View {
             Button(L10n.tr("Přidat")) { add() }
             Button(L10n.tr("Zrušit"), role: .cancel) {}
         } message: { Text("Jméno zůstane jen v tomhle iPhonu.") }
+        .navigationDestination(item: $opened) { PersonView(store: store, person: $0) }
     }
 
     private func add() {
         let clean = String(name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(30))
         guard !clean.isEmpty else { return }
-        withMotion { store.people.put(HouseholdPerson(name: clean)) }
+        let person = HouseholdPerson(name: clean)
+        withMotion { store.people.put(person) }
+        opened = person
     }
 
     private func card(_ name: String, note: String, size: CGFloat, opens: Bool = true) -> some View {
@@ -285,7 +289,6 @@ struct PersonView: View {
     @State private var avoiding = false
     @State private var consenting = false
     @State private var removing = false
-    @State private var link: URL?
     @State private var busy = false
     @State private var problem: String?
 
@@ -320,11 +323,15 @@ struct PersonView: View {
                 AvoidSheet(title: L10n.f("%@ nejí", person.name), chosen: person.avoid, store: store) { next in
                     change { $0.avoid = next }
                     await store.changed(model)
+                    return nil
                 }
             }
         }
         .householdConsent("Souhlasím a pozvat", isPresented: $consenting, agree: invite)
     }
+
+    /// The invitation sent to this person and not used yet.
+    private var link: URL? { person != nil && store.invited == person?.id.uuidString ? store.inviteURL : nil }
 
     private func change(_ body: (inout HouseholdPerson) -> Void) {
         guard var next = person else { return }
@@ -378,6 +385,12 @@ struct PersonView: View {
                     }
                 }
                 .buttonStyle(.plain).cardSurface(cornerRadius: 22)
+                if link != nil {
+                    Button(action: cancelInvite) {
+                        Text("Zrušit pozvánku").scaledFont(16, weight: .medium).foregroundStyle(MealLook.onMint).frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain).disabled(busy)
+                }
             } else {
                 SettingsToggle(title: L10n.tr("Sdílet, co nejím"), subtitle: L10n.tr("Aby se plánovala jen jídla pro oba."), isOn: Binding(get: { store.household?.me.shareAvoid ?? false }, set: share), disabled: busy)
                     .cardSurface(cornerRadius: 22)
@@ -413,7 +426,15 @@ struct PersonView: View {
     private func invite() {
         busy = true
         Task {
-            do { link = try await store.invite(model, person: person); problem = nil } catch { problem = error.localizedDescription }
+            do { _ = try await store.invite(model, person: person); problem = nil } catch { problem = error.localizedDescription }
+            busy = false
+        }
+    }
+
+    private func cancelInvite() {
+        busy = true
+        Task {
+            do { try await store.cancelInvite(model); problem = nil } catch { problem = error.localizedDescription }
             busy = false
         }
     }
@@ -487,8 +508,11 @@ struct AwaySheet: View {
                 }
                 VStack(alignment: .leading, spacing: 8) {
                     MealHeading(L10n.tr("Co se změní"))
-                    if !store.alone { Text("Jídla ostatních v plánu zůstanou. Na nákupním seznamu budou jen porce, které potřebujete.") }
+                    if store.table.allSatisfy({ who.contains($0.id) }) {
+                        Text("Na dny, kdy budeš pryč, nebudou jídla ani nákup.")
+                    } else { Text("Jídla ostatních v plánu zůstanou. Na nákupním seznamu budou jen porce, které potřebujete.") }
                     Text("Zapsané kalorie a makra se počítají dál. Po návratu plán pokračuje jako obvykle.")
+                    if store.household != nil { Text("Tyhle dny zná jen tenhle iPhone. Nastavte je i v druhém, ať sedí i jeho plán.") }
                 }
                 .font(Typo.body).foregroundStyle(Palette.secondary).fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: 8) {
@@ -531,12 +555,13 @@ struct MoveCookDaySheet: View {
 
     private var today: String { AppModel.localDate(Date()) }
     private var days: [String] { store.week?.days.map(\.date) ?? [] }
-    private func canFrom(_ day: String) -> Bool { day >= today && store.cookDates.contains(day) && store.week?.meal(day, "dinner").map(MealPlanStore.isLogged) != true }
-    private func canTo(_ day: String) -> Bool { from != nil && day >= today && !store.cookDates.contains(day) && store.week?.meal(day, "dinner").map(MealPlanStore.isLogged) != true }
+    private func canFrom(_ day: String) -> Bool { day >= today && store.cookDates.contains(day) && !store.isCooked(day, "dinner") && store.current?.meal(day, "dinner").map(MealPlanStore.isLogged) != true }
+    private func canTo(_ day: String) -> Bool { from != nil && day >= today && !store.cookDates.contains(day) && store.current?.meal(day, "dinner").map(MealPlanStore.isLogged) != true }
 
     var body: some View {
         SheetFrame(title: "Přesunout den vaření") {
             VStack(alignment: .leading, spacing: 14) {
+                if !days.contains(where: canFrom) { Text("Žádné vaření do zásoby už tenhle týden není.").font(Typo.body).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true) }
                 Text("Ze dne").scaledFont(16, weight: .semibold).foregroundStyle(Palette.ink)
                 strip(from, can: canFrom) { from = $0; to = nil }
                 Text("Na den").scaledFont(16, weight: .semibold).foregroundStyle(Palette.ink)
@@ -594,7 +619,7 @@ struct MoveCookDaySheet: View {
 
 // MARK: First run
 
-/// Two steps before the first plan. Skip on either makes the week with the usual setup.
+/// Two steps before the first plan. Skip leaves them for later: the week then offers to finish them.
 struct MealPlanSetupView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
@@ -621,7 +646,7 @@ struct MealPlanSetupView: View {
         }
         .pinnedButton {
             PrimaryButton(title: L10n.tr(step == 1 ? "Pokračovat" : "Ukázat můj týden"), busy: busy) {
-                if step == 1 { withMotion(.snappy) { step = 2 } } else { finish(checked: true) }
+                if step == 1 { withMotion(.snappy) { step = 2 } } else { finish() }
             }
             .disabled(!plan.ready || busy)
         }
@@ -642,7 +667,7 @@ struct MealPlanSetupView: View {
                 HStack {
                     CookChrome(title: step == 1 ? "Zavřít" : "Zpět") { if step == 1 { dismiss() } else { withMotion(.snappy) { step = 1 } } }
                     Spacer()
-                    CookChrome(title: "Přeskočit") { finish(checked: false) }.disabled(!plan.ready || busy)
+                    CookChrome(title: "Přeskočit") { dismiss() }.disabled(busy)
                 }
             }
             ProgressLine(fraction: Double(step) / 2, color: MealLook.onMint, height: 8)
@@ -680,13 +705,13 @@ struct MealPlanSetupView: View {
         .buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
     }
 
-    private func finish(checked: Bool) {
+    private func finish() {
         guard plan.ready, !busy else { return }
         // "Just me" with people already added: they stay out of the plan.
         if !others { for person in store.people.people { store.people.remove(person) } }
         busy = true
         Task {
-            let ok = await plan.finish(model, store, checked: checked)
+            let ok = await plan.finish(model, store)
             busy = false
             guard ok else { return }
             dismiss()
@@ -744,7 +769,7 @@ struct HouseholdInviteView: View {
         busy = true
         Task {
             do {
-                store.joined(try await model.api.acceptHousehold(token, name: store.myName, shareAvoid: shareAvoid))
+                store.joined(try await model.api.acceptHousehold(token, name: store.ownName, shareAvoid: shareAvoid))
                 await store.changed(model)
                 model.open(.mealWeek)
             } catch { problem = error.localizedDescription }

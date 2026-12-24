@@ -28,7 +28,8 @@ struct PlannedDish: Codable, Equatable, Hashable, Identifiable {
     struct Batch: Codable, Equatable, Hashable {
         let cook: String
         let days: Int
-        let covers: [Cover]
+        /// nil from a plan made before the cook days.
+        var covers: [Cover]? = nil
         /// This meal comes from the fridge.
         var leftover: Bool? = nil
     }
@@ -65,6 +66,17 @@ struct PlannedDish: Codable, Equatable, Hashable, Identifiable {
     /// How many of the recipe's servings the user eats of the dish and of its carb side.
     var myBase: Double { portion?.whole ?? 1 }
     var myCarb: Double { portion?.whole ?? portion?.side ?? 1 }
+
+    /// The dish with my part of the box: its numbers times `share`, the plan's servings as they were.
+    func sized(_ share: Double) -> PlannedDish {
+        var dish = self, part = portion ?? Portion()
+        part.kcal = eatKcal.map { $0 * share }
+        part.protein = eatProtein.map { $0 * share }
+        part.carbs = eatCarbs.map { $0 * share }
+        part.fat = eatFat.map { $0 * share }
+        dish.portion = part
+        return dish
+    }
 }
 
 /// A meal of plain foods for one portion (src/simple-meals.js).
@@ -141,10 +153,33 @@ struct MealWeek: Decodable, Equatable {
     var cooking: CookSetup? = nil
     /// Pausing the health data cleared "I don't eat": no recipes until the user checks the list.
     var avoidCheck: Bool? = nil
-    let days: [FoodSnapshot]
+    var days: [FoodSnapshot]
 
     func day(_ date: String) -> FoodSnapshot? { days.first { $0.date == date } }
     func meal(_ date: String, _ type: String) -> FoodSnapshot.Meal? { day(date)?.meals.first { $0.type == type } }
+
+    /// The week with foods logged or taken away on the phone since it loaded.
+    func logging(_ foods: [OutboxOverlay]) -> MealWeek {
+        var week = self
+        for food in foods {
+            guard let id = food.id, let d = week.days.firstIndex(where: { $0.date == food.date }) else { continue }
+            switch food.kind {
+            case .food:
+                guard let m = week.days[d].meals.firstIndex(where: { $0.type == food.meal }), !week.days[d].meals[m].entries.contains(where: { $0.id == id }) else { continue }
+                week.days[d].meals[m].entries.append(FoodSnapshot.Entry(id: id, name: food.name ?? "", time: food.time, meal: food.meal ?? "", kcal: food.kcal, protein: food.protein,
+                                                                        carbs: food.carbs, fat: food.fat, amount: nil, brand: nil))
+                week.days[d].meals[m].kcal = (week.days[d].meals[m].kcal ?? 0) + (food.kcal ?? 0)
+            case .removeFood:
+                for m in week.days[d].meals.indices {
+                    guard let e = week.days[d].meals[m].entries.firstIndex(where: { $0.id == id }) else { continue }
+                    let gone = week.days[d].meals[m].entries.remove(at: e)
+                    week.days[d].meals[m].kcal = max(0, (week.days[d].meals[m].kcal ?? 0) - (gone.kcal ?? 0))
+                }
+            default: break
+            }
+        }
+        return week
+    }
 }
 
 /// GET /app/api/recipes/<id>/cook: ingredients and steps for the servings being cooked (src/cook-guide.js).
@@ -203,6 +238,8 @@ struct CookGuide: Codable, Equatable {
         let k: String
         let name: String
         var per100: Per100? = nil
+        /// What it brings to the dish (soy in tofu).
+        var allergens: [String]? = nil
         var id: String { k }
     }
 
@@ -227,6 +264,7 @@ struct CookGuide: Codable, Equatable {
     /// The temperature inside the food, as the recipe says it.
     struct Heat: Codable, Equatable {
         let celsius: Int
+        /// "thickest" or "middle".
         var place: String? = nil
     }
 }

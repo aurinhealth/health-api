@@ -75,6 +75,11 @@ extension APIClient {
         return url
     }
 
+    /// The link sent earlier stops working.
+    func cancelInvite() async throws {
+        let _: JSONValue = try await send("/app/api/household/invite", method: "DELETE", body: JSONObject())
+    }
+
     func householdInvite(_ token: String) async throws -> InvitePreview {
         try await get("/app/api/household/invite/" + token)
     }

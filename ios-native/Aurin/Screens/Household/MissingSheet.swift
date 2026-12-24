@@ -155,7 +155,12 @@ struct MissingSheet: View {
             ForEach(foods) { food in
                 let used = isUsed(food, session)
                 if used || food.toTaste == true {
-                    row(food.name, note: FoodAmountText.needed(food) + (used ? ", " + L10n.tr("už použito") : ""), picture: food.name) {
+                    let skipped = session.changes.contains { $0.ingredient == food.id }
+                    row(food.name, note: skipped ? L10n.tr("Vynecháno") : FoodAmountText.needed(food) + (used ? ", " + L10n.tr("už použito") : ""), picture: food.name) {
+                        // Salt is skipped before the cooking, later it may be in already.
+                        if food.toTaste == true, session.step < 0 {
+                            capsule(skipped ? "Vrátit zpět" : "Vynechat", enabled: !busy) { skip(food, session, on: !skipped) }
+                        }
                         addCapsule(food, grams: food.exact)
                     }
                     .opacity(used ? 0.8 : 1)
@@ -192,7 +197,7 @@ struct MissingSheet: View {
     private func open(_ food: CookGuide.Ingredient, _ session: CookSession) {
         let change = session.changes.first { $0.ingredient == food.id }
         none = change.map { $0.kind != .less } ?? false
-        grams = change?.kind == .less ? change?.grams ?? 0 : (food.exact * 2 / 3).rounded()
+        grams = change?.kind == .less ? change?.grams ?? 0 : food.exact
         failed = false
         withMotion(.snappy) { page = .food(food.id) }
     }
@@ -232,23 +237,52 @@ struct MissingSheet: View {
 
     @ViewBuilder private func less(_ food: CookGuide.Ingredient, _ session: CookSession) -> some View {
         let step = unit(food)
+        // Whole pieces or grams typed on the keyboard.
+        let typed = Binding<String>(get: { String(Int((food.unitKey != nil ? grams / step : grams).rounded())) },
+                                    set: { grams = min(food.exact, (Double($0.filter(\.isNumber).prefix(5)) ?? 0) * (food.unitKey != nil ? step : 1)) })
         HStack(spacing: 12) {
             round("minus") { grams = max(0, ((grams - step) / step).rounded() * step) }
             VStack(spacing: 0) {
-                Text(verbatim: food.unitKey != nil ? Fmt.int((grams / step).rounded()) : Fmt.int(grams)).font(Typo.number(38)).foregroundStyle(Palette.ink)
+                TextField("", text: typed).keyboardType(.numberPad).multilineTextAlignment(.center)
+                    .font(Typo.number(38)).foregroundStyle(Palette.ink).frame(minHeight: 44)
                 Text(verbatim: food.unitKey == nil ? L10n.tr("g k dispozici") : L10n.tr("kusů k dispozici")).scaledFont(14).foregroundStyle(Palette.muted)
             }
             .frame(maxWidth: .infinity)
             round("plus") { grams = min(food.exact, ((grams + step) / step).rounded() * step) }
         }
         .padding(10).cardSurface(cornerRadius: 22)
-        .accessibilityElement(children: .ignore)
+        .accessibilityElement(children: .contain)
         .accessibilityLabel(L10n.f("Mám: %@", food.name))
         .accessibilityValue(FoodAmountText.needed(food, grams: grams))
         .accessibilityAdjustableAction { grams = $0 == .increment ? min(food.exact, grams + step) : max(0, grams - step) }
         let change = CookChange(ingredient: food.id, kind: .less, grams: grams)
-        effect(change, session)
-        PrimaryButton(title: L10n.tr("Přepočítat recept"), busy: busy) { apply(change, session) }.disabled(busy || grams >= food.exact || grams <= 0)
+        if grams >= food.exact {
+            hint("Máš dost, nic se nemění.")
+        } else if grams <= 0 {
+            SoftButton(title: "Najít náhradu", onCard: false) { withMotion(.snappy) { none = true } }
+        } else if tooLittle(food) {
+            hint("Na rozdělení je to moc málo. Zkus náhradu.")
+        } else { effect(change, session) }
+        PrimaryButton(title: L10n.tr("Přepočítat recept"), busy: busy) { apply(change, session) }.disabled(busy || grams >= food.exact || grams <= 0 || tooLittle(food))
+    }
+
+    /// Under a tenth of the main food, or a twentieth of the side, makes no portions.
+    private func tooLittle(_ food: CookGuide.Ingredient) -> Bool {
+        guard food.exact > 0 else { return false }
+        return grams / food.exact < (["protein", "main"].contains(food.kind) ? 0.1 : food.kind == "carb" ? 0.05 : 0)
+    }
+
+    private func hint(_ key: String) -> some View {
+        Text(verbatim: L10n.tr(key)).font(Typo.body).foregroundStyle(Palette.secondary).fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func skip(_ food: CookGuide.Ingredient, _ session: CookSession, on: Bool) {
+        busy = true
+        Task {
+            let others = session.changes.filter { $0.ingredient != food.id }
+            failed = !(await now.update(model, on ? others + [CookChange(ingredient: food.id, kind: .none)] : others))
+            busy = false
+        }
     }
 
     @ViewBuilder private func nothing(_ food: CookGuide.Ingredient, _ session: CookSession) -> some View {
@@ -350,11 +384,15 @@ struct MissingSheet: View {
 
     private func addCapsule(_ food: CookGuide.Ingredient, grams: Double) -> some View {
         let done = added.contains(food.name)
-        return Button { add(food, grams: grams) } label: {
-            Text(verbatim: L10n.tr(done ? "Na seznamu" : "Na seznam")).scaledFont(14, weight: .semibold).foregroundStyle(MealLook.onMint).lineLimit(1)
+        return capsule(done ? "Na seznamu" : "Na seznam", enabled: !done) { add(food, grams: grams) }
+    }
+
+    private func capsule(_ title: String, enabled: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(verbatim: L10n.tr(title)).scaledFont(14, weight: .semibold).foregroundStyle(MealLook.onMint).lineLimit(1)
                 .padding(.horizontal, 12).frame(minHeight: 44).background(Palette.ink.opacity(0.055), in: Capsule()).contentShape(Capsule())
         }
-        .buttonStyle(.plain).disabled(done)
+        .buttonStyle(.plain).disabled(!enabled)
     }
 }
 

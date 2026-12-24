@@ -43,6 +43,8 @@ struct PlannedMealView: View {
     private var target: FoodSnapshot.Suggestion? { planned?.target }
     private var logged: Bool { planned.map(MealPlanStore.isLogged) ?? false }
     private var leftover: Bool { preview == nil && dish?.batch?.leftover == true }
+    /// Cooked to the last step on this phone, not logged yet.
+    private var cooked: Bool { preview == nil && store.isCooked(date, meal) }
     private var id: String { dish?.id ?? simple?.id ?? "" }
     private var saved: Bool { store.marks?.saved.contains(id) ?? dish?.saved ?? false }
 
@@ -60,7 +62,7 @@ struct PlannedMealView: View {
             }
         }
         .task(id: guideKey) { await loadGuide() }
-        .task {
+        .task(id: model.dataRevision) {
             await store.load(model)
             if store.marks == nil { await store.loadMarks(model) }
         }
@@ -138,10 +140,10 @@ struct PlannedMealView: View {
                 Label("Zapsáno", systemImage: "checkmark").scaledFont(16, weight: .semibold).foregroundStyle(MealLook.onMint)
                     .frame(maxWidth: .infinity, minHeight: 46).background(MealLook.mint, in: Capsule())
             } else {
-                if dish != nil, !leftover { SoftButton(title: "Vařit", strong: true, onCard: false) { cooking = DishPick(date: date, meal: meal) } }
-                SoftButton(title: "Zapsat", strong: dish == nil || leftover, onCard: false) { if let planned { store.log(model, planned, date: date) } }.disabled(model.demo)
+                if dish != nil, !leftover, !cooked { SoftButton(title: "Vařit", strong: true, onCard: false) { cooking = DishPick(date: date, meal: meal) } }
+                SoftButton(title: "Zapsat", strong: dish == nil || leftover || cooked, onCard: false) { if let planned { store.log(model, planned, date: date) } }.disabled(model.demo)
                 // A box is swapped with its pot, from the cook day.
-                if !leftover { SoftButton(title: "Vyměnit", onCard: false) { swapping = true } }
+                if !leftover, !cooked { SoftButton(title: "Vyměnit", onCard: false) { swapping = true } }
             }
         }
     }
@@ -149,7 +151,10 @@ struct PlannedMealView: View {
     // MARK: A recipe
 
     @ViewBuilder private func recipe(_ dish: PlannedDish) -> some View {
-        if let guide, let batch {
+        if let batch, batch.servings <= 0 {
+            Text("Tohle jídlo teď nikdo nejí, všichni jsou mimo domov.").font(Typo.body).foregroundStyle(Palette.secondary)
+                .fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 30)
+        } else if leftover, let guide, let batch { box(dish, guide, batch) } else if let guide, let batch {
             VStack(alignment: .leading, spacing: 10) {
                 MealHeading(L10n.tr("Kdo co dostane"), when)
                 if let first = batch.meals.first { PortionsCard(meal: first, guide: guide, names: dish.plate ?? [], freshSide: batch.freshSide) }
@@ -201,6 +206,27 @@ struct PlannedMealView: View {
                     .frame(maxWidth: .infinity, minHeight: 48)
             }
             .buttonStyle(.plain).disabled(model.demo).padding(.top, 18)
+        }
+    }
+
+    /// A meal from the fridge: whose box, the fresh side and how to warm it. What went into the pot is on the cook day.
+    @ViewBuilder private func box(_ dish: PlannedDish, _ guide: CookGuide, _ batch: CookBatch) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            MealHeading(L10n.tr("Kdo co dostane"), when)
+            if let first = batch.meals.first { PortionsCard(meal: first, guide: guide, names: dish.plate ?? [], box: true, freshSide: batch.freshSide) }
+            LabelNote(contains: guide.allergens, mayContain: guide.mayContain ?? [], estimate: true)
+        }
+        .padding(.top, 30)
+        // Without "reheat" the recipe does not say how it is eaten, so nothing is made up.
+        let how = [guide.reheat == true ? L10n.tr("Ohřej na 74 °C.") : nil, batch.freshSide ? L10n.tr("Podávej s čerstvě uvařenou přílohou.") : nil, guide.storage].compactMap { $0 }
+        if !how.isEmpty {
+            VStack(alignment: .leading, spacing: 10) {
+                MealHeading(L10n.tr("Příprava jídla"))
+                Text(verbatim: how.joined(separator: " "))
+                    .font(Typo.body).foregroundStyle(Palette.secondary).fixedSize(horizontal: false, vertical: true)
+                    .padding(18).frame(maxWidth: .infinity, alignment: .leading).cardSurface(cornerRadius: 22)
+            }
+            .padding(.top, 30)
         }
     }
 
@@ -309,7 +335,14 @@ struct PlannedMealView: View {
 
     private func hide() {
         let id = id
-        Task { problem = await store.mark(model, id, "hidden") }
+        let model = model
+        Task {
+            problem = await store.mark(model, id, "hidden")
+            guard problem == nil else { return }
+            // Where it can be brought back.
+            model.closeDish()
+            model.push(.myRecipes)
+        }
     }
 }
 

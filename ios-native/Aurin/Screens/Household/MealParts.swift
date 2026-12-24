@@ -300,7 +300,9 @@ struct PortionsCard: View {
     var body: some View {
         let sum = max(meal.eaters.map(\.base).reduce(0, +), 0.01), biggest = meal.eaters.map(\.base).max() ?? 1
         VStack(spacing: 14) {
-            HStack(alignment: .bottom, spacing: 8) {
+            // Three or more side by side would not be readable.
+            let layout = meal.eaters.count > 2 ? AnyLayout(PairsLayout(spacing: 14)) : AnyLayout(HStackLayout(alignment: .bottom, spacing: 8))
+            layout {
                 ForEach(Array(meal.eaters.enumerated()), id: \.element.id) { i, eater in
                     VStack(spacing: 6) {
                         DishPlate(names: names, size: 84 + 30 * min(1, eater.base / biggest), box: box)
@@ -331,6 +333,37 @@ struct PortionsCard: View {
         .padding(16)
         .frame(maxWidth: .infinity)
         .cardSurface(cornerRadius: 22)
+    }
+}
+
+/// Two in a row, each half the width; the last odd one starts a new row.
+struct PairsLayout: Layout {
+    var spacing: CGFloat = 14
+
+    private func rows(_ width: CGFloat, _ views: Subviews) -> [(height: CGFloat, sizes: [CGSize])] {
+        let half = max(0, (width - 8) / 2)
+        return stride(from: 0, to: views.count, by: 2).map { i in
+            let sizes = views[i..<min(i + 2, views.count)].map { $0.sizeThatFits(ProposedViewSize(width: half, height: nil)) }
+            return (sizes.map(\.height).max() ?? 0, sizes)
+        }
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = proposal.width ?? 320, rows = rows(width, subviews)
+        return CGSize(width: width, height: rows.map(\.height).reduce(0, +) + spacing * CGFloat(max(0, rows.count - 1)))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let half = max(0, (bounds.width - 8) / 2)
+        var y = bounds.minY
+        for (r, row) in rows(bounds.width, subviews).enumerated() {
+            for c in row.sizes.indices {
+                // A single last one stands in the middle.
+                let x = row.sizes.count == 1 ? bounds.midX - half / 2 : bounds.minX + CGFloat(c) * (half + 8)
+                subviews[r * 2 + c].place(at: CGPoint(x: x, y: y + row.height), anchor: .bottomLeading, proposal: ProposedViewSize(width: half, height: row.sizes[c].height))
+            }
+            y += row.height + spacing
+        }
     }
 }
 

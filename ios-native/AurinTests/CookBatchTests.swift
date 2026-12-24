@@ -25,6 +25,28 @@ final class CookBatchTests: XCTestCase {
         .init(id: 3, k: "n", name: "Cashews", kind: "extra", grams: 99, exact: 99)
     ], steps: [])
 
+    /// Tofu instead of chicken: its soy is on the list, the meat's temperature is gone.
+    func testSwapBringsItsAllergens() {
+        var guide = guide
+        guide.allergens = ["tree_nuts"]
+        guide.mayContain = ["soy", "celery"]
+        guide.steps = [.init(title: "Cook", lines: ["Fry."], ingredients: [0], heat: .init(celsius: 74, place: "thickest"))]
+        let tofu = CookGuide.Instead(k: "extra:tofu_firm", name: "Tofu", allergens: ["soy"])
+        let next = guide.adjusted([CookChange(ingredient: 0, kind: .swapped, instead: tofu)])
+        XCTAssertEqual(next.allergens, ["tree_nuts", "soy"])
+        XCTAssertEqual(next.mayContain, ["celery"])
+        XCTAssertNil(next.steps[0].heat)
+    }
+
+    func testDividingABox() {
+        let box = eaters("2026-10-09", "lunch")
+        let mine = box.dividing(mine: 1.5, freshSide: true)
+        XCTAssertEqual(mine.map(\.base).reduce(0, +), 2.2, accuracy: 0.001)
+        XCTAssertEqual(mine[0].base, 1.8, accuracy: 0.001)
+        XCTAssertEqual(mine[1].carb, 1)
+        XCTAssertEqual(box.dividing(mine: 1, freshSide: true), box)
+    }
+
     func testServings() {
         XCTAssertEqual(batch.servings, 6.6, accuracy: 0.001)
         XCTAssertEqual(batch.carbServings, 2.2, accuracy: 0.001)

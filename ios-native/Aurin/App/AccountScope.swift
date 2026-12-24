@@ -31,6 +31,8 @@ final class AccountScope {
 /// What the phone keeps for the signed-in account outside the app model: the
 /// saved screens, the gym sheets, the coach's texts and the other memories of
 /// the screens. One list, emptied by every sign-out and switch of server.
+/// `forget`: what the screens show, also when the session ran out or the health
+/// data are paused. `forgetOwner`: what only the account's owner may find again.
 enum AccountCaches {
     @MainActor static func forget() {
         SnapshotCache.clear()
@@ -44,9 +46,16 @@ enum AccountCaches {
         ExerciseNotes.shared.forget()
         WatchBridge.forgetExerciseInfo()
         ActivityDetailMemory.values = [:]
+        MealPlanStore.shared.hide()
+        ShoppingStore.shared.hide()
+    }
+
+    @MainActor static func forgetOwner() {
         MealPlanStore.shared.reset()
         MealPlanStore.shared.people.reset()
         ShoppingStore.shared.reset()
         CookingNow.shared.stop()
+        RemindersSync.shared.reset()
+        AvoidFood.forgetNames()
     }
 }

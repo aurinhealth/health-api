@@ -128,12 +128,17 @@ final class RemindersSync {
     private static let deviceIdKey = "aurin.reminders.deviceId.v1"
     private static let mapKey = "aurin.reminders.extMap.v1"
     private static let lastCheckedKey = "aurin.reminders.lastChecked.v1"
+    private static let localIdsKey = "aurin.reminders.localIds.v1"
 
     @ObservationIgnored private let store = EKEventStore()
     @ObservationIgnored private let defaults = UserDefaults.standard
     @ObservationIgnored private var storeObserver: NSObjectProtocol?
     @ObservationIgnored private var debounceTask: Task<Void, Never>?
     @ObservationIgnored private var activeHandler: (@MainActor () async -> Void)?
+    /// The last run asked for; the next one starts when it ends.
+    @ObservationIgnored private var last: Task<Void, Never>?
+    /// Grows with reset(), so a run of the last account changes nothing any more.
+    @ObservationIgnored private var round = 0
 
     var status: Status = .off
     var lastSyncAt: Date?
@@ -193,6 +198,13 @@ final class RemindersSync {
         }
     }
 
+    /// Item key → the reminder's id on this phone. iCloud may give a new reminder
+    /// another external id once it is uploaded, this one stays.
+    private var localIds: [String: String] {
+        get { defaults.dictionary(forKey: Self.localIdsKey) as? [String: String] ?? [:] }
+        set { defaults.set(newValue, forKey: Self.localIdsKey) }
+    }
+
     static var isAuthorized: Bool {
         EKEventStore.authorizationStatus(for: .reminder) == .fullAccess
     }
@@ -234,6 +246,30 @@ final class RemindersSync {
         activeHandler = nil
     }
 
+    /// The next account on this phone starts without the list (signing out).
+    /// The reminders themselves stay: they are the user's.
+    func reset() {
+        round += 1
+        stopObserving()
+        for key in [Self.enabledKey, Self.calendarIdKey, Self.mapKey, Self.lastCheckedKey, Self.localIdsKey] { defaults.removeObject(forKey: key) }
+        duplicateCandidateId = nil
+        pendingDuplicateListPrompt = false
+        lastSyncAt = nil
+        status = .off
+    }
+
+    /// Runs one after another: two at once would each add the same new reminder.
+    private func inTurn(_ body: @escaping @MainActor () async -> Void) async {
+        let earlier = last, asked = round
+        let task = Task { @MainActor [weak self] in
+            await earlier?.value
+            guard self?.round == asked else { return }
+            await body()
+        }
+        last = task
+        await task.value
+    }
+
     private func scheduleExternalNotification() {
         debounceTask?.cancel()
         debounceTask = Task { @MainActor [weak self] in
@@ -245,90 +281,104 @@ final class RemindersSync {
 
     /// Resolves ownership + existing list (via calendarIdentifier or server externalIdentifier lookup),
     /// prompts if an unverified duplicate list matches our title, then reconciles desired items.
+    /// `desired` is asked for when the run starts writing; `take` gets the ticks made in Reminders before the next run.
     func sync(
-        desired: [RemindersReconciler.DesiredReminderItem],
+        desired: @escaping @MainActor () -> [RemindersReconciler.DesiredReminderItem],
         serverOwner: RemindersOwner?,
         serverMap: [String: String]?,
         api: APIClient,
-        claimOwnership: Bool = false
-    ) async -> [String: Bool] {
+        claimOwnership: Bool = false,
+        take: @escaping @MainActor ([String: Bool]) -> Void
+    ) async {
+        await inTurn { await self.run(desired: desired, serverOwner: serverOwner, serverMap: serverMap, api: api, claimOwnership: claimOwnership, take: take) }
+    }
+
+    private func run(
+        desired: @MainActor () -> [RemindersReconciler.DesiredReminderItem],
+        serverOwner: RemindersOwner?,
+        serverMap: [String: String]?,
+        api: APIClient,
+        claimOwnership: Bool,
+        take: @MainActor ([String: Bool]) -> Void
+    ) async {
         if let serverOwner, serverOwner.deviceId != deviceId, !claimOwnership {
             isEnabled = false
             status = .ownedByOther(serverOwner.deviceName ?? "iPhone")
-            return [:]
+            return
         }
 
         guard isEnabled || claimOwnership else {
             status = .off
-            return [:]
+            return
         }
 
-        guard await requestAccess() else {
-            return [:]
-        }
+        let asked = round
+        guard await requestAccess(), asked == round else { return }
 
         status = .syncing
 
         let mergedKnown = localMap.merging(serverMap ?? [:]) { local, _ in local }
 
         let resolution = await resolveCalendar(knownExternalIds: Set(mergedKnown.values))
+        guard asked == round else { return }
         switch resolution {
         case .duplicateNeedsPrompt(let candidate):
             duplicateCandidateId = candidate.calendarIdentifier
             pendingDuplicateListPrompt = true
             status = .off
-            return [:]
         case .ready(let calendar):
-            return await performSync(
+            await performSync(
                 calendar: calendar,
                 desired: desired,
                 knownMap: mergedKnown,
                 api: api,
-                forceOwnerWrite: claimOwnership || serverOwner?.deviceId != deviceId
+                forceOwnerWrite: claimOwnership || serverOwner?.deviceId != deviceId,
+                take: take
             )
         case .failed(let message):
             status = .failed(message)
-            return [:]
         }
     }
 
     /// Called when the user responds to the unverified duplicate list alert.
-    func confirmDuplicateListChoice(useExisting: Bool, api: APIClient, desired: [RemindersReconciler.DesiredReminderItem], serverMap: [String: String]?) async -> [String: Bool] {
+    func confirmDuplicateListChoice(useExisting: Bool, api: APIClient, desired: @escaping @MainActor () -> [RemindersReconciler.DesiredReminderItem], serverMap: [String: String]?,
+                                    take: @escaping @MainActor ([String: Bool]) -> Void) async {
         pendingDuplicateListPrompt = false
         let candidateId = duplicateCandidateId
         duplicateCandidateId = nil
 
-        guard await requestAccess() else { return [:] }
+        let asked = round
+        guard await requestAccess(), asked == round else { return }
         if useExisting, let candidateId, let cal = store.calendar(withIdentifier: candidateId) {
             savedCalendarId = cal.calendarIdentifier
             isEnabled = true
             let mergedKnown = localMap.merging(serverMap ?? [:]) { local, _ in local }
-            return await performSync(calendar: cal, desired: desired, knownMap: mergedKnown, api: api, forceOwnerWrite: true)
+            await inTurn { await self.performSync(calendar: cal, desired: desired, knownMap: mergedKnown, api: api, forceOwnerWrite: true, take: take) }
         } else {
             do {
                 let cal = try createAurinCalendar(title: defaultListTitle)
                 savedCalendarId = cal.calendarIdentifier
                 isEnabled = true
-                return await performSync(calendar: cal, desired: desired, knownMap: [:], api: api, forceOwnerWrite: true)
+                await inTurn { await self.performSync(calendar: cal, desired: desired, knownMap: [:], api: api, forceOwnerWrite: true, take: take) }
             } catch {
                 status = .failed(error.localizedDescription)
-                return [:]
             }
         }
     }
 
-    func takeoverOwnership(desired: [RemindersReconciler.DesiredReminderItem], serverMap: [String: String]?, api: APIClient) async -> [String: Bool] {
-        isEnabled = true
-        return await sync(desired: desired, serverOwner: nil, serverMap: serverMap, api: api, claimOwnership: true)
-    }
-
     func disable(removeManagedReminders: Bool, api: APIClient) async {
         isEnabled = false
+        await inTurn { await self.turnOff(removeManagedReminders: removeManagedReminders, api: api) }
+    }
+
+    private func turnOff(removeManagedReminders: Bool, api: APIClient) async {
+        // Turned on again while an earlier run was ending.
+        guard !isEnabled else { return }
         if removeManagedReminders, Self.isAuthorized, let cal = findCalendarBySavedId() {
             let snapshots = await fetchSnapshots(in: cal)
-            let managed = Set(localMap.values)
+            let managed = Set(localMap.values), here = Set(localIds.values)
             var removedAny = false
-            for snap in snapshots where managed.contains(snap.externalIdentifier) {
+            for snap in snapshots where managed.contains(snap.externalIdentifier) || here.contains(snap.identifier) {
                 if let item = store.calendarItem(withIdentifier: snap.identifier) as? EKReminder {
                     try? store.remove(item, commit: false)
                     removedAny = true
@@ -337,6 +387,7 @@ final class RemindersSync {
             if removedAny { try? store.commit() }
         }
         localMap = [:]
+        localIds = [:]
         lastChecked = [:]
         _ = try? await api.takeReminders(deviceId: deviceId, deviceName: deviceName, release: true, map: nil)
         status = .off
@@ -361,9 +412,11 @@ final class RemindersSync {
         if let existing = findCalendarBySavedId() {
             return .ready(existing)
         }
-        let allCalendars = store.calendars(for: .reminder)
+        // Only the lists named as Aurin's: the user's others are never read.
+        let names = [Self.listTitleCs.lowercased(), Self.listTitleEn.lowercased()]
+        let ours = store.calendars(for: .reminder).filter { names.contains($0.title.lowercased()) }
         if !knownExternalIds.isEmpty {
-            for cal in allCalendars {
+            for cal in ours {
                 let snaps = await fetchSnapshots(in: cal)
                 if snaps.contains(where: { knownExternalIds.contains($0.externalIdentifier) }) {
                     savedCalendarId = cal.calendarIdentifier
@@ -371,10 +424,7 @@ final class RemindersSync {
                 }
             }
         }
-        let matchingTitle = [Self.listTitleCs.lowercased(), Self.listTitleEn.lowercased()]
-        if let candidate = allCalendars.first(where: { matchingTitle.contains($0.title.lowercased()) }) {
-            return .duplicateNeedsPrompt(candidate)
-        }
+        if let candidate = ours.first { return .duplicateNeedsPrompt(candidate) }
         do {
             let created = try createAurinCalendar(title: defaultListTitle)
             savedCalendarId = created.calendarIdentifier
@@ -396,7 +446,7 @@ final class RemindersSync {
     private func fetchSnapshots(in calendar: EKCalendar) async -> [RemindersReconciler.ReminderSnapshot] {
         let predicate = store.predicateForReminders(in: [calendar])
         return await withCheckedContinuation { continuation in
-            store.fetchReminders(matching: predicate) { reminders in
+            store.fetchReminders(matching: predicate) { @Sendable reminders in
                 let list = (reminders ?? []).map { r in
                     RemindersReconciler.ReminderSnapshot(
                         identifier: r.calendarItemIdentifier,
@@ -412,12 +462,19 @@ final class RemindersSync {
 
     private func performSync(
         calendar: EKCalendar,
-        desired: [RemindersReconciler.DesiredReminderItem],
+        desired wanted: @MainActor () -> [RemindersReconciler.DesiredReminderItem],
         knownMap: [String: String],
         api: APIClient,
-        forceOwnerWrite: Bool
-    ) async -> [String: Bool] {
+        forceOwnerWrite: Bool,
+        take: @MainActor ([String: Bool]) -> Void
+    ) async {
+        let asked = round
         let existing = await fetchSnapshots(in: calendar)
+        guard asked == round else { return }
+        // No waiting from here to `take`, so a tick made meanwhile is never overwritten.
+        let desired = wanted()
+        let byLocal = Dictionary(existing.map { ($0.identifier, $0.externalIdentifier) }, uniquingKeysWith: { a, _ in a })
+        let knownMap = knownMap.merging(localIds.compactMapValues { byLocal[$0] }) { _, now in now }
         let plan = RemindersReconciler.reconcile(
             desired: desired,
             existing: existing,
@@ -426,6 +483,7 @@ final class RemindersSync {
         )
 
         var updatedMap = plan.nextMap
+        var created: [String: EKReminder] = [:]
         var dirty = false
 
         for upd in plan.toUpdate {
@@ -448,8 +506,7 @@ final class RemindersSync {
             rem.isCompleted = item.checked
             do {
                 try store.save(rem, commit: false)
-                let extId = rem.calendarItemExternalIdentifier ?? rem.calendarItemIdentifier
-                updatedMap[item.key] = extId
+                created[item.key] = rem
                 dirty = true
             } catch { /* ignore individual failure */ }
         }
@@ -466,20 +523,21 @@ final class RemindersSync {
         if dirty {
             do {
                 try store.commit()
-                // Re-read after commit so CalDAV/iCloud externalIdentifiers are settled.
-                let committed = await fetchSnapshots(in: calendar)
-                let byTitle = Dictionary(committed.map { ($0.title, $0.externalIdentifier) }, uniquingKeysWith: { a, _ in a })
-                for item in plan.toCreate {
-                    if let settled = byTitle[item.title] {
-                        updatedMap[item.key] = settled
-                    }
-                }
             } catch {
+                // What was not written must not go out with the next run.
+                store.reset()
                 status = .failed(error.localizedDescription)
-                return [:]
+                return
             }
         }
 
+        // The ids are known after the commit. Never looked up by the title: the user may have the same item.
+        var ids = localIds.filter { updatedMap[$0.key] != nil }
+        for (key, rem) in created {
+            updatedMap[key] = rem.calendarItemExternalIdentifier ?? rem.calendarItemIdentifier
+            ids[key] = rem.calendarItemIdentifier
+        }
+        localIds = ids
         localMap = updatedMap
         var nextCheckedState: [String: Bool] = [:]
         for item in desired {
@@ -488,11 +546,10 @@ final class RemindersSync {
         lastChecked = nextCheckedState
         lastSyncAt = Date()
         status = .active(listTitle: calendar.title)
+        if !plan.checkedChangesFromReminders.isEmpty { take(plan.checkedChangesFromReminders) }
 
         if forceOwnerWrite || updatedMap != knownMap {
             _ = try? await api.takeReminders(deviceId: deviceId, deviceName: deviceName, release: false, map: updatedMap)
         }
-
-        return plan.checkedChangesFromReminders
     }
 }

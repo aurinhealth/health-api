@@ -4,7 +4,10 @@ import SwiftUI
 /// the day's meals as capsules and the chosen one with what it gives.
 struct MealsWeekView: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.scenePhase) private var scenePhase
     @State private var date = AppModel.localDate(Date())
+    /// The day the page was drawn for.
+    @State private var today = AppModel.localDate(Date())
     @State private var cooking: DishPick?
     @State private var away = false
     @State private var plan = MealPlanSettings()
@@ -15,19 +18,30 @@ struct MealsWeekView: View {
     var body: some View {
         DetailScreen(glow: Palette.Glow.food, title: L10n.tr("Jídla tento týden"),
                      info: ChromeAction(systemImage: "slider.horizontal.3", label: L10n.tr("Plán jídel")) { model.push(.mealPlan) }) {
-            MealsWeekContent(store: store, date: $date, cook: { cooking = DishPick(date: date, meal: $0) }, editAway: { away = true }, editAvoid: editAvoid, problem: plan.problem,
+            MealsWeekContent(store: store, date: $date, today: today, cook: { cooking = DishPick(date: date, meal: $0) }, resume: { cooking = DishPick(date: $0.date, meal: $0.meal, resume: true) }, editAway: { away = true }, editAvoid: editAvoid, problem: plan.problem,
                              retry: { await store.load(model, force: true) })
         }
         .task(id: model.dataRevision) {
             await store.load(model)
             await ShoppingStore.shared.load(model, plan: store)
+            await ShoppingStore.shared.syncReminders(model)
         }
-        .fullScreenCover(item: $cooking) { pick in CookingScreen(date: pick.date, meal: pick.meal) }
+        // Left open over midnight: today is another day, on Monday another week.
+        .onChange(of: scenePhase) { _, phase in
+            let now = AppModel.localDate(Date())
+            guard phase == .active, now != today else { return }
+            if date == today || AppModel.monday(of: now) != AppModel.monday(of: today) { date = now }
+            today = now
+            Task {
+                await store.load(model)
+                await ShoppingStore.shared.load(model, plan: store)
+            }
+        }
+        .fullScreenCover(item: $cooking) { pick in CookingScreen(date: pick.date, meal: pick.meal, resume: pick.resume) }
         .sheet(isPresented: $away) { AwaySheet(store: store) }
         .sheet(isPresented: $avoiding) {
             AvoidSheet(title: L10n.tr("Nejím"), chosen: plan.avoid, store: store) { next in
-                plan.avoid = next
-                await plan.saveAvoid(model, store)
+                await plan.save(avoid: next, model, store)
             } done: { await plan.confirmAvoid(model, store) }
         }
     }
@@ -46,6 +60,8 @@ struct MealsWeekView: View {
 struct DishPick: Identifiable, Hashable {
     let date: String
     let meal: String
+    /// Back to what is on the stove.
+    var resume = false
     var id: String { date + meal }
 }
 
@@ -59,6 +75,7 @@ struct MealsWeekContent: View {
     /// The meal picked by a tap; until then the day's own first one.
     @State var picked: String? = nil
     var cook: (String) -> Void = { _ in }
+    var resume: (CookSession) -> Void = { _ in }
     var editAway: () -> Void = {}
     var editAvoid: () -> Void = {}
     /// Why the list could not be opened or saved.
@@ -90,6 +107,7 @@ struct MealsWeekContent: View {
                     }
                     .background(MealLook.mint, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
                 }
+                if store.ended { disconnected }
                 if week.cooking?.days == nil { setUp } else if week.avoidCheck == true { check } else { plan }
             } else if store.failed {
                 RetryRow(message: "Jídla se nepodařilo načíst", retry: retry).padding(18).cardSurface(cornerRadius: 22)
@@ -153,7 +171,7 @@ struct MealsWeekContent: View {
         if iAmAway {
             MealHeading(L10n.tr("Mimo domov"))
         } else if cooksToday, let through = store.batchDays(date).last {
-            let done = day?.meals.first { $0.type == "dinner" }.map(logged) == true
+            let done = store.isCooked(date, "dinner") || day?.meals.first { $0.type == "dinner" }.map(logged) == true
             let name = done ? L10n.tr("Večeře uvařená") : date == today ? L10n.tr("Dnes vaříš") : L10n.f("Vaření %@", Fmt.weekdayShort(date))
             if through == date { MealHeading(name) } else { MealHeading(name, L10n.f("Vystačí do oběda %@", Fmt.weekdayShort(through))) }
         } else if let target = day?.target {
@@ -170,7 +188,7 @@ struct MealsWeekContent: View {
 
     @ViewBuilder private var plan: some View {
         if let unmet { noRecipe(unmet.type) } else { dayLine }
-        if date == today, let now = session.session, !now.finished { CookingNowCard(session: now) { cook(now.meal) } }
+        if date == today, let now = session.session, !now.finished { CookingNowCard(session: now) { resume(now) } }
         if iAmAway {
             Button(action: editAway) {
                 Text("Upravit dny mimo domov").scaledFont(16, weight: .medium).foregroundStyle(MealLook.onMint)
@@ -243,7 +261,7 @@ struct MealsWeekContent: View {
             MealHeading(L10n.tr("Tento týden"))
             VStack(alignment: .leading, spacing: 0) {
                 let counts = store.counts
-                Text(verbatim: L10n.plural("%lld vaření do zásoby", counts.batches) + ", " + L10n.plural("%lld rychlých receptů", counts.quick))
+                Text(verbatim: counts.batches + counts.quick == 0 ? L10n.tr("Celý týden jednoduchá jídla") : L10n.plural("%lld vaření do zásoby", counts.batches) + ", " + L10n.plural("%lld rychlých receptů", counts.quick))
                     .scaledFont(15, weight: .semibold).foregroundStyle(Palette.ink)
                 if !store.alone {
                     Text(verbatim: L10n.f("%@ obědů a večeří", store.mealCounts.map { $0.name + " " + String($0.meals) }.joined(separator: ", ")))
@@ -286,6 +304,10 @@ struct MealsWeekContent: View {
             PrimaryButton(title: button, action: action).padding(.horizontal, 18).padding(.bottom, 18)
         }
         .background(MealLook.mint, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+    }
+
+    private var disconnected: some View {
+        notice(L10n.tr("Účty už nejsou propojené"), L10n.tr("Společný plán skončil pro oba. Porce teď počítáme jen pro lidi v tvém plánu jídel."), button: L10n.tr("Rozumím")) { store.setEnded(false) }
     }
 
     private func noRecipe(_ type: String) -> some View {
@@ -398,7 +420,7 @@ struct MealCard: View {
             if dish != nil { SoftButton(title: "Zobrazit recept", action: open) }
         } else if let dish {
             HStack(spacing: 8) {
-                if dish.batch?.leftover == true {
+                if dish.batch?.leftover == true || store.isCooked(date, meal.type) {
                     SoftButton(title: "Zobrazit recept", action: open)
                     SoftButton(title: "Zapsat", strong: true) { store.log(model, meal, date: date) }
                 } else {

@@ -30,9 +30,20 @@ enum AvoidFood {
         case "offal": L10n.tr("Vnitřnosti")
         case "olives": L10n.tr("Olivy")
         case "spicy": L10n.tr("Pálivé")
-        default: key.contains(":") ? L10n.tr("Surovina") : key
+        default: UserDefaults.standard.dictionary(forKey: namesKey)?[key] as? String ?? (key.contains(":") ? L10n.tr("Surovina") : key)
         }
     }
+
+    private static let namesKey = "avoid.names.v1"
+
+    /// The names of the library's foods on someone's list, for the screens that don't load the library.
+    static func remember(_ names: [String: String]) {
+        guard !names.isEmpty else { return }
+        let kept = UserDefaults.standard.dictionary(forKey: namesKey) as? [String: String] ?? [:]
+        UserDefaults.standard.set(kept.merging(names) { $1 }, forKey: namesKey)
+    }
+
+    static func forgetNames() { UserDefaults.standard.removeObject(forKey: namesKey) }
 
     static func picture(_ key: String) -> String? {
         ["gluten": "bread", "milk": "milk", "eggs": "egg", "peanuts": "peanuts", "tree_nuts": "almonds", "fish": "salmon", "crustaceans": "shrimp",
@@ -82,7 +93,15 @@ struct AvoidChoice: View {
             section(L10n.tr("Alergeny"), AvoidFood.allergens)
             section(L10n.tr("Další, co nejím"), AvoidFood.groups + AvoidFood.more.filter { chosen.contains($0) } + chosen.filter { $0.contains(":") })
         }
-        .task { if index == nil, !model.demo { index = try? await model.api.recipeIndex() } }
+        .task {
+            if index == nil, !model.demo { index = try? await model.api.recipeIndex() }
+            remember()
+        }
+        .onChange(of: chosen) { _, _ in remember() }
+    }
+
+    private func remember() {
+        AvoidFood.remember(Dictionary((index?.ingredients ?? []).filter { $0.k.contains(":") && chosen.contains($0.k) }.map { ($0.k, $0.name) }, uniquingKeysWith: { a, _ in a }))
     }
 
     private var found: [RecipeIndex.Ingredient] {
@@ -143,12 +162,16 @@ struct AvoidSheet: View {
     let title: String
     @State var chosen: [String]
     let store: MealPlanStore
-    /// Saves; the plan is loaded again before it returns.
-    let save: ([String]) async -> Void
+    /// Saves; the plan is loaded again before it returns. What went wrong, nil when it is saved.
+    let save: ([String]) async -> String?
     /// Done, after everything is saved.
-    var done: () async -> Void = {}
+    var done: () async -> String? = { nil }
     @State private var changed: Int?
+    @State private var problem: String?
+    @State private var closing = false
     @State private var saving: Task<Void, Never>?
+    /// The list as it was last saved.
+    @State private var saved: [String]?
 
     var body: some View {
         SheetFrame(title: title, fitted: false) {
@@ -161,20 +184,25 @@ struct AvoidSheet: View {
                         .padding(.horizontal, 16).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                         .background(MealLook.mint, in: Capsule())
                 }
+                if let problem { Text(verbatim: problem).font(Typo.body).foregroundStyle(Palette.rust).fixedSize(horizontal: false, vertical: true) }
                 AvoidChoice(chosen: chosen, toggle: toggle)
             }
             .padding(.bottom, 20)
         }
-        .pinnedButton { PrimaryButton(title: L10n.tr("Hotovo"), action: finish) }
+        .pinnedButton { PrimaryButton(title: L10n.tr("Hotovo"), busy: closing, action: finish).disabled(closing) }
+        .interactiveDismissDisabled(closing)
     }
 
+    /// Closes only when the list is saved: a food someone must not eat is never lost without a word.
     private func finish() {
-        let earlier = saving, done = done
+        closing = true
+        problem = nil
         Task {
-            await earlier?.value
-            await done()
+            await saving?.value
+            if problem == nil { problem = await done() }
+            closing = false
+            if problem == nil { dismiss() }
         }
-        dismiss()
     }
 
     private var dishes: [String: String] {
@@ -182,6 +210,10 @@ struct AvoidSheet: View {
     }
 
     private func toggle(_ key: String) {
+        guard !closing else { return }
+        if saved == nil { saved = chosen }
+        let last = chosen
+        problem = nil
         if chosen.contains(key) { chosen.removeAll { $0 == key } } else if chosen.count < MealPlanSettings.maxAvoid { chosen.append(key) }
         let next = chosen, earlier = saving
         saving = Task {
@@ -189,7 +221,14 @@ struct AvoidSheet: View {
             // Only the last of several quick taps plans the week again.
             guard next == chosen else { return }
             let before = dishes
-            await save(next)
+            if let failed = await save(next) {
+                problem = failed
+                changed = nil
+                // Back to what is saved, unless something was tapped meanwhile.
+                if next == chosen { chosen = saved ?? last }
+                return
+            }
+            saved = next
             let after = dishes
             withMotion { changed = store.week?.cooking?.days == nil || store.week?.avoidCheck == true ? nil : after.filter { before[$0.key] != nil && before[$0.key] != $0.value }.count }
         }

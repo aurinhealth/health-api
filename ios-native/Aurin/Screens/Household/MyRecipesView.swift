@@ -10,6 +10,8 @@ struct MyRecipesView: View {
     @State private var own: [FoodRecipe] = []
     @State private var found: [PlannedDish] = []
     @State private var query = ""
+    /// What `found` answers.
+    @State private var searched = ""
     @State private var editing: Editing?
     @State private var loaded = false
     @State private var failed = false
@@ -31,7 +33,9 @@ struct MyRecipesView: View {
                     .accessibilityLabel(L10n.tr("Hledat recepty"))
                     .padding(.top, 16)
                 if !search.isEmpty {
-                    group(L10n.tr("Nalezené")) { rows(found) }
+                    if found.isEmpty, searched == search {
+                        Text("Nic se nenašlo.").font(Typo.body).foregroundStyle(Palette.muted).padding(.top, 22)
+                    } else if !found.isEmpty { group(L10n.tr("Nalezené")) { rows(found) } }
                 } else {
                     AddLink(title: "Přidat recept") { editing = Editing() }.disabled(model.demo).padding(.top, 12)
                     if failed, saved.isEmpty, hidden.isEmpty {
@@ -57,6 +61,7 @@ struct MyRecipesView: View {
             try? await Task.sleep(for: .milliseconds(300))
             guard !Task.isCancelled, let list = try? await model.api.recipes(matching: search), !Task.isCancelled else { return }
             found = list
+            searched = search
         }
         .sheet(item: $editing) { item in
             NavigationStack {

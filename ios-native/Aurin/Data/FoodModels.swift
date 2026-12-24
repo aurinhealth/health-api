@@ -138,8 +138,8 @@ struct FoodSnapshot: Decodable, Equatable {
         let type: String
         let label: String
         let time: String
-        let kcal: Double?
-        let entries: [Entry]
+        var kcal: Double?
+        var entries: [Entry]
         /// What is left for this meal, while it is still ahead.
         let suggestion: Suggestion?
         /// The meal's part of the whole day's target.

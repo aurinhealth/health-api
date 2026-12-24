@@ -40,6 +40,8 @@ struct CookSession: Codable, Equatable {
     var cookedSide: Double? = nil
     /// Ingredients ready on the counter.
     var ready: Set<Int> = []
+    /// My part of the boxes (MealPlanStore.shares) when the cooking started; `planned` counts with it.
+    var shares: [String: Double]? = nil
     var finished = false
     var startedAt = Date()
 
@@ -90,6 +92,8 @@ final class CookingNow {
     private static let keeps: TimeInterval = 12 * 3600
 
     private(set) var session: CookSession? { didSet { keep() } }
+    /// Notifications are off: a timer rings only while the app is open.
+    private(set) var silent = false
     private let defaults: UserDefaults
     private let notifies: Bool
 
@@ -192,7 +196,8 @@ final class CookingNow {
         let id = Self.notification(timer.id), seconds = ends.timeIntervalSinceNow
         Task {
             let center = UNUserNotificationCenter.current()
-            guard (try? await center.requestAuthorization(options: [.alert, .sound, .badge])) == true else { return }
+            silent = (try? await center.requestAuthorization(options: [.alert, .sound, .badge])) != true
+            guard !silent else { return }
             // Paused or cancelled while the question was open.
             guard self.session?.timers.first(where: { $0.id == timer.id })?.ends == ends else { return }
             try? await center.add(UNNotificationRequest(identifier: id, content: content, trigger: UNTimeIntervalNotificationTrigger(timeInterval: max(1, seconds), repeats: false)))

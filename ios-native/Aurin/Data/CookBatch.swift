@@ -39,12 +39,26 @@ struct CookBatch: Codable, Equatable, Hashable {
     /// The dish planned on `date` with the meals it covers from there on.
     /// `eaters`: who eats that meal and how much, the ones away left out.
     static func of(_ dish: PlannedDish, date: String, meal: String, eaters: (_ date: String, _ meal: String) -> [Eater]) -> CookBatch {
-        let covers = dish.batch.map(\.covers) ?? []
+        let covers = dish.batch?.covers ?? []
         let from = covers.firstIndex { $0.date == date && $0.meal == meal }
         let list = from.map { Array(covers[$0...]) } ?? [PlannedDish.Cover(date: date, meal: meal)]
         let meals = list.map { CookMeal(date: $0.date, meal: $0.meal, eaters: eaters($0.date, $0.meal)) }
         // The meal opened stays first, also when nobody is home for it.
         return CookBatch(dishId: dish.id, meals: [meals[0]] + meals.dropFirst().filter { !$0.eaters.isEmpty }, freshSide: dish.freshSide == true)
+    }
+}
+
+extension [Eater] {
+    /// A box divided again: the user takes `share` of their planned part and the others split the rest, so the box stays as big.
+    func dividing(mine share: Double, freshSide: Bool) -> [Eater] {
+        guard abs(share - 1) > 0.001, let me = first(where: { $0.id == Eater.me }) else { return self }
+        let others = filter { $0.id != Eater.me }.map(\.base).reduce(0, +)
+        let left = others > 0 ? Swift.max(0, others - me.base * (share - 1)) / others : 1
+        return map { eater in
+            let by = eater.id == Eater.me ? share : left
+            // A fresh side is cooked for each on its own.
+            return Eater(id: eater.id, name: eater.name, base: eater.base * by, carb: eater.carb * (eater.id == Eater.me || !freshSide ? by : 1))
+        }
     }
 }
 
@@ -162,7 +176,7 @@ extension CookBatch {
         guard let kcal = dish.kcal, let protein = dish.protein, let carbs = dish.carbs, let fat = dish.fat, batch.servings > 0 else { return nil }
         var sum = (kcal: kcal, protein: protein, carbs: carbs, fat: fat)
         for change in changes {
-            guard let food = guide.ingredients.first(where: { $0.id == change.ingredient }), change.kind != .less || ["fat", "extra"].contains(food.kind) else { continue }
+            guard let food = guide.ingredients.first(where: { $0.id == change.ingredient }), food.toTaste != true, change.kind != .less || ["fat", "extra"].contains(food.kind) else { continue }
             guard let old = food.per100 else { return nil }
             let perServing = food.exact / max(food.kind == "carb" ? batch.carbServings : batch.servings, 0.01) / 100
             let kept = change.kind == .less ? min(1, change.grams / max(food.exact, 0.01)) : 0
@@ -247,6 +261,13 @@ extension CookGuide {
                 guide.ingredients[i].gramPerUnit = nil
                 guide.ingredients[i].cookedYield = nil
                 guide.ingredients[i].grams = food.exact
+                let brings = to.allergens ?? []
+                guide.allergens += brings.filter { !guide.allergens.contains($0) }
+                guide.mayContain?.removeAll { brings.contains($0) }
+                // The temperature is for the meat it replaces.
+                if food.kind == "protein", to.k == "extra:tofu_firm" {
+                    for s in guide.steps.indices where guide.steps[s].ingredients.contains(change.ingredient) { guide.steps[s].heat = nil }
+                }
             }
             for s in guide.steps.indices where guide.steps[s].ingredients.contains(change.ingredient) {
                 if let line { guide.steps[s].lines.insert(line, at: 0) }

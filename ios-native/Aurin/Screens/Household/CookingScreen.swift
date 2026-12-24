@@ -7,28 +7,39 @@ struct CookingScreen: View {
     @Environment(\.dismiss) private var dismiss
     let date: String
     let meal: String
+    /// "Continue": the dish on the stove, also when the plan has another one now.
+    var resume = false
     var store: MealPlanStore = .shared
     var now: CookingNow = .shared
     @State private var failed = false
+    /// Decided when the screen opens, so a plan that changes meanwhile never takes the recipe away.
+    @State private var opened = false
     /// Another dish still on the stove: asked before it is thrown away.
     @State private var replaces = false
 
     private var dish: PlannedDish? { store.day(date)?.meals.first { $0.type == meal }?.recipe }
-    /// The session of this meal, also after the plan changed under it.
-    private var session: CookSession? { now.session.flatMap { $0.date == date && $0.meal == meal ? $0 : nil } }
+    private var session: CookSession? { opened ? now.session : nil }
+    private var nobody: Bool { dish.map { store.batch($0, date: date, meal: meal).servings <= 0 } ?? false }
 
     var body: some View {
         ZStack {
             ScreenBackground(glow: Palette.Glow.food)
             if let session {
-                if session.finished { CookedPage(session: session, store: store, close: close) } else { CookingPages(session: session, now: now, leave: { dismiss() }, drop: close) }
+                if session.finished { CookedPage(session: session, store: store, close: close) } else {
+                    CookingPages(session: session, now: now, leave: { dismiss() }, drop: close) {
+                        store.finished(session)
+                        now.finish()
+                    }
+                }
             } else {
                 VStack(spacing: 24) {
                     HStack {
                         CookChrome(title: "Zavřít") { dismiss() }
                         Spacer()
                     }
-                    if failed {
+                    if nobody {
+                        Text("Tohle jídlo teď nikdo nejí, všichni jsou mimo domov.").font(Typo.body).foregroundStyle(Palette.secondary).fixedSize(horizontal: false, vertical: true)
+                    } else if failed {
                         RetryRow(message: "Recept se nepodařilo načíst") { await start() }.padding(18).cardSurface(cornerRadius: 22)
                     } else {
                         ProgressView().padding(.top, 120)
@@ -39,7 +50,11 @@ struct CookingScreen: View {
             }
         }
         .task {
-            if let other = now.session, session == nil, !other.finished { replaces = true } else { await start() }
+            guard !opened else { return }
+            if let other = now.session, !other.finished {
+                let same = other.date == date && other.meal == meal && (dish == nil || dish?.id == other.dish.id)
+                if resume || same { opened = true } else { replaces = true }
+            } else { await start() }
         }
         .alert(L10n.tr("Začít vařit jiné jídlo?"), isPresented: $replaces) {
             Button(L10n.tr("Začít znovu"), role: .destructive) { Task { await start() } }
@@ -55,14 +70,14 @@ struct CookingScreen: View {
     }
 
     private func start() async {
-        guard session == nil || session?.finished == true else { return }
         guard let dish, !model.demo else { failed = true; return }
         let batch = store.batch(dish, date: date, meal: meal)
         guard batch.servings > 0 else { failed = true; return }
         failed = false
         do {
             let guide = try await model.api.cookGuide(id: dish.id, servings: batch.servings, carb: batch.carbServings)
-            now.start(CookSession(dish: dish, date: date, meal: meal, planned: batch, plannedGuide: guide, guide: guide))
+            now.start(CookSession(dish: dish, date: date, meal: meal, planned: batch, plannedGuide: guide, guide: guide, shares: store.shares))
+            opened = true
         } catch {
             if !AppModel.isCancellation(error) { failed = true }
         }
@@ -103,6 +118,8 @@ struct CookingPages: View {
     let leave: () -> Void
     /// Closes and forgets it: nothing was started yet.
     let drop: () -> Void
+    /// The last step is done.
+    var finish: () -> Void = {}
     @State private var missing = false
     @State private var list = false
     @State private var leaving = false
@@ -111,6 +128,7 @@ struct CookingPages: View {
         Group {
             if session.step < 0 { ingredients } else if let step = session.current { page(step) }
         }
+        .background { if !session.timers.isEmpty { bell } }
         .sheet(isPresented: $missing) { MissingSheet(now: now) }
         .sheet(isPresented: $list) {
             SheetFrame(title: "Suroviny") {
@@ -119,8 +137,37 @@ struct CookingPages: View {
         }
         .alert(L10n.tr("Odejít od vaření?"), isPresented: $leaving) {
             Button(L10n.tr("Vařit dál"), role: .cancel) {}
-            Button(L10n.tr("Odejít"), role: .destructive, action: leave)
+            Button(L10n.tr("Odejít"), action: leave)
+            Button(L10n.tr("Ukončit vaření"), role: .destructive, action: drop)
         } message: { Text("Časovače poběží dál. Vrátíš se přes Jídla tento týden.") }
+        .sensoryFeedback(.warning, trigger: rung) { $1 > $0 }
+    }
+
+    /// Timers that ran out, for the phone to buzz also with notifications off.
+    @State private var rung = 0
+
+    /// The countdowns of other steps; a tap goes to theirs.
+    private func chips(_ timers: [CookTimer]) -> some View {
+        TimelineView(.periodic(from: .now, by: 1)) { context in
+            FlowLayout(spacing: 8) {
+                ForEach(timers) { timer in
+                    Button { now.go(timer.step) } label: { TimerChip(timer: timer, now: context.date) }.buttonStyle(.plain)
+                }
+            }
+        }
+    }
+
+    /// Counts what ran out while the screen is open.
+    private var bell: some View {
+        TimelineView(.periodic(from: .now, by: 1)) { context in
+            let done = session.timers.filter { $0.isDone(context.date) }.count
+            Color.clear.onChange(of: done, initial: true) { _, count in rung = count }
+        }
+        .frame(width: 0, height: 0).accessibilityHidden(true)
+    }
+
+    @ViewBuilder private var changeRows: some View {
+        ForEach(Array(session.changes.enumerated()), id: \.offset) { ChangeRow(change: $0.element, session: session, now: now) }
     }
 
     // MARK: Ingredients
@@ -129,14 +176,15 @@ struct CookingPages: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
                 HStack {
-                    CookChrome(title: "Zavřít") { if session.ready.isEmpty, session.changes.isEmpty { drop() } else { leave() } }
+                    CookChrome(title: "Zavřít") { if session.ready.isEmpty, session.changes.isEmpty, session.timers.isEmpty { drop() } else { leave() } }
                     Spacer()
                     MissingButton { missing = true }
                 }
+                if !session.timers.isEmpty { chips(session.timers) }
                 MealTitle(text: L10n.tr("Suroviny"))
                 Text(verbatim: session.dish.title + ", " + L10n.plural("%lld porcí", session.outcome.batch.plates) + (session.guide.minutes.map { ", " + L10n.f("asi %@", Fmt.duration($0)) } ?? ""))
                     .font(Typo.body).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
-                ForEach(Array(session.changes.enumerated()), id: \.offset) { ChangeRow(change: $0.element, session: session, now: now) }
+                changeRows
                 IngredientChecks(session: session, now: now)
                 if session.guide.bigger == true {
                     Text("Vaříš víc porcí najednou. Vezmi větší hrnec nebo víc pánví.").scaledFont(14).foregroundStyle(Palette.muted)
@@ -166,21 +214,15 @@ struct CookingPages: View {
                     CookChrome(title: "Suroviny") { list = true }
                 }
                 progress
-                if !others.isEmpty {
-                    TimelineView(.periodic(from: .now, by: 1)) { context in
-                        FlowLayout(spacing: 8) {
-                            ForEach(others) { timer in
-                                Button { now.go(timer.step) } label: { TimerChip(timer: timer, now: context.date) }.buttonStyle(.plain)
-                            }
-                        }
-                    }
-                }
+                if !others.isEmpty { chips(others) }
+                changeRows
                 Text(verbatim: step.title + (step.minutes.map { ", " + Fmt.duration($0) } ?? "")).scaledFont(22, weight: .semibold).foregroundStyle(Palette.ink)
                     .fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
                 lines(step)
                 tiles(step)
                 if weighs { CookedSide(session: session, now: now) }
-                if isLast { shares } else { timers(step) }
+                timers(step)
+                if isLast { shares }
                 if let heat = step.heat { heatCheck(heat) }
             }
             .padding(.horizontal, PageGrid.margin).padding(.top, 8).padding(.bottom, 20)
@@ -245,6 +287,10 @@ struct CookingPages: View {
 
     @ViewBuilder private func timers(_ step: CookGuide.Step) -> some View {
         ForEach(own) { timer in RunningTimer(timer: timer, now: now) }
+        if now.silent, !own.isEmpty {
+            Text("Upozornění máš vypnutá. Časovač ti dá vědět, jen když je Aurin otevřený.").scaledFont(14).foregroundStyle(Palette.muted)
+                .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity)
+        }
         let started = Set(own.map(\.label))
         ForEach(Array(step.timers.enumerated()), id: \.offset) { i, timer in
             let label = timer.label ?? step.title
@@ -268,7 +314,7 @@ struct CookingPages: View {
         return Button { now.confirm(session.step, !on) } label: {
             HStack(spacing: 12) {
                 CheckRing(on: on)
-                Text(verbatim: heat.place.map { L10n.f("%1$@ °C, %2$@", String(heat.celsius), $0) } ?? L10n.f("%@ °C uvnitř", String(heat.celsius)))
+                Text(verbatim: StepText.heat(heat))
                     .scaledFont(17, weight: .semibold).foregroundStyle(Palette.ink)
                 Spacer(minLength: 0)
             }
@@ -299,7 +345,7 @@ struct CookingPages: View {
                 }
                 .buttonStyle(.plain)
                 PrimaryButton(title: L10n.tr(isLast ? "Dokončit" : "Další krok")) {
-                    withMotion(.snappy) { if isLast { now.finish() } else { now.go(session.step + 1) } }
+                    withMotion(.snappy) { if isLast { finish() } else { now.go(session.step + 1) } }
                 }
                 .disabled(needsHeat)
             }
@@ -328,6 +374,16 @@ struct CheckRing: View {
 }
 
 enum StepText {
+    /// "74 °C in the thickest piece"; the server sends where to measure as a code (src/cook-guide.js).
+    static func heat(_ heat: CookGuide.Heat) -> String {
+        let key = switch heat.place {
+        case "thickest": "%@ °C v nejsilnějším kousku"
+        case "middle": "%@ °C uprostřed"
+        default: "%@ °C uvnitř"
+        }
+        return L10n.f(key, String(heat.celsius))
+    }
+
     /// Amounts, times and temperatures in bold.
     static func strong(_ line: String) -> AttributedString {
         var text = AttributedString(line)
@@ -469,6 +525,7 @@ struct IngredientChecks: View {
 /// Tonight's plates and the boxes, each meal with its heading.
 struct SharesList<Trailing: View>: View {
     let session: CookSession
+    var store: MealPlanStore = .shared
     @ViewBuilder let trailing: (CookMeal) -> Trailing
 
     var body: some View {
@@ -477,7 +534,7 @@ struct SharesList<Trailing: View>: View {
             ForEach(Array(batch.meals.enumerated()), id: \.element.id) { i, meal in
                 MealHeading(text: i == 0 ? L10n.tr("Teď na stůl") : L10n.f("Do lednice na %@", Fmt.weekdayDayMonthShort(meal.date))) { trailing(meal) }
                     .padding(.top, i == 0 ? 6 : 16)
-                PortionsCard(meal: meal, guide: session.guide, names: session.dish.plate ?? [session.dish.title], box: i > 0,
+                PortionsCard(meal: i == 0 ? meal : EatAtSheet.now(meal, session, store), guide: session.guide, names: session.dish.plate ?? [session.dish.title], box: i > 0,
                              cookedSide: i == 0 ? session.cookedSide : nil, freshSide: batch.freshSide)
             }
         }
@@ -505,7 +562,7 @@ struct CookedPage: View {
                     FoodCluster(names: session.dish.plate ?? [session.dish.title], size: 48)
                     Text(verbatim: session.dish.title).scaledFont(17, weight: .semibold).foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true)
                 }
-                SharesList(session: session) { meal in
+                SharesList(session: session, store: store) { meal in
                     let name = Text(verbatim: L10n.tr(MealSlot.labels[meal.meal] ?? "Jídlo")).font(Typo.bodyStrong).foregroundColor(MealLook.onMint)
                     if meal.id != session.outcome.batch.meals.first?.id, meal.meal == "lunch", store.canMove(meal.date), meal.eaters.contains(where: { $0.id == Eater.me }) {
                         Button { moving = meal } label: {
@@ -557,9 +614,25 @@ struct EatAtSheet: View {
     @State private var grams = 0.0
 
     private var perServing: Double { session.guide.cookedPerServing.dish + (session.planned.freshSide ? 0 : session.guide.cookedPerServing.carb) }
+    /// How much of my planned part the pot was cooked with.
+    private var was: Double { session.shares?[meal.date + ":lunch"] ?? 1 }
     /// My box as planned, before any change here.
     private var full: Double {
-        max(1, (meal.eaters.first { $0.id == Eater.me }?.base ?? 1) * perServing)
+        max(1, (meal.eaters.first { $0.id == Eater.me }?.base ?? 1) * perServing / was)
+    }
+    /// The food is cooked: I can take from the others at the table, not more than there is.
+    private var most: Double {
+        let mine = meal.eaters.first { $0.id == Eater.me }?.base ?? 1, all = meal.eaters.map(\.base).reduce(0, +)
+        return (all > mine ? all * 0.9 : mine) * perServing
+    }
+
+    /// The box divided as set since the cooking started.
+    static func now(_ meal: CookMeal, _ session: CookSession, _ store: MealPlanStore) -> CookMeal {
+        let key = meal.date + ":lunch", was = session.shares?[key] ?? 1
+        guard meal.meal == "lunch", was > 0 else { return meal }
+        var meal = meal
+        meal.eaters = meal.eaters.dividing(mine: (store.shares[key] ?? 1) / was, freshSide: session.planned.freshSide)
+        return meal
     }
 
     var body: some View {
@@ -573,7 +646,7 @@ struct EatAtSheet: View {
                     }
                 }
                 Text("Moje porce").scaledFont(16, weight: .semibold).foregroundStyle(Palette.ink)
-                GramStepper(grams: grams, label: L10n.tr("Moje porce"), limit: (full * 2).rounded()) { grams = max(5, $0) }
+                GramStepper(grams: grams, label: L10n.tr("Moje porce"), limit: max(5, most.rounded())) { grams = max(5, $0) }
                 PrimaryButton(title: L10n.tr("Hotovo")) {
                     store.eat(meal.date, atDinner: atDinner, share: grams / full)
                     dismiss()
