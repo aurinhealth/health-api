@@ -1909,7 +1909,7 @@ export function googleExerciseActivity(row) {
   const name = exercise.displayName || type;
   // Merged with another device's record (workout-merge.js): the time chosen then.
   const span = mergedSpan(payload);
-  const activeSeconds = span ? null : String(exercise.activeDuration || "").match(/([0-9.]+)s/i);
+  const activeSeconds = span ? null : String(exercise.activeDuration || "").match(/^([0-9.]+)s$/i);
   const spanHours = hoursBetween(span?.start || row.start_time, span?.end || row.end_time);
   // Google Health sometimes counts only seconds of a phone-tracked walk as
   // active (15 s of a 20 min loop, Petr 2026-10-23): under half the session's

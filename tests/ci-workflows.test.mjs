@@ -55,3 +55,12 @@ test("two merges to main reach the test server in their order, and production wa
   const top = read("deploy-worker.yml").split("\njobs:\n")[0];
   assert.match(top, /\nconcurrency:\n {2}group: deploy-\$\{\{ inputs\.target == 'production' && github\.run_id \|\| 'staging' \}\}\n {2}cancel-in-progress: false\n/);
 });
+
+test("the Gemini review stops at a fork's pull request before its files are checked out", () => {
+  const workflow = read("gemini-review.yml");
+  const guard = step(workflow, "Only pull requests of this repository");
+  assert.match(guard, /if: github\.event_name == 'issue_comment'\n/);
+  assert.match(guard, /\.isCrossRepository <<< "\$pr"\)" != "false" \]; then\n.*\n +exit 1\n/);
+  assert.ok(workflow.indexOf("- name: Only pull requests of this repository") < workflow.indexOf("uses: actions/checkout"));
+  assert.doesNotMatch(workflow, /refs\/pull\//);
+});

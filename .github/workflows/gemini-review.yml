@@ -38,11 +38,23 @@ jobs:
       # The checkout is this repository's own code; without this the CLI stops.
       GEMINI_CLI_TRUST_WORKSPACE: 'true'
     steps:
-      - uses: actions/checkout@v4
+      # "/gemini review" can stand under a pull request from a fork too: stop there, before its files (they could
+      # configure the CLI that holds the key) or its text reach Gemini. Only people with write access push the rest.
+      - name: Only pull requests of this repository
+        id: head
+        if: github.event_name == 'issue_comment'
+        run: |
+          pr=$(gh pr view "$PR" --repo "$GITHUB_REPOSITORY" --json isCrossRepository,headRefOid)
+          if [ "$(jq -r .isCrossRepository <<< "$pr")" != "false" ]; then
+            echo "::error::Pull requests from forks are not reviewed by Gemini."
+            exit 1
+          fi
+          echo "sha=$(jq -er .headRefOid <<< "$pr")" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-          # Files for context come from the pull request, also when "/gemini review" starts it. Only read, never run.
-          ref: ${{ github.event_name == 'issue_comment' && format('refs/pull/{0}/head', github.event.issue.number) || '' }}
+          # Empty when the pull request itself started the run: its merge commit. Only read, never run.
+          ref: ${{ steps.head.outputs.sha }}
       - name: Pull request and its diff
         run: |
           set -o pipefail
