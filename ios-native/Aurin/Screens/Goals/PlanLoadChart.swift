@@ -73,7 +73,7 @@ struct PlanLoadChart: View {
                     }
                     .frame(height: height, alignment: .bottom)
                     .contentShape(Rectangle())
-                    .gesture(DragGesture(minimumDistance: 0).onChanged { pick(at: $0.location.x, width: box.size.width) })
+                    .simultaneousGesture(DragGesture(minimumDistance: 0).onChanged { pick(at: $0.location.x, width: box.size.width) })
                 }
                 .frame(height: height)
             }

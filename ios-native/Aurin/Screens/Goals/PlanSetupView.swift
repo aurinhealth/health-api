@@ -39,12 +39,10 @@ private struct PlanSetupPage: View {
     @State private var addingGym = false
     @State private var saving = false
 
-    private var running: TrainingPlans.Active? { model.trainingPlans?.active(for: setup.template.sport) }
-
     var body: some View {
         DetailScreen(glow: Palette.Glow.training, title: setup.title) {
             PlanSetupContent(setup: setup, gymPlan: model.trainingPlans?.activeGym,
-                             editRace: { model.push(.racePlan(draft)) }, chooseRace: { model.paths[.training] = [.choosePlan] },
+                             editRace: { model.push(.racePlan(draft)) }, chooseRace: { model.choosingRace = true; model.paths[.training] = [.choosePlan] },
                              withoutRace: withoutRace, editDays: { editingDays = true }, addGym: { addingGym = true },
                              editTime: { model.push(.trainingTime) }, equipment: { model.push(.equipment) }, retry: { await setup.load(model.api) })
                 .disabled(setup.busy)
@@ -59,7 +57,7 @@ private struct PlanSetupPage: View {
         // Back from Time for training: the preview counts the new time.
         .onAppear { if setup.preview != nil { setup.timeSaved += 1 } }
         .sheet(isPresented: $editingDays) { PlanDaysSheet(setup: setup) }
-        .sheet(isPresented: $addingGym) { AddGymPlanSheet(sport: setup.template.sport) }
+        .sheet(isPresented: $addingGym) { AddGymPlanSheet(sport: setup.template.sport, chosen: setup.gymPlan, choose: { setup.gymPlan = $0 }) }
         .sheet(isPresented: $confirming) {
             ChangeGoalSheet { Task { await start() } }
         }
@@ -78,17 +76,29 @@ private struct PlanSetupPage: View {
         } else if setup.template.locked == true {
             ProPlanOffer()
         } else if setup.blocked == nil {
-            PrimaryButton(title: L10n.tr("Začít plán"), busy: setup.busy) {
-                if running != nil { confirming = true } else { Task { await start() } }
-            }
-            .disabled(setup.busy || model.demo || setup.preview == nil)
+            PrimaryButton(title: L10n.tr("Začít plán"), busy: setup.busy) { Task { await decide() } }
+                .disabled(setup.busy || model.demo || setup.preview == nil || setup.failed)
+        }
+    }
+
+    /// Whether another plan would end is asked of the server now: the plans of
+    /// this page may be from before one started or stopped elsewhere.
+    private func decide() async {
+        if setup.started { await start(); return }
+        setup.busy = true
+        do {
+            let plans = try await model.freshPlans()
+            setup.busy = false
+            setup.error = nil
+            if plans.active(for: setup.template.sport) != nil { confirming = true } else { await start() }
+        } catch {
+            setup.busy = false
+            setup.error = error.localizedDescription
         }
     }
 
     private func start() async {
         guard await setup.begin(model) else { return }
-        // The gym plan beside another one has its own page; Training shows the main one.
-        model.trainingPlans = nil
         model.open(.trainingPlan)
     }
 
@@ -141,7 +151,7 @@ struct PlanSetupContent: View {
         guard template.race != nil else { return PlanWords.goal(template) }
         guard let race = setup.pick.race else { return setup.preview?.raceDate.map { L10n.f("Den cíle %@", Fmt.dayMonthYear($0)) } }
         guard let day = setup.raceDate else {
-            return race.expected.map { L10n.f("Očekává se %@", Fmt.monthYear($0 + "-01")) } ?? L10n.tr("Datum zatím není")
+            return race.when ?? L10n.tr("Datum zatím není")
         }
         guard let a = ISODay.date(AppModel.localDate(Date())), let b = ISODay.date(day) else { return Fmt.dayMonthYear(day) }
         return Fmt.dayMonthYear(day) + ", " + L10n.plural("zbývá %lld dní", Int((b.timeIntervalSince(a) / 86400).rounded()))
@@ -149,7 +159,8 @@ struct PlanSetupContent: View {
 
     private func startText(_ preview: PlanPreview) -> String {
         let monday = PlanSetup.firstMonday(preview), day = (preview.firstWeek ?? 1) == 1 ? preview.firstDay ?? monday : monday
-        return Fmt.weekdayDayMonthShort(day)
+        // Next year's start says its year.
+        return day.prefix(4) == AppModel.localDate(Date()).prefix(4) ? Fmt.weekdayDayMonthShort(day) : Fmt.weekdayDayMonthYearShort(day)
     }
 
     // MARK: A race with no day or no time
@@ -171,24 +182,31 @@ struct PlanSetupContent: View {
     }
 
     private func raceRow(title: String) -> some View {
-        PlanRow(title: title, value: raceDistance(setup.pick.race?.km ?? setup.planKm ?? 0), action: editRace)
+        PlanRow(title: title, subtitle: setup.target.map { L10n.f("Cílový čas %@", raceTime($0)) },
+                value: raceDistance(setup.pick.race?.km ?? setup.planKm ?? 0), action: editRace)
     }
 
     // MARK: The plan
 
     @ViewBuilder private var plan: some View {
         if let preview = setup.preview {
-            let weeks = PlanSetup.weeks(preview), skipped = max(0, (preview.firstWeek ?? 1) - 1)
+            let weeks = PlanSetup.weeks(preview, withoutRace: template.race != nil && setup.pick.race == nil), skipped = max(0, (preview.firstWeek ?? 1) - 1)
+            // The numbers below are from before the last change.
+            if setup.failed { RetryRow(message: "Tréninky plánu se nepodařilo načíst.", retry: retry) }
             if skipped > 0 { AurinSays(text: L10n.f("Do závodu je méně času, plán proto vynechá první část: %@.", L10n.plural("%lld týdnů", skipped))) }
             if setup.pick.race != nil { raceRow(title: setup.pick.race?.name.isEmpty == false ? PlanWords.name(template) : L10n.tr("Závod")) }
             PlanLoadChart(weeks: weeks, start: PlanSetup.firstMonday(preview), firstDay: skipped == 0 ? preview.firstDay : nil, gymIncluded: false, selected: $week)
             if let km = setup.pick.race?.km, let planned = setup.planKm, km > planned * 1.02 {
                 note(L10n.f("Plán tě připraví na %@. Závod má %@.", raceDistance(planned), raceDistance(km)))
             }
-            if template.race != nil { note(L10n.f("Týden %@ je bez samotného závodu.", String(weeks.count))) }
+            if template.race != nil {
+                note(L10n.f(setup.pick.race == nil ? "Týden %@ je bez cílového výkonu." : "Týden %@ je bez samotného závodu.", String(weeks.count)))
+            }
+            if template.id == "gym-strength" { note(L10n.f("V týdnech 1 a %@ otestuješ dřep, bench a mrtvý tah.", String(weeks.count))) }
             if let text = raceNote(preview) { note(text) }
             options(preview)
             if let first = preview.first, !first.isEmpty { FirstWeekCard(sessions: first, monday: PlanSetup.firstMonday(preview)).padding(.top, 8) }
+            else if let reason = Self.waits(preview.paused) { note(reason) }
         } else if setup.failed {
             RetryRow(message: "Tréninky plánu se nepodařilo načíst.", retry: retry)
         } else {
@@ -219,6 +237,8 @@ struct PlanSetupContent: View {
             }
             if let gymPlan {
                 note(L10n.f("Posilovna běží vedle: %@.", PlanWords.name(gymPlan.templateId, gymPlan.name)))
+            } else if let gym = setup.gymPlan {
+                PlanRow(title: PlanWords.name(gym), subtitle: L10n.tr("Začne zároveň s plánem."), action: addGym)
             } else {
                 PlanRow(title: L10n.tr("Přidat plán posilovny"), subtitle: L10n.tr("Celé tělo dvakrát týdně."), action: addGym)
             }
@@ -230,10 +250,21 @@ struct PlanSetupContent: View {
         }
     }
 
-    /// The days of the week with time to train; without any set time the plan's days.
+    /// The days of the week with time to train: a day without a set time has no
+    /// limit, a rest day has none. Without any set time the plan's days.
     private func available(_ preview: PlanPreview) -> Int {
-        let set = preview.time?.days.filter { ($0 ?? 0) > 0 }.count ?? 0
-        return set > 0 ? set : preview.days.count
+        guard let days = preview.time?.days, days.contains(where: { $0 != nil }) else { return preview.days.count }
+        return days.filter { ($0 ?? 1) > 0 }.count
+    }
+
+    /// Sick, injured or on a break: why there is no first week yet.
+    static func waits(_ status: String?) -> String? {
+        switch status {
+        case "sick": L10n.tr("Máš zapnutou nemoc. První týden uvidíš, až budeš zpátky.")
+        case "injured": L10n.tr("Máš zapnuté zranění. První týden uvidíš, až budeš zpátky.")
+        case nil: nil
+        default: L10n.tr("Máš zapnutou pauzu. První týden uvidíš, až budeš zpátky.")
+        }
     }
 
     /// Under the chart: a running race's estimate and goal pace, a cycling race's power and time.
@@ -242,7 +273,7 @@ struct PlanSetupContent: View {
         if let legs = race.legsText { return L10n.f("Odhad: %@.", legs) }
         if template.sport == "run" {
             guard let estimate = race.estimate else { return nil }
-            let pace = Units.paceText(Double(setup.target ?? estimate) / max(race.km, 1))
+            let pace = Units.paceText(Double(setup.planTarget ?? estimate) / max(race.km, 1))
             return L10n.f("Teď zhruba %@. Cílové tempo %@, plán ho během týdnů zpřesní.", raceTime(estimate), pace)
         }
         guard let low = race.low, let high = race.high, let minutes = race.minutes else { return nil }
@@ -474,7 +505,9 @@ struct AddGymPlanSheet: View {
     @Environment(\.dismiss) private var dismiss
     /// ride, run, swim or triathlon.
     let sport: String
-    var added: () -> Void = {}
+    /// Before the main plan starts the gym plan is only picked: it starts with it.
+    var chosen: TrainingPlans.Template? = nil
+    var choose: ((TrainingPlans.Template?) -> Void)? = nil
     @State private var busy = false
     @State private var error: String?
 
@@ -487,25 +520,29 @@ struct AddGymPlanSheet: View {
                     PlanPhoto(picture: .plan(template.id), title: PlanWords.name(template),
                               subtitle: [PlanWords.goal(template), PlanWords.length(template), L10n.tr("Den před klíčovým tréninkem bez těžkých nohou.")].joined(separator: "\n"))
                     if let error { Text(verbatim: error).font(Typo.small).foregroundStyle(Palette.rust) }
-                    if template.locked == true { ProPlanOffer() } else {
+                    if chosen != nil {
+                        PrimaryButton(title: L10n.tr("Odebrat plán posilovny")) { choose?(nil); dismiss() }
+                    } else if template.locked == true { ProPlanOffer() } else {
                         PrimaryButton(title: L10n.tr("Přidat plán posilovny"), busy: busy) { Task { await add(template) } }.disabled(busy || model.demo)
                     }
                 } else {
-                    ProgressView().frame(maxWidth: .infinity).padding(.vertical, 30)
+                    PlansLoading()
                 }
             }
         }
         .glassSheetBackground()
-        .task { if model.trainingPlans == nil, !model.demo { model.trainingPlans = try? await model.api.trainingPlans() } }
     }
 
     private func add(_ template: TrainingPlans.Template) async {
+        if let choose { choose(template); dismiss(); return }
         busy = true
         defer { busy = false }
         do {
-            model.trainingPlans = try await model.api.trainingPlanAction(["action": .string("start"), "templateId": .string(template.id)])
-            await model.refreshTraining()
-            added()
+            // Added elsewhere meanwhile: starting it again would begin it anew.
+            if try await model.freshPlans().activeGym == nil {
+                model.trainingPlans = try await model.api.trainingPlanAction(["action": .string("start"), "templateId": .string(template.id)])
+                await model.refreshTraining()
+            }
             dismiss()
         } catch { self.error = error.localizedDescription }
     }

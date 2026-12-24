@@ -22,11 +22,11 @@ struct RacePlanView: View {
                     Text(verbatim: L10n.tr("Zadej datum závodu a uvidíš plán.")).font(Typo.body).foregroundStyle(Palette.muted)
                 }
                 PrimaryButton(title: L10n.tr("Zobrazit plán")) { model.push(.planPreview(PlanPick(templateId: race.plan, race: race))) }
-                    .disabled(race.date == nil)
+                    .disabled(race.date == nil || race.km == nil && !race.lengths.isEmpty)
             }
         }
         .task { if model.trainingPlans == nil, !model.demo { model.trainingPlans = try? await model.api.trainingPlans() } }
-        .sheet(isPresented: $pickingDate) { RaceDateSheet(date: race.date, expected: race.expected) { race.date = $0 } }
+        .sheet(isPresented: $pickingDate) { RaceDateSheet(date: race.date, expected: race.expected, from: race.from) { race.date = $0 } }
         .sheet(isPresented: $pickingGoal) {
             GoalTimeSheet(km: race.km ?? template?.race?.km ?? 10, estimate: nil, weeks: template?.weeksCount ?? 12, initial: race.target) { race.target = $0 }
         }
@@ -82,16 +82,36 @@ struct RacePlanContent: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             PlanPhoto(picture: race.picture, title: race.name.isEmpty ? L10n.tr("Vlastní závod") : race.name,
-                      subtitle: race.name.isEmpty || race.date != nil ? nil : race.expected.map { L10n.f("Očekává se %@", Fmt.monthYear($0 + "-01")) }, style: .hero)
+                      subtitle: race.date == nil ? race.when : nil, style: .hero)
                 .accessibilityAddTraits(.isHeader).padding(.top, 6).padding(.bottom, 8)
-            if let km = race.km, !race.name.isEmpty, race.sport != "triathlon" {
+            if !race.lengths.isEmpty {
+                field("Vzdálenost") {
+                    Menu {
+                        ForEach(race.lengths, id: \.self) { km in
+                            Button { race.km = km } label: { if km == race.km { Label(raceDistance(km), systemImage: "checkmark") } else { Text(verbatim: raceDistance(km)) } }
+                        }
+                    } label: {
+                        HStack {
+                            Text(verbatim: race.km.map(raceDistance) ?? L10n.tr("Vyber vzdálenost")).font(.body).foregroundStyle(race.km == nil ? Palette.muted : Palette.ink)
+                            Spacer(minLength: 8)
+                            Image(systemName: "chevron.up.chevron.down").scaledFont(12, weight: .semibold).foregroundStyle(Palette.faint)
+                        }
+                        .contentShape(Rectangle())
+                    }
+                }
+            } else if let km = race.km, !race.name.isEmpty, race.sport != "triathlon" {
                 field("Vzdálenost") { Text(verbatim: raceDistance(km)).font(.body).foregroundStyle(Palette.ink) }
             } else {
                 field("Závod") {
                     let choices = Self.choices(templates, sport: race.sport), now = choices.first { $0.plan == race.plan && $0.km == (race.km ?? template?.race?.km) }
                     Menu {
                         ForEach(choices.filter { race.name.isEmpty || $0.plan == race.plan }) { choice in
-                            Button { race.plan = choice.plan; race.km = race.sport == "triathlon" ? nil : choice.km } label: {
+                            Button {
+                                // Another race or length: the goal time was for the old one.
+                                if choice != now { race.target = nil }
+                                race.plan = choice.plan
+                                race.km = race.sport == "triathlon" ? nil : choice.km
+                            } label: {
                                 if choice == now { Label(choice.name, systemImage: "checkmark") } else { Text(verbatim: choice.name) }
                             }
                         }
@@ -124,7 +144,7 @@ struct RacePlanContent: View {
             }
             VStack(spacing: 0) {
                 link("Začít bez závodu", withoutRace)
-                link("Uložit jen závod", saveOnly).disabled(busy || race.date == nil)
+                link("Uložit jen závod", saveOnly).disabled(busy)
             }
             .padding(.top, 6)
             note(L10n.tr("Uložit jen závod ho přidá do kalendáře bez plánu."))
@@ -163,6 +183,8 @@ struct RaceDateSheet: View {
     @Environment(\.dismiss) private var dismiss
     let date: String?
     var expected: String? = nil
+    /// The first day of a race on several days.
+    var from: String? = nil
     let save: (String) -> Void
     @State private var picked = Date()
 
@@ -178,6 +200,6 @@ struct RaceDateSheet: View {
             }
         }
         .glassSheetBackground()
-        .onAppear { picked = max(tomorrow, SetupFocus.date(date ?? expected.map { $0 + "-15" } ?? "") ?? tomorrow) }
+        .onAppear { picked = max(tomorrow, SetupFocus.date(date ?? from ?? expected.map { $0 + "-15" } ?? "") ?? tomorrow) }
     }
 }

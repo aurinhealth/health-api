@@ -55,7 +55,8 @@ struct FinishSetupCard: View {
     @State private var goalError: String?
     /// The free plan of the main sport, offered under the goal while no plan runs.
     @State private var freePlan: TrainingPlans.Template?
-    @State private var openingPlan = false
+    /// Its page was opened from here.
+    @State private var openedPlan = false
 
     /// lifts: Gym is ticked before the profile loads (the snapshot test).
     init(today: TodaySnapshot, lifts: Bool = false, freePlan: TrainingPlans.Template? = nil) {
@@ -123,13 +124,15 @@ struct FinishSetupCard: View {
             }
             .onChange(of: allDone) { _, done in if done { Task { await finish() } } }
             .sheet(isPresented: $editingGoal) { goalSheet }
-            // Started or not, what runs now decides whether the link stays.
-            .sheet(isPresented: $openingPlan, onDismiss: {
+            // Back from the plan: started or not, what runs now decides whether the link stays.
+            .onAppear {
+                guard openedPlan else { return }
+                openedPlan = false
                 Task {
                     await loadFreePlan()
                     if allDone { await finish() }
                 }
-            }) { planSheet }
+            }
             // Its own page, not the whole of Plan settings (audit 30); done on Build my week.
             .sheet(isPresented: $editingTime) { SetupTimePage { time = true } }
             // Done only on Save: closing the sheet leaves the step open.
@@ -215,7 +218,7 @@ struct FinishSetupCard: View {
 
     /// "Start with a free plan" and the plan's name: a link, not a step, so it has no tick.
     private func planLink(_ plan: TrainingPlans.Template) -> some View {
-        Button { openingPlan = true } label: {
+        Button { openedPlan = true; model.open(.planPreview(PlanPick(templateId: plan.id))) } label: {
             HStack(spacing: 12) {
                 // As wide as the rows' tick, so the words line up with the goal's at any text size.
                 Image(systemName: "circle").scaledFont(24, weight: .regular).hidden()
@@ -234,21 +237,6 @@ struct FinishSetupCard: View {
             .accessibilityElement(children: .combine)
         }
         .buttonStyle(PressableCardStyle())
-    }
-
-    /// The plan as the list of plans opens it.
-    @ViewBuilder private var planSheet: some View {
-        if let plan = freePlan {
-            NavigationStack {
-                if plan.sport == "gym" {
-                    PlanDetailView(template: plan, active: nil)
-                        .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Zavřít") { openingPlan = false } } }
-                } else {
-                    // Its own back button closes the sheet.
-                    PlanPreviewView(template: plan, done: { openingPlan = false })
-                }
-            }
-        }
     }
 
     private func recheckNotifications() async {
@@ -300,7 +288,7 @@ struct FinishSetupCard: View {
     private func finish() async {
         try? await Task.sleep(for: .milliseconds(800))
         while savingGoal, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(100)) }
-        guard freePlan == nil, !openingPlan else { return }
+        guard freePlan == nil, !openedPlan else { return }
         AccessibilityNotification.Announcement(L10n.tr("Nastavení dokončeno")).post()
         hide()
     }

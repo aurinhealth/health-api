@@ -23,8 +23,7 @@ struct LoseWeightView: View {
                     .accessibilityAddTraits(.isHeader).padding(.top, 18).padding(.bottom, 4)
                 if profile != nil {
                     LoseWeightFields(weight: weight, target: $target, pace: $pace) { model.push(.weight) }
-                    PlanRow(title: L10n.tr(activity == nil ? "Přidat aktivitu" : "Aktivita"),
-                            subtitle: activity.flatMap { pick in model.trainingPlans?.templates.first { $0.id == pick.templateId }.map(PlanWords.name) } ?? L10n.tr("Nepovinné")) { choosing = true }
+                    PlanRow(title: L10n.tr(activity == nil ? "Přidat aktivitu" : "Aktivita"), subtitle: activityName ?? L10n.tr("Nepovinné")) { choosing = true }
                     if let note = FocusLine.weeks(weight: weight, target: LoseWeightFields.kg(target), pace: pace) { Text(verbatim: note).font(Typo.body).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true) }
                 } else if failed {
                     RetryRow(message: "Nastavení se nepodařilo načíst.") { await load() }
@@ -40,8 +39,13 @@ struct LoseWeightView: View {
         }
         .task { if profile == nil { await load() } }
         .sheet(isPresented: $choosing) {
-            AddActivitySheet(plans: model.trainingPlans) { pick in activity = pick; choosing = false }
+            AddActivitySheet(chosen: activity != nil) { pick in activity = pick; choosing = false }
         }
+    }
+
+    private var activityName: String? {
+        guard let id = activity?.templateId, let template = model.trainingPlans?.templates.first(where: { $0.id == id }) else { return nil }
+        return PlanWords.name(template)
     }
 
     private func load() async {
@@ -58,19 +62,19 @@ struct LoseWeightView: View {
     }
 
     private func save() async {
-        guard var next = profile else { return }
+        guard profile != nil else { return }
         let height = profile?["height"]?.number
         if let problem = LosePace.problem(weight: weight, target: LoseWeightFields.kg(target), height: height) { error = problem; return }
         saving = true
         defer { saving = false }
-        next["goalType"] = .string("lose")
-        next["goal"] = .string(LosePace.id(pace))
-        next["targetWeight"] = LoseWeightFields.kg(target).map { .number(($0 * 10).rounded() / 10) } ?? .null
-        let words = next["sportGoal"]?.string ?? ""
-        if words.isEmpty || FocusChoice.goalTexts.values.contains(words) { next["sportGoal"] = .string(FocusChoice.goalTexts["lose"] ?? "") }
+        let weekly = LosePace.id(pace), kg: JSONValue = LoseWeightFields.kg(target).map { .number(($0 * 10).rounded() / 10) } ?? .null
         do {
-            try await model.api.saveProfile(next)
-            profile = next
+            profile = try await model.editProfile { saved in
+                var next = PlanGoal.lose.applied(to: saved)
+                next["goal"] = .string(weekly)
+                next["targetWeight"] = kg
+                return next
+            }
             error = nil
             await model.goalsChanged()
             if let activity { model.push(.planPreview(activity)) } else { await model.refreshTraining(); model.paths[.training] = [] }
@@ -137,7 +141,7 @@ struct LoseWeightFields: View {
                 }
             }
             .buttonStyle(.plain).disabled(openWeight == nil)
-            BigValueRow(title: L10n.tr("Cílová váha")) {
+            BigValueRow(title: L10n.tr("Cílová váha"), typed: true) {
                 HStack(alignment: .firstTextBaseline, spacing: 3) {
                     TextField("–", text: $target).keyboardType(.decimalPad).focused($typing).multilineTextAlignment(.trailing)
                         .font(Typo.number(34)).frame(maxWidth: 120).accessibilityLabel(L10n.tr("Cílová váha"))
@@ -187,6 +191,8 @@ struct LoseWeightFields: View {
 /// A card with its name on the left and a big serif value on the right.
 struct BigValueRow<Value: View>: View {
     let title: String
+    /// The value is a text field: VoiceOver has to reach it.
+    var typed = false
     @ViewBuilder var value: Value
 
     var body: some View {
@@ -197,26 +203,38 @@ struct BigValueRow<Value: View>: View {
         }
         .padding(.horizontal, 16).padding(.vertical, 8).frame(minHeight: 60)
         .cardSurface(cornerRadius: 20).contentShape(Rectangle())
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: typed ? .contain : .combine)
     }
 }
 
 /// "Add activity": fitness or the gym, then the plan.
 struct AddActivitySheet: View {
-    let plans: TrainingPlans?
-    let pick: (PlanPick) -> Void
+    @Environment(AppModel.self) private var model
+    /// One is picked already: it can go again.
+    var chosen = false
+    let pick: (PlanPick?) -> Void
     @State private var goal: PlanGoal?
     @State private var sport = "ride"
 
     var body: some View {
         SheetFrame(title: goal == nil ? "Přidat aktivitu" : goal == .strength ? "Síla" : "Kondice", fitted: goal != .fitness) {
-            if let goal, let plans {
-                PlanGoalList(goal: goal, plans: plans, sport: $sport) { route in if case .planPreview(let plan) = route { pick(plan) } }
+            if let goal, let plans = model.trainingPlans {
+                PlanGoalList(goal: goal, plans: plans, sport: $sport) { route in
+                    if case .planPreview(var plan) = route {
+                        plan.beside = true
+                        pick(plan)
+                    }
+                }
+            } else if goal != nil {
+                PlansLoading()
             } else {
-                SettingsGroup {
-                    row("Kondice", L10n.tr("Kolo, běh, plavání nebo multisport"), .fitness)
-                    SettingsDivider()
-                    row("Posilovna", L10n.tr("V posilovně nebo doma"), .strength)
+                VStack(spacing: 12) {
+                    SettingsGroup {
+                        row("Kondice", L10n.tr("Kolo, běh, plavání nebo multisport"), .fitness)
+                        SettingsDivider()
+                        row("Posilovna", L10n.tr("V posilovně nebo doma"), .strength)
+                    }
+                    if chosen { ActionCapsule(title: "Odebrat aktivitu") { pick(nil) } }
                 }
             }
         }

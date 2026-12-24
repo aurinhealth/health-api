@@ -13,6 +13,8 @@ struct TrainingFocusView: View {
     @State private var firstLevel: String?
     @State private var prefs: JSONValue?
     @State private var swims100: Bool?
+    @State private var firstSwims100: Bool?
+    @State private var hadGym = false
     @State private var failed = false
     @State private var saving = false
     @State private var error: String?
@@ -54,11 +56,20 @@ struct TrainingFocusView: View {
         do {
             async let saved = model.api.profile()
             async let gym = model.api.gymPreferences()
+            async let running = model.freshPlans()
             let p = try await saved
+            // Without them the card shows the profile's goal; Save asks for them again.
+            _ = try? await running
             sports = SportsChoice(profile: p)
+            hadGym = sports.kinds.contains("strength")
+            // The race's sport leads the week, also when it was never ticked.
+            if let race = TrainingFocusContent.Goal(plans: plans, profile: p).raceSport {
+                sports = SportsChoice(kinds: sports.kinds + [race], mains: sports.mains.contains(race) ? sports.mains : [race])
+            }
             if case .bool(let can)? = p["swims100"] { swims100 = can }
+            firstSwims100 = swims100
             if let g = try? await gym {
-                let main = sports.mains.first ?? sports.kinds.first ?? "strength"
+                let main = leading(p)
                 let own = g.experienceBySport?[main]
                 level = own?.level ?? (g.experience == "auto" ? g.autoExperience : g.experience)
                 firstLevel = level
@@ -66,8 +77,12 @@ struct TrainingFocusView: View {
             profile = p
             failed = false
         } catch { failed = true }
-        if model.trainingPlans == nil { model.trainingPlans = try? await model.api.trainingPlans() }
         await loadWeek()
+    }
+
+    /// The sport the experience is asked about: the race's, else the first main one.
+    private func leading(_ profile: JSONObject) -> String {
+        TrainingFocusContent.Goal(plans: plans, profile: profile).raceSport ?? sports.mains.first ?? sports.kinds.first ?? "strength"
     }
 
     private func loadWeek() async {
@@ -76,27 +91,33 @@ struct TrainingFocusView: View {
     }
 
     private func save(stopGym: Bool = false) async {
-        guard let profile else { return }
+        guard profile != nil else { return }
         let gym = sports.kinds.contains("strength")
-        if !gym, plans?.activeGym != nil, !stopGym { stoppingGym = true; return }
         saving = true
         defer { saving = false }
         do {
-            var next = sports.applied(to: profile)
-            if let swims100, sports.swims { next["swims100"] = .bool(swims100) }
-            // Never saved a goal: getting fitter, until another one is chosen.
-            if (next["sportGoal"]?.string ?? "").isEmpty { next["sportGoal"] = .string(FocusChoice.goalTexts["fitness"] ?? "") }
-            if (next["goalType"]?.string ?? "").isEmpty, next["sportGoal"]?.string == FocusChoice.goalTexts["fitness"] { next["goalType"] = .string("fitness") }
-            try await model.api.saveProfile(next)
+            let running = try await model.freshPlans()
+            if !gym, running.activeGym != nil, !stopGym { stoppingGym = true; return }
+            let choice = sports, swims = swims100
+            let next = try await model.editProfile { saved in
+                var next = choice.applied(to: saved)
+                if let swims, choice.swims { next["swims100"] = .bool(swims) }
+                // Never saved a goal: getting fitter, until another one is chosen.
+                if (next["sportGoal"]?.string ?? "").isEmpty { next["sportGoal"] = .string(FocusChoice.goalTexts["fitness"] ?? "") }
+                if (next["goalType"]?.string ?? "").isEmpty, next["sportGoal"]?.string == FocusChoice.goalTexts["fitness"] { next["goalType"] = .string("fitness") }
+                return next
+            }
             self.profile = next
             if let level, level != firstLevel {
-                _ = try await model.api.saveGymPreferences(["experienceBySport": .object(Dictionary(uniqueKeysWithValues: sports.kinds.map { ($0, .string(level)) }))])
+                _ = try await model.api.saveGymPreferences(["experienceBySport": .object([leading(next): .string(level)])])
+                firstLevel = level
             }
-            try await FocusChoice.saveSwimLevel(model.api, sports: sports, swims100: swims100 == false ? false : nil)
+            try await FocusChoice.saveSwimLevel(model.api, sports: sports, swims100: swims100 != firstSwims100 ? swims100 : nil)
+            firstSwims100 = swims100
             if stopGym { model.trainingPlans = try await model.api.trainingPlanAction(["action": .string("stop"), "sport": .string("gym")]) }
             await model.refreshTraining()
             // Gym on beside a plan without one: its gym plan is offered.
-            if gym, let plans, plans.active != nil, plans.activeGym == nil, !SportsChoice(profile: profile).kinds.contains("strength") { addingGym = true } else { dismiss() }
+            if gym, running.active != nil, running.activeGym == nil, !hadGym { addingGym = true } else { dismiss() }
         } catch { self.error = error.localizedDescription }
     }
 }
@@ -177,16 +198,19 @@ struct TrainingFocusContent: View {
                 HStack(spacing: 6) { ForEach(SportsChoice.all, id: \.0) { item in tile(item.0) } }
                     .sensoryFeedback(.selection, trigger: sports)
             }
-            heading(goal.raceSport == nil ? "Také v týdnu" : "Ve tvém týdnu").padding(.top, 18).padding(.bottom, 8)
-            VStack(spacing: 0) {
-                let rows = SportsChoice.all.map(\.0).filter { goal.raceSport != nil || !leads($0) }
-                ForEach(Array(rows.enumerated()), id: \.element) { i, kind in
-                    if i > 0 { Rectangle().fill(Palette.hairline).frame(height: 1) }
-                    row(kind)
+            // The gym as the only main sport: the week is the gym plan's. Other ticked sports stay saved.
+            if goal.raceSport != nil || sports.mains != ["strength"] {
+                heading(goal.raceSport == nil ? "Také v týdnu" : "Ve tvém týdnu").padding(.top, 18).padding(.bottom, 8)
+                VStack(spacing: 0) {
+                    let rows = SportsChoice.all.map(\.0).filter { goal.raceSport != nil || !leads($0) }
+                    ForEach(Array(rows.enumerated()), id: \.element) { i, kind in
+                        if i > 0 { Rectangle().fill(Palette.hairline).frame(height: 1) }
+                        row(kind)
+                    }
                 }
+                .padding(.horizontal, 14).padding(.vertical, 2)
+                .cardSurface(cornerRadius: 24)
             }
-            .padding(.horizontal, 14).padding(.vertical, 2)
-            .cardSurface(cornerRadius: 24)
             if sports.swims { SwimLevelGroup(swims100: $swims100).padding(.top, 14) }
             heading("Tvoje zkušenost").padding(.top, 18).padding(.bottom, 8)
             HStack(spacing: 6) {
@@ -205,9 +229,18 @@ struct TrainingFocusContent: View {
         return L10n.plural("%lld tréninků týdně", n)
     }
 
+    /// A tap on a main sport: it leads alone. With several main sports (a
+    /// triathlete's) a tap adds or removes just that one.
+    static func led(_ sports: SportsChoice, by kind: String) -> SportsChoice {
+        guard sports.mains.count > 1 else { return SportsChoice(kinds: sports.kinds + [kind], mains: [kind]) }
+        var next = sports
+        next.toggleMain(kind)
+        return next
+    }
+
     private func tile(_ kind: String) -> some View {
         let on = leads(kind)
-        return Button { withMotion(.snappy) { sports = SportsChoice(kinds: sports.kinds + [kind], mains: [kind]) } } label: {
+        return Button { withMotion(.snappy) { sports = Self.led(sports, by: kind) } } label: {
             VStack(spacing: 5) {
                 Image(systemName: SportsChoice.symbol(kind)).scaledFont(20, weight: .medium, cap: .denseCap).frame(height: 26)
                 Text(verbatim: SportsChoice.name(kind)).font(.footnote.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7)

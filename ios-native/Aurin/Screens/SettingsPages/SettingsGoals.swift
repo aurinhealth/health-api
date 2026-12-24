@@ -22,7 +22,8 @@ struct GoalsSettingsView: View {
     @State private var eventName = ""
     @State private var eventSport = ""
     @State private var eventKm = ""
-    @State private var eventDate = Date()
+    /// nil: the race has no day yet.
+    @State private var eventDate: Date?
     @State private var weeklyHours = ""
     @State private var original: JSONObject = [:]
     @State private var filled = false
@@ -46,7 +47,6 @@ struct GoalsSettingsView: View {
         SettingsPage(title: "Cíle") {
             VStack(alignment: .leading, spacing: 14) {
                 Text(verbatim: L10n.tr("Cíle")).font(Typo.heading(36, relativeTo: .largeTitle)).foregroundStyle(Palette.ink).accessibilityAddTraits(.isHeader)
-                if let message = store.errorMessage ?? error { Text(verbatim: message).font(Typo.small).foregroundStyle(Palette.rust) }
                 label("Tvůj cíl")
                 FlowLayout(spacing: 6) {
                     ForEach(PlanGoal.allCases, id: \.self) { item in
@@ -55,9 +55,9 @@ struct GoalsSettingsView: View {
                 }
                 .sensoryFeedback(.selection, trigger: goalType)
                 mainGoal
-                BigValueRow(title: L10n.tr("Kroky")) {
+                BigValueRow(title: L10n.tr("Kroky"), typed: true) {
                     HStack(alignment: .firstTextBaseline, spacing: 3) {
-                        TextField("10000", text: $steps).keyboardType(.numberPad).multilineTextAlignment(.trailing)
+                        TextField(Fmt.int(10_000), text: $steps).keyboardType(.numberPad).multilineTextAlignment(.trailing)
                             .font(Typo.number(34)).frame(maxWidth: 140).accessibilityLabel(L10n.tr("Kroky"))
                     }
                 }
@@ -113,8 +113,14 @@ struct GoalsSettingsView: View {
             }
         }
         .pinnedButton {
-            PrimaryButton(title: L10n.tr("Uložit cíle"), busy: store.saving || savingDays) { Task { await save() } }
-                .disabled(!dirty || store.saving || savingDays)
+            VStack(spacing: 10) {
+                // By the button, so it is seen from anywhere on the page.
+                if let message = store.errorMessage ?? error {
+                    Text(verbatim: message).font(Typo.small).foregroundStyle(Palette.rust).fixedSize(horizontal: false, vertical: true)
+                }
+                PrimaryButton(title: L10n.tr("Uložit cíle"), busy: store.saving || savingDays) { Task { await save() } }
+                    .disabled(!dirty || store.saving || savingDays)
+            }
         }
         .settingsSaveBar(enabled: dirty, saving: store.saving, bar: false) { Task { await save() } }
         .sheet(isPresented: $ownWords) {
@@ -135,14 +141,14 @@ struct GoalsSettingsView: View {
                         SettingsDivider()
                         SettingsPicker(title: "Sport", selection: $eventSport, options: Self.raceSports)
                         SettingsDivider()
-                        SettingsField(title: "Vzdálenost", text: $eventKm, unit: "km")
+                        SettingsField(title: "Vzdálenost", text: $eventKm, unit: Units.distanceUnit)
                     }
                     PrimaryButton(title: L10n.tr("Hotovo")) { editingRace = false }
                 }
             }
             .glassSheetBackground()
         }
-        .sheet(isPresented: $pickingDate) { RaceDateSheet(date: Self.isoDay.string(from: eventDate)) { eventDate = Self.isoDay.date(from: $0) ?? eventDate } }
+        .sheet(isPresented: $pickingDate) { RaceDateSheet(date: eventDate.map(Self.isoDay.string)) { eventDate = Self.isoDay.date(from: $0) ?? eventDate } }
         .sheet(item: $editing) { goal in
             switch goal {
             case .kcal: CalorieGoalSheet(store: store, auto: model.settingsToday?.nutrition.autoTarget ?? model.todayGoals?.ownKcal)
@@ -185,11 +191,12 @@ struct GoalsSettingsView: View {
         case "race":
             PlanRow(title: eventName.isEmpty ? L10n.tr("Závod") : eventName,
                     subtitle: eventKm.isEmpty ? L10n.tr("Název, sport a vzdálenost") : nil,
-                    value: eventKm.isEmpty ? nil : eventKm + " km") { editingRace = true }
+                    value: raceKm.map(raceDistance)) { editingRace = true }
             label("Datum závodu")
             Button { pickingDate = true } label: {
                 HStack {
-                    Text(verbatim: Fmt.dayMonthYear(Self.isoDay.string(from: eventDate))).font(.body).foregroundStyle(Palette.ink)
+                    Text(verbatim: eventDate.map { Fmt.dayMonthYear(Self.isoDay.string(from: $0)) } ?? L10n.tr("Vybrat datum")).font(.body)
+                        .foregroundStyle(eventDate == nil ? Palette.muted : Palette.ink)
                     Spacer(minLength: 8)
                     Image(systemName: "calendar").scaledFont(15, weight: .medium).foregroundStyle(Palette.ink)
                 }
@@ -207,6 +214,10 @@ struct GoalsSettingsView: View {
             EmptyView()
         }
     }
+
+    /// The typed length (in the shown unit) in kilometres.
+    private var raceKm: Double? { Self.metric(eventKm, Self.km, scale: 10).number }
+    private static func km(_ shown: Double) -> Double { shown / Units.distance(1) }
 
     private var pace: Double { Double(goal.dropFirst(5)) ?? 0.5 }
 
@@ -262,6 +273,7 @@ struct GoalsSettingsView: View {
 
     /// "13 weeks to race day.": whole weeks from today.
     private var weeksToRace: String? {
+        guard let eventDate else { return nil }
         let days = Calendar.current.dateComponents([.day], from: Calendar.current.startOfDay(for: Date()), to: Calendar.current.startOfDay(for: eventDate)).day ?? 0
         guard days >= 7 else { return nil }
         return L10n.f("%@ do závodu.", L10n.plural("%lld týdnů", days / 7))
@@ -408,16 +420,22 @@ struct GoalsSettingsView: View {
         let mains = SportsChoice(profile: p).mains
         let mainSport = ["ride", "run", "swim"].allSatisfy { mains.contains($0) } ? "tri" : mains.first { ["ride", "run", "swim"].contains($0) }
         eventSport = p["eventSport"]?.string.flatMap { $0.isEmpty ? nil : $0 } ?? mainSport ?? ""
-        eventKm = (p["eventKm"]?.number).map { Fmt.decimal($0, digits: $0.rounded() == $0 ? 0 : 1) } ?? ""
+        eventKm = (p["eventKm"]?.number).map { (km: Double) -> String in
+            let shown = Units.distance(km)
+            return Fmt.decimal(shown, digits: abs(shown - shown.rounded()) < 0.05 ? 0 : 1)
+        } ?? ""
         let date = p["eventDate"]?.string.flatMap { Self.isoDay.date(from: $0) }
         // An older race saved without the choice: still a race, until its day passed.
         if goalType.isEmpty, let date, date >= Calendar.current.startOfDay(for: Date()) { goalType = "race" }
         // Never no choice: a losing pace means Lose weight, anything else Get fitter.
         if goalType.isEmpty { goalType = goal.hasPrefix("lose_") ? "lose" : "fitness" }
-        steps = p["stepsGoal"]?.number.map { String(Int($0)) } ?? model.settingsToday.map { String(Int($0.steps.goal)) } ?? "10000"
-        eventDate = date ?? Calendar.current.date(byAdding: .month, value: 3, to: Date()) ?? Date()
+        steps = Fmt.int(p["stepsGoal"]?.number ?? model.settingsToday.map { Double($0.steps.goal) } ?? 10_000)
+        eventDate = date
         original = changes
     }
+
+    static let stepsRange = 1000...100_000
+    private var typedSteps: Int? { Int(steps.filter(\.isNumber)) }
 
     private var changes: JSONObject {
         let race = goalType == "race"
@@ -431,20 +449,26 @@ struct GoalsSettingsView: View {
             // Older apps read the choice from these words when no own words are set.
             "sportGoal": .string(own.isEmpty ? FocusChoice.goalTexts[goalType] ?? "" : own),
             "eventName": .string(race ? eventName : ""),
-            "eventDate": .string(race ? Self.isoDay.string(from: eventDate) : ""),
+            "eventDate": .string(race ? eventDate.map(Self.isoDay.string) ?? "" : ""),
             "eventSport": .string(race ? eventSport : ""),
-            "eventKm": race ? .field(eventKm) : .null,
+            "eventKm": race ? Self.metric(eventKm, Self.km, scale: 10) : .null,
             // Auto: no hours, so the server counts the recorded training.
             "weeklyHours": trainingNow == "auto" ? .null : .field(weeklyHours)
         ]
-        if let count = Int(steps.filter(\.isNumber)), (1000...100_000).contains(count) { body["stepsGoal"] = .number(Double(count)) }
+        if let count = typedSteps, Self.stepsRange.contains(count) { body["stepsGoal"] = .number(Double(count)) }
         if !goalType.isEmpty { body["goalType"] = .string(goalType) }
         return body
     }
 
     private func save() async {
         error = nil
-        if goalType == "lose", let problem = LosePace.problem(weight: model.settingsToday?.weight?.latest, target: LoseWeightFields.kg(targetWeight), height: store.profile["height"]?.number), !targetWeight.isEmpty {
+        if !steps.isEmpty, !Self.stepsRange.contains(typedSteps ?? 0) {
+            error = L10n.f("Zadej kroky od %@ do %@.", Fmt.int(Double(Self.stepsRange.lowerBound)), Fmt.int(Double(Self.stepsRange.upperBound)))
+            return
+        }
+        // Only a changed weight goal: an older one must not stop the other goals from saving.
+        let weightGoal = changes["goalType"] != original["goalType"] || changes["targetWeight"] != original["targetWeight"]
+        if goalType == "lose", weightGoal, let problem = LosePace.problem(weight: model.settingsToday?.weight?.latest, target: LoseWeightFields.kg(targetWeight), height: store.profile["height"]?.number), !targetWeight.isEmpty {
             error = problem
             return
         }

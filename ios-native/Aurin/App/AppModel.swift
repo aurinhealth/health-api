@@ -372,6 +372,9 @@ final class AppModel {
     }
 
     /// A detail on top of the current tab's screens.
+    /// Choose a plan opens straight on its races ("Choose another race").
+    @ObservationIgnored var choosingRace = false
+
     func push(_ route: AppRoute) {
         paths[tab, default: []].append(route)
     }

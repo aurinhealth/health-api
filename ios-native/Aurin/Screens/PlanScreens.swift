@@ -25,7 +25,7 @@ struct GoalTimeSheet: View {
         SheetFrame(title: "Cílový čas") {
             VStack(alignment: .leading, spacing: 16) {
                 HStack(spacing: 0) {
-                    wheel($hours, 0..<10, "h")
+                    wheel($hours, 0..<24, "h")
                     wheel($minutes, 0..<60, "min")
                     wheel($seconds, 0..<60, "s")
                 }
@@ -39,9 +39,9 @@ struct GoalTimeSheet: View {
                 if let verdict = GoalTimeSheet.verdict(goal: goal, estimate: estimate, weeks: weeks) {
                     Text(verbatim: verdict.0).font(Typo.small).foregroundStyle(verdict.1).fixedSize(horizontal: false, vertical: true)
                 }
-                if estimate != nil {
+                if estimate != nil || initial != nil {
                     Button { save(nil); dismiss() } label: {
-                        Text("Podle odhadu").font(Typo.bodyStrong).foregroundStyle(Palette.amber)
+                        Text(verbatim: L10n.tr(estimate == nil ? "Bez cílového času" : "Podle odhadu")).font(Typo.bodyStrong).foregroundStyle(Palette.amber)
                     }
                     .buttonStyle(.plain)
                 }
@@ -197,7 +197,7 @@ struct ActivePlanView: View {
 
     private func stop() async {
         do {
-            _ = try await model.api.trainingPlanAction(["action": .string("stop"), "sport": .string(active?.template.sport ?? "ride")])
+            model.trainingPlans = try await model.api.trainingPlanAction(["action": .string("stop"), "sport": .string(active?.template.sport ?? "ride")])
             await model.refreshTraining()
             dismiss()
         } catch {
