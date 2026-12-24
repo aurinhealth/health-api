@@ -134,6 +134,17 @@ struct PlanPreview: Decodable, Equatable {
         var capped: Bool? = nil
         /// Shift work: a week B.
         var weekB: Bool? = nil
+        /// A gym plan: the week's sets.
+        var sets: Int? = nil
+    }
+    /// A session of the first week as the plan would place it.
+    struct Session: Decodable, Equatable {
+        let date: String
+        let sport: String
+        let label: String
+        let minutes: Int
+        var key: Bool? = nil
+        var sets: Int? = nil
     }
     /// The free time the plan works with: minutes per weekday (null: no
     /// limit), week B with shift work, the range that suits the plan.
@@ -184,6 +195,12 @@ struct PlanPreview: Decodable, Equatable {
     }
     let startDate: String
     var firstDay: String? = nil
+    /// A race plan with less time starts later than its first week.
+    var firstWeek: Int? = nil
+    /// "sick", "injured" or "break": the plan would wait, so it has no first week yet.
+    var paused: String? = nil
+    /// The first week's sessions.
+    var first: [Session]? = nil
     let endDate: String
     let days: [Int]
     let weeks: [Week]
@@ -284,6 +301,8 @@ struct PlanRace: Decodable, Equatable {
 
 /// "160 km", "21,1 km": a race's distance.
 func raceDistance(_ km: Double) -> String {
+    // A pool race: "400 m".
+    if km < 1 { return Fmt.int(km * 1000) + " m" }
     // Whole in the shown unit: "10 km", but "6.2 mi" for the same race.
     let shown = Units.distance(km)
     return Units.distanceText(km, digits: abs(shown - shown.rounded()) < 0.05 ? 0 : 1)
@@ -342,8 +361,10 @@ extension APIClient {
         try await send("/app/api/plans", method: "POST", body: body)
     }
 
-    func trainingPlanPreview(templateId: String? = nil, startDate: String? = nil, days: [Int]? = nil, raceDate: String? = nil, raceKm: Double? = nil, targetSeconds: Int? = nil, count: Int? = nil, perWeek: Int? = nil, sports: [String]? = nil) async throws -> PlanPreview {
+    func trainingPlanPreview(templateId: String? = nil, startDate: String? = nil, days: [Int]? = nil, raceDate: String? = nil, raceKm: Double? = nil, targetSeconds: Int? = nil, count: Int? = nil, perWeek: Int? = nil, sports: [String]? = nil, first: Bool = false) async throws -> PlanPreview {
         var query = templateId == nil ? ["active=1"] : ["templateId=" + templateId!]
+        // The first week, session by session (the page before the start).
+        if first { query.append("first=1") }
         if let sports, !sports.isEmpty { query.append("sports=" + sports.joined(separator: ",")) }
         if let count { query.append("count=" + String(count)) }
         if let perWeek { query.append("perWeek=" + String(perWeek)) }
@@ -360,15 +381,7 @@ extension APIClient {
 
 /// The plan's colours: weeks ahead by their phase, past weeks by how much was done.
 enum PlanColors {
-    static func phase(_ phase: String) -> Color {
-        switch phase {
-        case "test": Palette.blue
-        case "peak": Palette.amber
-        case "recovery", "taper": Palette.sand
-        case "race": Palette.green
-        default: Palette.amberBar
-        }
-    }
+    static func phase(_ phase: String) -> Color { PlanTone(phase).color }
 
     /// 90 % and more green, 75–89 gold, 50–74 amber, less rust.
     static func done(_ percent: Int) -> Color {
@@ -526,7 +539,6 @@ struct PlanWeekRow: View {
 struct TrainingPlanCard: View {
     @Environment(AppModel.self) private var model
     @State private var plans: TrainingPlans?
-    @State private var choosing = false
     /// Loaded or failed: "Vybrat plán" shows only then, so an active plan does not flash it.
     @State private var tried = false
 
@@ -549,7 +561,7 @@ struct TrainingPlanCard: View {
                     .buttonStyle(.plain)
             }
             if tried && plans?.active == nil && plans?.activeGym == nil && plans?.finished == nil && plans?.finishedGym == nil {
-                Button { open() } label: { choose }.buttonStyle(.plain)
+                Button { model.trainingPlans = plans ?? model.trainingPlans; model.push(.choosePlan) } label: { choose }.buttonStyle(.plain)
             }
         }
         .task {
@@ -557,15 +569,6 @@ struct TrainingPlanCard: View {
             await load()
         }
         .onAppear { if tried, !model.demo { Task { await load() } } }
-        .sheet(isPresented: $choosing, onDismiss: { Task { await load() } }) {
-            if let plans { TrainingPlansSheet(plans: plans) }
-        }
-    }
-
-    /// Opens the list; when the plans have not loaded yet (no signal), tries again first.
-    private func open() {
-        if plans != nil { choosing = true; return }
-        Task { await load(); choosing = plans != nil }
     }
 
     private var choose: some View {
@@ -602,7 +605,6 @@ struct TrainingPlanCard: View {
 struct TrainingPlanTile: View {
     @Environment(AppModel.self) private var model
     @State private var plans: TrainingPlans?
-    @State private var choosing = false
     @State private var tried = false
 
     private var tile: some View {
@@ -615,7 +617,7 @@ struct TrainingPlanTile: View {
                 NavigationLink { destination(plans) } label: { tile }
                     .buttonStyle(PressableCardStyle())
             } else {
-                Button { open() } label: { tile }
+                Button { model.trainingPlans = plans ?? model.trainingPlans; model.push(.choosePlan) } label: { tile }
                     .buttonStyle(PressableCardStyle())
             }
         }
@@ -626,9 +628,6 @@ struct TrainingPlanTile: View {
         }
         // Back from a plan (started, stopped, finished): its state again.
         .onAppear { if tried, !model.demo { Task { await load() } } }
-        .sheet(isPresented: $choosing, onDismiss: { Task { await load() } }) {
-            if let plans { TrainingPlansSheet(plans: plans) }
-        }
     }
 
     @ViewBuilder
@@ -650,12 +649,6 @@ struct TrainingPlanTile: View {
                 }
             }
         }
-    }
-
-    /// The list of plans; when they have not loaded yet (no signal), tries again first.
-    private func open() {
-        if plans != nil { choosing = true; return }
-        Task { await load(); choosing = plans != nil }
     }
 
     private func load() async {
@@ -736,94 +729,13 @@ struct ActivePlanSummary: View {
     }
 }
 
-/// Choosing a plan: running, cycling or the gym, and the plans with their goal.
-struct TrainingPlansSheet: View {
-    @Environment(\.dismiss) private var dismiss
-    let plans: TrainingPlans
-    @State private var sport = "ride"
-
-    var body: some View {
-        NavigationStack {
-            SettingsPage(title: "Tréninkové plány") {
-                // The sports as tiles in the library's order (Kolo, Běh, Plavání, triatlon, Posilovna).
-                HStack(spacing: 6) {
-                    ForEach(Self.sports.indices, id: \.self) { i in sportTile(Self.sports[i]) }
-                }
-                let list = plans.templates.filter { $0.sport == sport }
-                let gated = plans.templates.contains { $0.locked == true }
-                let raced = list.filter { $0.race != nil }, open = list.filter { $0.race == nil }
-                // Plans with a race date apart from the others.
-                if !raced.isEmpty && !open.isEmpty {
-                    SettingsGroup(title: L10n.tr("Se závodem")) { rows(raced, gated) }
-                    SettingsGroup(title: L10n.tr("Bez závodu")) { rows(open, gated) }
-                } else {
-                    SettingsGroup { rows(list, gated) }
-                }
-            }
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Zavřít") { dismiss() } }
-            }
-        }
-        .onAppear { sport = plans.active?.template.sport ?? "ride" }
-    }
-
-    /// gated: some plans need Pro, so every row says FREE or PRO.
-    @ViewBuilder private func rows(_ list: [TrainingPlans.Template], _ gated: Bool) -> some View {
-        ForEach(Array(list.enumerated()), id: \.element.id) { index, template in
-            if index > 0 { SettingsDivider() }
-            NavigationLink {
-                if template.sport == "gym" {
-                    PlanDetailView(template: template, active: plans.activeGym)
-                } else {
-                    PlanPreviewView(template: template, replacing: plans.active, done: { dismiss() })
-                }
-            } label: { row(template, gated) }
-            .buttonStyle(.plain)
-        }
-    }
-
+/// The plans' sports with their symbols and colours.
+enum PlanSports {
     /// Ride, run, swim, multisport (triathlon, duathlon, aquabike, aquathlon), gym: the sport order everywhere in the app.
-    static let sports: [(id: String, symbol: String, color: Color)] = [
+    static let all: [(id: String, symbol: String, color: Color)] = [
         ("ride", "bicycle", Palette.Sport.ride), ("run", "figure.run", Palette.Sport.run), ("swim", "figure.pool.swim", Palette.Sport.swim),
         ("triathlon", "figure.open.water.swim", Palette.Sport.other), ("gym", "dumbbell.fill", Palette.Sport.gym)
     ]
-
-    private func sportTile(_ item: (id: String, symbol: String, color: Color)) -> some View {
-        let on = sport == item.id
-        let title = item.id == "triathlon" ? "Multi" : L10n.tr(["ride": "Kolo", "run": "Běh", "swim": "Plavání", "gym": "Posilovna"][item.id] ?? "")
-        return Button { withMotion(.snappy) { sport = item.id } } label: {
-            VStack(spacing: 6) {
-                Image(systemName: item.symbol).scaledFont(15, weight: .semibold, cap: .denseCap)
-                    .foregroundStyle(on ? Palette.onAccent : item.color)
-                    .frame(width: 32, height: 32)
-                    .background(on ? item.color : item.color.opacity(0.14), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                Text(verbatim: title).font(.caption2.weight(.semibold)).foregroundStyle(Palette.ink).lineLimit(1).minimumScaleFactor(0.7)
-            }
-            .frame(maxWidth: .infinity).padding(.vertical, 10).padding(.horizontal, 2)
-            .cardSurface(cornerRadius: 18)
-            .overlay { if on { RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(item.color, lineWidth: 1.5) } }
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(title)
-        .accessibilityAddTraits(on ? .isSelected : [])
-    }
-
-    private func row(_ template: TrainingPlans.Template, _ gated: Bool) -> some View {
-        HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
-                // "Cycling: VO₂max block" next to "8 weeks" broke over two lines and the
-                // goal was cut ("Aerobic base and endura…"): the name shrinks a little, the goal wraps.
-                Text(template.name).font(.body).foregroundStyle(Palette.ink).lineLimit(1).minimumScaleFactor(0.85)
-                Text(template.goal).font(Typo.caption).foregroundStyle(Palette.muted).lineLimit(2).fixedSize(horizontal: false, vertical: true)
-            }
-            Spacer(minLength: 8)
-            if gated { PlanBadge(pro: template.locked == true) }
-            Text(L10n.plural("%lld týdnů", template.weeksCount)).font(.body).foregroundStyle(Palette.muted).fixedSize()
-            Image(systemName: "chevron.right").scaledFont(13, weight: .semibold).foregroundStyle(Palette.faint)
-        }
-        .padding(.horizontal, 16).padding(.vertical, 10)
-        .contentShape(Rectangle())
-    }
 }
 
 /// A gym plan: its weeks, and starting it or ending it when it is the active one.

@@ -4,7 +4,7 @@ import Foundation
 /// user chose in the app (look, units, language, rest timer, reminders, the
 /// "+" menu…) goes to the server when they leave the app, and a fresh install
 /// takes it back after signing in, so deleting the app or a new iPhone keeps
-/// it. What belongs to this phone (Apple Health and calendar access, the heart
+/// it. What belongs to this phone (Apple Health with its switches, calendar access, the heart
 /// rate strap, the alarms, caches) stays out.
 @MainActor
 enum SettingsBackup {
@@ -23,12 +23,13 @@ enum SettingsBackup {
         "plusMenu.layout", PlusItem.storageKey, QuickAction.storageKey,
         "foodListOrder", DrinkPrefs.favoritesKey, DrinkPrefs.shelfKey, DrinkPrefs.glassKey,
         WeekDayAnswers.key, DrinkFigureKind.storageKey, DrinkFigureKind.animateKey,
-        JournalSwitch.key, DeviceLocation.followKey, StoredIcons.key,
-        "appleHealth.export"
+        JournalSwitch.key, DeviceLocation.followKey, StoredIcons.key
     ]
     /// Every reminder (Reminders.swift, PushRegistration's morning and coach
     /// ones) and every kind of shared picture's options.
-    static let prefixes = ["remind.", "share.options."]
+    static let prefixes = ["remind.", "share.options.", "drinkAmounts."]
+    /// Today's, not a choice: never sent or taken back, but gone with the account.
+    private static let dayKeys = [Reminders.loggedMealsKey, "gym.cooldown.completed", SundayWeek.openedKey, "today.morning-question.closed", "journal.sheetDay"]
 
     /// The account whose settings this phone already looked for (a fresh
     /// install looks once after signing in). Until then nothing is sent, so
@@ -40,7 +41,7 @@ enum SettingsBackup {
     private static let unsentKey = "settingsBackup.unsent"
 
     static func kept(_ key: String) -> Bool {
-        keys.contains(key) || prefixes.contains { key.hasPrefix($0) }
+        !dayKeys.contains(key) && (keys.contains(key) || prefixes.contains { key.hasPrefix($0) })
     }
 
     static func current(_ defaults: UserDefaults = .standard) -> [String: Any] {
@@ -57,12 +58,10 @@ enum SettingsBackup {
         if let text = saved.data, let data = Data(base64Encoded: text),
            let values = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any] {
             apply(values)
-            AppleHealthExport.shared.reloadPrefs()
         }
         // Changed on this phone before signing out without signal: newer than what the server has.
         if let unsent = takeUnsent(account: account) {
             apply(unsent)
-            AppleHealthExport.shared.reloadPrefs()
         }
         UserDefaults.standard.set(account, forKey: checkedKey)
     }
@@ -119,10 +118,14 @@ enum SettingsBackup {
     /// what could not be sent waits aside for it (keepUnsent).
     static func forget(_ defaults: UserDefaults = .standard) {
         if defaults == .standard { keepUnsent(account: account) }
-        for key in current(defaults).keys { defaults.removeObject(forKey: key) }
+        for key in Array(current(defaults).keys) + dayKeys { defaults.removeObject(forKey: key) }
         guard defaults == .standard else { return }
         defaults.removeObject(forKey: checkedKey)
         defaults.removeObject(forKey: sentKey)
+        // The next account is a new one here: without these the next launch would take
+        // the phone for one that used Aurin before and turn its reminders on.
+        defaults.set(true, forKey: Reminders.mealsAdoptedKey)
+        defaults.set(true, forKey: Reminders.adoptedKey)
         // Kept in the App Group as well, for the widgets.
         Units.forget()
         L10n.forget()

@@ -16,6 +16,9 @@ final class SettingsBackupTests: XCTestCase {
         // Which account reads Apple Health here is this phone's, never restored to another (617 review).
         XCTAssertFalse(SettingsBackup.kept("appleHealth.owner"))
         XCTAssertFalse(SettingsBackup.kept("appleHealth.owner.staging"))
+        // Nor which data Aurin writes to Apple Health on this phone.
+        XCTAssertFalse(SettingsBackup.kept("appleHealth.export"))
+        XCTAssertFalse(SettingsBackup.kept("appleHealth.export.1"))
         XCTAssertFalse(SettingsBackup.kept("heartRateSensorID"))
         XCTAssertFalse(SettingsBackup.kept("liveWorkout.checkpoint"))
         XCTAssertFalse(SettingsBackup.kept("push.sentToken"))
@@ -31,7 +34,6 @@ final class SettingsBackupTests: XCTestCase {
         from.set("dark", forKey: "appearance")
         from.set(90, forKey: "restExercises")
         from.set(false, forKey: GymSignals.vibrationKey)
-        from.set(Data([1, 2, 3]), forKey: "appleHealth.export")
         from.set("token", forKey: "push.sentToken")
         let sent = SettingsBackup.current(from)
         XCTAssertNil(sent["push.sentToken"])
@@ -41,7 +43,6 @@ final class SettingsBackupTests: XCTestCase {
         XCTAssertEqual(to.string(forKey: "appearance"), "dark")
         XCTAssertEqual(to.integer(forKey: "restExercises"), 90)
         XCTAssertEqual(to.object(forKey: GymSignals.vibrationKey) as? Bool, false)
-        XCTAssertEqual(to.data(forKey: "appleHealth.export"), Data([1, 2, 3]))
         XCTAssertNil(to.string(forKey: "push.sentToken"))
     }
 
@@ -110,7 +111,12 @@ final class SettingsBackupTests: XCTestCase {
         defaults.set(true, forKey: "remind.water.on")
         defaults.set(true, forKey: DeviceLocation.followKey)
         defaults.set("token", forKey: "push.sentToken")
+        defaults.set("300", forKey: DrinkPrefs.amountsKey("tea"))
+        defaults.set("2026-12-23|lunch", forKey: Reminders.loggedMealsKey)
+        XCTAssertNil(SettingsBackup.current(defaults)[Reminders.loggedMealsKey], "today's meals are no setting")
         SettingsBackup.forget(defaults)
+        XCTAssertNil(defaults.string(forKey: DrinkPrefs.amountsKey("tea")))
+        XCTAssertNil(defaults.string(forKey: Reminders.loggedMealsKey))
         XCTAssertTrue(SettingsBackup.current(defaults).isEmpty)
         XCTAssertEqual(defaults.string(forKey: "push.sentToken"), "token")
     }

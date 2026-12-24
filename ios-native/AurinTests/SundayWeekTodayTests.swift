@@ -33,5 +33,7 @@ final class SundayWeekTodayTests: XCTestCase {
         XCTAssertEqual(SundayWeek.text(try week(3, 0)), "3 workouts this week.")
         XCTAssertEqual(SundayWeek.text(try week(1, 0)), "1 workout this week.")
         XCTAssertNil(SundayWeek.text(try week(0, 0)))
+        // Two unplanned workouts next to three planned ones.
+        XCTAssertEqual(SundayWeek.text(try week(5, 3)), "3 of 3 sessions done this week.")
     }
 }

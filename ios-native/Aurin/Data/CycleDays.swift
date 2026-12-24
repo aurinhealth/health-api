@@ -142,11 +142,15 @@ struct CycleDays {
             guard let known = state.lastStart else { return nil }
             return (from: known, to: nil)
         }
-        var start = end
-        while flow(ISODay.shift(start, -1)) > 0 { start = ISODay.shift(start, -1) }
+        // The first day as the server counts it: a day or two without bleeding do not end the period.
+        // A period logged since the state was loaded is the last one.
+        if let known = state.lastStart {
+            let since = logged.values.filter { $0.flow > 0 && $0.date >= known && $0.date <= end }.map(\.date)
+            return (from: CycleHealth.periodStarts([known] + since).last ?? known, to: end)
+        }
+        guard let start = CycleHealth.periodStarts(logged.values.filter { $0.flow > 0 && $0.date <= today }.map(\.date)).last else { return nil }
         // The run goes on into a month that isn't loaded: its length is not known.
-        if logged[ISODay.shift(start, -1)] == nil { return (from: state.lastStart ?? start, to: state.lastStart == start ? end : nil) }
-        return (from: start, to: end)
+        return (from: start, to: logged[ISODay.shift(start, -1)] == nil ? nil : end)
     }
 
     // MARK: Words
@@ -192,8 +196,8 @@ struct CycleDays {
         if date < start {
             let line = bleeding ? L10n.tr("Menstruace") : L10n.pick("Předchozí cyklus", "Previous cycle")
             // A start counts only when the day before it is known to be without bleeding.
-            let before = logged.values.filter { $0.flow > 0 && $0.date <= date }.map(\.date)
-                .filter { logged[ISODay.shift($0, -1)]?.flow == 0 }.max()
+            let before = CycleHealth.periodStarts(logged.values.filter { $0.flow > 0 && $0.date <= date }.map(\.date)).last
+                .flatMap { logged[ISODay.shift($0, -1)]?.flow == 0 ? $0 : nil }
             return (before.map { day(CycleHealth.daysBetween($0, date) + 1) } ?? ShareText.short(date), line)
         }
         let n = CycleHealth.daysBetween(start, date) + 1
@@ -203,6 +207,10 @@ struct CycleDays {
             return (ShareText.short(date), L10n.pick("Další cyklus, odhad", "Next cycle, estimate"))
         }
         if nearOvulation(date) { return (day(n), L10n.pick("Pravděpodobně ovulace", "Likely ovulation")) }
+        // Perimenopause (no phases): the gaps differ too much for a number of days.
+        if state.phase == nil, let next = state.next, !next.late {
+            return (day(n), String(format: L10n.pick("Odhad začátku, %@", "Estimated start, %@"), ShareText.range(next.from, next.to)))
+        }
         if date == today { return (day(n), state.nextText.map(Fmt.capitalized) ?? "") }
         guard let next = state.next, !next.late else { return (day(n), "") }
         let left = CycleHealth.daysBetween(date, next.start)
