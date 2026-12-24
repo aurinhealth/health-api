@@ -466,8 +466,6 @@ final class SnapshotTests: XCTestCase {
         try render("food-week-added", glow: Palette.Glow.food) {
             VStack(alignment: .leading, spacing: 30) {
                 FoodHero(food: added, linked: false)
-                TargetPartsRow(parts: DemoData.food.targetParts, target: 2830, week: 180, more: true)
-                TargetPartsRow(parts: nil, target: 2280, week: 180)
                 TargetSourceCard(parts: DemoData.food.targetParts!, target: 2830, week: 180, isToday: true)
             }
             .padding(24).padding(.top, 30)
@@ -475,15 +473,45 @@ final class SnapshotTests: XCTestCase {
         let empty = #"{"carbs":{"eaten":0,"target":null},"protein":{"eaten":0,"target":null},"fat":{"eaten":0,"target":null}}"#
         let newUser = try JSONDecoder().decode(FoodSnapshot.self, from: Data(#"{"date":"2026-10-08","kcal":0,"target":null,"trainingBonus":null,"sentence":null,"macros":\#(empty),"meals":[],"water":\#(water)}"#.utf8))
         try render("food-no-target", glow: Palette.Glow.food) { FoodContent(food: newUser).padding(.top, 50).padding(.bottom, 40).environment(AppModel(demo: true)) }
+        // The approved states of the Today and This week cards (food-today, week-card).
+        try render("food-today-states", glow: Palette.Glow.food) {
+            VStack(spacing: 16) {
+                FoodHero(food: try! Self.day(2639, done: 550, macros: [345, 143, 76]), linked: false)
+                FoodHero(food: try! Self.day(420, planned: 550), linked: false, next: DemoData.food.meals[3])
+                FoodHero(food: try! Self.day(3066, done: 550, macros: [385, 158, 99]), linked: false)
+                FoodHero(food: try! Self.day(420), linked: false, next: DemoData.food.meals[3])
+                FoodActions(start: { _ in }, scan: {})
+            }
+            .padding(20).padding(.top, 30)
+        }
+        try render("food-week-states", glow: Palette.Glow.food) {
+            VStack(spacing: 16) { ForEach([[2500, 2510, 2490, 2639], [2500, 2510, 2490, 420], [2490, 2490, 2488, 3066], [0, 0, 0, 0]], id: \.self) { FoodWeekCard(sum: Self.week($0)) } }
+                .padding(20).padding(.top, 30)
+        }
+        try render("nutrients-vitamins", glow: Palette.Glow.food) { NutrientsContent(page: DemoData.nutrients, week: .constant(false), date: "2026-10-08", section: 2).padding(20).padding(.top, 30).environment(AppModel(demo: true)) }
+        try render("nutrients-vitamins-free", glow: Palette.Glow.food) { NutrientsContent(page: DemoData.nutrientsFree, week: .constant(false), date: "2026-10-08", section: 2).padding(20).padding(.top, 30).environment(AppModel(demo: true)) }
         try render("food-calories", glow: Palette.Glow.food) {
             CaloriesDetailContent(food: DemoData.food, value: .constant(.calories), history: FoodHistory.demo(today: DemoData.food.date, target: DemoData.food.target ?? 2650))
                 .padding(24).padding(.top, 30).environment(AppModel(demo: true))
         }
-        try render("nutrients", glow: Palette.Glow.food) { VStack(spacing: 0) { NutrientsTopBar(title: "Živiny", back: {}) { Text("Upravit").font(Typo.caption.weight(.semibold)).foregroundStyle(Palette.muted) }; NutrientsContent(page: DemoData.nutrients, week: .constant(false), date: "2026-10-08", editTarget: { _ in }).padding(.top, 20) }.padding(24).padding(.top, 30).environment(AppModel(demo: true)) }
-        try render("nutrients-free", glow: Palette.Glow.food) { VStack(spacing: 0) { NutrientsTopBar(title: "Živiny", back: {}); NutrientsContent(page: DemoData.nutrientsFree, week: .constant(false), date: "2026-10-08", editTarget: { _ in }).padding(.top, 20) }.padding(24).padding(.top, 30).environment(AppModel(demo: true)) }
+        try render("nutrients", glow: Palette.Glow.food) { VStack(spacing: 0) { NutrientsTopBar(title: "Živiny", back: {}) { Text("Upravit").font(Typo.caption.weight(.semibold)).foregroundStyle(Palette.muted) }; NutrientsContent(page: DemoData.nutrients, week: .constant(false), date: "2026-10-08").padding(.top, 20) }.padding(24).padding(.top, 30).environment(AppModel(demo: true)) }
+        try render("nutrients-free", glow: Palette.Glow.food) { VStack(spacing: 0) { NutrientsTopBar(title: "Živiny", back: {}); NutrientsContent(page: DemoData.nutrientsFree, week: .constant(false), date: "2026-10-08").padding(.top, 20) }.padding(24).padding(.top, 30).environment(AppModel(demo: true)) }
         try render("nutrient-detail", glow: Palette.Glow.food) { VStack(spacing: 0) { NutrientsTopBar(title: DemoData.nutrientDetail.name, back: {}); NutrientDetailContent(detail: DemoData.nutrientDetail) }.padding(24).padding(.top, 30).environment(AppModel(demo: true)) }
         try render("nutrient-favorites", glow: Palette.Glow.food) { VStack(spacing: 0) { NutrientsTopBar(title: "Na obrazovce Jídlo", back: {}); NutrientFavoritesList(items: DemoData.nutrients.items, chosen: .constant(DemoData.nutrients.favorites)).padding(.top, 24) }.padding(24).padding(.top, 30) }
         try render("food-amount", height: 700) { NavigationStack { FoodAmountView(product: DemoData.foods[0], meal: "snack_pm") }.environment(AppModel(demo: true)) }
+    }
+
+    /// Today with a base of 2,100 kcal and one ride.
+    private static func day(_ kcal: Double, done: Double = 0, planned: Double = 0, macros: [Int] = [66, 18, 9]) throws -> FoodSnapshot {
+        let items = [("done", done), ("planned", planned)].filter { $0.1 > 0 }.map { #"{"kind":"\#($0.0)","type":"Ride","kcal":\#($0.1),"counted":\#($0.1)}"# }.joined(separator: ",")
+        return try JSONDecoder().decode(FoodSnapshot.self, from: Data(#"{"date":"\#(AppModel.localDate(Date()))","kcal":\#(kcal),"target":\#(2100 + done + planned),"trainingBonus":0,"sentence":null,"macros":{"carbs":{"eaten":\#(macros[0]),"target":\#(done + planned > 0 ? 333 : 195)},"protein":{"eaten":\#(macros[1]),"target":150},"fat":{"eaten":\#(macros[2]),"target":80}},"meals":[],"water":{"ml":0,"target":2600,"entries":0},"targetParts":{"base":2100,"workouts":\#(done),"planned":\#(planned),"items":[\#(items)]}}"#.utf8))
+    }
+
+    /// Monday to Thursday as eaten, Thursday is today.
+    private static func week(_ eaten: [Double]) -> FoodWeekSum {
+        let days = (0..<7).map { i in FoodWeek.Day(date: String(format: "2026-10-%02d", 5 + i),
+                                                   target: i == 3 ? 2650 : 2500, eaten: i < eaten.count && eaten[i] > 0 ? eaten[i] : i == 3 ? 0 : nil, minimum: 1900) }
+        return FoodWeekSum(WeekPage(FoodWeek(start: "2026-10-05", end: "2026-10-11", today: "2026-10-08", target: 17650, base: 17500, exercise: 150, eaten: eaten.reduce(0, +), days: days))!)
     }
 
     func testHealthAndFoodDecode() throws {
@@ -820,7 +848,7 @@ final class SnapshotTests: XCTestCase {
         try render("settings-profile", height: 900) { NavigationStack { ProfileSettingsView(store: store) }.environment(AppModel(demo: true)) }
         try render("settings-sources", height: 900) { NavigationStack { SourcesSettingsView(store: store) }.environment(AppModel(demo: true)) }
         try render("settings-sports", height: 900) { NavigationStack { SportsSettingsView(store: store) }.environment(AppModel(demo: true)) }
-        try render("settings-goals", height: 1300) { NavigationStack { GoalsSettingsView(store: store) }.environment(AppModel(demo: true)) }
+        try render("settings-goals", height: 1500) { NavigationStack { GoalsSettingsView(store: store) }.environment(AppModel(demo: true)) }
         try render("settings-zones", height: 700) { NavigationStack { ZonesSettingsView(store: store) }.environment(AppModel(demo: true)) }
         try render("settings-gym", height: 700) { NavigationStack { GymSettingsView() }.environment(AppModel(demo: true)) }
         // Redesign Na1: Customization, the coach cards page, goal texts without rings.
@@ -865,8 +893,11 @@ final class SnapshotTests: XCTestCase {
             NavigationStack { GymSessionView(date: AppModel.localDate(Date()), preview: plan, muscles: worked) }.environment(AppModel(demo: true))
         }
         // The approved overview at a phone's height, and an exercise's sets opened from it.
+        var whole = plan
+        whole.values[4] = [.string("Časový limit (min)"), .number(55)]
+        whole.values[5] = [.string("Rozcvička a protažení"), .string(#"{"warmup":{"minutes":8,"items":[{"id":"leg_swings","name":"Švihy nohou","seconds":30,"sides":true,"rounds":1}]},"stretching":{"minutes":5,"items":[{"id":"quad","name":"Kvadriceps","seconds":30,"sides":true,"rounds":1}]}}"#)]
         try render("training-overview", glow: Palette.Glow.training, height: 844, window: true) {
-            NavigationStack { GymSessionView(date: AppModel.localDate(Date()), preview: plan, muscles: worked) }.environment(AppModel(demo: true))
+            NavigationStack { GymSessionView(date: AppModel.localDate(Date()), preview: whole, muscles: worked) }.environment(AppModel(demo: true))
         }
         try render("training-overview-sets", height: 844, window: true) {
             GymOverviewSets(exercise: plan.exercises[0], last: nil, onTechnique: {}, onReplace: {}, onPlan: { _, _, _ in })
@@ -877,7 +908,7 @@ final class SnapshotTests: XCTestCase {
                                before: .init(date: AppModel.localDate(Date()), minutes: 75, other: 13), save: { _, _ in })
         }
         try render("training-shorten", height: 844, window: true) {
-            ShortenWorkoutSheet(day: plan, minutes: 75, other: 13, muscles: worked) { _ in }
+            ShortenWorkoutSheet(day: plan, minutes: 75, other: 13, muscles: worked) { _ in }.background(TrainingBackground())
         }
         // The builder's proposal in the planned detail's look: hero "Not saved yet", chips,
         // the coach's reasons, the same exercise cards, What you'll work, pinned Save to plan.
@@ -1059,6 +1090,36 @@ final class SnapshotTests: XCTestCase {
         }
     }
 
+    /// The guided warm-up and stretching (approved screens training-guided, training-figure).
+    func testGuidedParts() throws {
+        let warm = GymStretching(minutes: 4, items: [.init(id: "arm_circles", name: "Arm circles", seconds: 60, sides: false),
+                                                     .init(id: "leg_swings", name: "Leg swings", seconds: 30, sides: true),
+                                                     .init(id: "squat", name: "Bodyweight squat", seconds: 40, sides: false),
+                                                     .init(id: "easy_walk", name: "Easy walk", seconds: 180, sides: false),
+                                                     .init(id: "reverse_lunge", name: "Reverse lunges", seconds: 45, sides: true)])
+        let stretch = GymStretching(minutes: 4, items: ["lat", "cross_body", "chest", "hip_flexor", "quad"].map { .init(id: $0, name: $0, seconds: 30, sides: $0 != "chest") })
+        func show(_ name: String, _ routine: GymStretching, _ kind: GymRoutineKind, open: String, seconds: Int) throws {
+            let run = GuidedRun(routine)
+            run.open(open)
+            for _ in 0..<seconds { _ = run.second() }
+            try render(name, height: 800, window: true) {
+                VStack(alignment: .leading, spacing: 0) {
+                    GuidedHead(run: run, kind: kind) {}
+                    GuidedPart(run: run, kind: kind, after: "Bench Press", onItemDone: { _ in }, onClose: {})
+                }
+                .padding(.horizontal, 20).padding(.top, 12)
+                .background { TrainingBackground() }
+            }
+        }
+        try show("training-guided", warm, .warmup, open: "leg_swings", seconds: 7)
+        try show("training-guided-switch", warm, .warmup, open: "leg_swings", seconds: 26)
+        try show("training-guided-arms", warm, .warmup, open: "arm_circles", seconds: 20)
+        try show("training-guided-squat", warm, .warmup, open: "squat", seconds: 10)
+        try show("training-guided-easy_walk", warm, .warmup, open: "easy_walk", seconds: 4)
+        try show("training-guided-reverse_lunge", warm, .warmup, open: "reverse_lunge", seconds: 4)
+        for item in stretch.items { try show("training-guided-" + item.id, stretch, .stretching, open: item.id, seconds: 4) }
+    }
+
     /// The set's table, its rest and the exercise row (approved screen training-set).
     func testLiveSetParts() throws {
         let row = { (number: String, phase: GymSetRow.Phase, rir: Int?) in
@@ -1198,24 +1259,24 @@ final class SnapshotTests: XCTestCase {
         }
     }
 
-    /// The cardio running: heart rate, its zone against the target, time left (concept 08).
-    func testCardioLiveCard() throws {
-        try render("cardio-live", glow: Palette.Glow.gym, height: 460) {
-            CardioLiveCard(seconds: 378, countsDown: true, since: Date(), zoneLows: [95, 114, 123, 140, 158], target: 3, now: Date(), shownRate: 132)
-                .cardSurface(cornerRadius: 22)
-                .padding(20)
+    /// The cardio running: in the zone, too fast, too slow, without a heart rate (approved screen training-guided).
+    func testGuidedCardio() throws {
+        func show(_ name: String, rate: Double?, _ side: PaceAdvice.Side) throws {
+            try render(name, height: 800, window: true) {
+                VStack(alignment: .leading, spacing: 0) {
+                    CardioHead(at: 1, of: 3) {}.zIndex(1)
+                    GuidedCardio(machine: "exercise_bike", intervals: CardioIntervals(total: 600), seconds: 388, countsDown: true,
+                                 zoneLows: [95, 120, 140, 160, 175], target: 2, now: Date(), after: "Bench Press", onMachine: { _ in }, onTarget: { _ in },
+                                 onAddMinute: {}, onSkipInterval: { _ in }, onEnd: {}, shownRate: rate, shownAdvice: side, hidesRate: rate == nil)
+                }
+                .padding(.horizontal, 20).padding(.top, 12)
+                .background { TrainingBackground() }
+            }
         }
-    }
-
-    /// A stretch in the live workout: the hold, its side and time, how to do it (concept 08).
-    func testStretchInline() throws {
-        let item = GymStretching.Item(id: "hip", name: "Hip flexor stretch", seconds: 30, sides: true,
-                                      steps: ["Kneel on your left knee with the right foot in front.", "Push your hips forward and keep your chest tall.",
-                                              "Stay there and breathe. No bouncing."])
-        try render("stretch-live", glow: Palette.Glow.gym, height: 520) {
-            StretchTimerView(stretching: GymStretching(minutes: 2, items: [item]), kind: .stretching, onItemDone: { _ in }, onClose: {})
-                .padding(20)
-        }
+        try show("training-guided-cardio", rate: 131, .within)
+        try show("training-guided-cardio-fast", rate: 153, .over)
+        try show("training-guided-cardio-slow", rate: 109, .under)
+        try show("training-guided-cardio-effort", rate: nil, .within)
     }
 
     /// Edit cardio: the machine and the time (concept 08).
@@ -2166,17 +2227,14 @@ final class SnapshotTests: XCTestCase {
         let active = try XCTUnwrap(plans.active)
         let model = AppModel(demo: true)
         try render("plan-card", glow: Palette.Glow.training, height: 260) { ActivePlanSummary(active: active).padding(24) }
-        try render("plan-preview", glow: Palette.Glow.training, height: 1150) {
-            PlanPreviewContent(template: active.template, preview: preview) {}.padding(.horizontal, 24).environment(model)
+        // Before the start (approved goals): the photo, the weeks and what the plan is set up with.
+        try render("plan-preview", glow: Palette.Glow.training, height: 1050) {
+            PlanSetupContent(setup: PlanSetup(pick: PlanPick(templateId: "ride-ftp"), template: active.template, preview: preview)).padding(.horizontal, PageGrid.margin).environment(model)
         }
-        // A plan of Aurin Pro without Pro: the adaptive plan card and "Začít s Aurin Pro" instead of "Začít plán".
-        var locked = active.template
-        locked.locked = true
-        try render("plan-preview-locked", glow: Palette.Glow.training, height: 1250) {
-            PlanPreviewContent(template: locked, preview: preview) {}.padding(.horizontal, 24).environment(model)
-        }
-        try render("plan-preview-failed", glow: Palette.Glow.training, height: 1150) {
-            PlanPreviewContent(template: active.template, preview: nil, failed: true, canStart: false) {}.padding(.horizontal, 24).environment(model)
+        let failedSetup = PlanSetup(pick: PlanPick(templateId: "ride-ftp"), template: active.template)
+        failedSetup.failed = true
+        try render("plan-preview-failed", glow: Palette.Glow.training, height: 700) {
+            PlanSetupContent(setup: failedSetup).padding(.horizontal, PageGrid.margin).environment(model)
         }
         try render("plan-active", glow: Palette.Glow.training, height: 1500) {
             NavigationStack { ActivePlanContent(active: active, preview: preview, week: week).padding(.horizontal, 24) }.environment(model)
@@ -2226,7 +2284,7 @@ final class SnapshotTests: XCTestCase {
                 NavigationStack { ActivePlanContent(active: active, preview: preview, week: weekWithTime).padding(.horizontal, 16) }.environment(model).environment(\.locale, L10n.locale)
             }
         }
-        try render("plan-choose", height: 900) { TrainingPlansSheet(plans: plans).environment(model) }
+        try render("plan-choose", glow: Palette.Glow.training, height: 1000) { ChoosePlanContent(plans: plans) { _ in }.padding(.horizontal, PageGrid.margin).environment(model) }
         try render("plan-move", height: 340) { MoveSessionSheet(session: week.sessions[2], detail: week) { _ in } }
         try render("plan-result", glow: Palette.Glow.today, height: 1150) {
             NavigationStack { PlanResultContent(result: result, plans: plans).padding(.horizontal, 24) }.environment(model)
@@ -2299,7 +2357,7 @@ final class SnapshotTests: XCTestCase {
             NavigationStack { ActivePlanContent(active: duathlon, preview: nil, week: nil).padding(.horizontal, 24) }.environment(model).environment(\.locale, L10n.locale)
         }
         let duPreview = try decoder.decode(PlanPreview.self, from: Data(#"{"startDate":"2026-11-09","firstDay":null,"endDate":"2027-01-17","days":[1,2,4,5,6],"weeks":[\#(previewWeekJSON(duWeekList))],"totals":{"sessions":50,"minutes":3200,"tss":2765}}"#.utf8))
-        try render("plan-start-duathlon", height: 1500) { StartPlanSheet(template: duathlon.template, initial: duPreview).environment(model).environment(\.locale, L10n.locale) }
+        try render("plan-start-duathlon", height: 1500) { PlanSetupContent(setup: PlanSetup(pick: PlanPick(templateId: "du-sprint"), template: duathlon.template, preview: duPreview)).padding(.horizontal, PageGrid.margin).environment(model).environment(\.locale, L10n.locale) }
         let multiWeekList: [PlanWeek] = [
             ("base", "Base", 1, ["Tempo 2×10", "Fartlek pyramid 1-2-3-2-1"], 6, 365, 315),
             ("base", "Base", 1.03, ["Tempo 2×10", "Hills 6×90 s"], 6, 375, 324),
@@ -2315,7 +2373,7 @@ final class SnapshotTests: XCTestCase {
             ("recovery", "Recovery", 0.7, [], 6, 250, 216)]
         let multi = try decoder.decode(TrainingPlans.Template.self, from: Data(#"{"id":"multi-base","sport":"triathlon","name":"Multisport","goal":"Fitness in two or three sports","description":"","level":"intermediate","weeksCount":12,"days":[4,7],"race":null,"perSport":{"ride":2,"run":2,"swim":2},"sports":["ride","run","swim"],"choose":true,"weeks":[\#(planWeekJSON(multiWeekList))]}"#.utf8))
         let multiPreview = try decoder.decode(PlanPreview.self, from: Data(#"{"startDate":"2026-11-09","firstDay":null,"endDate":"2027-01-31","days":[1,2,4,5,6],"sports":["ride","run"],"weeks":[\#(previewWeekJSON(multiWeekList))],"totals":{"sessions":72,"minutes":4125,"tss":3564}}"#.utf8))
-        try render("plan-start-multisport", height: 1700) { StartPlanSheet(template: multi, initial: multiPreview).environment(model).environment(\.locale, L10n.locale) }
+        try render("plan-start-multisport", height: 1700) { PlanSetupContent(setup: PlanSetup(pick: PlanPick(templateId: "multi-base"), template: multi, preview: multiPreview)).padding(.horizontal, PageGrid.margin).environment(model).environment(\.locale, L10n.locale) }
         try render("plan-sports", height: 420) { PlanSportsSheet(initial: ["ride", "swim"]).environment(model) }
         // A gym plan with its strength tests, and its result with the lifts before and after.
         let testKeys = "\"Dřep, bench, mrtvý tah: odhad maxima\"", workKeys = "\"5 × 5\",\"RPE 8\""
@@ -2356,6 +2414,68 @@ final class SnapshotTests: XCTestCase {
 
     /// `window`: draw from a window, as for a NavigationStack; ImageRenderer leaves a
     /// ScrollView empty (the Aurin Pro pages showed only their background).
+    /// The approved screens goals, choose-plan, training-focus and training-time
+    /// (aurin-domov design/schvalene.md), in the app's English as they were approved.
+    func testGoalsScreens() throws {
+        let language = L10n.language
+        defer { L10n.setLanguage(language) }
+        L10n.setLanguage("en")
+        let model = AppModel(demo: true), decoder = JSONDecoder(), today = AppModel.localDate(Date())
+        func weeks(_ phases: [(String, String)], minutes: [Int], sets: [Int]? = nil) -> String {
+            phases.enumerated().map { i, p in
+                #"{"week":\#(i + 1),"phase":"\#(p.0)","phaseLabel":"\#(p.1)","load":1,"keys":[],"longMinutes":null,"race":\#(p.0 == "race"),"sessions":\#(sets == nil ? 4 : 3),"minutes":\#(minutes[i]),"tss":0\#(sets.map { ",\"sets\":\($0[i])" } ?? "")}"#
+            }.joined(separator: ",")
+        }
+        let gymWeeks = weeks([("build", "Volume"), ("build", "Volume"), ("build", "Volume"), ("recovery", "Recovery"), ("build", "Volume"), ("build", "Volume"), ("build", "Volume"), ("recovery", "Recovery")],
+                             minutes: [180, 180, 180, 180, 180, 180, 180, 180], sets: [54, 54, 54, 36, 54, 54, 54, 36])
+        let raceWeeks = weeks([("base", "Base"), ("base", "Base"), ("recovery", "Recovery"), ("build", "Build"), ("build", "Build"), ("recovery", "Recovery"), ("peak", "Peak"), ("peak", "Peak"), ("taper", "Taper"), ("race", "Race")],
+                              minutes: [230, 245, 170, 270, 290, 180, 310, 325, 210, 90])
+        func template(_ id: String, _ sport: String, _ name: String, _ goal: String, _ weeks: String, count: Int, race: String = "null") -> String {
+            #"{"id":"\#(id)","sport":"\#(sport)","name":"\#(name)","goal":"\#(goal)","description":"","level":"intermediate","weeksCount":\#(count),"days":[3,6],"race":\#(race),"weeks":[\#(weeks)]}"#
+        }
+        let marathon = template("run-marathon", "run", "Marathon", "A marathon at your goal time", raceWeeks, count: 10, race: #"{"km":42.195,"options":null}"#)
+        let muscle = template("gym-muscle", "gym", "Muscle", "Build muscle", gymWeeks, count: 8)
+        let list = [marathon, muscle, template("gym-strength", "gym", "Strength", "Lift more", gymWeeks, count: 8), template("ride-ftp", "ride", "Cycling: FTP", "Higher FTP", raceWeeks, count: 10),
+                    template("ride-granfondo", "ride", "Gran fondo", "100 to 200 km", raceWeeks, count: 10, race: #"{"km":160,"options":[100,160,200]}"#)].joined(separator: ",")
+        let plans = try decoder.decode(TrainingPlans.self, from: Data(#"{"templates":[\#(list)],"active":null,"activeGym":null,"started":null}"#.utf8))
+        let run = try XCTUnwrap(plans.templates.first), gym = plans.templates[1]
+        func screen<V: View>(_ name: String, height: CGFloat = 860, window: Bool = false, @ViewBuilder _ content: () -> V) throws {
+            try render(name, glow: Palette.Glow.training, height: height, window: window) { content().padding(.horizontal, PageGrid.margin).environment(model).environment(\.locale, L10n.locale) }
+        }
+        try screen("goals-choose") { ChoosePlanContent(plans: plans) { _ in } }
+        for (goal, sport) in [(PlanGoal.race, "run"), (.race, "ride"), (.strength, "gym"), (.fitness, "ride")] {
+            try screen("goals-list-\(goal.rawValue)-\(sport)", height: 1500) { PlanGoalList(goal: goal, plans: plans, sport: .constant(sport == "gym" ? "ride" : sport)) { _ in } }
+        }
+        try screen("goals-own-race") { RacePlanContent(race: .constant(.own("run")), templates: plans.templates) }
+        // A race the plan leads to, one without a day and one too close.
+        var race = RaceDraft(sport: "run", plan: "run-marathon", name: "Prague Marathon", date: ISODay.shift(today, 90), km: 42.195, picture: .prague)
+        let raceStart = ISODay.shift(WeekPlanView.monday(), 21)
+        let racePreview = try decoder.decode(PlanPreview.self, from: Data(#"{"startDate":"\#(raceStart)","endDate":"\#(ISODay.shift(raceStart, 69))","days":[1,3,5,6],"weeks":[\#(raceWeeks)],"totals":{"sessions":40,"minutes":2320,"tss":0},"firstWeek":1,"first":[{"date":"\#(ISODay.shift(raceStart, 1))","sport":"run","label":"Easy run","minutes":45},{"date":"\#(ISODay.shift(raceStart, 3))","sport":"run","label":"Threshold 3×10 min","minutes":55,"key":true},{"date":"\#(ISODay.shift(raceStart, 5))","sport":"run","label":"Easy run","minutes":40},{"date":"\#(ISODay.shift(raceStart, 6))","sport":"run","label":"Long run","minutes":90}]}"#.utf8))
+        try screen("goals-plan-race", height: 1650) { PlanSetupContent(setup: PlanSetup(pick: PlanPick(templateId: "run-marathon", race: race), template: run, preview: racePreview)) }
+        let close = PlanSetup(pick: PlanPick(templateId: "run-marathon", race: race), template: run)
+        close.blocked = "There isn't enough time before the race for this plan."
+        try screen("goals-plan-too-close") { PlanSetupContent(setup: close) }
+        race.date = nil
+        race.expected = "2027-09"
+        try screen("goals-plan-no-date") { PlanSetupContent(setup: PlanSetup(pick: PlanPick(templateId: "run-marathon", race: race), template: run)) }
+        let gymPreview = try decoder.decode(PlanPreview.self, from: Data(#"{"startDate":"\#(raceStart)","endDate":"\#(ISODay.shift(raceStart, 55))","days":[0,2,5],"weeks":[\#(gymWeeks)],"totals":{"sessions":24,"minutes":1440,"tss":0},"firstWeek":1,"gym":{"perWeek":3,"usual":3,"range":[2,7],"split":"Full body","days":[{"day":0,"part":null,"label":"full body","minutes":60},{"day":2,"part":null,"label":"full body","minutes":60},{"day":5,"part":null,"label":"full body","minutes":60}]},"first":[{"date":"\#(raceStart)","sport":"gym","label":"full body","minutes":60,"sets":18},{"date":"\#(ISODay.shift(raceStart, 2))","sport":"gym","label":"full body","minutes":60,"sets":18},{"date":"\#(ISODay.shift(raceStart, 5))","sport":"gym","label":"full body","minutes":60,"sets":18}]}"#.utf8))
+        try screen("goals-plan-gym", height: 1650) { PlanSetupContent(setup: PlanSetup(pick: PlanPick(templateId: "gym-muscle"), template: gym, preview: gymPreview)) }
+        try screen("goals-lose-weight") { LoseWeightFields(weight: 81.4, target: .constant("78"), pace: .constant(0.5), explains: true) }
+        try screen("goals-lose-weight-100") { LoseWeightFields(weight: 100, target: .constant("95"), pace: .constant(1)) }
+        // Time for training with its sliders (UIKit), and Training focus for a race and for the gym.
+        try screen("training-time", window: true) { TimeForTrainingContent(minutes: .constant([45, 0, 90, 0, 0, 30, 225])) }
+        try screen("training-time-calendar", height: 1000, window: true) { TimeForTrainingContent(minutes: .constant([60, 60, 60, 60, 0, 90, 120]), free: [nil, 45, nil, nil, nil, nil, nil]) }
+        let prefs = try decoder.decode(JSONValue.self, from: Data(#"{"days":[["gym"],["run"],["ride"],["run"],["gym"],["run"],[]],"availability":[{"minutes":60},{"minutes":60},{"minutes":60},{"minutes":45},{"minutes":60},{"minutes":120},{"minutes":0}]}"#.utf8))
+        try screen("training-focus-race", height: 1000) {
+            TrainingFocusContent(goal: .init(title: "New York City Marathon", picture: .newyork, raceSport: "run"), sports: .constant(SportsChoice(kinds: ["ride", "run", "strength"], mains: ["run"])),
+                                 level: .constant("regular"), swims100: .constant(nil), prefs: prefs)
+        }
+        try screen("training-focus-gym", height: 1000) {
+            TrainingFocusContent(goal: .init(title: "Muscle", picture: .plates), sports: .constant(SportsChoice(kinds: ["strength"], mains: ["strength"])), level: .constant("regular"), swims100: .constant(nil), prefs: prefs)
+        }
+        try render("library-icon", glow: Palette.Glow.training, height: 60, width: 120) { LibraryHeaderIcon().environment(model) }
+    }
+
     private func render<V: View>(_ name: String, glow: Color = Palette.Glow.today, height: CGFloat? = nil, width: CGFloat = 390, typeSize: DynamicTypeSize = .large, window: Bool = false, @ViewBuilder _ content: () -> V) throws {
         try FileManager.default.createDirectory(at: outputDirectory, withIntermediateDirectories: true)
         for (suffix, scheme) in [("light", ColorScheme.light), ("dark", ColorScheme.dark)] {

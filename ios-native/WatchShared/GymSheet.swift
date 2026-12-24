@@ -160,6 +160,16 @@ struct GymDay: Decodable, Equatable {
         }
     }
 
+    /// The sets still to do get another planned weight: the drop sets after
+    /// each go the same share lighter or heavier (followDrops). A drop set
+    /// given a weight itself moves no other.
+    mutating func replan(_ rows: [Int], kg: String, keep: Set<Int> = []) {
+        for row in rows where row < values.count {
+            if Self.rowType(values[row]) != "DROP" { followDrops(after: row, from: cell(values[row], 3), to: kg, keep: keep) }
+            set(row: row, column: 3, kg)
+        }
+    }
+
     /// Swaps an exercise for another in the sets not done yet.
     /// With kg (the load estimated for the new exercise) its sets take it;
     /// a drop set a fifth less than the row before it (as D adds one), a
@@ -514,17 +524,35 @@ struct GymDay: Decodable, Equatable {
     /// The sheet the watch wrote alone, with the sets this copy has done that
     /// the watch's has not: a set ticked on the iPhone while the watch thought
     /// it was out of reach (a message that timed out) is not lost when the
-    /// iPhone takes the watch's sheet. Only a row of the same exercise and kind
-    /// at the same place is taken; anything the watch changed stays the watch's.
+    /// iPhone takes the watch's sheet. Only the same set of the same exercise is
+    /// taken, wherever it stands now (rowKeys); anything the watch changed stays the watch's.
     static func merged(_ watch: [[JSONValue]], keepingDoneFrom phone: [[JSONValue]]) -> [[JSONValue]] {
         // A watch that went alone before the update still has the old names.
         var out = ExerciseName.current(rows: watch)
         let kept = ExerciseName.current(rows: phone)
-        for row in out.indices where row >= firstSetRow && row < kept.count {
-            let mine = kept[row], theirs = out[row]
-            guard mine.count > 8, theirs.count > 1, rowType(mine) == rowType(theirs), mine[1] == theirs[1],
-                  isDone(mine[8].string), !(theirs.count > 8 && isDone(theirs[8].string)) else { continue }
-            out[row] = mine
+        let places = Dictionary(rowKeys(out).map { ($0.value, $0.key) }, uniquingKeysWith: { first, _ in first })
+        for (row, key) in rowKeys(kept) {
+            let mine = kept[row]
+            guard mine.count > 8, isDone(mine[8].string), let place = places[key],
+                  !(out[place].count > 8 && isDone(out[place][8].string)) else { continue }
+            out[place] = mine
+        }
+        return out
+    }
+
+    /// Which set each row is, whatever row it stands in: the exercise, the kind,
+    /// the number and the side, and which of them when there are more (drop sets
+    /// share the number of their set). A row number alone changes with every
+    /// exercise moved and every set removed.
+    static func rowKeys(_ rows: [[JSONValue]]) -> [Int: String] {
+        var out: [Int: String] = [:], seen: [String: Int] = [:]
+        for row in rows.indices where row >= firstSetRow && rows[row].count > 1 {
+            guard let name = rows[row][1].string, !name.isEmpty else { continue }
+            let number = rows[row].count > 2 ? rows[row][2].string ?? "" : ""
+            let side = rows[row].count > 13 ? rows[row][13].string ?? "" : ""
+            let key = [name, rowType(rows[row]), number, side].joined(separator: "|")
+            seen[key, default: 0] += 1
+            out[row] = key + "|" + String(seen[key] ?? 1)
         }
         return out
     }
@@ -804,7 +832,10 @@ extension GymDay {
         case .removeExercise: removeExercise(at: change.exercise)
         case .swap:
             guard let option = change.option else { return }
-            replace(exercise: names[change.exercise], with: option.name, kg: option.kg.map(Self.kgText))
+            // As the iPhone's own swap: the old exercise's note, reps and drop sets don't go over.
+            let own = option.swap == true
+            replace(exercise: names[change.exercise], with: option.name, kg: option.kg.map(Self.kgText),
+                    note: own ? option.note ?? "" : nil, reps: own ? option.reps : nil, isolation: option.isolation, warmup: option.warmup)
         case .addExercise:
             guard let option = change.option else { return }
             addExercise(option.name, sets: option.sets ?? 3, reps: option.reps ?? "10", kg: option.kg.map(Self.kgText) ?? "")

@@ -1104,7 +1104,7 @@ struct PlannedWorkoutView: View {
     private var libraryId: String? { plan?.source == "library" ? plan?.workout.id?.string : nil }
     /// A pool swim in metres (open water goes by time): drawn as sets (b24).
     private var poolSwim: Bool {
-        session.sport == "swim" && !SwimPlanSets.rows(plan?.workout.steps ?? []).isEmpty && plan?.workout.environment != "outdoor"
+        session.sport == "swim" && SwimPlanSets.fits(plan?.workout.steps ?? []) && plan?.workout.environment != "outdoor"
     }
 
     /// Today's or a past session can be rated: it may be done without being paired yet.

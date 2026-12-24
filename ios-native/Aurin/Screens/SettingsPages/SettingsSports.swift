@@ -71,7 +71,7 @@ struct SportsSettingsView: View {
         var changes = choice.applied(to: [:])
         if let swims100, choice.swims { changes["swims100"] = .bool(swims100) }
         guard await store.saveProfile(changes) else { return }
-        do { try await FocusSheet.saveSwimLevel(model.api, sports: choice, swims100: swims100 != originalSwims ? swims100 : nil) } catch { self.error = error.localizedDescription }
+        do { try await FocusChoice.saveSwimLevel(model.api, sports: choice, swims100: swims100 != originalSwims ? swims100 : nil) } catch { self.error = error.localizedDescription }
         fill()
         await model.refreshTraining()
         await model.reloadToday()

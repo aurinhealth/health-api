@@ -94,9 +94,10 @@ enum BackgroundRefresh {
             // Only a tab with no copy of today yet: once a day each, the app
             // refreshes the rest itself while it shows the saved copy.
             let day = today.date
-            if SnapshotCache.load(TrainingSnapshot.self, key: "training")?.value.date != day { _ = try? await api.training() }
+            if SnapshotCache.load(TrainingSnapshot.self, key: "training")?.value.date != day, let training = try? await api.training() { WidgetBridge.update(training: training) }
             if SnapshotCache.load(FoodSnapshot.self, key: "food")?.value.date != day, !Task.isCancelled { _ = try? await api.food() }
-            if SnapshotCache.load(HealthSnapshot.self, key: "health")?.value.date != day, !Task.isCancelled { _ = try? await api.health() }
+            if SnapshotCache.load(HealthSnapshot.self, key: "health")?.value.date != day, !Task.isCancelled,
+               let health = try? await api.health(), health.date == day { WidgetBridge.update(health: health) }
         }
         return true
     }
