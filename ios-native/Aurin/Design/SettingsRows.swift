@@ -153,7 +153,7 @@ struct SettingsRow: View {
             }
             Spacer(minLength: 8)
             if let value {
-                Text(value).font(.subheadline).foregroundStyle(Palette.muted).lineLimit(1)
+                Text(value).font(.subheadline).foregroundStyle(Palette.muted).lineLimit(1).minimumScaleFactor(0.8)
             }
             if let badge, badge > 0 {
                 Text(verbatim: String(badge)).font(.footnote.weight(.bold)).foregroundStyle(Palette.onButton)
