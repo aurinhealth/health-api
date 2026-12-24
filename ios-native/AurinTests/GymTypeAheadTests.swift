@@ -82,6 +82,28 @@ final class GymTypeAheadTests: XCTestCase {
         XCTAssertEqual(drops.map { planned(sheet, $0) }, ["25", "20.5"])
     }
 
+    /// A weight picked in the weight sheet before the set: its drops follow, once.
+    func testDropsFollowAWeightPickedAhead() {
+        let (start, work, drops) = day()
+        var sheet = start
+        sheet.replan([work], kg: "31.75")
+        XCTAssertEqual(planned(sheet, work), "31.75")
+        XCTAssertEqual(drops.map { planned(sheet, $0) }, ["25.5", "20.5"])
+        sheet.complete(row: work, kg: "31.75", reps: "12", rpe: "")
+        XCTAssertEqual(drops.map { planned(sheet, $0) }, ["25.5", "20.5"])
+    }
+
+    func testADropTypedAheadStaysWhenTheWeightIsPicked() {
+        let (start, work, drops) = day()
+        var sheet = start
+        sheet.set(row: drops[0], column: 3, "25")
+        sheet.replan([work], kg: "31.75", keep: [drops[0]])
+        XCTAssertEqual(drops.map { planned(sheet, $0) }, ["25", "20.5"])
+        // A drop's own weight moves no other.
+        sheet.replan([drops[0]], kg: "20")
+        XCTAssertEqual(drops.map { planned(sheet, $0) }, ["20", "20.5"])
+    }
+
     func testOnThePlanNothingMoves() {
         let (start, work, drops) = day()
         var sheet = start
