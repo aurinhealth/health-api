@@ -627,9 +627,10 @@ struct MinimizedGym {
 
 extension MinimizedGym {
     /// A day the app was closed in while its workout ran: started, not
-    /// finished, sets still to do.
-    static func runs(_ day: GymDay) -> Bool {
-        day.startedAt != nil && day.finishedAt == nil && day.exercises.contains { $0.sets.contains { !$0.done } }
+    /// finished, sets still to do. The sheet gets its start with the first
+    /// ticked set; `clockRan`: Start workout was tapped, so the warm-up counts too.
+    static func runs(_ day: GymDay, clockRan: Bool = false) -> Bool {
+        (clockRan || day.startedAt != nil) && day.finishedAt == nil && day.exercises.contains { $0.sets.contains { !$0.done } }
     }
 
     /// The bar for such a day after a launch: at the first exercise with a set left.
@@ -648,7 +649,7 @@ extension AppModel {
         guard !demo, !immersive, minimizedGym == nil, LiveWorkout.resumable else { return }
         // The day it began: a workout over midnight stays on that one.
         let date = AppModel.localDate(LiveWorkout.Checkpoint.load()?.start ?? Date())
-        guard let day = try? await gymDay(date: date), MinimizedGym.runs(day) else { return }
+        guard let day = try? await gymDay(date: date), MinimizedGym.runs(day, clockRan: true) else { return }
         // Opened meanwhile (the watch, a tap): Training mode restores it itself.
         guard !immersive, minimizedGym == nil, !paths.values.contains(where: { $0.last == .trainingMode(date) }) else { return }
         await LiveWorkout.shared.continueWorkout(since: day.startedAt, weightKg: today?.weight?.latest)

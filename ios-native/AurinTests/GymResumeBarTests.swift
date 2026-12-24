@@ -25,6 +25,15 @@ final class GymResumeBarTests: XCTestCase {
         XCTAssertFalse(MinimizedGym.runs(day), "no set left")
     }
 
+    /// Closed in the warm-up, before the first ticked set (1.1.3 check).
+    func testAWorkoutClosedInItsWarmUpRuns() {
+        var day = day()
+        XCTAssertTrue(MinimizedGym.runs(day, clockRan: true))
+        day.markStarted(Date(timeIntervalSince1970: 1_800_000_000))
+        day.markFinished(Date(timeIntervalSince1970: 1_800_003_000))
+        XCTAssertFalse(MinimizedGym.runs(day, clockRan: true), "finished")
+    }
+
     func testTheBarStandsAtTheFirstExerciseWithASetLeft() {
         var day = day()
         day.markStarted(Date(timeIntervalSince1970: 1_800_000_000))
