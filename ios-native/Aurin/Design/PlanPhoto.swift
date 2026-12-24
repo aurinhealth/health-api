@@ -110,7 +110,8 @@ struct PlanPhoto: View {
         }
         .foregroundStyle(Color(light: 0xFFFAF0, dark: 0xFFFAF0))
         .shadow(color: .black.opacity(0.6), radius: 2.5, y: 1)
-        .padding(.horizontal, 16).padding(.top, 14).padding(.bottom, terrain.isEmpty ? 15 : 24)
+        .padding(.leading, style == .goal ? 34 : 16).padding(.trailing, 16)
+        .padding(.top, 14).padding(.bottom, style == .goal ? 42 : terrain.isEmpty ? 15 : 24)
         .frame(maxWidth: .infinity, minHeight: height, alignment: .bottomLeading)
         .background { backdrop }
         .overlay(alignment: .topTrailing) {

@@ -2440,7 +2440,10 @@ final class SnapshotTests: XCTestCase {
         let plans = try decoder.decode(TrainingPlans.self, from: Data(#"{"templates":[\#(list)],"active":null,"activeGym":null,"started":null}"#.utf8))
         let run = try XCTUnwrap(plans.templates.first), gym = plans.templates[1]
         func screen<V: View>(_ name: String, height: CGFloat = 860, window: Bool = false, @ViewBuilder _ content: () -> V) throws {
-            try render(name, glow: Palette.Glow.training, height: height, window: window) { content().padding(.horizontal, PageGrid.margin).environment(model).environment(\.locale, L10n.locale) }
+            try render(name, glow: Palette.Glow.training, height: height, window: window) {
+                // Its own height, as on the scrolling page: otherwise pictures stretch and times shrink to fill the screen.
+                content().fixedSize(horizontal: false, vertical: true).frame(maxHeight: .infinity, alignment: .top).padding(.horizontal, PageGrid.margin).environment(model).environment(\.locale, L10n.locale)
+            }
         }
         try screen("goals-choose") { ChoosePlanContent(plans: plans) { _ in } }
         for (goal, sport) in [(PlanGoal.race, "run"), (.race, "ride"), (.strength, "gym"), (.fitness, "ride")] {
@@ -2547,7 +2550,10 @@ final class SnapshotTests: XCTestCase {
         let now = CookingNow(defaults: defaults, notifies: false)
 
         func screen<V: View>(_ name: String, height: CGFloat = 860, window: Bool = false, @ViewBuilder _ content: () -> V) throws {
-            try render(name, glow: Palette.Glow.food, height: height, window: window) { content().environment(model).environment(\.locale, L10n.locale) }
+            try render(name, glow: Palette.Glow.food, height: height, window: window) {
+                // A page's content at its own height, as when it scrolls; a whole screen in the window lays itself out.
+                content().fixedSize(horizontal: false, vertical: !window).frame(maxHeight: .infinity, alignment: .top).environment(model).environment(\.locale, L10n.locale)
+            }
         }
         // Meals this week: the cook day, a day of boxes, a day away.
         try screen("household-week", height: 1450) { MealsWeekContent(store: store, date: .constant(today), today: today, shopping: shopping, session: now).padding(.horizontal, PageGrid.margin) }
