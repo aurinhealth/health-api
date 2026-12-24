@@ -49,10 +49,11 @@ struct FoodWeekView: View {
         // Back after midnight the week has another today.
         .onChange(of: phase) { _, now in if now == .active { attempt += 1 } }
         // Not onDisappear: a scanner or camera over the sheet hides it too, and the day must stay chosen.
-        .sheet(item: $opened, onDismiss: { model.addDay = nil }) { target in
+        // The server's week again after either sheet: some changes there don't go through the queue of writes.
+        .sheet(item: $opened, onDismiss: { model.addDay = nil; attempt += 1 }) { target in
             WeekDaySheet(date: target.date, week: shown, today: today, live: $live)
         }
-        .sheet(item: $logging, onDismiss: { model.addDay = nil }) { _ in
+        .sheet(item: $logging, onDismiss: { model.addDay = nil; attempt += 1 }) { _ in
             AddFoodSheet(meal: MealSlot.now(slots: model.food?.mealSlots))
         }
     }

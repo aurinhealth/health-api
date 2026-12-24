@@ -75,6 +75,29 @@ final class CyclePageTests: XCTestCase {
         XCTAssertEqual(days.mark("2026-10-09"), .none)
     }
 
+    /// A day without bleeding inside a period does not split it.
+    func testAGapDoesNotSplitThePeriod() {
+        var state = natural.state
+        state.lastStart = "2026-09-25"
+        let month = ISODay.range("2026-09-01", "2026-10-08").map {
+            CycleDay(date: $0, flow: ["2026-09-01", "2026-09-03", "2026-09-25", "2026-09-26", "2026-09-28"].contains($0) ? 2 : 0, symptoms: [])
+        }
+        let days = CycleDays(state: state, settings: nil, months: ["2026-09": month])
+        XCTAssertEqual(days.lastPeriod?.from, "2026-09-25")
+        XCTAssertEqual(days.lastPeriod?.to, "2026-09-28")
+    }
+
+    /// Perimenopause: the range of days, never "in about 3 days".
+    func testPerimenopauseShowsTheRange() {
+        var state = natural.state
+        state.phase = nil
+        state.ovulation = nil
+        state.next = CycleState.Next(start: "2026-10-23", from: "2026-10-11", to: "2026-11-06", late: false)
+        state.daysToNext = 3
+        let days = CycleDays(state: state, settings: nil, months: months(pill: false))
+        XCTAssertEqual(days.words(today).line, "Estimated start, " + ShareText.range("2026-10-11", "2026-11-06"))
+    }
+
     func testPillPack() {
         let days = pill
         XCTAssertEqual(days.words(today).big, "Pill 9")

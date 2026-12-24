@@ -22,7 +22,9 @@ enum SettingsBackup {
     ]
     /// Every reminder (Reminders.swift, PushRegistration's morning and coach
     /// ones) and every kind of shared picture's options.
-    static let prefixes = ["remind.", "share.options."]
+    static let prefixes = ["remind.", "share.options.", "drinkAmounts."]
+    /// Today's, not a choice: never sent or taken back, but gone with the account.
+    private static let dayKeys = [Reminders.loggedMealsKey, "gym.cooldown.completed", SundayWeek.openedKey, "today.morning-question.closed", "journal.sheetDay"]
 
     /// The account whose settings this phone already looked for (a fresh
     /// install looks once after signing in). Until then nothing is sent, so
@@ -32,7 +34,7 @@ enum SettingsBackup {
     private static let sentKey = "settingsBackup.sent"
 
     static func kept(_ key: String) -> Bool {
-        keys.contains(key) || prefixes.contains { key.hasPrefix($0) }
+        !dayKeys.contains(key) && (keys.contains(key) || prefixes.contains { key.hasPrefix($0) })
     }
 
     static func current(_ defaults: UserDefaults = .standard) -> [String: Any] {
@@ -81,10 +83,14 @@ enum SettingsBackup {
     /// location) nor sends them up as its own; it looks for its own kept settings
     /// (app review 2026-12-18, N6, N5, T9). The account still has them on the server.
     static func forget(_ defaults: UserDefaults = .standard) {
-        for key in current(defaults).keys { defaults.removeObject(forKey: key) }
+        for key in Array(current(defaults).keys) + dayKeys { defaults.removeObject(forKey: key) }
         guard defaults == .standard else { return }
         defaults.removeObject(forKey: checkedKey)
         defaults.removeObject(forKey: sentKey)
+        // The next account is a new one here: without these the next launch would take
+        // the phone for one that used Aurin before and turn its reminders on.
+        defaults.set(true, forKey: Reminders.mealsAdoptedKey)
+        defaults.set(true, forKey: Reminders.adoptedKey)
         // Kept in the App Group as well, for the widgets.
         Units.forget()
         L10n.forget()
