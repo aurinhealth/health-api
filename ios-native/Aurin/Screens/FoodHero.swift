@@ -29,6 +29,8 @@ struct FoodHero: View {
                 }
                 link { macros.padding(.top, 14) }
             }
+            // Its own height, so no text shrinks when the page is short of room.
+            .fixedSize(horizontal: false, vertical: true)
             .padding(17)
             .frame(maxWidth: .infinity, alignment: .leading)
             .foodCard()
