@@ -80,5 +80,16 @@ final class SwimPlanSetsTests: XCTestCase {
         XCTAssertEqual(rows[1].rest, 20)
         XCTAssertEqual(rows[2].pace, 132)
         XCTAssertEqual(SwimPlanSets.drill(blocks)?.focus, "Body rotation")
+        XCTAssertTrue(SwimPlanSets.fits(blocks))
+    }
+
+    /// An own swim the rows cannot say whole keeps the full list of steps.
+    func testTwoSwimsInARepeatOrAPartByTimeDoNotFit() throws {
+        func fits(_ json: String) throws -> Bool {
+            SwimPlanSets.fits(try JSONDecoder().decode([PlannedWorkout.Block].self, from: Data(json.utf8)))
+        }
+        XCTAssertFalse(try fits(#"[{"repeats":4,"steps":[{"durationSeconds":45,"meters":50},{"durationSeconds":60,"meters":50},{"durationSeconds":20,"rest":true}]}]"#))
+        XCTAssertFalse(try fits(#"[{"repeats":1,"steps":[{"durationSeconds":300}]},{"repeats":4,"steps":[{"durationSeconds":45,"meters":50}]}]"#))
+        XCTAssertFalse(try fits("[]"))
     }
 }

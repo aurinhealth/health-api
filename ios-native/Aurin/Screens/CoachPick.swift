@@ -671,6 +671,7 @@ enum CoachPickActions {
             if option.gym?.planned == true { break }
             guard let draft = option.gym?.draftId, let rows = option.gym?.rows else { model.push(.gymBuilder); return false }
             try await model.api.confirmGym(draftId: draft, rows: rows)
+            Task { await WatchBridge.shared.gymRebuilt(date: today) }
         default: break
         }
         try await model.api.chooseCoachPick(kind: option.kind, top: pick.best?.kind)

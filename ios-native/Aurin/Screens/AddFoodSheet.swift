@@ -823,8 +823,13 @@ struct FoodAmountView: View {
         return p
     }
 
-    static func text(_ value: Double) -> String {
-        Fmt.decimal(value, digits: value.rounded() == value ? 0 : 1)
+    /// What a field starts with, read back by `number`: never with a thousands
+    /// separator ("1,200" kcal came back as 1.2).
+    static func text(_ value: Double) -> String { plain(value, locale: Fmt.locale) }
+
+    static func plain(_ value: Double, locale: Locale) -> String {
+        let shown = (value * 10).rounded() / 10
+        return shown.formatted(.number.precision(.fractionLength(shown.rounded() == shown ? 0 : 1)).grouping(.never).locale(locale))
     }
 
     static func number(_ text: String) -> Double? {

@@ -1105,18 +1105,19 @@ struct TrainingModeView: View {
     /// An exercise switched to pounds or back: the weight typed for the set at
     /// hand stays the same weight, and the watch gets it with the plan.
     private func setPounds(_ exercise: GymExercise, _ on: Bool) {
-        let was = lb(exercise.name)
-        guard was != on else { return }
-        if exercise.name == day.flatMap(current)?.name {
-            let k = LiftWeight.kgText(kg, machineLb: was)
-            kg = LiftWeight.shown(k.nilIfBlank, machineLb: on) ?? ""
-        }
+        guard lb(exercise.name) != on else { return }
         // The machine is in pounds, not one exercise: the others on the same
         // machine follow (Petr 2026-12-11: Abduction machine forward lean came back in kg).
         let stations = catalog.first { $0.name == exercise.name }?.stations ?? []
         let machine = stations.count == 1 && !LiftUnits.notMachines.contains(stations[0])
         let names = machine ? catalog.filter { $0.stations == stations }.map(\.name) : []
-        for name in Set(names + [exercise.name]) { LiftUnits.set(name, pounds: on) }
+        let switched = Set(names + [exercise.name])
+        // The fields are the current exercise's, tapped or on the same machine:
+        // switched from a finished one, 40 kg typed here was saved as 40 lb.
+        if let name = day.flatMap(current)?.name, switched.contains(name), lb(name) != on {
+            kg = LiftWeight.shown(LiftWeight.kgText(kg, machineLb: lb(name)).nilIfBlank, machineLb: on) ?? ""
+        }
+        for name in switched { LiftUnits.set(name, pounds: on) }
         pounds = LiftUnits.all
         if let day, !model.demo { WatchBridge.shared.gymSaved(day, date: date) }
     }
@@ -3223,7 +3224,13 @@ struct TrainingModeView: View {
     /// the set now at hand.
     private func deleteSet(_ set: GymSet) async {
         guard var next = day else { return }
+        let at = next.exercises.firstIndex { $0.sets.contains { $0.row == set.row } }, before = next.exercises.count
         rowsGone(next.deleteSet(row: set.row))
+        // Its last set gone, the exercise is gone too: the ones after it move up.
+        if let at, next.exercises.count < before {
+            index = Self.moved(index, gone: at)
+            viewing = viewing == at ? nil : viewing.map { Self.moved($0, gone: at) }
+        }
         // As after Set done: the next exercise with sets left, else the stretching
         // or cardio after the exercises, never back to the first one (Petr 2026-11-28).
         var part: GymDayPart?
@@ -3238,6 +3245,9 @@ struct TrainingModeView: View {
         await saveDay(next)
         if let part { go(.part(part), auto: false) }
     }
+
+    /// An exercise's place once the one at `gone` has left the list.
+    static func moved(_ index: Int, gone: Int) -> Int { gone < index ? index - 1 : index }
 
     /// The exercise on screen after a set is deleted: the same one while it has
     /// a set left, else the next one with sets left; nil when all are done.
