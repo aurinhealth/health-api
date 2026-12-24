@@ -869,6 +869,14 @@ enum WeekPlanGenerator {
         return item
     }
 
+    /// A ride, run or swim at its new length, at the time it had.
+    static func resized(_ a: CalendarActivity, workoutId: String, environment: String) -> JSONObject {
+        var item: JSONObject = ["sport": .string(a.sport), "date": .string(a.date), "workoutId": .string(workoutId),
+                                "environment": .string(environment)]
+        if let time = a.time { item["startTime"] = .string(time) }
+        return item
+    }
+
     /// The days' planned workouts go; the finished ones stay.
     @MainActor
     private static func deletePlanned(_ model: AppModel, dates: [String], calendar: [String: CalendarDay]) async throws {
@@ -1006,12 +1014,15 @@ enum WeekPlanGenerator {
             default: return nil
             }
         }()
-        let sport = a.sport == "strength" ? "gym" : a.sport
         let environment = planned.workout.environment ?? "outdoor"
-        let r = try await model.api.generateWeekSession(date: a.date, sport: sport, minutes: minutes, environment: environment,
+        let r = try await model.api.generateWeekSession(date: a.date, sport: a.sport, minutes: minutes, environment: environment,
                                                         focus: nil, resize: libraryId)
         guard let w = r.workout else { throw APIError.message(r.message ?? L10n.tr("Bez návrhu.")) }
-        _ = try await model.api.scheduleWorkout(id: w.id, date: a.date, indoor: environment == "indoor", time: a.time)
-        try await model.api.deletePlanned(eventId: eventId)
+        // The nearest length is the one it has (a swim comes only in the library's lengths).
+        guard w.id != libraryId else { throw APIError.message(L10n.tr("Jinou délku tenhle trénink nemá.")) }
+        // In the old one's place in one step, as the gym.
+        guard try await model.api.saveWeek(add: [resized(a, workoutId: w.id, environment: environment)], remove: removals([a])) > 0 else {
+            throw APIError.message(L10n.tr("Trénink už začal, plán zůstal beze změny."))
+        }
     }
 }

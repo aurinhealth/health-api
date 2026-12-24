@@ -766,6 +766,7 @@
 "Trénink je hotový" = "Workout complete";
 "Trénink se nepodařilo sestavit." = "Couldn't build the workout.";
 "Trénink už začal, plán zůstal beze změny." = "The workout has already started, so the plan stays as it is.";
+"Jinou délku tenhle trénink nemá." = "This workout doesn't come in another length.";
 "Osobní rekordy" = "Personal records";
 "Tréninkový týden" = "Training week";
 "Trénink, který sedí k únavě." = "Training that fits your fatigue.";
