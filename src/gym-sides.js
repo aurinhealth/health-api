@@ -18,6 +18,11 @@ export const bothSidesTime = (name, catalog = {}) => bySides(name, catalog) || A
 const WORK = row => String(row?.[0] || 'WORK').toUpperCase() !== 'WARMUP';
 const pad = (row, n) => Array.from({ length: n }, (_, i) => row?.[i] == null ? '' : row[i]);
 
+// One arm at a time only since this day: until then the catalogue had them for
+// both arms at once and the app offered no switch, so an earlier 'both' was
+// nobody's choice.
+const SIDES_SINCE = { 'Dumbbell Wrist Curl': '2026-12-29', 'Dumbbell Reverse Wrist Curl': '2026-12-29' };
+
 // How each exercise was done last time: 'sides' or 'both'. The user's switch
 // in the app wins over the guess by name next time too: the last work set of
 // the last session decides (set 1 by sides, then back to both: 'both').
@@ -26,6 +31,7 @@ export function lastSideChoice(sets) {
   for (const s of sets || []) {
     if (!s.exercise || !WORK([s.type])) continue;
     const date = String(s.workout_date || s.date || '');
+    if (!s.side && date < SIDES_SINCE[s.exercise]) continue;
     const row = Number(s.plan_row) || 0;
     const prev = latest.get(s.exercise);
     if (!prev || date > prev.date || (date === prev.date && row >= prev.row)) latest.set(s.exercise, { date, row, sides: Boolean(s.side) });

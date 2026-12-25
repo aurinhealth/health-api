@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { oneSided, splitSides, sideBalance, lastSideChoice } from "../src/gym-sides.js";
+import { EXERCISES } from "../src/strength-generator.js";
 import { strengthSetOptions, strengthOptionNote } from "../src/gym-set-options.js";
 
 const row = (name, n, type = "WORK") => [type, name, String(n), "16", "10", "", "", "", "FALSE", "", "", "FALSE", ""];
@@ -34,6 +35,15 @@ test("set 1 by sides, then back to both at once: next time both at once", () => 
   const set = (row, side, type = "WORK") => ({ exercise: "Bulharský dřep", workout_date: "2026-11-13", plan_row: row, type, side });
   assert.deepEqual(lastSideChoice([set(9, ""), set(10, ""), set(5, "L", "WARMUP"), set(7, "L"), set(8, "P")]), { "Bulharský dřep": "both" });
   assert.deepEqual(lastSideChoice([set(7, ""), set(8, "L"), set(9, "P")]), { "Bulharský dřep": "sides" });
+});
+
+test("dumbbell wrist curls go one arm at a time; sets logged before that were no choice, later ones are", () => {
+  const set = (date, side = "") => ({ exercise: "Dumbbell Wrist Curl", workout_date: date, plan_row: 9, type: "WORK", side });
+  const sides = history => splitSides([row("Dumbbell Wrist Curl", 1)], { choice: lastSideChoice(history), catalog: EXERCISES }).map(r => r[13]);
+  assert.deepEqual(sides([]), ["L", "P"]);
+  assert.deepEqual(sides([set("2026-12-18"), set("2026-12-25")]), ["L", "P"]);
+  assert.deepEqual(sides([set("2026-12-25"), set("2026-12-30")]).filter(Boolean), []);
+  assert.deepEqual(splitSides([row("Dumbbell Reverse Wrist Curl", 1)], { catalog: EXERCISES }).map(r => r[13]), ["L", "P"]);
 });
 
 test("the balance compares the last session's sides and names the weaker one past 5 %", () => {
