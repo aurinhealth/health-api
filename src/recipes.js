@@ -16,6 +16,7 @@
 // often don't eat ("I don't eat": pork, mushrooms, ...), comma separated.
 import { L, lang } from './lang.js';
 import { parseItems, shoppingList, PANTRY } from './shopping.js';
+import { waited } from './request-timing.js';
 
 export const RECIPES_FORMAT = 1;
 export const DIETS = ['everything', 'pescatarian', 'vegetarian', 'vegan'];
@@ -40,10 +41,10 @@ const memo = new WeakMap();
 export async function recipeIndex(bucket) {
   const hit = memo.get(bucket);
   if (hit && hit.until > Date.now()) return hit.index;
-  const current = await (await bucket.get('recipes/current.json'))?.json().catch(() => null);
+  const current = await waited('storage', async () => (await bucket.get('recipes/current.json'))?.json().catch(() => null));
   if (current?.format !== RECIPES_FORMAT || !current.version) return null;
   if (hit?.index?.version === current.version) { hit.until = Date.now() + TTL_MS; return hit.index; }
-  const index = await (await bucket.get(`recipes/${current.version}/index.json`))?.json();
+  const index = await waited('storage', async () => (await bucket.get(`recipes/${current.version}/index.json`))?.json());
   if (!index) return null;
   index.byId = new Map(index.recipes.map(r => [r.id, r]));
   index.searchText = new Map(index.recipes.map(r => [r.id, fold(`${r.title.cs} ${r.title.en}`)]));

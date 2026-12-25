@@ -7,6 +7,7 @@
 // replaced every 14 days (scripts/refresh-world-foods.mjs).
 import { lang } from './lang.js';
 import { searchStaples } from './staples.js';
+import { waited } from './request-timing.js';
 
 export const WORLD_FOODS_FORMAT = 1;
 export const NODE_LIMIT = 1500;
@@ -55,7 +56,7 @@ async function json(bucket, key) {
   if (!caches.has(bucket)) caches.set(bucket, new Map());
   const cache = caches.get(bucket), hit = cache.get(key);
   if (hit && hit.until > Date.now()) return hit.value;
-  const o = await bucket.get(key), value = o ? await o.json() : null;
+  const value = await waited('storage', async () => (await bucket.get(key))?.json() ?? null);
   if (cache.size > 100) cache.clear();
   cache.set(key, { value, until: Date.now() + TTL_MS });
   return value;

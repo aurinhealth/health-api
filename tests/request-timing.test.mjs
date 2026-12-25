@@ -89,6 +89,28 @@ test("the slow report says what the request waited for: D1, Intervals, AI, anoth
   assert.ok(waited.waits.shared >= 100, JSON.stringify(waited.waits));
 });
 
+// Prod 2026-12-24: Food took 10.2 s and the report named only 0.4 s of it (D1).
+test("the slow report also names the wait for the file storage, the kept answers and a refused database", async () => {
+  const { cached } = await import("../src/api-cache.js");
+  const { recipeIndex } = await import("../src/recipes.js");
+  const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
+  const files = { "recipes/current.json": { format: 1, version: "v" }, "recipes/v/index.json": { version: "v", recipes: [] } };
+  const bucket = { get: async key => { await pause(60); return { json: async () => { await pause(60); return files[key]; } }; } };
+  const store = { match: async () => { await pause(110); return Response.json({ kept: true }); }, put: async () => {} };
+  const env = { DB: { userId: 7, prepare: () => ({ bind: () => ({ first: async () => ({ version: 1, food: 0 }) }) }) } };
+  let refused = 0;
+  const work = await timed(async s => {
+    assert.equal((await recipeIndex(bucket)).version, "v");
+    assert.deepEqual(await cached(env, null, "google-health:x", async () => ({}), { store }), { kept: true });
+    await withD1Retry(async () => { if (!refused++) throw new Error("D1_ERROR: D1 DB is overloaded."); return { results: [] }; }, { sleep: () => pause(110) });
+    return s;
+  });
+  assert.ok(work.waits.storage >= 220, JSON.stringify(work.waits));
+  assert.ok(work.waits.cache >= 100, JSON.stringify(work.waits));
+  assert.ok(work.waits.d1pause >= 100, JSON.stringify(work.waits));
+  assert.match(slowness({ ...work, started: Date.now() - 3200 }), /čekání: .*úložiště \d+ ms, mezipaměť \d+ ms, opakování D1 \d+ ms$/);
+});
+
 test("a slow request says which database it waited for, how much was SQL and how many requests ran alongside", async () => {
   const { databaseSummary } = await import("../src/request-timing.js");
   const { scopedDb, retryingDb, PERSONAL_TABLES } = await import("../src/tenancy.js");
