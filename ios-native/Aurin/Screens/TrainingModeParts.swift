@@ -182,7 +182,11 @@ enum GymSessionMath {
     static func lastTime(_ set: GymSet, in exercise: GymExercise, last: GymHistory.Session?) -> String? {
         guard set.work, let last else { return nil }
         let work = exercise.sets.filter(\.work)
-        guard let position = work.firstIndex(where: { $0.row == set.row }), last.sets.indices.contains(position) else { return nil }
+        guard let row = work.firstIndex(where: { $0.row == set.row }) else { return nil }
+        // By sides now, one row for both last time: the left and right of a set show the same one.
+        let pairs = work.reduce(into: [String]()) { if !$0.contains($1.number) { $0.append($1.number) } }
+        let position = set.side != nil && last.sets.count <= pairs.count ? pairs.firstIndex(of: set.number) ?? row : row
+        guard last.sets.indices.contains(position) else { return nil }
         return lift(last.sets[position], machineLb: LiftUnits.pounds(exercise.name))
     }
 
