@@ -180,14 +180,18 @@ enum GymSessionMath {
 
     /// The work set of the same number last time: "77,5 × 8".
     static func lastTime(_ set: GymSet, in exercise: GymExercise, last: GymHistory.Session?) -> String? {
-        guard set.work, let last else { return nil }
+        guard set.work, let last, let position = lastPosition(set, in: exercise, last: last) else { return nil }
+        return lift(last.sets[position], machineLb: LiftUnits.pounds(exercise.name))
+    }
+
+    /// Where last time's set for this one is in `last.sets` (iPhone and watch).
+    static func lastPosition(_ set: GymSet, in exercise: GymExercise, last: GymHistory.Session) -> Int? {
         let work = exercise.sets.filter(\.work)
         guard let row = work.firstIndex(where: { $0.row == set.row }) else { return nil }
         // By sides now, one row for both last time: the left and right of a set show the same one.
         let pairs = work.reduce(into: [String]()) { if !$0.contains($1.number) { $0.append($1.number) } }
         let position = set.side != nil && last.sets.count <= pairs.count ? pairs.firstIndex(of: set.number) ?? row : row
-        guard last.sets.indices.contains(position) else { return nil }
-        return lift(last.sets[position], machineLb: LiftUnits.pounds(exercise.name))
+        return last.sets.indices.contains(position) ? position : nil
     }
 
     static func lift(_ lift: GymHistory.Lift, machineLb: Bool = false) -> String? {
