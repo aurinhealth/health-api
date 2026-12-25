@@ -26,10 +26,10 @@ export function timed(fn) {
 
 // What a request waited for, in wall time: D1, Intervals.icu, the AI, Google,
 // the weather, other services, an entry another request of this isolate was already
-// computing (api-cache.js), the file storage (R2: recipes, foods), the data center's
-// kept answers and the pause before a refused database is asked again. Calls running
-// side by side count once, so the numbers say how much of the request's time each kind of
-// waiting took.
+// computing (api-cache.js), the file storage (R2: the recipe and food indexes), the
+// data center's kept answers and the pause before d1-retry.js asks a refused database
+// again. Calls running side by side count once, so the numbers say how much of the
+// request's time each kind of waiting took.
 export const WAIT_KINDS = { d1: "D1", intervals: "Intervals", ai: "AI", google: "Google", weather: "počasí", shared: "jiný požadavek", other: "jiné služby", storage: "úložiště", cache: "mezipaměť", d1pause: "opakování D1" };
 // The D1 wait split by database (d1-retry.js target): the user's own data
 // database, the central one (accounts, sessions, AI usage) and the food catalogue.

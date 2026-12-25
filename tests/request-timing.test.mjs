@@ -111,6 +111,22 @@ test("the slow report also names the wait for the file storage, the kept answers
   assert.match(slowness({ ...work, started: Date.now() - 3200 }), /čekání: .*úložiště \d+ ms, mezipaměť \d+ ms, opakování D1 \d+ ms$/);
 });
 
+// Signing in reads the central database through d1-batch.js alone, before any route (entrypoint.js batchedEnv).
+test("a read of the central database before the route counts as waiting for D1, and only once under the retries", async () => {
+  const { batchingD1 } = await import("../src/d1-batch.js");
+  const { retryingDb } = await import("../src/tenancy.js");
+  const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
+  const row = async () => { await pause(110); return { results: [{ id: 7 }], meta: { rows_read: 1 } }; };
+  const central = () => ({ prepare: () => { const s = { bind: () => s, first: row, all: row, run: row, raw: row }; return s; }, batch: async list => { await pause(110); return list.map(() => ({ results: [{ id: 7 }] })); }, exec: row, dump: row });
+  const waits = read => timed(async store => { await read(); return store.waits.d1; });
+  const plain = batchingD1(central()), retried = retryingDb(batchingD1(central()));
+  const one = db => db.prepare("SELECT id FROM users WHERE id=?").bind(7).first();
+  for (const read of [() => one(plain), () => Promise.all([one(plain), one(plain)]), () => plain.prepare("UPDATE users SET id=id").run(), () => plain.batch([plain.prepare("SELECT 1")]), () => one(retried)]) {
+    const ms = await waits(read);
+    assert.ok(ms >= 100 && ms < 200, String(ms));
+  }
+});
+
 test("a slow request says which database it waited for, how much was SQL and how many requests ran alongside", async () => {
   const { databaseSummary } = await import("../src/request-timing.js");
   const { scopedDb, retryingDb, PERSONAL_TABLES } = await import("../src/tenancy.js");
