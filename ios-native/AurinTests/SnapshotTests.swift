@@ -899,6 +899,9 @@ final class SnapshotTests: XCTestCase {
         try render("training-overview", glow: Palette.Glow.training, height: 844, window: true) {
             NavigationStack { GymSessionView(date: AppModel.localDate(Date()), preview: whole, muscles: worked) }.environment(AppModel(demo: true))
         }
+        try render("training-overview-large-text", glow: Palette.Glow.training, height: 1400, typeSize: .accessibility5, window: true) {
+            NavigationStack { GymSessionView(date: AppModel.localDate(Date()), preview: whole, muscles: worked) }.environment(AppModel(demo: true))
+        }
         try render("training-overview-sets", height: 844, window: true) {
             GymOverviewSets(exercise: plan.exercises[0], last: nil, onTechnique: {}, onReplace: {}, onPlan: { _, _, _ in })
         }
@@ -1157,6 +1160,13 @@ final class SnapshotTests: XCTestCase {
         }
         try render("training-set", height: 620, window: true) { screen(resting: false) }
         try render("training-set-rest", height: 660, window: true) { screen(resting: true) }
+        // The largest text: the whole name and the four words of the set's card (Grok 2026-12-25).
+        try render("training-set-large-text", height: 1100, typeSize: .accessibility5, window: true) {
+            VStack(spacing: 9) {
+                LiveTitle(text: "Incline Dumbbell Bench Press").frame(maxWidth: .infinity, alignment: .leading).padding(.trailing, 130)
+                screen(resting: false)
+            }
+        }
         // The longest values typed by hand (no weight sheet), on the narrow iPhone and in the largest text.
         let long = LiveRestCell(end: Date().addingTimeInterval(107), total: 150, label: "Next set 3", kg: .constant("102.5"), reps: .constant(""), unit: "kg", repsHint: "8–12",
                                 advice: LiveAdvice(row: 2, rir: 4, weight: "105 kg", delta: "+2.5 kg"))

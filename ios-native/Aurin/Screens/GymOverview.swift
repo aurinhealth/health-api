@@ -300,7 +300,7 @@ struct GymOverviewHero: View {
         HStack(alignment: .center, spacing: 10) {
             VStack(alignment: .leading, spacing: 4) {
                 Text(verbatim: title).scaledFont(40, weight: .bold).tracking(-1.6)
-                    .foregroundStyle(TrainingLook.ink).lineLimit(2).minimumScaleFactor(0.55)
+                    .foregroundStyle(TrainingLook.ink).lineLimit(textSize.isAccessibilitySize ? 3 : 2).minimumScaleFactor(0.55)
                     .accessibilityAddTraits(.isHeader)
                 TimelineView(.everyMinute) { context in
                     let words = [minutes.map(Fmt.duration), when ?? minutes.map { ends(context.date, $0) }].compactMap { $0 }
@@ -364,11 +364,13 @@ struct GymOverviewTabs: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityAddTraits(on ? .isSelected : [])
+                .accessibilityShowsLargeContentViewer { Text(verbatim: tab.title + " " + tab.detail) }
             }
         }
         .padding(4)
         .chromeGlass(in: Capsule())
-        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+        // Up to five parts in one row: larger they were cut to "War…", held they show in full size.
+        .dynamicTypeSize(...DynamicTypeSize.xLarge)
     }
 }
 

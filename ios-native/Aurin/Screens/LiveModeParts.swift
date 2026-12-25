@@ -88,11 +88,14 @@ struct LiveStatsPanel: View {
 /// lines: 32 pt on one line, else 26, only the longest go down to 20.
 struct LiveTitle: View {
     let text: String
+    @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
         ViewThatFits(in: .horizontal) {
             Text(verbatim: text).scaledFont(32, weight: .bold).tracking(-1.4).lineLimit(1).fixedSize()
-            Text(verbatim: text).scaledFont(26, weight: .bold).tracking(-1).lineLimit(2).minimumScaleFactor(20 / 26)
+            Text(verbatim: text).scaledFont(26, weight: .bold).tracking(-1)
+                // The largest text needs a third line for the whole name.
+                .lineLimit(textSize.isAccessibilitySize ? 3 : 2).minimumScaleFactor(20 / 26)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .foregroundStyle(TrainingLook.ink)
@@ -431,6 +434,8 @@ struct LiveSetCard<Table: View>: View {
                 }
                 .chromeGlass(in: Capsule())
             }
+            // Four words in one row: larger ones were cut to "Techni…", held they show in full size.
+            .dynamicTypeSize(...DynamicTypeSize.xLarge)
             VStack(spacing: 0) {
                 table
                 if let help {
@@ -468,6 +473,7 @@ struct LiveSetCard<Table: View>: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityShowsLargeContentViewer { Text(verbatim: text) }
     }
 }
 

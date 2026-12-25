@@ -173,6 +173,8 @@ struct TrainingModeView: View {
     @State private var partMove: String?
     /// The warm-up or stretching on screen, for the header (GuidedPart.swift).
     @State private var guided: GuidedRun?
+    /// The run the hidden workout kept, until another part or exercise comes.
+    @State private var guidedBack: GuidedRun?
     /// The running cardio's interval and how many there are.
     @State private var cardioInterval: (at: Int, of: Int)?
     /// The running cardio's start and end (nil: no limit), for the lock screen.
@@ -1499,6 +1501,7 @@ struct TrainingModeView: View {
         // The new part's runner names its first move when it appears.
         partMove = nil
         guided = nil
+        guidedBack = nil
         cardioInterval = nil
         cardioClock = nil
         waiting = !auto && step != nil
@@ -1593,12 +1596,17 @@ struct TrainingModeView: View {
             guard let day = self.day else { return }
             go(step(after: part, day), auto: false)
         }
+        // Another set of movements after Edit: a new run with them. Taken back while
+        // the part is already on screen: the kept run in place of the new one.
+        let moves: String = routine.items.map { "\($0.id) \($0.seconds) \($0.sides)" }.joined(separator: ",")
+        let kept: String = guidedBack.map { "\(ObjectIdentifier($0).hashValue)" } ?? ""
+        let run: String = "\(part.rawValue)\(moves) \(routine.holds.count) \(kept)"
         return GuidedPartHost(routine, kind: part.kind, skip: Set(routine.items.map(\.id).filter { done.contains(part.kind.key + $0) }),
+                              back: guidedBack,
                               after: stepName(step(after: part, day), day) ?? L10n.pick("Souhrn tréninku", "Workout summary"),
                               onItemDone: { tick(part, id: $0) }, onClose: close,
                               shown: { guided = $0; partMove = $1 })
-            // Another set of movements after Edit: a new run with them.
-            .id(part.rawValue + routine.items.map { "\($0.id) \($0.seconds) \($0.sides)" }.joined(separator: ",") + " \(routine.holds.count)")
+            .id(run)
     }
 
     /// The cardio: its start card, then its time and heart rate on the whole screen.
@@ -2874,7 +2882,7 @@ struct TrainingModeView: View {
     private func keepMinimized(_ day: GymDay) {
         model.minimizedGym = MinimizedGym(date: date, title: title(day), day: day, index: index, restStart: restStart,
                                           restEnd: restEnd, restTotal: restTotal, next: current(day)?.name, startTapped: startTapped,
-                                          part: activePart, waiting: waiting, activity: activityPart,
+                                          part: activePart, guided: waiting ? nil : guided, waiting: waiting, activity: activityPart,
                                           draft: atHand.map { MinimizedGym.Draft(row: $0.row, kg: kg, reps: reps, machineLb: atHandPounds) },
                                           typed: typed, applied: applied, planLetters: planLetters,
                                           steps: Dictionary(day.exercises.map { ($0.name, weightStep($0)) }, uniquingKeysWith: { a, _ in a }))
@@ -2972,6 +2980,7 @@ struct TrainingModeView: View {
         // A part that waited for its Start still waits.
         waiting = gym.waiting
         partAutoStart = !gym.waiting
+        guidedBack = gym.guided
         activePart = gym.part
         // What was typed for the set at hand before the workout was hidden.
         if let draft = gym.draft, draft.row == atHand?.row { kg = draft.kg; reps = draft.reps; fieldsFor = day.flatMap(current)?.name }
