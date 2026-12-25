@@ -40,6 +40,9 @@ const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 const nextTurn = fn => setTimeout(fn, 0);
 const started = fn => { try { return Promise.resolve(fn()); } catch (error) { return Promise.reject(error); } };
 
+// The wait for D1 when d1-retry.js is not around the call and measuring it (signing in, before the route).
+const measured = call => viaBatcher.timed ? call() : waited("d1", call);
+
 export function batchingD1(binding) {
   if (!binding || typeof binding !== "object" || typeof binding.prepare !== "function" || typeof binding.batch !== "function") return binding;
   if (binding[REAL] !== undefined) return binding;
@@ -127,8 +130,7 @@ export function batchingD1(binding) {
     const joinable = readOnlySql(sql);
     const call = kind => (...args) => {
       viaBatcher.seen = true;
-      // Waiting for D1 also when d1-retry.js is not around it (signing in, before the route); under it the two count once.
-      return waited("d1", () => joinable && args.length === 0 && (kind === "first" || kind === "all") ? read(sql, statement, kind) : direct(statement, kind, args, timingStore()));
+      return measured(() => joinable && args.length === 0 && (kind === "first" || kind === "all") ? read(sql, statement, kind) : direct(statement, kind, args, timingStore()));
     };
     return {
       [REAL]: statement,
@@ -146,7 +148,7 @@ export function batchingD1(binding) {
     const store = timingStore();
     sendWaiting(store);
     countTrip(store, statements);
-    return waited("d1", send);
+    return measured(send);
   }
 
   const facade = {

@@ -104,7 +104,8 @@ export function noteD1(result, ms, { counted = false } = {}) {
 export const timingStore = () => current.getStore() || null;
 // d1-batch.js counts each trip it makes and the statements in it, and sets
 // `seen` when a call reaches it, so d1-retry.js does not count that call again.
-export const viaBatcher = { seen: false };
+// `timed`: d1-retry.js already measures the wait of the call being started, so d1-batch.js does not.
+export const viaBatcher = { seen: false, timed: false };
 export function countTrip(store, statements = 1) {
   if (!store) return;
   store.queries += statements;

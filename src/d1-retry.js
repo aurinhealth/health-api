@@ -69,15 +69,19 @@ export function readOnlySql(sql) {
 
 // target: which database ("user", "core", "foods"), for the slow report's split.
 export async function withD1Retry(run, { read = true, delays = D1_RETRY_DELAYS_MS, sleep = wait, target = null, hedgeMs = D1_HEDGE_MS } = {}) {
+  const ask = () => {
+    viaBatcher.timed = true;
+    try { return run(); } finally { viaBatcher.timed = false; }
+  };
   for (let attempt = 0; ; attempt++) {
     try {
       const started = Date.now(), end = beginWait("d1"), endTarget = target ? beginWait("d1" + target) : () => {};
       let result, counted = false;
       try {
         viaBatcher.seen = false;
-        const pending = run();
+        const pending = ask();
         counted = viaBatcher.seen;
-        result = await (read && hedgeMs && target === "user" ? hedged(pending, run, hedgeMs) : pending);
+        result = await (read && hedgeMs && target === "user" ? hedged(pending, ask, hedgeMs) : pending);
       } finally { end(); endTarget(); }
       noteD1(result, Date.now() - started, { counted });
       return result;

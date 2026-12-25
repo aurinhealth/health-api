@@ -127,6 +127,23 @@ test("a read of the central database before the route counts as waiting for D1, 
   }
 });
 
+test("a stuck read answered by the second one no longer counts as waiting for D1", async () => {
+  const { batchingD1 } = await import("../src/d1-batch.js");
+  const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
+  let reads = 0, freed;
+  const first = () => reads++ ? Promise.resolve({ id: 7 }) : new Promise(resolve => { freed = resolve; });
+  const db = batchingD1({ prepare: () => { const s = { bind: () => s, first }; return s; }, batch: async () => [] });
+  const work = await timed(async store => {
+    await withD1Retry(() => db.prepare("SELECT id FROM users WHERE id=?").bind(7).first(), { target: "user", hedgeMs: 30 });
+    await pause(150);
+    return { ...store, waits: { ...store.waits }, open: { ...store.open } };
+  });
+  freed({ id: 7 });
+  assert.equal(reads, 2);
+  assert.equal(work.open.d1, 0);
+  assert.ok(work.waits.d1 >= 25 && work.waits.d1 < 140, JSON.stringify(work.waits));
+});
+
 test("a slow request says which database it waited for, how much was SQL and how many requests ran alongside", async () => {
   const { databaseSummary } = await import("../src/request-timing.js");
   const { scopedDb, retryingDb, PERSONAL_TABLES } = await import("../src/tenancy.js");
