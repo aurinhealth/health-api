@@ -13,6 +13,8 @@ enum GymLiveActivity {
     private static var lastUpdate = Date.distantPast
     /// The last refused start: a heart rate tick tries again at most every 15 s.
     private static var lastAttempt = Date.distantPast
+    /// The update on its way to the lock screen: its buttons wait for it.
+    private static var sending: Task<Void, Never>?
     /// The user swiped the activity away: no new one until the workout ends.
     private static var dismissed = false
 
@@ -38,6 +40,7 @@ enum GymLiveActivity {
                      shown: Shown? = nil, quiet: Bool = false) {
         guard let day, let state = state(day, focus: focus, restStart: restStart, restEnd: restEnd, part: part, title: title, shown: shown) else { end(); return }
         guard state != last else { return }
+        GymActivityInbox.shown = { _ = await Self.sending?.value }
         // Swiped away on the lock screen: it stays away for this workout.
         if activity?.activityState == .dismissed { dismissed = true; activity = nil }
         guard !dismissed else { return }
@@ -53,7 +56,12 @@ enum GymLiveActivity {
         if let activity, alive(activity) {
             last = state
             lastUpdate = Date()
-            Task { await activity.update(content) }
+            // One after another, so an older state never lands last.
+            let before = sending
+            sending = Task {
+                _ = await before?.value
+                await activity.update(content)
+            }
             return
         }
         activity = nil
