@@ -25,7 +25,7 @@
 // with 20 trips instead of one (load test 2026-12-23: 120 app opens, /me failed
 // in 102 of 240). The whole trip waits and goes again as one.
 import { overloadedD1, readOnlySql, retryDelays, spread, TRIED, transientD1Error } from "./d1-retry.js";
-import { countTrip, timingStore, viaBatcher } from "./request-timing.js";
+import { countTrip, timingStore, viaBatcher, waited } from "./request-timing.js";
 
 // Smaller trips keep one big read (a 90-day health read) from holding the others' answers.
 export const MAX_BATCH = 20;
@@ -39,6 +39,9 @@ const missingName = error => String(error?.message ?? error).match(/no such (?:t
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 const nextTurn = fn => setTimeout(fn, 0);
 const started = fn => { try { return Promise.resolve(fn()); } catch (error) { return Promise.reject(error); } };
+
+// The wait for D1 when d1-retry.js is not around the call and measuring it (signing in, before the route).
+const measured = call => viaBatcher.timed ? call() : waited("d1", call);
 
 export function batchingD1(binding) {
   if (!binding || typeof binding !== "object" || typeof binding.prepare !== "function" || typeof binding.batch !== "function") return binding;
@@ -127,7 +130,7 @@ export function batchingD1(binding) {
     const joinable = readOnlySql(sql);
     const call = kind => (...args) => {
       viaBatcher.seen = true;
-      return joinable && args.length === 0 && (kind === "first" || kind === "all") ? read(sql, statement, kind) : direct(statement, kind, args, timingStore());
+      return measured(() => joinable && args.length === 0 && (kind === "first" || kind === "all") ? read(sql, statement, kind) : direct(statement, kind, args, timingStore()));
     };
     return {
       [REAL]: statement,
@@ -145,7 +148,7 @@ export function batchingD1(binding) {
     const store = timingStore();
     sendWaiting(store);
     countTrip(store, statements);
-    return send();
+    return measured(send);
   }
 
   const facade = {

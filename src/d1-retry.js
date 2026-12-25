@@ -9,7 +9,7 @@
 // exporting the database: "long-running export", 2026-12-24): after a lost connection or a
 // reset a write may already have happened, and running it twice could add a
 // row twice.
-import { beginWait, noteD1, timingStore, viaBatcher } from "./request-timing.js";
+import { beginWait, noteD1, timingStore, viaBatcher, waited } from "./request-timing.js";
 
 const TRANSIENT = /D1 DB is overloaded|Requests queued for too long|generating too much load on D1|exceeded its CPU time limit and was reset|Network connection lost|storage caused object to be reset|transient issue|Cannot resolve D1 DB|internal error; reference|long-running export/i;
 const NEVER_RAN = /D1 DB is overloaded|Requests queued for too long|generating too much load on D1|long-running export/i;
@@ -69,15 +69,19 @@ export function readOnlySql(sql) {
 
 // target: which database ("user", "core", "foods"), for the slow report's split.
 export async function withD1Retry(run, { read = true, delays = D1_RETRY_DELAYS_MS, sleep = wait, target = null, hedgeMs = D1_HEDGE_MS } = {}) {
+  const ask = () => {
+    viaBatcher.timed = true;
+    try { return run(); } finally { viaBatcher.timed = false; }
+  };
   for (let attempt = 0; ; attempt++) {
     try {
       const started = Date.now(), end = beginWait("d1"), endTarget = target ? beginWait("d1" + target) : () => {};
       let result, counted = false;
       try {
         viaBatcher.seen = false;
-        const pending = run();
+        const pending = ask();
         counted = viaBatcher.seen;
-        result = await (read && hedgeMs && target === "user" ? hedged(pending, run, hedgeMs) : pending);
+        result = await (read && hedgeMs && target === "user" ? hedged(pending, ask, hedgeMs) : pending);
       } finally { end(); endTarget(); }
       noteD1(result, Date.now() - started, { counted });
       return result;
@@ -86,7 +90,7 @@ export async function withD1Retry(run, { read = true, delays = D1_RETRY_DELAYS_M
       const waits = (read || EXPORTING.test(messageOf(error))) && delays === D1_RETRY_DELAYS_MS ? retryDelays(error) : delays;
       if (attempt >= waits.length || !transientD1Error(error, { read }) || TRIED.has(error)) throw error;
       console.warn(JSON.stringify({ d1_retry: attempt + 1, read, why: messageOf(error).slice(0, 160) }));
-      await sleep(spread(waits[attempt]));
+      await waited("d1pause", () => sleep(spread(waits[attempt])));
     }
   }
 }

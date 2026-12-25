@@ -89,6 +89,61 @@ test("the slow report says what the request waited for: D1, Intervals, AI, anoth
   assert.ok(waited.waits.shared >= 100, JSON.stringify(waited.waits));
 });
 
+// Prod 2026-12-24: Food took 10.2 s and the report named only 0.4 s of it (D1).
+test("the slow report also names the wait for the file storage, the kept answers and a refused database", async () => {
+  const { cached } = await import("../src/api-cache.js");
+  const { recipeIndex } = await import("../src/recipes.js");
+  const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
+  const files = { "recipes/current.json": { format: 1, version: "v" }, "recipes/v/index.json": { version: "v", recipes: [] } };
+  const bucket = { get: async key => { await pause(60); return { json: async () => { await pause(60); return files[key]; } }; } };
+  const store = { match: async () => { await pause(110); return Response.json({ kept: true }); }, put: async () => {} };
+  const env = { DB: { userId: 7, prepare: () => ({ bind: () => ({ first: async () => ({ version: 1, food: 0 }) }) }) } };
+  let refused = 0;
+  const work = await timed(async s => {
+    assert.equal((await recipeIndex(bucket)).version, "v");
+    assert.deepEqual(await cached(env, null, "google-health:x", async () => ({}), { store }), { kept: true });
+    await withD1Retry(async () => { if (!refused++) throw new Error("D1_ERROR: D1 DB is overloaded."); return { results: [] }; }, { sleep: () => pause(110) });
+    return s;
+  });
+  assert.ok(work.waits.storage >= 220, JSON.stringify(work.waits));
+  assert.ok(work.waits.cache >= 100, JSON.stringify(work.waits));
+  assert.ok(work.waits.d1pause >= 100, JSON.stringify(work.waits));
+  assert.match(slowness({ ...work, started: Date.now() - 3200 }), /čekání: .*úložiště \d+ ms, mezipaměť \d+ ms, opakování D1 \d+ ms$/);
+});
+
+// Signing in reads the central database through d1-batch.js alone, before any route (entrypoint.js batchedEnv).
+test("a read of the central database before the route counts as waiting for D1, and only once under the retries", async () => {
+  const { batchingD1 } = await import("../src/d1-batch.js");
+  const { retryingDb } = await import("../src/tenancy.js");
+  const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
+  const row = async () => { await pause(110); return { results: [{ id: 7 }], meta: { rows_read: 1 } }; };
+  const central = () => ({ prepare: () => { const s = { bind: () => s, first: row, all: row, run: row, raw: row }; return s; }, batch: async list => { await pause(110); return list.map(() => ({ results: [{ id: 7 }] })); }, exec: row, dump: row });
+  const waits = read => timed(async store => { await read(); return store.waits.d1; });
+  const plain = batchingD1(central()), retried = retryingDb(batchingD1(central()));
+  const one = db => db.prepare("SELECT id FROM users WHERE id=?").bind(7).first();
+  for (const read of [() => one(plain), () => Promise.all([one(plain), one(plain)]), () => plain.prepare("UPDATE users SET id=id").run(), () => plain.batch([plain.prepare("SELECT 1")]), () => one(retried)]) {
+    const ms = await waits(read);
+    assert.ok(ms >= 100 && ms < 200, String(ms));
+  }
+});
+
+test("a stuck read answered by the second one no longer counts as waiting for D1", async () => {
+  const { batchingD1 } = await import("../src/d1-batch.js");
+  const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
+  let reads = 0, freed;
+  const first = () => reads++ ? Promise.resolve({ id: 7 }) : new Promise(resolve => { freed = resolve; });
+  const db = batchingD1({ prepare: () => { const s = { bind: () => s, first }; return s; }, batch: async () => [] });
+  const work = await timed(async store => {
+    await withD1Retry(() => db.prepare("SELECT id FROM users WHERE id=?").bind(7).first(), { target: "user", hedgeMs: 30 });
+    await pause(150);
+    return { ...store, waits: { ...store.waits }, open: { ...store.open } };
+  });
+  freed({ id: 7 });
+  assert.equal(reads, 2);
+  assert.equal(work.open.d1, 0);
+  assert.ok(work.waits.d1 >= 25 && work.waits.d1 < 140, JSON.stringify(work.waits));
+});
+
 test("a slow request says which database it waited for, how much was SQL and how many requests ran alongside", async () => {
   const { databaseSummary } = await import("../src/request-timing.js");
   const { scopedDb, retryingDb, PERSONAL_TABLES } = await import("../src/tenancy.js");
