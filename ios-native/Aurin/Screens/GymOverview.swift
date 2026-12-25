@@ -304,9 +304,12 @@ struct GymOverviewHero: View {
                     .accessibilityAddTraits(.isHeader)
                 TimelineView(.everyMinute) { context in
                     let words = [minutes.map(Fmt.duration), when ?? minutes.map { ends(context.date, $0) }].compactMap { $0 }
-                    HStack(spacing: 9) {
+                    // The largest text: the time and the end one under the other, neither cut.
+                    let large = textSize.isAccessibilitySize
+                    let layout = large ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2)) : AnyLayout(HStackLayout(spacing: 9))
+                    layout {
                         ForEach(Array(words.enumerated()), id: \.offset) { at, word in
-                            if at > 0 { Rectangle().fill(TrainingLook.muted.opacity(0.35)).frame(width: 1, height: 16).accessibilityHidden(true) }
+                            if at > 0, !large { Rectangle().fill(TrainingLook.muted.opacity(0.35)).frame(width: 1, height: 16).accessibilityHidden(true) }
                             Text(verbatim: word).font(.subheadline).foregroundStyle(TrainingLook.ink).lineLimit(1).minimumScaleFactor(0.8)
                         }
                     }
@@ -399,6 +402,7 @@ struct GymOverviewHead: View {
 
 /// The exercises in their order, a superset on its violet field.
 struct GymOverviewExercises: View {
+    @Environment(\.dynamicTypeSize) private var textSize
     let day: GymDay
     let onTap: (GymExercise) -> Void
 
@@ -454,6 +458,8 @@ struct GymOverviewExercises: View {
             .frame(width: 8, height: CGFloat(count - 1) * 57)
             .mask(alignment: .leading) { Rectangle().frame(width: 7).padding(.vertical, -2) }
             .padding(.leading, 8).padding(.bottom, 28)
+            // Rows of the largest text differ in height: the violet field alone ties the pair.
+            .opacity(textSize.isAccessibilitySize ? 0 : 1)
             .accessibilityHidden(true)
     }
 
@@ -466,7 +472,7 @@ struct GymOverviewExercises: View {
                     .lineLimit(2).multilineTextAlignment(.leading)
                 (Text(verbatim: line.text).foregroundStyle(TrainingLook.muted)
                     + Text(verbatim: line.weight).fontWeight(.semibold).foregroundStyle(TrainingLook.green))
-                    .font(.footnote).lineLimit(2).multilineTextAlignment(.leading)
+                    .font(.footnote).lineLimit(textSize.isAccessibilitySize ? 4 : 2).multilineTextAlignment(.leading)
             }
             Spacer(minLength: 0)
         }
