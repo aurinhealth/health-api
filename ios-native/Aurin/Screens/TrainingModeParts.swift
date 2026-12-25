@@ -693,6 +693,8 @@ struct MinimizedGym {
     var pending: [GymActivityAction] = []
     /// The warm-up, cardio or stretching that was on the screen.
     var part: GymDayPart? = nil
+    /// The warm-up or stretching as it ran: its movement, side and time.
+    var guided: GuidedRun? = nil
     /// It waited for its Start ("Na řadě").
     var waiting = false
     /// The part as the lock screen showed it, so it stays there while hidden.

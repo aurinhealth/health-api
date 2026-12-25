@@ -210,14 +210,15 @@ struct GuidedPartHost: View {
     let shown: (GuidedRun, String) -> Void
     @State private var run: GuidedRun
 
-    init(_ routine: GymStretching, kind: GymRoutineKind, skip: Set<String>, after: String,
+    /// `back`: the run the hidden workout kept.
+    init(_ routine: GymStretching, kind: GymRoutineKind, skip: Set<String>, back: GuidedRun? = nil, after: String,
          onItemDone: @escaping (String) -> Void, onClose: @escaping () -> Void, shown: @escaping (GuidedRun, String) -> Void) {
         self.kind = kind
         self.after = after
         self.onItemDone = onItemDone
         self.onClose = onClose
         self.shown = shown
-        _run = State(initialValue: GuidedRun(routine, skip: skip))
+        _run = State(initialValue: back.flatMap { $0.resumes(routine) ? $0 : nil } ?? GuidedRun(routine, skip: skip))
     }
 
     var body: some View {

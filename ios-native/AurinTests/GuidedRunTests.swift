@@ -53,6 +53,24 @@ final class GuidedRunTests: XCTestCase {
         XCTAssertEqual(GuidedRun(routine(), skip: ["leg_swings"]).hold?.item.id, "squat")
     }
 
+    /// Hidden on the second movement with the first one skipped: it comes back on the second,
+    /// with its time (Grok 2026-12-25: it began again with the first).
+    func testAHiddenRunGoesOnWhereItWas() {
+        let run = GuidedRun(routine())
+        _ = run.skip()
+        _ = run.skip()
+        _ = pass(3, run)
+        XCTAssertEqual(run.hold?.item.id, "squat")
+        var gym = MinimizedGym(resumed: GymDay(date: "2026-12-25", values: [], cancelled: nil), date: "2026-12-25")
+        gym.guided = run
+        XCTAssertTrue(gym.guided?.resumes(routine()) == true)
+        XCTAssertEqual(gym.guided?.left, 5)
+        // Other movements after Edit are a new run.
+        XCTAssertFalse(run.resumes(GymStretching(minutes: 1, items: [.init(id: "squat", name: "Bodyweight squat", seconds: 8, sides: false)])))
+        _ = pass(5, run)
+        XCTAssertFalse(run.resumes(routine()))
+    }
+
     /// Every film is in the app, whole, and its picture is the size it is placed by.
     func testFilms() throws {
         for film in MovementFilm.all {
