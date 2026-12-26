@@ -23,7 +23,12 @@ export function workoutFuel(s, levels = {}) {
     : /recovery|regenera/i.test(String(s.title || "")) ? "recovery" : "endurance";
   const perHour = carbsPerHour(m, system, sport, levels[sport]?.level ?? null) || 0;
   const eat = perHour ? Math.round(perHour * m / 60 * 4 / 10) * 10 : 0;
-  const fuel = { ...(eat ? { eatKcal: eat } : {}), ...(m >= DRINK_FROM_MIN ? { drinkMlPerHour: DRINK_ML_PER_HOUR[sport] } : {}) };
+  const eatPerHour = perHour ? Math.round(perHour * 4 / 10) * 10 : 0;
+  const fuel = {
+    ...(eat ? { eatKcal: eat } : {}),
+    ...(perHour ? { carbsPerHour: perHour, eatKcalPerHour: eatPerHour } : {}),
+    ...(m >= DRINK_FROM_MIN ? { drinkMlPerHour: DRINK_ML_PER_HOUR[sport] } : {})
+  };
   return Object.keys(fuel).length ? fuel : null;
 }
 const weekday = date => new Date(date + "T12:00:00Z").getUTCDay();

@@ -1,6 +1,7 @@
 // Personal energy baseline: resting expenditure from sex, age, height and
 // weight (Mifflin-St Jeor) times everyday activity, the weekly goal, and a
 // sport estimate for users whose training is not tracked by a connected source.
+import { cleanCookDays, cleanCookMoves } from "./cook-days.js";
 import { mobilityPreferences } from "./mobility-preferences.js";
 import { bilingual } from "./lang.js";
 import { normalizeFocus, sportFromText, mainKindsOf, mainSportOfKinds } from "./athlete-focus.js";
@@ -216,6 +217,10 @@ export function normalizeProfile(p = {}) {
     // How often the user cooks (meal-plan.js COOK_OFTEN): "" is the default,
     // twice a week (batch cooking, Petr 2026-11-18).
     cookOften: ['daily', 'twice', 'weekly'].includes(p.cookOften) ? p.cookOften : "",
+    // The weekdays the user cooks a batch, Monday 0 to Sunday 6 (cook-days.js); null is
+    // not chosen yet, [] is never. cookMoves: this week's moved days, { from: to }.
+    cookDays: cleanCookDays(p.cookDays),
+    cookMoves: cleanCookMoves(p.cookMoves),
     // How many people the user cooks for, 1 to 8 (null = 1).
     household: inRange(p.household, 1, 8) == null ? null : Math.round(p.household),
     // Settings → Nutrition → Food region (world-foods.js MARKETS): recipes follow it; "" = by language.
