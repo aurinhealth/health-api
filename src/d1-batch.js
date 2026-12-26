@@ -11,9 +11,11 @@
 // Only plain reads are joined (SELECT/WITH, first() or all()). Anything else
 // (a write, also one with RETURNING, exec, a batch) first sends the reads the
 // request started before it, so the database sees them in the order the code
-// asked. A batch is one transaction: when it fails (a missing table a handler
-// expects and catches, one heavy read that resets D1), every read is asked on
-// its own as without batching, so one read never fails the others; d1-retry.js
+// asked. A batch is one transaction: when it fails (one heavy read that resets
+// D1), every read is asked on its own as without batching, so one read never
+// fails the others (for a missing table a handler expects and catches, only the
+// reads that name it: otherwise a new isolate's first workout pick made several
+// times more trips, 2026-12-24); d1-retry.js
 // then repeats a read that hit a blip, and a statement that fails alone is
 // never joined again in this isolate. (Such a read asked again may already see
 // a write the request sent after the batch.)
@@ -23,7 +25,7 @@
 // with 20 trips instead of one (load test 2026-12-23: 120 app opens, /me failed
 // in 102 of 240). The whole trip waits and goes again as one.
 import { overloadedD1, readOnlySql, retryDelays, spread, TRIED, transientD1Error } from "./d1-retry.js";
-import { countTrip, timingStore, viaBatcher } from "./request-timing.js";
+import { countTrip, timingStore, viaBatcher, waited } from "./request-timing.js";
 
 // Smaller trips keep one big read (a 90-day health read) from holding the others' answers.
 export const MAX_BATCH = 20;
@@ -32,9 +34,14 @@ const facades = new WeakMap();
 // Statements that failed on their own after a batch failed: asked alone from then on.
 const NEVER_JOIN = new Set();
 const NEVER_JOIN_LIMIT = 500;
+// "no such table: x", "no such column: t.x": the name, in lower case.
+const missingName = error => String(error?.message ?? error).match(/no such (?:table|column): (?:\w+\.)*(\w+)/i)?.[1]?.toLowerCase() || null;
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 const nextTurn = fn => setTimeout(fn, 0);
 const started = fn => { try { return Promise.resolve(fn()); } catch (error) { return Promise.reject(error); } };
+
+// The wait for D1 when d1-retry.js is not around the call and measuring it (signing in, before the route).
+const measured = call => viaBatcher.timed ? call() : waited("d1", call);
 
 export function batchingD1(binding) {
   if (!binding || typeof binding !== "object" || typeof binding.prepare !== "function" || typeof binding.batch !== "function") return binding;
@@ -90,7 +97,12 @@ export function batchingD1(binding) {
         for (const read of reads) read.reject(failure);
         return;
       }
-      for (const read of reads) alone({ ...read, joined: true });
+      // A table or column this database lacks fails only the reads that name it: the others go again as one trip.
+      const missing = missingName(failure), spoils = read => !missing || read.sql.toLowerCase().includes(missing);
+      const others = reads.filter(read => !spoils(read)), split = others.length < reads.length;
+      if (split && others.length > 1) runTrip(others);
+      else if (split && others.length) alone({ ...others[0], joined: true });
+      for (const read of split ? reads.filter(spoils) : reads) alone({ ...read, joined: true });
     });
   }
 
@@ -118,7 +130,7 @@ export function batchingD1(binding) {
     const joinable = readOnlySql(sql);
     const call = kind => (...args) => {
       viaBatcher.seen = true;
-      return joinable && args.length === 0 && (kind === "first" || kind === "all") ? read(sql, statement, kind) : direct(statement, kind, args, timingStore());
+      return measured(() => joinable && args.length === 0 && (kind === "first" || kind === "all") ? read(sql, statement, kind) : direct(statement, kind, args, timingStore()));
     };
     return {
       [REAL]: statement,
@@ -136,7 +148,7 @@ export function batchingD1(binding) {
     const store = timingStore();
     sendWaiting(store);
     countTrip(store, statements);
-    return send();
+    return measured(send);
   }
 
   const facade = {

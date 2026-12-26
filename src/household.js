@@ -10,6 +10,7 @@ import { localToday } from './user-time.js';
 import { cleanCookDays, cleanCookMoves } from './cook-days.js';
 import { siteLang } from './site-pages.js';
 import { scriptPolicy } from './web-security.js';
+import { allowRequest } from './ip-rate-limit.js';
 
 export const recipesOn = env => {
   const value = String(env?.RECIPES_ENABLED || '').trim();
@@ -51,6 +52,11 @@ async function savedProfile(db, userId) {
   const row = await db.prepare('SELECT profile_json FROM dashboard_profile WHERE user_id = ? AND id = 1').bind(Number(userId)).first();
   return (row && JSON.parse(row.profile_json || 'null')) || {};
 }
+// The list was deleted with paused health data and waits for a check: until then it only looks empty.
+export const checkAvoidFirst = () => json({ code: 'check_avoid', avoidCheck: true, message: L('Nejdřív zkontroluj, co nejíš.', "First check what you don't eat.") }, 409);
+// Every consent is kept for good (consent_events): the same limit as POST /app/api/consent (routes-account.js).
+const consentAllowed = (db, userId) => allowRequest(db, 'consent:' + Number(userId), { minute: 20, day: 200 });
+const tooMany = () => json({ message: L('Moc změn najednou. Zkus to za chvíli.', 'Too many changes at once. Try again in a moment.') }, 429, { 'Retry-After': '60' });
 const bodyOf = async request => { const body = await request.json().catch(() => null); return body && typeof body === 'object' ? body : {}; };
 // The shopping list of a week is kept under the week's first day.
 const shoppingWeek = raw => { const key = String(raw || '').trim(), today = localToday(); return isDate(key) && key >= shiftDate(today, -35) && key <= shiftDate(today, 35) ? key : null; };
@@ -511,11 +517,13 @@ export async function handleHouseholdApi(request, env, url, session = {}, { data
     await ensureHouseholdTables(db);
     const body = await bodyOf(request);
     if (!HOUSEHOLD_CONSENT_VERSIONS.includes(body.avoidConsent)) return consentMissing();
+    if (!await consentAllowed(db, env.USER_ID)) return tooMany();
     const [ctx, profile] = await Promise.all([
       getUserHouseholdContext(db, env.USER_ID),
       savedProfile(env.DB, env.USER_ID).catch(() => null)
     ]);
     if (!profile) return profileUnavailable();
+    if (profile.avoidAsk) return checkAvoidFirst();
     if (ctx) return json({ message: L('Jídelníček už s někým sdílíš. Nejdřív se odpoj.', 'You already share your meal plan. Disconnect first.') }, 409);
     const inviterName = cleanName(body.name || profile?.displayName || session.user?.name, 'Partner');
     const now = new Date(), expiresAt = new Date(now.getTime() + INVITE_TTL_MS).toISOString();
@@ -579,6 +587,7 @@ export async function handleHouseholdApi(request, env, url, session = {}, { data
     const token = String(body.token || '').trim();
     if (!TOKEN_RE.test(token)) return json({ message: L('Neplatná pozvánka.', 'Invalid invite.') }, 400);
     if (!HOUSEHOLD_CONSENT_VERSIONS.includes(body.avoidConsent)) return consentMissing();
+    if (!await consentAllowed(db, env.USER_ID)) return tooMany();
     const now = new Date().toISOString();
     const gone = () => json({ message: L('Tahle pozvánka už neplatí.', 'This invite is no longer valid.') }, 404);
     const inv = await db.prepare('SELECT inviter_user_id, inviter_name, seed_plans_json, expires_at FROM household_invites WHERE token = ?').bind(token).first();
@@ -600,6 +609,8 @@ export async function handleHouseholdApi(request, env, url, session = {}, { data
     const inviter = await Promise.resolve(databaseForUser ? databaseForUser(Number(inv.inviter_user_id)) : db)
       .then(own => savedProfile(own, inv.inviter_user_id)).catch(error => { console.error('Household inviter read failed', error.message); return null; });
     if (!profile || !inviter) return profileUnavailable();
+    if (profile.avoidAsk) return checkAvoidFirst();
+    if (inviter.avoidAsk) return json({ message: L('Kdo tě pozval, musí nejdřív zkontrolovat, co nejí.', "The person who invited you has to check what they don't eat first.") }, 409);
     let seed = {};
     try { seed = JSON.parse(inv.seed_plans_json || '{}'); } catch { seed = {}; }
     const hid = randomId(16);

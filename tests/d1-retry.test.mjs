@@ -39,6 +39,25 @@ test("a read is tried again after a database blip, a write only when it never ra
   assert.equal(calls, 1);
 });
 
+// The nightly backup exports one database after another; until an export ends D1 refuses
+// every query of that database without running it (prod 2026-12-19 and 2026-12-24, sync).
+test("a query refused while the nightly backup exports the database is tried again, a write too", async () => {
+  const exporting = new Error("D1_ERROR: Currently processing a long-running export.");
+  assert.equal(transientD1Error(exporting), true);
+  assert.equal(transientD1Error(exporting, { read: false }), true);
+  for (const read of [true, false]) {
+    let calls = 0;
+    assert.equal(await withD1Retry(async () => { if (++calls < 3) throw exporting; return "ok"; }, { read, ...noSleep }), "ok");
+    assert.equal(calls, 3);
+  }
+  // An export takes seconds, so both wait once more, longer.
+  for (const read of [true, false]) {
+    let tries = 0;
+    await assert.rejects(withD1Retry(async () => { tries++; throw exporting; }, { read, ...noSleep }), /long-running export/);
+    assert.equal(tries, 5);
+  }
+});
+
 test("only a SELECT without a write counts as a read", () => {
   assert.equal(readOnlySql("SELECT * FROM t WHERE user_id=?"), true);
   assert.equal(readOnlySql("  WITH x AS (SELECT 1) SELECT * FROM x"), true);

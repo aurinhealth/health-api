@@ -25,10 +25,12 @@ export function timed(fn) {
 }
 
 // What a request waited for, in wall time: D1, Intervals.icu, the AI, Google,
-// the weather, other services, and an entry another request of this isolate was already
-// computing (api-cache.js). Calls running side by side count once, so the
-// numbers say how much of the request's time each kind of waiting took.
-export const WAIT_KINDS = { d1: "D1", intervals: "Intervals", ai: "AI", google: "Google", weather: "počasí", shared: "jiný požadavek", other: "jiné služby" };
+// the weather, other services, an entry another request of this isolate was already
+// computing (api-cache.js), the file storage (R2: the recipe and food indexes), the
+// data center's kept answers and the pause before d1-retry.js asks a refused database
+// again. Calls running side by side count once, so the numbers say how much of the
+// request's time each kind of waiting took.
+export const WAIT_KINDS = { d1: "D1", intervals: "Intervals", ai: "AI", google: "Google", weather: "počasí", shared: "jiný požadavek", other: "jiné služby", storage: "úložiště", cache: "mezipaměť", d1pause: "opakování D1" };
 // The D1 wait split by database (d1-retry.js target): the user's own data
 // database, the central one (accounts, sessions, AI usage) and the food catalogue.
 export const D1_TARGETS = { d1user: "účet", d1core: "hlavní", d1foods: "katalog" };
@@ -43,6 +45,10 @@ export function beginWait(kind) {
     ended = true;
     if (--store.open[kind] === 0) store.waits[kind] = (store.waits[kind] || 0) + Date.now() - store.since[kind];
   };
+}
+export async function waited(kind, wait) {
+  const end = beginWait(kind);
+  try { return await wait(); } finally { end(); }
 }
 export function waitKindOfUrl(url) {
   let host = "";
@@ -98,7 +104,8 @@ export function noteD1(result, ms, { counted = false } = {}) {
 export const timingStore = () => current.getStore() || null;
 // d1-batch.js counts each trip it makes and the statements in it, and sets
 // `seen` when a call reaches it, so d1-retry.js does not count that call again.
-export const viaBatcher = { seen: false };
+// `timed`: d1-retry.js already measures the wait of the call being started, so d1-batch.js does not.
+export const viaBatcher = { seen: false, timed: false };
 export function countTrip(store, statements = 1) {
   if (!store) return;
   store.queries += statements;

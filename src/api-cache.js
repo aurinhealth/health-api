@@ -5,7 +5,7 @@
 // makes older entries unreachable at once; the TTL covers data that arrives
 // by itself (Intervals.icu, Google Health).
 
-import { beginWait } from "./request-timing.js";
+import { beginWait, waited } from "./request-timing.js";
 
 export const CACHE_TTL_SECONDS = 600;
 
@@ -147,8 +147,8 @@ async function otherCopys(store, url) {
 export async function cached(env, ctx, key, compute, { ttl = CACHE_TTL_SECONDS, store = globalThis.caches?.default } = {}) {
   if (!store || env.DB?.userId == null) return compute();
   const url = await entryUrl(env, key);
-  const hit = await store.match(url).catch(() => null);
-  if (hit) return hit.json();
+  const hit = await waited("cache", async () => (await store.match(url).catch(() => null))?.json());
+  if (hit !== undefined) return hit;
   // Waiting for the one computing it: a copy, as from the cache, since callers change what they get.
   // A loop: several waiters of an ended request then wait for the first of them that computes it.
   while (computing.has(url)) {

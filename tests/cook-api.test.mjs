@@ -193,3 +193,12 @@ test('fruit is bought by the piece, juice is not', async () => {
   assert.equal(wholePieces('Orange juice', 300), null);
   assert.equal(wholePieces('Rice, white, raw', 300), null);
 });
+
+test('after paused health data the steps and Swap ask for a check of the list, not for patience', async () => {
+  const { env } = setup({ 10: { cookDays: [WEEKDAY], avoidAsk: true } });
+  const guide = await call(env(10), 'GET', '/app/api/recipes/d1/cook?servings=2');
+  assert.equal(guide.status, 409);
+  assert.equal(guide.body.avoidCheck, true);
+  const swap = await call(env(10), 'PUT', '/app/api/recipes/plan', { start: TODAY, meal: 'dinner', id: 'd1' });
+  assert.equal(swap.body.code, 'check_avoid');
+});

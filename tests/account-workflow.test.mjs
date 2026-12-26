@@ -31,6 +31,13 @@ test('account setup works without providers, persists per account and allows ski
  await completeOnboarding(env,input());assert.equal((await a.prepare("SELECT COUNT(*) n FROM health_datapoints WHERE user_id=? AND source_family='manual'").bind(1).first()).n,1);
  assert.equal(await hasRecentActivityData(a),false);
 });
+test('running the setup again keeps the "I don\'t eat" list and its check after paused health data',async()=>{
+ const {a,env}=setup();await completeOnboarding(env,input());
+ const save=profile=>a.prepare('UPDATE dashboard_profile SET profile_json=? WHERE user_id=? AND id=1').bind(JSON.stringify(profile),1).run();
+ const saved=async()=>JSON.parse((await a.prepare('SELECT profile_json FROM dashboard_profile WHERE user_id=? AND id=1').bind(1).first()).profile_json);
+ await save({goal:'maintain',dietAvoid:['milk']});await completeOnboarding(env,{...input(),profile:{...input().profile,dietAvoid:[]}});assert.deepEqual((await saved()).dietAvoid,['milk']);
+ await save({goal:'maintain',avoidAsk:true});await completeOnboarding(env,{...input(),profile:{...input().profile,avoidAsk:false}});assert.equal((await saved()).avoidAsk,true);
+});
 test('pilot grants AI to consenting invited accounts; an enabled paywall checks server-side expiration',async()=>{
  const {a,raw,env}=setup();grantAiConsent(raw,1);assert.equal((await subscriptionStatus(env)).aiAccess,true);await assertAIAccess(env);
  const paid={...env,AI_PAYWALL_ENABLED:'true'};await assert.rejects(assertAIAccess(paid),e=>e.status===402);

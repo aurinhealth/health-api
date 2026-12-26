@@ -1,0 +1,65 @@
+name: CodeQL
+
+# GitHub's free scan of the server code and the workflows for security bugs. Not a required check: a finding
+# is an alert in the repository's Security tab (only people with write access see the list) and a note on the
+# changed lines of the pull request (anyone can read those, the repository is public).
+# Swift is left out on purpose: CodeQL can scan it only on a macOS runner, and those are few and slow
+# (ios-native.yml, ios-testflight.yml need them). Keep GitHub's own "default setup" off in the repository
+# settings: while it is on, GitHub rejects the results of this workflow.
+on:
+  pull_request:
+    paths:
+      - "src/**"
+      - "scripts/**"
+      - "public/**/*.js"
+      - ".github/workflows/**"
+  push:
+    branches:
+      - main
+    paths:
+      - "src/**"
+      - "scripts/**"
+      - "public/**/*.js"
+      - ".github/workflows/**"
+  # Once a week also without a change, because GitHub adds new queries.
+  schedule:
+    - cron: "23 3 * * 1"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  codeql:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [javascript-typescript, actions]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - name: Start CodeQL
+        uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: none
+          # Tests hold made-up keys and attacks on purpose.
+          config: |
+            paths-ignore:
+              - tests
+
+      - name: Scan
+        uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          category: "/language:${{ matrix.language }}"

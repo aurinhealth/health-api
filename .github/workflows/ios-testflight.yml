@@ -211,6 +211,9 @@ jobs:
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          # The dispatch inputs go in through environment variables, never into the script itself.
+          ARCHIVES: ${{ inputs.archives }}
+          BUILD: ${{ inputs.build || github.run_number }}
         run: |
           cat > build/ExportOptions.plist <<EOF
           <?xml version="1.0" encoding="UTF-8"?>
@@ -227,8 +230,8 @@ jobs:
           </plist>
           EOF
           archives="AurinNoWatch Aurin"
-          if [ "${{ inputs.archives }}" = watch ]; then archives="Aurin"; fi
-          if [ "${{ inputs.archives }}" = phone ]; then archives="AurinNoWatch"; fi
+          if [ "$ARCHIVES" = watch ]; then archives="Aurin"; fi
+          if [ "$ARCHIVES" = phone ]; then archives="AurinNoWatch"; fi
           for archive in $archives; do
             xcodebuild -exportArchive -archivePath "build/$archive.xcarchive" \
               -exportOptionsPlist build/ExportOptions.plist -exportPath "build/export-$archive" \
@@ -237,7 +240,7 @@ jobs:
               -authenticationKeyID "$ASC_KEY_ID" \
               -authenticationKeyIssuerID "$ASC_ISSUER_ID"
           done
-          echo "Uploaded build ${{ inputs.build || github.run_number }} (without the Apple Watch app) and ${{ inputs.build || github.run_number }}.1 (with it); they show in TestFlight once Apple finishes processing them." >> "$GITHUB_STEP_SUMMARY"
+          echo "Uploaded build $BUILD (without the Apple Watch app) and $BUILD.1 (with it); they show in TestFlight once Apple finishes processing them." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Remove the API key
         if: always()

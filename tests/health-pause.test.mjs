@@ -233,3 +233,14 @@ test("a deletion the cron finishes early still gets its last pass", async () => 
   assert.equal(count(db, "health_datapoints"), 0, "what the sync wrote later is gone");
   assert.equal(entries(db), 0);
 });
+
+test("a pause deletes the I don't eat list and leaves only the wish to ask again", async () => {
+  const db = database();
+  db.sqlite.prepare("UPDATE dashboard_profile SET profile_json = '{\"goal\":\"maintain\",\"dietAvoid\":[\"milk\"]}' WHERE user_id = 3 AND id = 1").run();
+  const profile = () => JSON.parse(db.sqlite.prepare("SELECT profile_json FROM dashboard_profile WHERE user_id = 3 AND id = 1").get().profile_json);
+  await pauseHealthData(envOf(db), user);
+  assert.deepEqual(profile(), { goal: "maintain", avoidAsk: true });
+  // The last pass, minutes later, keeps it.
+  await pauseHealthData(envOf(db), user, { now: new Date(Date.now() + 3600e3) });
+  assert.deepEqual(profile(), { goal: "maintain", avoidAsk: true });
+});

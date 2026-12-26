@@ -578,3 +578,11 @@ test('the new homepage tells the sample day of the app',async()=>{
     assert.ok(readFileSync(new URL('../public/site/home/home.js',import.meta.url),'utf8').includes('+alarm.value-'+inBed));
   }
 });
+
+test('the terms speak of recipes only once they are on for everyone',async()=>{
+  for(const [path,title] of [['/terms','<h2>Recipes</h2>'],['/cs/terms','<h2>Recepty</h2>']]){
+    const page=recipes=>termsPage(new Request('https://aurin.health'+path),{recipes}).text();
+    assert.ok((await page(true)).includes(title));
+    assert.ok(!(await page(false)).includes(title));
+  }
+});

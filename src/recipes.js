@@ -15,12 +15,14 @@
 // "exclude" takes EU allergens, ingredient keys and the groups of foods people
 // often don't eat ("I don't eat": pork, mushrooms, ...), comma separated.
 import { L, lang } from './lang.js';
+import { cleanAvoid } from './diet.js';
 import { MAX_SERVINGS, parseItems, shoppingList, shoppingBody, PANTRY } from './shopping.js';
 import { dashboardProfile, shiftDate } from './dashboard-shared.js';
 import { localToday } from './user-time.js';
 import { cleanCookDays, cleanCookMoves, knownDish, moveCookDay, unfitDish } from './cook-plan.js';
 import { cookGuide } from './cook-guide.js';
-import { recipesOn, avoidOf, isDate, combinedHouseholdDiet, getUserHouseholdContext, saveHouseholdMealPlan } from './household.js';
+import { recipesOn, avoidOf, checkAvoidFirst, isDate, combinedHouseholdDiet, getUserHouseholdContext, saveHouseholdMealPlan } from './household.js';
+import { waited } from './request-timing.js';
 
 export const RECIPES_FORMAT = 1;
 export const DIETS = ['everything', 'pescatarian', 'vegetarian', 'vegan'];
@@ -40,10 +42,10 @@ const memo = new WeakMap();
 export async function recipeIndex(bucket) {
   const hit = memo.get(bucket);
   if (hit && hit.until > Date.now()) return hit.index;
-  const current = await (await bucket.get('recipes/current.json'))?.json().catch(() => null);
+  const current = await waited('storage', async () => (await bucket.get('recipes/current.json'))?.json().catch(() => null));
   if (current?.format !== RECIPES_FORMAT || !current.version) return null;
   if (hit?.index?.version === current.version) { hit.until = Date.now() + TTL_MS; return hit.index; }
-  const index = await (await bucket.get(`recipes/${current.version}/index.json`))?.json();
+  const index = await waited('storage', async () => (await bucket.get(`recipes/${current.version}/index.json`))?.json());
   if (!index) return null;
   index.byId = new Map(index.recipes.map(r => [r.id, r]));
   index.searchText = new Map(index.recipes.map(r => [r.id, fold(`${r.title.cs} ${r.title.en}`)]));
@@ -122,10 +124,23 @@ async function savedProfile(db, userId) {
   const row = await db.prepare('SELECT profile_json FROM dashboard_profile WHERE user_id = ? AND id = 1').bind(userId).first();
   return row ? JSON.parse(row.profile_json || 'null') : null;
 }
+// The list, and whether it still waits for a check after paused health data.
 async function dietAvoid(db, userId) {
-  if (!db) return [];
-  const list = (await savedProfile(db, userId))?.dietAvoid;
-  return Array.isArray(list) ? list.map(String) : [];
+  const saved = db ? await savedProfile(db, userId) : null, list = saved?.dietAvoid;
+  return { avoid: Array.isArray(list) ? list.map(String) : [], notice: saved?.avoidAsk ? { avoidCheck: true } : {} };
+}
+// The "I don't eat" list in a profile being saved. The app sends its whole
+// copy of the profile with every setting, and the copy can be old. So only a
+// save from the list's own screen (avoidChecked) takes foods off it or ends the
+// check after paused health data. Any other save can only add foods, and while
+// the check waits it adds nothing: an old copy would bring the deleted list back.
+export function keepAvoid(profile, sent, before) {
+  delete profile.avoidAsk;
+  if (sent?.avoidChecked === true && Array.isArray(sent.dietAvoid)) return profile;
+  if (before?.avoidAsk) return Object.assign(profile, { avoidAsk: true, dietAvoid: [] });
+  const list = value => Array.isArray(value) ? value : [];
+  profile.dietAvoid = cleanAvoid([...list(before?.dietAvoid), ...list(sent?.dietAvoid)]);
+  return profile;
 }
 // The profile for planning recipes, with the diet and "I don't eat" read for
 // sure. The day's own profile read turns a failure into "no profile", which
@@ -134,6 +149,8 @@ export async function planningProfile(db, userId, profile) {
   const saved = await savedProfile(db, userId);
   if (!saved) return profile;
   if (!profile) throw new Error('Profile unavailable');
+  // The list was deleted with paused health data: no recipes until it is checked again (POST /app/api/profile avoidChecked).
+  if (saved.avoidAsk) throw Object.assign(new Error('The "I don\'t eat" list needs a check'), { code: 'check_avoid' });
   return { ...profile, dietEating: saved.dietEating, dietAvoid: saved.dietAvoid };
 }
 
@@ -234,6 +251,8 @@ export async function handleRecipesApi(request, env, url, session = {}) {
   const bucket = env.FOOD_CATALOG_R2, index = bucket ? await recipeIndex(bucket).catch(() => null) : null;
   const unavailable = () => json({ message: L('Recepty teď nejdou načíst.', "Recipes can't be loaded right now.") }, 503);
   if (!index) return unavailable();
+  // The list was deleted with paused health data: the app asks about it before anything is picked or swapped.
+  const noEater = error => error?.code === 'check_avoid' ? checkAvoidFirst() : unavailable();
   // This week only: { from, to } cooks that batch on another day.
   if (cookDay) {
     if (request.headers.get('Origin') !== url.origin) return json({ message: L('Neplatný původ požadavku.', 'Invalid request origin.') }, 403);
@@ -252,8 +271,8 @@ export async function handleRecipesApi(request, env, url, session = {}) {
     if (hh === undefined) return json({ message: L('Domácnost teď nejde načíst. Zkus to za chvíli.', "Your household can't be loaded right now. Try again in a moment.") }, 503);
     const mine = await dashboardProfile(env).catch(() => null), days = hh?.cookDays || cleanCookDays(mine?.cookDays);
     if (days && body.id != null) {
-      const eater = await planningProfile(env.DB, env.USER_ID, mine).catch(() => undefined);
-      if (eater === undefined) return unavailable();
+      let eater;
+      try { eater = await planningProfile(env.DB, env.USER_ID, mine); } catch (error) { return noEater(error); }
       const { hidden } = await recipeMarks(env.DB, env.USER_ID);
       const why = unfitDish(index, String(body.id), { date: body.start, meal: body.meal, days, moves: cleanCookMoves(hh ? hh.cookMoves : mine?.cookMoves), meals: mine?.recipeMeals ?? null,
         lunch: !mine?.meals?.length || mine.meals.includes('lunch'), hidden, ...combinedHouseholdDiet(hh, eater, avoidOf(request)), keto: eater?.dietStyle === 'keto', lowerCarb: eater?.dietStyle === 'lower_carb' });
@@ -303,11 +322,11 @@ export async function handleRecipesApi(request, env, url, session = {}) {
     // My recipes: these ones only, in the order asked.
     const ids = p.get('ids') == null ? null : p.get('ids').split(',').slice(0, MAX_PAGE);
     if (ids) found = ids.map(id => index.byId.get(id)).filter(Boolean);
-    const page = found.slice(from, from + limit), avoid = await dietAvoid(env.DB, env.USER_ID).catch(() => null);
-    if (!avoid) return unavailable();
+    const page = found.slice(from, from + limit), eater = await dietAvoid(env.DB, env.USER_ID).catch(() => null);
+    if (!eater) return unavailable();
     // A recipe with something from "I don't eat" says so (it is never suggested, but the library shows it).
-    const shown = r => { const hits = avoidHits(index, r, avoid); return { ...row(r), ...plateOf(index, r.id), ...(r.carbSide && !r.onePot ? { freshSide: true } : {}), ...(hits.length ? { avoid: hits } : {}) }; };
-    return json({ status: 'ok', version: index.version, total: found.length, recipes: page.map(shown), next: from + limit < found.length ? String(from + limit) : null });
+    const shown = r => { const hits = avoidHits(index, r, eater.avoid); return { ...row(r), ...plateOf(index, r.id), ...(r.carbSide && !r.onePot ? { freshSide: true } : {}), ...(hits.length ? { avoid: hits } : {}) }; };
+    return json({ status: 'ok', version: index.version, total: found.length, ...eater.notice, recipes: page.map(shown), next: from + limit < found.length ? String(from + limit) : null });
   }
   // The steps for cooking this many servings (cook-guide.js).
   if (path.endsWith('/cook')) {
@@ -315,9 +334,9 @@ export async function handleRecipesApi(request, env, url, session = {}) {
     if (!guided) return json({ message: L('Recept nebyl nalezen.', "The recipe wasn't found.") }, 404);
     const number = key => { const n = Number(url.searchParams.get(key)); return n > 0 && n <= MAX_SERVINGS ? n : null; };
     const servings = number('servings') || 1;
-    const [profile, household] = await Promise.all([dashboardProfile(env).then(p => planningProfile(env.DB, env.USER_ID, p)).catch(() => undefined), getUserHouseholdContext(env.RAW_DB || env.DB, env.USER_ID).catch(() => undefined)]);
+    const [profile, household] = await Promise.all([dashboardProfile(env).then(p => planningProfile(env.DB, env.USER_ID, p)).catch(error => ({ error })), getUserHouseholdContext(env.RAW_DB || env.DB, env.USER_ID).catch(() => undefined)]);
     // Without everyone's lists the swaps could offer what someone at the table can't eat.
-    if (profile === undefined) return unavailable();
+    if (profile?.error) return noEater(profile.error);
     if (household === undefined) return json({ message: L('Domácnost teď nejde načíst. Zkus to za chvíli.', "Your household can't be loaded right now. Try again in a moment.") }, 503);
     const { diet, exclude } = combinedHouseholdDiet(household, profile, avoidOf(request));
     // Groups ("pork") as the ingredient keys they stand for.
@@ -336,9 +355,9 @@ export async function handleRecipesApi(request, env, url, session = {}) {
     const en = known?.en || index.ingredients.find(i => i.k.startsWith('u:') && (lang() === 'en' ? i.en : i.cs) === item.untracked)?.en || '';
     if (PANTRY.test(en) && !/\bin oil\b/i.test(en)) item.pantry = true;
   }
-  const avoid = await dietAvoid(env.DB, env.USER_ID).catch(() => null);
-  if (!avoid) return unavailable();
-  const listed = index.byId.get(String(id)), hits = avoidHits(index, listed, avoid);
+  const eater = await dietAvoid(env.DB, env.USER_ID).catch(() => null);
+  if (!eater) return unavailable();
+  const listed = index.byId.get(String(id)), hits = avoidHits(index, listed, eater.avoid);
   // mayContain: allergens some brands of its ingredients have ("may contain" in the app).
-  return json({ status: 'ok', version: index.version, recipe: { ...recipe, mayContain: listed.maybe || [], ...(hits.length ? { avoid: hits } : {}) } });
+  return json({ status: 'ok', version: index.version, ...eater.notice, recipe: { ...recipe, mayContain: listed.maybe || [], ...(hits.length ? { avoid: hits } : {}) } });
 }

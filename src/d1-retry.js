@@ -5,20 +5,24 @@
 //
 // A read is tried again after any of these. A write only when D1 says the
 // request waited in the queue and never ran (or was refused because the whole
-// account was too busy: "back off and try again later", 2026-11-19): after a lost connection or a
+// account was too busy: "back off and try again later", 2026-11-19; or the nightly backup was
+// exporting the database: "long-running export", 2026-12-24): after a lost connection or a
 // reset a write may already have happened, and running it twice could add a
 // row twice.
-import { beginWait, noteD1, timingStore, viaBatcher } from "./request-timing.js";
+import { beginWait, noteD1, timingStore, viaBatcher, waited } from "./request-timing.js";
 
-const TRANSIENT = /D1 DB is overloaded|Requests queued for too long|generating too much load on D1|exceeded its CPU time limit and was reset|Network connection lost|storage caused object to be reset|transient issue|Cannot resolve D1 DB|internal error; reference/i;
-const NEVER_RAN = /D1 DB is overloaded|Requests queued for too long|generating too much load on D1/i;
+const TRANSIENT = /D1 DB is overloaded|Requests queued for too long|generating too much load on D1|exceeded its CPU time limit and was reset|Network connection lost|storage caused object to be reset|transient issue|Cannot resolve D1 DB|internal error; reference|long-running export/i;
+const NEVER_RAN = /D1 DB is overloaded|Requests queued for too long|generating too much load on D1|long-running export/i;
 // The third try waits longer: under a burst (load test 2026-11-25, 120 app opens on two
 // databases) a few reads were still refused after 650 ms. Each wait is spread over
 // half to one and a half of its length, so requests refused together don't all come back together.
 export const D1_RETRY_DELAYS_MS = [150, 500, 1500];
 // "Too many resources consumed within a 10 second window" passes only as that window
-// moves on, so a read waits once more, longer (load test 2026-12-23).
-const WINDOW_FULL = /within a 10 second window/i;
+// moves on, and an export holds a database for seconds (nightly backup, prod 2026-12-24),
+// so a read waits once more, longer (load test 2026-12-23); during an export a write too:
+// a renewed service token that is not saved would disconnect the service.
+const EXPORTING = /long-running export/i;
+const LASTS_SECONDS = /within a 10 second window|long-running export/i;
 export const D1_WINDOW_DELAY_MS = 4000;
 export const spread = ms => Math.round(ms * (0.5 + Math.random()));
 
@@ -53,7 +57,7 @@ export function transientD1Error(error, { read = true } = {}) {
 // D1 refused the request before running it: the database is too busy.
 export const overloadedD1 = error => NEVER_RAN.test(messageOf(error));
 // The waits before each new try after this failure.
-export const retryDelays = (error, delays = D1_RETRY_DELAYS_MS) => WINDOW_FULL.test(messageOf(error)) ? [...delays, D1_WINDOW_DELAY_MS] : delays;
+export const retryDelays = (error, delays = D1_RETRY_DELAYS_MS) => LASTS_SECONDS.test(messageOf(error)) ? [...delays, D1_WINDOW_DELAY_MS] : delays;
 // Failures of a joined trip (d1-batch.js) that already used up its tries.
 export const TRIED = new WeakSet();
 
@@ -65,24 +69,28 @@ export function readOnlySql(sql) {
 
 // target: which database ("user", "core", "foods"), for the slow report's split.
 export async function withD1Retry(run, { read = true, delays = D1_RETRY_DELAYS_MS, sleep = wait, target = null, hedgeMs = D1_HEDGE_MS } = {}) {
+  const ask = () => {
+    viaBatcher.timed = true;
+    try { return run(); } finally { viaBatcher.timed = false; }
+  };
   for (let attempt = 0; ; attempt++) {
     try {
       const started = Date.now(), end = beginWait("d1"), endTarget = target ? beginWait("d1" + target) : () => {};
       let result, counted = false;
       try {
         viaBatcher.seen = false;
-        const pending = run();
+        const pending = ask();
         counted = viaBatcher.seen;
-        result = await (read && hedgeMs && target === "user" ? hedged(pending, run, hedgeMs) : pending);
+        result = await (read && hedgeMs && target === "user" ? hedged(pending, ask, hedgeMs) : pending);
       } finally { end(); endTarget(); }
       noteD1(result, Date.now() - started, { counted });
       return result;
     }
     catch (error) {
-      const waits = read && delays === D1_RETRY_DELAYS_MS ? retryDelays(error) : delays;
+      const waits = (read || EXPORTING.test(messageOf(error))) && delays === D1_RETRY_DELAYS_MS ? retryDelays(error) : delays;
       if (attempt >= waits.length || !transientD1Error(error, { read }) || TRIED.has(error)) throw error;
       console.warn(JSON.stringify({ d1_retry: attempt + 1, read, why: messageOf(error).slice(0, 160) }));
-      await sleep(spread(waits[attempt]));
+      await waited("d1pause", () => sleep(spread(waits[attempt])));
     }
   }
 }

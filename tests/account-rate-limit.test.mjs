@@ -18,6 +18,8 @@ test("which requests count against which limit", () => {
   assert.equal(limiterFor("/app/api/sync/activity", "POST"), "API_RATE_LIMITER", "the outbox sends activities one after another");
   assert.equal(limiterFor("/app/api/health/apple", "POST"), "APPLE_RATE_LIMITER", "a first Apple Health import has a bucket of its own");
   assert.equal(limiterFor("/app/api/health/apple", "GET"), "API_RATE_LIMITER");
+  assert.equal(limiterFor("/app/api/account/export", "GET"), "EXPORT_RATE_LIMITER", "the full-account download has a tight bucket of its own");
+  assert.equal(limiterFor("/app/api/account/export", "POST"), "API_RATE_LIMITER", "only the download itself is the export");
   assert.equal(limiterFor("/", "GET"), null);
   assert.equal(limiterFor("/auth/email/start", "POST"), null);
 });
@@ -48,6 +50,14 @@ test("Apple Health uploads count only against their own limit", async () => {
   assert.equal(await accountRateLimit(req("/app/api/today"), env, 4), null, "an import does not use up the API limit");
 });
 
+test("the data export counts only against its own tight bucket", async () => {
+  const env = { API_RATE_LIMITER: limiter(1), EXPORT_RATE_LIMITER: limiter(2) };
+  assert.equal(await accountRateLimit(req("/app/api/account/export"), env, 5), null);
+  assert.equal(await accountRateLimit(req("/app/api/account/export"), env, 5), null);
+  assert.equal((await accountRateLimit(req("/app/api/account/export"), env, 5)).status, 429);
+  assert.equal(await accountRateLimit(req("/app/api/today"), env, 5), null, "an export does not use up the API limit");
+});
+
 test("no binding or a failing one never stops the app", async () => {
   assert.equal(await accountRateLimit(req("/app/api/today"), {}, 3), null);
   const broken = { API_RATE_LIMITER: { limit: async () => { throw new Error("down"); } } };
@@ -69,7 +79,9 @@ test("both servers have the rate limit bindings", () => {
   const config = JSON.parse(text.replace(/^\s*\/\/.*$/gm, "").replace(/,(\s*[}\]])/g, "$1"));
   for (const target of [config, config.env.staging]) {
     const names = (target.ratelimits || []).map(r => r.name).sort();
-    assert.deepEqual(names, ["API_RATE_LIMITER", "APPLE_RATE_LIMITER", "SYNC_RATE_LIMITER"]);
+    assert.deepEqual(names, ["API_RATE_LIMITER", "APPLE_RATE_LIMITER", "EXPORT_RATE_LIMITER", "SYNC_RATE_LIMITER"]);
+    const ids = (target.ratelimits || []).map(r => r.namespace_id);
+    assert.equal(new Set(ids).size, ids.length, "each limiter has its own namespace id");
   }
 });
 

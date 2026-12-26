@@ -81,3 +81,12 @@ test("a session cookie counts only with the user's current epoch, and the epoch 
   // Apple Health uploads over the size limit are refused before the body is read.
   assert.match(entry, /if\(appleBodyTooLarge\(request\)\)return Response\.json\(\{message:L\([^)]*\)\},\{status:413\}\);\s*const body=await request\.json\(\)/);
 });
+
+test("Aurin age is an Aurin Pro feature the server gives only to Pro, not just the app (B6)", () => {
+  const entry = serverSource();
+  // The Health screen leaves Aurin age out for a non-Pro account.
+  assert.match(entry, /body\.aurinAge=pro\?aurinAgeView\(/);
+  // Its series and its own endpoint refuse a non-Pro account with 403.
+  assert.match(entry, /metric==='aurinAge'&&!await isPro\(env\)\)return Response\.json\(\{message:L\([^)]*\)\},\{status:403\}\)/);
+  assert.match(entry, /\/app\/api\/health\/aurin-age'[\s\S]{0,200}if\(!await isPro\(env\)\)return Response\.json\(\{message:L\([^)]*\)\},\{status:403\}\)/);
+});

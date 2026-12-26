@@ -411,3 +411,32 @@ test('a profile that cannot be read: no planning, and the library answers 503 in
   assert.equal((await call(e, '/app/api/recipes')).status, 503);
   assert.equal((await call(e, '/app/api/recipes/a1')).status, 503);
 });
+
+test('after paused health data no recipe is planned until the list is checked', async () => {
+  const { planningProfile, keepAvoid } = await import('../src/recipes.js');
+  const { normalizeProfile } = await import('../src/energy-profile.js');
+  const db = saved => ({ prepare: () => ({ bind: () => ({ first: async () => ({ profile_json: JSON.stringify(saved) }) }) }) });
+  await assert.rejects(planningProfile(db({ avoidAsk: true }), 7, {}), error => error.code === 'check_avoid');
+  // Saving something else keeps the question; checking the list, also an empty one, ends it.
+  assert.equal(keepAvoid({}, { goal: 'lose' }, { avoidAsk: true }).avoidAsk, true);
+  assert.equal(keepAvoid({ dietAvoid: [] }, { dietAvoid: [] }, { avoidAsk: true }).avoidAsk, true);
+  assert.equal(keepAvoid({ dietAvoid: [] }, { dietAvoid: [], avoidChecked: true }, { avoidAsk: true }).avoidAsk, undefined);
+  // An app without the list doesn't delete it; a list that could not be read is asked for.
+  assert.deepEqual(keepAvoid({ dietAvoid: [] }, {}, { dietAvoid: ['milk'] }), { dietAvoid: ['milk'] });
+  // An old copy of the whole profile (another phone) takes nothing off the list, only the list's own screen does.
+  const saved = { dietAvoid: ['milk'] }, save = (sent, before = saved) => keepAvoid(normalizeProfile(sent), sent, before).dietAvoid;
+  assert.deepEqual(save({ dietAvoid: [] }), ['milk']);
+  assert.deepEqual(save({ dietAvoid: ['eggs'] }), ['milk', 'eggs']);
+  assert.deepEqual(save({ dietAvoid: ['eggs'], avoidChecked: true }), ['eggs']);
+  assert.deepEqual(save({ dietAvoid: [], avoidChecked: true }), []);
+  assert.deepEqual(save({ avoidChecked: true }), ['milk']);
+  // While the check waits, an old copy doesn't bring the deleted list back.
+  assert.deepEqual(save({ dietAvoid: ['milk'] }, { avoidAsk: true }), []);
+  // The other ways a profile is saved (setup, coach cards, sports) keep it through normalizeProfile.
+  assert.equal(normalizeProfile({ goal: 'maintain', avoidAsk: true }).avoidAsk, true);
+  assert.equal('avoidAsk' in normalizeProfile({ goal: 'maintain' }), false);
+  // The library says the list waits, so an unmarked recipe doesn't look safe.
+  const e = { ...env(), DB: db({ avoidAsk: true }), USER_ID: 7 };
+  assert.equal((await (await call(e, '/app/api/recipes')).json()).avoidCheck, true);
+  assert.equal((await (await call(e, '/app/api/recipes/a1')).json()).avoidCheck, true);
+});

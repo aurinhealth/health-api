@@ -9,7 +9,7 @@
 import { L } from './lang.js';
 import { PERSONAL_TABLES } from './tenancy.js';
 import { purgeUserData } from './account-data.js';
-import { CONSENT_VERSION } from './consent.js';
+import { CONSENT_VERSION, AI_CONSENT_VERSION } from './consent.js';
 import { pauseUserHousehold } from './household.js';
 
 // What is not health data and stays: the account and sign-in, Pro and the AI
@@ -18,7 +18,7 @@ import { pauseUserHousehold } from './household.js';
 // settings, the app's settings, and what the user made that says nothing about
 // their body (own foods and recipes, own workouts, liked exercises).
 export const KEPT_TABLES = new Set([
-  'user_consents', 'user_identities', 'user_passkeys', 'user_language', 'user_time_zone',
+  'user_consents', 'consent_events', 'user_identities', 'user_passkeys', 'user_language', 'user_time_zone',
   'connection_credentials', 'connection_accounts', 'subscriptions', 'store_originals', 'store_events', 'push_tokens', 'profile_photos',
   'app_settings', 'user_setup', 'ai_usage', 'coach_pack_purchases', 'coach_pack_balance', 'coach_messages', 'coach_carryover', 'food_photo_trial',
   'recipe_contributions', 'food_contributions', 'food_reports', 'food_suggestions',
@@ -63,8 +63,9 @@ async function cleanSettings(db, userId) {
     db.prepare('DELETE FROM dashboard_profile WHERE user_id = ? AND id IN (2, 3)').bind(id),
     // Body measurements in the profile (row 1, energy-profile.js); the rest of
     // it is settings (goals, meals, diet, sleep goal). "I don't eat" may tell
-    // of an allergy, so it goes too.
-    db.prepare("UPDATE dashboard_profile SET profile_json = json_remove(profile_json, '$.height', '$.hrmax', '$.rhr', '$.targetWeight', '$.dietAvoid') WHERE user_id = ? AND id = 1 AND json_valid(profile_json)").bind(id),
+    // of an allergy, so it goes too; avoidAsk keeps recipes off until the user
+    // has checked the list again (recipes.js planningProfile).
+    db.prepare("UPDATE dashboard_profile SET profile_json = json_remove(CASE WHEN json_array_length(profile_json, '$.dietAvoid') > 0 THEN json_set(profile_json, '$.avoidAsk', json('true')) ELSE profile_json END, '$.height', '$.hrmax', '$.rhr', '$.targetWeight', '$.dietAvoid') WHERE user_id = ? AND id = 1 AND json_valid(profile_json)").bind(id),
     db.prepare("DELETE FROM sync_status WHERE user_id = ? AND sync_name NOT IN ('read_off', 'apple_health')").bind(id),
     // The journal's own consents (sensitive items for the coach, sexual activity
     // from Apple Health; journal-store.js) go with the health consent.
@@ -104,7 +105,7 @@ export async function pauseHealthData(env, user, { budgetMs = REQUEST_BUDGET_MS,
   if (!user?.id || Number(user.id) !== Number(env.USER_ID)) throw new Error(L('Účet se nepodařilo ověřit.', "The account couldn't be verified."));
   if (user.isOwner) throw new Error(L('Účet správce nemůže odvolat souhlas se zdravotními daty: na nich běží aplikace.', "The admin account can't withdraw its health data consent: the app runs on it."));
   const db = central(env), at = now.toISOString();
-  const withdraw = kind => db.prepare('INSERT INTO user_consents (user_id, kind, version, granted_at, withdrawn_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT(user_id, kind) DO UPDATE SET withdrawn_at = excluded.withdrawn_at').bind(env.USER_ID, kind, CONSENT_VERSION, at, at);
+  const withdraw = kind => db.prepare('INSERT INTO user_consents (user_id, kind, version, granted_at, withdrawn_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT(user_id, kind) DO UPDATE SET withdrawn_at = excluded.withdrawn_at').bind(env.USER_ID, kind, kind === 'ai' ? AI_CONSENT_VERSION : CONSENT_VERSION, at, at);
   await db.batch([
     withdraw('health'),
     withdraw('ai'),

@@ -21,6 +21,7 @@ import { handleEmailChange } from "./email-login.js";
 import { requireStepUp, handleStepUpApi } from "./step-up.js";
 import { emailConfigured } from "./email-sender.js";
 import { L } from "./lang.js";
+import { allowRequest } from "./ip-rate-limit.js";
 import { localToday } from "./user-time.js";
 import { internalTester } from "./staging.js";
 import { appSettings, saveAppSettings } from "./app-settings.js";
@@ -66,6 +67,8 @@ export async function handleAccountApi(request,env,ctx,url,session,internalAuth)
   if(url.pathname==='/app/api/consent'&&request.method==='POST'){
     if(!session.signedIn)return Response.json({message:L('Přihlas se do dashboardu.', 'Sign in to the app.')},{status:401});
     if(request.headers.get('Origin')!==url.origin)return Response.json({message:L('Neplatný původ požadavku.', 'Invalid request origin.')},{status:403});
+    // Every change is kept for good (consent_events), so one account cannot fill the database.
+    if(!(await allowRequest(env.RAW_DB||env.DB,'consent:'+Number(env.USER_ID),{minute:20,day:200})))return Response.json({message:L('Moc změn najednou. Zkus to za chvíli.','Too many changes at once. Try again in a moment.')},{status:429,headers:{'Retry-After':'60','Cache-Control':'no-store'}});
     const body=await request.json().catch(()=>({}));
     // Turning paused health data back on: the deletion finishes first (health-pause.js).
     const resuming=body?.health===true&&!session.user?.isOwner&&await healthPaused(env.RAW_DB||env.DB,env.USER_ID);

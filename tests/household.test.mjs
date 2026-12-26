@@ -432,3 +432,37 @@ test('bad requests are refused: a day far away, a list without end, an empty bod
   const empty = new Request('https://aurin.health/app/api/household/invite', { method: 'POST', headers: { Origin: 'https://aurin.health' }, body: 'null' });
   assert.equal((await withLang('en', () => handleHouseholdApi(empty, petr, new URL(empty.url), { signedIn: true }))).status, 400);
 });
+
+test('after paused health data nobody is linked until the list is checked again', async () => {
+  const core = setupEnv(), petr = makeEnv(core, 10), marie = makeEnv(core, 20);
+  const ask = (id, on) => core.sqlite.prepare(`UPDATE dashboard_profile SET profile_json = ${on ? "json_set(profile_json, '$.avoidAsk', json('true'))" : "json_remove(profile_json, '$.avoidAsk')"} WHERE user_id = ?`).run(id);
+  const invite = () => api(petr, 'POST', '/app/api/household/invite', { avoidConsent: AGREED, name: 'Petr' });
+  ask(10, true);
+  const refused = await invite();
+  assert.equal(refused.status, 409);
+  assert.equal((await refused.json()).avoidCheck, true);
+  assert.equal(core.sqlite.prepare('SELECT COUNT(*) AS n FROM household_invites').get().n, 0);
+  ask(10, false);
+  const { token } = await (await invite()).json();
+  const accept = () => api(marie, 'POST', '/app/api/household/accept', { avoidConsent: AGREED, token, name: 'Marie' });
+  // The one who joins, then the one who invited and paused since.
+  ask(20, true);
+  assert.equal((await (await accept()).json()).code, 'check_avoid');
+  ask(20, false); ask(10, true);
+  const waiting = await accept();
+  assert.equal(waiting.status, 409);
+  assert.equal((await waiting.json()).avoidCheck, undefined, 'it is not this person who has to check');
+  assert.equal(await getUserHouseholdContext(core, 20), null);
+  ask(10, false);
+  assert.equal((await accept()).status, 200);
+});
+
+test('the history of consents keeps each one given for a shared plan and taken back', async () => {
+  const core = setupEnv(), petr = makeEnv(core, 10), marie = makeEnv(core, 20);
+  core.sqlite.exec(readFileSync(new URL('../migrations/0043_consent_events.sql', import.meta.url), 'utf8'));
+  const { token } = await (await api(petr, 'POST', '/app/api/household/invite', { avoidConsent: AGREED, name: 'Petr' })).json();
+  await api(marie, 'POST', '/app/api/household/accept', { avoidConsent: AGREED, token, name: 'Marie' });
+  await api(marie, 'DELETE', '/app/api/household');
+  const events = id => core.sqlite.prepare("SELECT action, version FROM consent_events WHERE kind = 'household' AND user_id = ? ORDER BY id").all(id).map(e => ({ ...e }));
+  for (const id of [10, 20]) assert.deepEqual(events(id), [{ action: 'given', version: AGREED }, { action: 'withdrawn', version: AGREED }]);
+});

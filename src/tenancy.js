@@ -89,6 +89,8 @@ export const PERSONAL_TABLES = {
   // The dish of each meal per cooking period (recipes.js meal_plans).
   meal_plans: {},
   user_language: {}, user_time_zone: {}, recovery_sessions: {}, user_consents: {},
+  // Every consent given and taken back (migration 0043, written by its triggers).
+  consent_events: {},
   // The last counted day for usage statistics (usage-stats.js).
   usage_users: {},
   // The coach's daily sentence per screen (screen-texts.js).
