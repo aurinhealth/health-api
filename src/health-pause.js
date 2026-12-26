@@ -9,7 +9,7 @@
 import { L } from './lang.js';
 import { PERSONAL_TABLES } from './tenancy.js';
 import { purgeUserData } from './account-data.js';
-import { CONSENT_VERSION } from './consent.js';
+import { CONSENT_VERSION, AI_CONSENT_VERSION } from './consent.js';
 
 // What is not health data and stays: the account and sign-in, Pro and the AI
 // allowance (pausing does not start the limits over), bought coach messages
@@ -17,7 +17,7 @@ import { CONSENT_VERSION } from './consent.js';
 // settings, the app's settings, and what the user made that says nothing about
 // their body (own foods and recipes, own workouts, liked exercises).
 export const KEPT_TABLES = new Set([
-  'user_consents', 'user_identities', 'user_passkeys', 'user_language', 'user_time_zone',
+  'user_consents', 'consent_events', 'user_identities', 'user_passkeys', 'user_language', 'user_time_zone',
   'connection_credentials', 'connection_accounts', 'subscriptions', 'store_originals', 'store_events', 'push_tokens', 'profile_photos',
   'app_settings', 'user_setup', 'ai_usage', 'coach_pack_purchases', 'coach_pack_balance', 'coach_messages', 'coach_carryover', 'food_photo_trial',
   'recipe_contributions', 'food_contributions', 'food_reports', 'food_suggestions',
@@ -104,7 +104,7 @@ export async function pauseHealthData(env, user, { budgetMs = REQUEST_BUDGET_MS,
   if (!user?.id || Number(user.id) !== Number(env.USER_ID)) throw new Error(L('Účet se nepodařilo ověřit.', "The account couldn't be verified."));
   if (user.isOwner) throw new Error(L('Účet správce nemůže odvolat souhlas se zdravotními daty: na nich běží aplikace.', "The admin account can't withdraw its health data consent: the app runs on it."));
   const db = central(env), at = now.toISOString();
-  const withdraw = kind => db.prepare('INSERT INTO user_consents (user_id, kind, version, granted_at, withdrawn_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT(user_id, kind) DO UPDATE SET withdrawn_at = excluded.withdrawn_at').bind(env.USER_ID, kind, CONSENT_VERSION, at, at);
+  const withdraw = kind => db.prepare('INSERT INTO user_consents (user_id, kind, version, granted_at, withdrawn_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT(user_id, kind) DO UPDATE SET withdrawn_at = excluded.withdrawn_at').bind(env.USER_ID, kind, kind === 'ai' ? AI_CONSENT_VERSION : CONSENT_VERSION, at, at);
   await db.batch([
     withdraw('health'),
     withdraw('ai'),

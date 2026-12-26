@@ -52,7 +52,7 @@ export async function handleLoadTest(request, env, principal, { remove = deleteA
       const row = await env.DB.prepare("UPDATE users SET session_epoch = session_epoch + 1 WHERE email=? AND role != 'admin' RETURNING id, session_epoch").bind(email).first();
       if (!row) continue;
       // Health consent as the app's first screen gives it; AI taken back, so no screen calls AI.
-      await env.DB.batch(['health', 'ai'].map(kind => env.DB.prepare('INSERT INTO user_consents (user_id, kind, version, granted_at, withdrawn_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT(user_id, kind) DO UPDATE SET withdrawn_at = excluded.withdrawn_at')
+      await env.DB.batch(['health', 'ai'].map(kind => env.DB.prepare('INSERT INTO user_consents (user_id, kind, version, granted_at, withdrawn_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT(user_id, kind) DO UPDATE SET granted_at = excluded.granted_at, withdrawn_at = excluded.withdrawn_at')
         .bind(row.id, kind, kind === 'ai' ? AI_CONSENT_VERSION : CONSENT_VERSION, now, kind === 'ai' ? now : null)));
       const cookie = await sessionCookie(row.id, Math.floor(Date.now() / 1000) + LOAD_TEST_SESSION_SECONDS, sessionSecret(env), Number(row.session_epoch) || 0);
       sessions.push(cookie.split(';')[0]);
