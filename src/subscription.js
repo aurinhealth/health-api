@@ -69,7 +69,8 @@ export async function assertPlanAccess(env,template){
   const error=new Error(L('Tento plán je součástí Aurin Pro.', 'This plan is part of Aurin Pro.'));error.status=402;throw error;
 }
 // A free feature (ai-features.js) needs only the consent, not Pro; a trial one
-// (a photo of food) the consent and a free photo left this month.
+// (a photo of food) the consent and a free photo left this month. The rest need
+// Pro first: nobody is asked for the AI consent for what they cannot run yet.
 export async function assertAIAccess(env,feature=null){
   const status=await subscriptionStatus(env);
   if(status.aiAccess||(status.aiConsent&&isFreeFeature(feature)))return;
@@ -78,6 +79,6 @@ export async function assertAIAccess(env,feature=null){
     const limit=foodPhotoTrialLimit(env);
     const error=new Error(L(`Fotky jídla zdarma na tento měsíc jsou využité (${limit}). Aurin Pro zapíše jídlo z fotky, slovy nebo z webu.`, `You've used this month's ${limit} free photo logs. Aurin Pro logs meals by photo, in words or from the web.`));error.status=402;error.ai=true;error.limit=true;throw error;
   }
-  if(!status.aiConsent){const error=new Error(L('AI funkce potřebují tvůj souhlas. Zapneš je v Nastavení → Soukromí a data.', 'AI features need your consent. Turn them on in Settings → Privacy & data.'));error.status=403;error.ai=true;error.consent=true;throw error;}
+  if(!status.aiConsent&&(status.plan==='ai'||isFreeFeature(feature)||isTrialFeature(feature))){const error=new Error(L('AI funkce potřebují tvůj souhlas. Zapneš je v Nastavení → Soukromí a data.', 'AI features need your consent. Turn them on in Settings → Privacy & data.'));error.status=403;error.ai=true;error.consent=true;throw error;}
   const error=new Error(L('Tato AI funkce je součástí Aurin Pro. Najdeš ho v Nastavení → Aurin Pro.', 'This AI feature is part of Aurin Pro. See Settings → Aurin Pro.'));error.status=402;error.ai=true;error.limit=true;throw error;
 }
