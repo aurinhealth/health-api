@@ -13,6 +13,7 @@ import { getTemplate, planStart, planName, stopPlan, activePlan } from './traini
 import { trainingSetup, updateTrainingSetup } from './onboarding.js';
 import { stationName, stationList } from './gym-equipment.js';
 import { setPlannedEnvironment } from './planned-events.js';
+import { updateProfile } from './profile-store.js';
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const days = (a, b) => Math.round((Date.parse(b + 'T12:00:00Z') - Date.parse(a + 'T12:00:00Z')) / 864e5);
@@ -118,7 +119,6 @@ async function rawProfile(env) {
   const row = await env.DB.prepare(PROFILE).bind(env.USER_ID).first();
   try { return row ? JSON.parse(row.profile_json) || {} : null; } catch { return {}; }
 }
-const saveProfile = (env, p) => env.DB.prepare('INSERT INTO dashboard_profile(user_id,id,profile_json) VALUES(?,1,?) ON CONFLICT(user_id,id) DO UPDATE SET profile_json=excluded.profile_json').bind(env.USER_ID, JSON.stringify(p)).run();
 // A plan counted again from a new start: as Plány → reschedule, its own changes go.
 const FRESH = { edits: null, weekDays: null, moves: null, lightWeeks: null, shiftedWeeks: null, proposal: null, undo: null, reviewed: null, firstDay: null };
 
@@ -136,8 +136,7 @@ export async function applyRaceMove(env, a, meta, today) {
     await env.DB.prepare('UPDATE training_plans SET start_date = ?, race_date = ?, state_json = ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ? AND id = ?').bind(when.startDate, a.date, JSON.stringify(state), env.USER_ID, row.id).run();
   }
   const before = profile.eventDate;
-  profile.eventDate = a.date;
-  await saveProfile(env, profile);
+  await updateProfile(env.DB, env.USER_ID, saved => ({ ...saved, eventDate: a.date }));
   const { rememberChange } = await import('./activity-chat-edits.js');
   const undo = await rememberChange(env, { kind: 'race_move', date: a.date, before, plan: planBefore, ...meta });
   return { status: 'ok', date: a.date, undo };
@@ -148,8 +147,7 @@ export async function undoRaceMove(env, change, fail) {
   const profile = await rawProfile(env);
   if (profile?.eventDate !== change.date) throw fail(L('Datum závodu se od té změny upravilo, vrátit ho už nejde.', 'The race date has changed since, it can no longer be undone.'));
   if (change.plan) await env.DB.prepare("UPDATE training_plans SET start_date = ?, race_date = ?, state_json = ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ? AND id = ? AND status = 'active' AND race_date = ?").bind(change.plan.startDate, change.plan.raceDate, change.plan.state, env.USER_ID, change.plan.id, change.date).run();
-  profile.eventDate = change.before;
-  await saveProfile(env, profile);
+  await updateProfile(env.DB, env.USER_ID, saved => ({ ...saved, eventDate: change.before }));
   return { date: change.before };
 }
 

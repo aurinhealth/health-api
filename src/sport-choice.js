@@ -4,6 +4,7 @@
 // keeps the others on. A main sport turned off stops being a main one.
 import { L } from "./lang.js";
 import { SPORT_KINDS, sportKinds, mainKindsOf, mainSportOfKinds, normalizeFocus } from "./athlete-focus.js";
+import { updateProfile } from "./profile-store.js";
 
 export function withSportChoice(profile = {}, kind, suggest) {
   if (!SPORT_KINDS.includes(kind)) throw new Error(L("Neznámý sport.", "Unknown sport."));
@@ -46,13 +47,13 @@ export function sportExclusion(message) {
 // /app/api/profile does) and returns the sports as they are now.
 export async function saveSportChoice(db, userId, kind, suggest) {
   await db.prepare("CREATE TABLE IF NOT EXISTS dashboard_profile (user_id INTEGER NOT NULL,id INTEGER NOT NULL,profile_json TEXT NOT NULL,PRIMARY KEY (user_id,id))").run();
-  const row = await db.prepare("SELECT profile_json FROM dashboard_profile WHERE user_id=? AND id=1").bind(userId).first();
-  let saved = {};
-  try { saved = row ? JSON.parse(row.profile_json) || {} : {}; } catch { saved = {}; }
-  const profile = withSportChoice(saved, kind, Boolean(suggest));
-  const was = Array.isArray(saved.sports) ? sportKinds(saved.sports) : [...SPORT_KINDS];
-  const changed = was.includes(kind) !== Boolean(suggest);
-  if (changed) await db.prepare("INSERT INTO dashboard_profile(user_id,id,profile_json) VALUES(?,1,?) ON CONFLICT(user_id,id) DO UPDATE SET profile_json=excluded.profile_json").bind(userId, JSON.stringify(profile)).run();
+  let profile, changed;
+  await updateProfile(db, userId, before => {
+    const saved = before || {}, was = Array.isArray(saved.sports) ? sportKinds(saved.sports) : [...SPORT_KINDS];
+    profile = withSportChoice(saved, kind, Boolean(suggest));
+    changed = was.includes(kind) !== Boolean(suggest);
+    return changed ? profile : null;
+  });
   return { changed, sports: profile.sports, mainSports: mainKindsOf(profile), mainSport: profile.mainSport };
 }
 

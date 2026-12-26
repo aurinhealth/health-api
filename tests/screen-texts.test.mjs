@@ -495,5 +495,6 @@ test("minutes that are part of another number or a range stay as written (636 re
 test("the food text gives way to the rule-based one when it names a food the user doesn't eat", () => {
   const facts = { diet: { avoid: ["peanuts"] } };
   assert.throws(() => checkedText(facts, JSON.stringify({ text: "Na svačinu arašídové máslo na chleba.", advice: "" })), /avoid/);
+  assert.throws(() => checkedText({ diet: { avoid: [], avoidUnknown: true } }, JSON.stringify({ text: "Na svačinu arašídové máslo na chleba.", advice: "" })), /avoid/);
   assert.equal(checkedText(facts, JSON.stringify({ text: "Na svačinu jogurt s ovocem.", advice: "" })).text, "Na svačinu jogurt s ovocem.");
 });

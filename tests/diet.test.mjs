@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { dayMacros, refillMacros, normalizeDiet, autoProteinPerKg, withoutProDiet, fitsEating, dietSummary, STYLES, FAT_FLOOR_PER_KG, avoidedIn } from "../src/diet.js";
+import { dayMacros, refillMacros, normalizeDiet, autoProteinPerKg, withoutProDiet, fitsEating, dietSummary, STYLES, FAT_FLOOR_PER_KG, avoidedIn, AVOID_WORDS } from "../src/diet.js";
 import { applyEnergyBudget } from "../src/energy-budget.js";
 import { withAppTarget } from "../src/nutrition-intelligence.js";
 import { targetsFor, buildNutrients, buildNutrientDetail, UPPER } from "../src/micronutrients.js";
@@ -231,10 +231,17 @@ test("I don't eat: unknown words are not kept, and the coach gets the list in wo
     ["peanuts", "pork", "tree_nuts", "u:coriander", "usda_sr_legacy:169251"]);
   assert.deepEqual(dietSummary({ dietAvoid: ["peanuts", "tree_nuts", "u:fresh_basil", "usda_sr_legacy:169251"] }).avoid, ["peanuts", "tree nuts", "fresh basil"]);
   assert.deepEqual(dietSummary({}).avoid, []);
+  // Deleted by a pause and not checked again: the coach hears that the list is missing, not empty.
+  assert.equal(dietSummary({ avoidAsk: true }).avoidUnknown, true);
+  assert.equal("avoidUnknown" in dietSummary({ dietAvoid: ["milk"] }), false);
 });
 
 test("an AI text that names an avoided food, or a hidden source of it, is caught", () => {
   assert.equal(avoidedIn("Dej si těstoviny s pestem.", ["tree nuts"]), "tree nuts");
+  for (const food of ["žitný", "celožitné vločky", "žito", "ječné kroupy", "barley"]) assert.equal(avoidedIn("Dej si " + food + ".", ["gluten"]), "gluten", food);
+  // Words that only contain a food's stem are no food.
+  for (const text of ["Zbylé bílkoviny můžeš rozložit do dvou jídel.", "Dnes je důležité doplnit bílkoviny.", "Báječný den, okamžitě to využij.", "Akcelerace a decelerace.", "This delivers what you need, no stripes.", "Párkrát týdně stačí krabička."])
+    assert.equal(avoidedIn(text, AVOID_WORDS.map(w => w.replace(/_/g, " "))), null, text);
   assert.equal(avoidedIn("Add hummus to the wrap.", ["sesame"]), "sesame");
   assert.equal(avoidedIn("Sójový jogurt s ovocem.", ["milk"]), null);
   assert.equal(avoidedIn("Řecký jogurt s ovocem.", ["milk"]), "milk");

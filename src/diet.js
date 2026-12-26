@@ -192,7 +192,9 @@ export function dietSummary(profile = {}, macros = null) {
     // "I don't eat" in words for the coach and the screen texts: allergens and
     // groups by their key, a library ingredient by its key's name ("u:coriander").
     // A numbered USDA key has no name here and is left out.
-    avoid: avoidWords(d.dietAvoid)
+    avoid: avoidWords(d.dietAvoid),
+    // The list was deleted with paused health data and not checked since (recipes.js keepAvoid).
+    ...(d.avoidAsk ? { avoidUnknown: true } : {})
   };
 }
 export const avoidWords = (list = []) => [...new Set((list || []).map(String)
@@ -221,24 +223,25 @@ export function fitsEating(text, eating) {
 // stems; an own ingredient ("u:chickpeas") by its own word. Returns the avoided
 // word found, or null.
 const AVOID_TEXT = {
-  gluten: /lepek|lepk|pšeni|žit|ječm|ječn|špald|kuskus|bulgur|těstovin|chléb|chleb|pečiv|rohlík|bageta|pizz|knedl|strouhank|wheat|barley|\brye\b|spelt|couscous|bulgur|pasta|bread|bagel|toast|pizza|noodle|seitan|gluten/iu,
-  crustaceans: /krevet|kreveť|krab|humr|langust|\bshrimps?\b|prawns?|crabs?|lobster|crayfish/iu,
+  // A stem that also sits inside common words (rozložit, báječný, akcelerace, deliver) starts a word here.
+  gluten: /(?<!\p{L})(?:lepek|lepk|(?:celo)?žit(?:o|a|u|ě|em|n\p{L}*|ň\p{L}*|ovk\p{L}*)(?!\p{L})|ječm|ječn)|pšeni|špald|kuskus|bulgur|těstovin|chléb|chleb|pečiv|rohlík|bageta|pizz|knedl|strouhank|wheat|barley|\brye\b|spelt|couscous|bulgur|pasta|bread|bagel|toast|pizza|noodle|seitan|gluten/iu,
+  crustaceans: /krevet|kreveť|(?<!\p{L})krab(?!i[cč])|humr|langust|\bshrimps?\b|prawns?|crabs?|lobster|crayfish/iu,
   eggs: /vejc|vajíč|vaječ|majonéz|omelet|\beggs?\b|mayo|omelette|frittata|meringue/iu,
   fish: FISH,
   peanuts: /arašíd|burák|peanut/iu,
-  soy: /\bsój|\bsoj|tofu|tempeh|edamame|miso|\bsoy|\bsoya/iu,
+  soy: /\bsój|\bsoj|tofu|tempeh|edamame|(?<!\p{L})miso|\bsoy|\bsoya/iu,
   milk: /mlék|mléč|sýr|jogurt|skyr|tvaroh|cottage|smetan|másl|mozzarell|parmaz|ricott|mascarpon|syrovátk|kefír|\b(milk|cheese|yogh?urt|quark|cream|butter|whey|feta|kefir|parmesan|ricotta)\b/iu,
   tree_nuts: /ořech|ořísk|mandl|kešu|pistáci|pekan|makadam|marcipán|nutell|pest[oaeu]|\bnuts?\b|almond|cashew|walnut|hazelnut|pistachio|pecan|macadamia|marzipan|praline/iu,
-  celery: /celer|celery|celeriac/iu,
+  celery: /(?<!\p{L})celer/iu,
   mustard: /hořčic|mustard/iu,
   sesame: /sezam|tahin|hummus|chummus|sesame|tahini/iu,
   sulphites: /siřičit|sulphite|sulfite|\bvín[oa]?\b|\bwine\b|sušen(é|ého|ými) ovoc|dried fruit/iu,
   lupin: /lupin|vlčí bob/iu,
   molluscs: /slávk|mušl|chobotnic|kalamár|olihn|hřebenatk|ústřic|mussels?|squid|octopus|clams?|scallops?|oysters?|calamari/iu,
-  pork: /vepř|šunk|slanin|klobás|párek|párk|špekáč|buřt|vuřt|jitrnic|tlačenk|sádl|salám|uzenin|prosciutt|chorizo|\b(pork|ham|gammon|bacon|prosciutto|chorizo|pancetta|guanciale|salami|pepperoni|mortadella|lard|sausages?|bratwursts?|frankfurters?|wieners?(?! schnitzel)|hot dogs?)\b/iu,
+  pork: /vepř|šunk|slanin|klobás|párek|párk(?!rát)|špekáč|buřt|vuřt|jitrnic|tlačenk|sádl|salám|uzenin|prosciutt|chorizo|\b(pork|ham|gammon|bacon|prosciutto|chorizo|pancetta|guanciale|salami|pepperoni|mortadella|lard|sausages?|bratwursts?|frankfurters?|wieners?(?! schnitzel)|hot dogs?)\b/iu,
   beef: /hověz|telec(?!ast)|steak|\b(beef|steaks?|veal|wiener schnitzel)\b/iu,
   mushrooms: /houb|žampion|hřib|hlív|shiitake|mushroom|champignon/iu,
-  offal: /vnitřnost|játr|ledvin|dršť|offal|liver|kidney|tripe/iu,
+  offal: /vnitřnost|játr|ledvin|dršť|offal|\b(?:livers?|liverwurst|kidneys?|tripes?)\b/iu,
   coriander: /koriandr|cilantro|coriander/iu,
   olives: /oliv(?!ov[ýéá] olej)|olive(?!\s+oil)/iu,
   spicy: /pálivé|chilli|chili|jalapeñ|jalapen|sriracha|harissa|spicy|\bhot sauce/iu
