@@ -353,7 +353,7 @@ final class APIClient: @unchecked Sendable {
     }
 
     func setAI(_ allowed: Bool) async throws {
-        let _: JSONValue = try await send("/app/api/consent", method: "POST", body: ["ai": JSONValue.bool(allowed)])
+        let _: JSONValue = try await send("/app/api/consent", method: "POST", body: ["ai": JSONValue.bool(allowed), "aiText": .string(AIConsentText.version)])
     }
 
     /// My form: whether this account has it (GET /app/api/me → myForm; a server
@@ -422,7 +422,7 @@ final class APIClient: @unchecked Sendable {
 
     /// Turns on the AI features (the user's consent, as in the web settings).
     func allowAI() async throws {
-        let _: JSONValue = try await send("/app/api/consent", method: "POST", body: ["ai": JSONValue.bool(true)])
+        let _: JSONValue = try await send("/app/api/consent", method: "POST", body: ["ai": JSONValue.bool(true), "aiText": .string(AIConsentText.version)])
     }
 
     // MARK: - Workouts

@@ -316,6 +316,7 @@
 "Naplánovat: %@" = "Planifier : %@";
 "Naplánováno, najdeš ho v týdnu i v Intervals.icu." = "Planifiée. Tu la retrouveras dans ta semaine et dans Intervals.icu.";
 "Nastav si budík" = "Règle ton réveil";
+"Dnes bez večerky" = "Pas d’heure de coucher ce soir";
 "Nastavení" = "Réglages";
 "Navrhnout funkci" = "Suggérer une fonction";
 "Nastavit budík a cíl spánku" = "Régler le réveil et l’objectif de sommeil";
@@ -745,7 +746,7 @@
 "Tep" = "Fréquence cardiaque";
 "Bez tepu" = "Sans FC";
 "Tep při chůzi" = "Fréquence cardiaque à la marche";
-"Tep, variabilita tepu (HRV), spánek, dech, okysličení krve, teplota ve spánku, kroky, váha a tělesný tuk, jídlo a pití, tréninky a jak ti šly a co si zapíšeš do deníku." = "Fréquence cardiaque, variabilité de la fréquence cardiaque (HRV), sommeil, respiration, oxygène sanguin, température pendant le sommeil, pas, poids et masse grasse, repas et boissons, séances et leur déroulement, et ce que tu notes dans le journal.";
+"Tep, variabilita tepu (HRV), spánek, dech, okysličení krve, teplota ve spánku, kroky, váha a tělesný tuk, jídlo a pití včetně alergií a jídel, která nejíš, tréninky a jak ti šly a co si zapíšeš do deníku." = "Fréquence cardiaque, variabilité de la fréquence cardiaque (HRV), sommeil, respiration, oxygène sanguin, température pendant le sommeil, pas, poids et masse grasse, repas et boissons, y compris les allergies et les aliments que tu ne manges pas, séances et leur déroulement, et ce que tu notes dans le journal.";
 "Teplota" = "Température";
 "Teplota zápěstí" = "Température du poignet";
 "Tepové zóny pro běh" = "Zones de fréquence cardiaque en course à pied";
@@ -3371,7 +3372,7 @@
 "Přidat se na čekací listinu" = "Rejoindre la liste d’attente";
 "Později" = "Plus tard";
 "Tvůj AI kouč" = "Ton coach IA";
-"Kouč, jeho denní shrnutí na Dnes, Tréninku a Jídle, jeho paměť po dni s chatem, rozpoznání jídla z fotky a hodnocení tréninku a týdne posílají potřebné údaje, včetně údajů o zdraví a fotek, které pošleš, společnosti OpenAI (USA). Ta je nepoužívá k trénování svých modelů. Cyklus a citlivé položky deníku jen po jejich zapnutí." = "Le coach, son résumé quotidien dans Aujourd’hui, Entraînement et Nutrition, sa mémoire après une journée de chat, la reconnaissance des repas par photo et les bilans de séance et de semaine envoient les données nécessaires, y compris les données de santé et les photos que tu envoies, à OpenAI (États-Unis). OpenAI ne les utilise pas pour entraîner ses modèles. Le cycle et les éléments sensibles du journal, seulement après les avoir activés.";
+"Kouč, jeho denní shrnutí na Dnes, Tréninku a Jídle, kolo nebo běh, které ti sám připraví na Dnes a v knihovně, jeho paměť po dni s chatem, rozpoznání jídla z fotky a hodnocení tréninku a týdne (po tréninku i samo) posílají potřebné údaje, včetně údajů o zdraví a fotek, které pošleš, společnosti OpenAI (USA). Ta je nepoužívá k trénování svých modelů. Cyklus a citlivé položky deníku jen po jejich zapnutí." = "Le coach, son résumé quotidien dans Aujourd’hui, Entraînement et Nutrition, la sortie vélo ou course qu’il prépare de lui-même dans Aujourd’hui et dans la bibliothèque, sa mémoire après une journée de chat, la reconnaissance des repas par photo et les bilans de séance et de semaine (aussi de lui-même après une séance) envoient les données nécessaires, y compris les données de santé et les photos que tu envoies, à OpenAI (États-Unis). OpenAI ne les utilise pas pour entraîner ses modèles. Le cycle et les éléments sensibles du journal, seulement après les avoir activés.";
 "Jde to kdykoli vypnout v Nastavení." = "Tu peux le désactiver à tout moment dans Réglages.";
 "Aurin potřebuje věk, výšku a váhu, aby spočítal kalorie, námahu a zotavení. Pohlaví mění výpočet kalorií a tepových zón." = "Aurin a besoin de ton âge, ta taille et ton poids pour calculer les calories, l’effort et la récupération. Le sexe modifie le calcul des calories et des zones de fréquence cardiaque.";
 "Zadej výšku mezi %@ a %@." = "Saisis une taille entre %@ et %@.";
