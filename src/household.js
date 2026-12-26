@@ -44,7 +44,8 @@ const ITEM_KEY_RE = /^[^\x00-\x1f]{1,160}$/;
 
 const missingTable = error => /no such table|no such column/i.test(String(error?.message || error));
 const centralDb = env => env.RAW_DB || env.DB;
-const grantConsent = (db, userId, version, now) => db.prepare("INSERT INTO user_consents (user_id, kind, version, granted_at, withdrawn_at) VALUES (?, 'household', ?, ?, NULL) ON CONFLICT(user_id, kind) DO UPDATE SET version = excluded.version, granted_at = excluded.granted_at, withdrawn_at = NULL").bind(Number(userId), version, now);
+// A consent that already holds keeps its date, as in its history. `household`: only once that one exists.
+const grantConsent = (db, userId, version, now, household = null) => db.prepare(`INSERT INTO user_consents (user_id, kind, version, granted_at, withdrawn_at) SELECT ?, 'household', ?, ?, NULL WHERE ${household ? LINKED : 'true'} ON CONFLICT(user_id, kind) DO UPDATE SET version = excluded.version, granted_at = excluded.granted_at, withdrawn_at = NULL WHERE user_consents.withdrawn_at IS NOT NULL OR user_consents.version <> excluded.version`).bind(Number(userId), version, now, ...(household ? [household] : []));
 const withdrawConsent = (db, userId, now) => db.prepare("UPDATE user_consents SET withdrawn_at = ? WHERE user_id = ? AND kind = 'household' AND withdrawn_at IS NULL").bind(now, Number(userId));
 // What a person saved in their profile, {} for a new account. It throws when it
 // can't be read: nobody is linked with an unknown "I don't eat" list.
@@ -215,7 +216,8 @@ export async function getUserHouseholdContext(db, userId) {
 
 // Updates household_members diet snapshot only when something changed (zero writes otherwise).
 export async function syncMemberDiet(db, ctx, userId, profile) {
-  if (!db || !ctx?.me || !profile) return ctx;
+  // A list deleted with paused health data only looks empty (avoidAsk): the one known stays.
+  if (!db || !ctx?.me || !profile || profile.avoidAsk) return ctx;
   const nextEating = EATING.includes(profile.dietEating) ? profile.dietEating : 'everything';
   const nextAvoid = cleanAvoid(profile.dietAvoid);
   const sameAvoid = nextAvoid.length === ctx.me.dietAvoid.length && nextAvoid.every((v, i) => v === ctx.me.dietAvoid[i]);
@@ -617,11 +619,11 @@ export async function handleHouseholdApi(request, env, url, session = {}, { data
     const member = (userId, name, share, eater) => db.prepare(`INSERT INTO household_members(household_id, user_id, display_name, share_avoid, diet_eating, diet_avoid_json, joined_at) SELECT ?,?,?,?,?,?,? WHERE ${LINKED}`)
       .bind(hid, Number(userId), cleanName(name, 'Partner'), share, EATING.includes(eater.dietEating) ? eater.dietEating : 'everything', JSON.stringify(cleanAvoid(eater.dietAvoid)), now, hid);
     // One batch: the household starts only while the invite is there (it may have
-    // been cancelled since), everything else only with the household, and an
+    // been cancelled since) and neither has paused health data, everything else only with the household, and an
     // account can be in one household (UNIQUE), so of two accepts one fails whole.
     const statements = [
-      db.prepare('INSERT INTO households(id, cook_days_json, cook_moves_json, created_at) SELECT ?,?,?,? WHERE EXISTS (SELECT 1 FROM household_invites WHERE token = ?)')
-        .bind(hid, JSON.stringify(cleanCookDays(seed.cookDays) || DEFAULT_COOK_DAYS), JSON.stringify(cleanCookMoves(seed.cookMoves)), now, token),
+      db.prepare('INSERT INTO households(id, cook_days_json, cook_moves_json, created_at) SELECT ?,?,?,? WHERE EXISTS (SELECT 1 FROM household_invites WHERE token = ?) AND NOT EXISTS (SELECT 1 FROM user_consents WHERE kind = \'health\' AND withdrawn_at IS NOT NULL AND user_id IN (?, ?))')
+        .bind(hid, JSON.stringify(cleanCookDays(seed.cookDays) || DEFAULT_COOK_DAYS), JSON.stringify(cleanCookMoves(seed.cookMoves)), now, token, Number(inv.inviter_user_id), Number(env.USER_ID)),
       member(inv.inviter_user_id, inv.inviter_name, 0, inviter),
       member(env.USER_ID, body.name || profile.displayName || session.user?.name, body.shareAvoid === true ? 1 : 0, profile)
     ];
@@ -632,7 +634,7 @@ export async function handleHouseholdApi(request, env, url, session = {}, { data
       }
     }
     // The invites of both have done their job and go with the plans they carried.
-    statements.push(grantConsent(db, env.USER_ID, body.avoidConsent, now), db.prepare('DELETE FROM household_invites WHERE token = ? OR inviter_user_id = ?').bind(token, env.USER_ID));
+    statements.push(grantConsent(db, env.USER_ID, body.avoidConsent, now, hid), db.prepare('DELETE FROM household_invites WHERE token = ? OR inviter_user_id = ?').bind(token, env.USER_ID));
     try { await db.batch(statements); } catch (error) {
       if (/UNIQUE constraint failed/i.test(String(error?.message || error))) return taken();
       throw error;

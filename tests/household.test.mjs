@@ -26,6 +26,7 @@ import {
 } from '../src/household.js';
 import { build } from '../scripts/build-recipes.mjs';
 import { exportAccountStream } from '../src/account-data.js';
+import { pauseHealthData, resumeHealth, resumeDone, finishHealthPauses } from '../src/health-pause.js';
 import { localToday } from '../src/user-time.js';
 
 // Today and later: only a running plan is carried into a household.
@@ -465,4 +466,37 @@ test('the history of consents keeps each one given for a shared plan and taken b
   await api(marie, 'DELETE', '/app/api/household');
   const events = id => core.sqlite.prepare("SELECT action, version FROM consent_events WHERE kind = 'household' AND user_id = ? ORDER BY id").all(id).map(e => ({ ...e }));
   for (const id of [10, 20]) assert.deepEqual(events(id), [{ action: 'given', version: AGREED }, { action: 'withdrawn', version: AGREED }]);
+});
+
+test('a pause that could not end the shared plan is finished before health data come back', async () => {
+  const { core, petr, marie } = await linked();
+  core.sqlite.exec('CREATE TABLE IF NOT EXISTS health_pauses (user_id INTEGER PRIMARY KEY, requested_at TEXT NOT NULL, retry_after TEXT NOT NULL, busy_until TEXT, attempts INTEGER NOT NULL DEFAULT 0, last_error TEXT)');
+  const user = { id: 10, isOwner: false };
+  // Ending the plan fails, the deletion does not.
+  let down = true;
+  const flaky = new Proxy(core, { get: (o, k) => k === 'prepare' ? sql => { if (down && /FROM household_members WHERE user_id/.test(sql)) throw new Error('down'); return o.prepare(sql); } : typeof o[k] === 'function' ? o[k].bind(o) : o[k] });
+  const env = { ...petr, RAW_DB: flaky };
+  assert.equal((await pauseHealthData(env, user)).pending, true);
+  const list = () => core.sqlite.prepare('SELECT diet_avoid_json AS list FROM household_members WHERE user_id = 10').get()?.list;
+  assert.equal(list(), '["mushrooms"]');
+  // A profile saved meanwhile never empties the list the other person's plan uses.
+  await shareSavedDiet(petr, { dietEating: 'everything', dietAvoid: [], avoidAsk: true });
+  assert.equal(list(), '["mushrooms"]');
+  assert.ok((await resumeHealth(env)).blocked, 'health data stay off while the plan is there');
+  down = false;
+  assert.equal((await resumeHealth(env)).held, true);
+  await resumeDone(env);
+  assert.equal(await getUserHouseholdContext(core, 20), null);
+  assert.equal(count(core, 'households'), 0);
+  assert.equal(await finishHealthPauses(core), null);
+  assert.equal((await api(marie, 'GET', '/app/api/household')).status, 200);
+});
+
+test('health data paused while an invite is being accepted links nobody', async () => {
+  const core = setupEnv(), petr = makeEnv(core, 10), marie = makeEnv(core, 20);
+  const { token } = await (await api(petr, 'POST', '/app/api/household/invite', { avoidConsent: AGREED, name: 'Petr' })).json();
+  core.sqlite.prepare("INSERT INTO user_consents(user_id, kind, version, granted_at, withdrawn_at) VALUES(20, 'health', 'v', 't', 't')").run();
+  assert.equal((await api(marie, 'POST', '/app/api/household/accept', { avoidConsent: AGREED, token, name: 'Marie' })).status, 404);
+  assert.equal(count(core, 'households'), 0);
+  assert.equal(core.sqlite.prepare("SELECT COUNT(*) AS n FROM user_consents WHERE user_id = 20 AND kind = 'household'").get().n, 0);
 });

@@ -111,15 +111,17 @@ export async function pauseHealthData(env, user, { budgetMs = REQUEST_BUDGET_MS,
     withdraw('ai'),
     db.prepare('INSERT INTO health_pauses (user_id, requested_at, retry_after, busy_until) VALUES (?, ?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET requested_at = excluded.requested_at, retry_after = excluded.retry_after, busy_until = excluded.busy_until, attempts = 0, last_error = NULL').bind(env.USER_ID, sqlTime(now), sqlTime(now), later(now, LEASE_SECONDS))
   ]);
+  // First, as the other person's plan is made from this list; what fails here goes on in the next cron minute.
+  const left = await pauseUserHousehold(db, env.USER_ID).then(() => true).catch(error => { console.error('Household pause cleanup failed', error.message); return false; });
   let purge = { done: false, deleted: {} };
   try {
     purge = await deleteHealthData(env.DB, env.USER_ID, { deadline: Date.now() + budgetMs, chunkRows });
   } catch (error) {
     console.error('Health data deletion continues in the cron', error.message);
   }
-  await pauseUserHousehold(db, env.USER_ID).catch(error => console.error('Household pause cleanup failed', error.message));
-  await release(db, env.USER_ID, purge.done ? later(now, LAST_PASS_MINUTES * 60) : sqlTime(now));
-  return { status: 'ok', deleted: purge.deleted, pending: !purge.done };
+  const done = purge.done && left;
+  await release(db, env.USER_ID, done ? later(now, LAST_PASS_MINUTES * 60) : sqlTime(now));
+  return { status: 'ok', deleted: purge.deleted, pending: !done };
 }
 
 // Turning paused health data back on (the consent route): holds the entry, runs
@@ -135,7 +137,8 @@ export async function resumeHealth(env, { budgetMs = REQUEST_BUDGET_MS, now = ne
   catch (error) { if (missingTable(error)) return { held: false }; throw error; }
   if (!entry) return { held: false };
   if (!(await claim(db, env.USER_ID, now))) return busy;
-  const purge = await deleteHealthData(env.DB, env.USER_ID, { deadline: Date.now() + budgetMs }).catch(error => { console.error('Health data deletion before resuming failed', error.message); return { done: false }; });
+  // A shared plan that outlived the pause would go on with an empty "I don't eat" list.
+  const purge = await pauseUserHousehold(db, env.USER_ID).then(() => deleteHealthData(env.DB, env.USER_ID, { deadline: Date.now() + budgetMs })).catch(error => { console.error('Health data deletion before resuming failed', error.message); return { done: false }; });
   if (!purge.done) { await release(db, env.USER_ID, sqlTime(now)); return busy; }
   return { held: true };
 }
