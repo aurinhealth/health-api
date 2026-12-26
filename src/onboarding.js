@@ -4,6 +4,7 @@ import {cardioFavourites as cardioFavouritesOf,cardioLength as cardioLengthOf,ca
 import {normalizeProfile,energyBaseline,effectiveProfile,withBirthYear} from './energy-profile.js';
 import {readSuggestions} from './profile-suggestions.js';
 import {keepAvoid} from './recipes.js';
+import {updateProfile} from './profile-store.js';
 import {normalizeAvailability} from './training-availability.js';
 import { localToday } from "./user-time.js";
 import {currentName} from "./strength-normalization.js";
@@ -155,27 +156,28 @@ function intoActivePlace(training){
 }
 export async function completeOnboarding(env,input={}){
   const db=env.DB;await ensureOnboarding(db);
-  const oldProfile=await db.prepare('SELECT profile_json FROM dashboard_profile WHERE user_id=? AND id=1').bind(db.userId).first();
-  const previous=JSON.parse(oldProfile?.profile_json||'{}');
   const oldTraining=await db.prepare('SELECT training_json FROM user_setup WHERE user_id=?').bind(db.userId).first();
   // The diet's Pro fields (custom macros, own protein, own nutrient targets) are
   // set only in Settings, where POST /app/api/profile checks Pro; here they stay as saved.
   const {proteinPerKg:_ownProtein,nutrientTargets:_ownTargets,...given}=input.profile||{};
   if(given.dietStyle==='custom')delete given.dietStyle;
-  const profile=withBirthYear(normalizeProfile({...previous,...given,goal:given.goal||previous.goal||'maintain'}),previous),oldSaved=JSON.parse(oldTraining?.training_json||'{}'),training=normalizeTraining({...oldSaved,...input.training,...mergeExperience(oldSaved,input.training||{})});
+  const oldSaved=JSON.parse(oldTraining?.training_json||'{}'),training=normalizeTraining({...oldSaved,...input.training,...mergeExperience(oldSaved,input.training||{})});
   const supplied=input.weightKg!=null&&input.weightKg!=='';
   const previousWeight=await latestStoredWeight(db);
   const weight=supplied?Number(input.weightKg):previousWeight?.value_numeric;
-  keepAvoid(profile,input.profile,previous);
   if(supplied&&(!Number.isFinite(weight)||weight<35||weight>250))throw new Error('Zadej platnou hmotnost od 35 do 250 kg.');
   const history=await trainingHistory(db);
-  if(profile.sportHours==='auto'&&!history.automaticSportAvailable)profile.sportHours='';
-  const baseline=energyBaseline(effectiveProfile(profile,await readSuggestions(db,db.userId)),weight,{activityTracked:await hasRecentActivityData(db)});
   const date=localToday(),start=date+'T12:00:00',payload=JSON.stringify({kg:weight,date,source:'manual'});
+  // The profile first: when it can't be saved, the setup isn't marked as done.
+  const profile=await updateProfile(db,db.userId,saved=>{
+    const previous=saved||{},next=withBirthYear(normalizeProfile({...previous,...given,goal:given.goal||previous.goal||'maintain'}),previous);
+    if(next.sportHours==='auto'&&!history.automaticSportAvailable)next.sportHours='';
+    return keepAvoid(next,input.profile,previous);
+  });
   await db.batch([
-    db.prepare('INSERT INTO dashboard_profile(user_id,id,profile_json) VALUES(?,1,?) ON CONFLICT(user_id,id) DO UPDATE SET profile_json=excluded.profile_json').bind(db.userId,JSON.stringify(profile)),
     ...(supplied?[db.prepare("INSERT INTO health_datapoints(user_id,source_family,data_type,external_id,sample_time,start_time,value_numeric,value_unit,payload_json) VALUES(?,'manual','weight',?,?,?,?, 'kg',?) ON CONFLICT(user_id,source_family,data_type,external_id) DO UPDATE SET value_numeric=excluded.value_numeric,payload_json=excluded.payload_json,updated_at=CURRENT_TIMESTAMP").bind(db.userId,'onboarding-weight:'+date,start,start,weight,payload)]:[]),
     db.prepare("INSERT INTO user_setup(user_id,completed_at,training_json) VALUES(?,CURRENT_TIMESTAMP,?) ON CONFLICT(user_id) DO UPDATE SET completed_at=COALESCE(user_setup.completed_at,excluded.completed_at),training_json=excluded.training_json").bind(db.userId,JSON.stringify(training))
   ]);
+  const baseline=energyBaseline(effectiveProfile(profile,await readSuggestions(db,db.userId)),weight,{activityTracked:await hasRecentActivityData(db)});
   return {...await onboardingStatus(env),status:'ok',completed:true,baseline};
 }

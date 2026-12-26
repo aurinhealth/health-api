@@ -18,7 +18,7 @@ import { todayTopic } from "./today-topic.js";
 import { isHardSession } from "./session-intensity.js";
 import { eveningPhase } from "./coach-pick.js";
 import { cacheVersion, CACHE_TTL_SECONDS } from "./api-cache.js";
-import { avoidedIn } from "./diet.js";
+import { avoidedIn, AVOID_WORDS } from "./diet.js";
 import { READINESS_RULE, TRENDS_RULE, FOOD_RULE, instructions } from './private/screen-texts.js';
 
 export const SCREENS = ["today", "training", "food"];
@@ -528,7 +528,8 @@ export function checkedText(facts, answer, fallbackAdvice = null) {
   // Several days under the plan: calm words only, never health, illness or a doctor (MDR).
   if (facts?.topic === "lowIntake" && (HEALTH_WORDS.test(text + " " + advice) || /\d/.test(text + " " + advice))) throw new Error("health");
   // A food the user said they don't eat (Nejím): the rule-based text instead.
-  if (avoidedIn(text + " " + advice, facts?.diet?.avoid)) throw new Error("avoid");
+  // With the list deleted by a pause and not checked yet, no food that could be on it.
+  if (avoidedIn(text + " " + advice, facts?.diet?.avoidUnknown ? AVOID_WORDS : facts?.diet?.avoid)) throw new Error("avoid");
   if (pushes(facts, advice)) advice = fallbackAdvice || L("Dnes volno nebo jen lehký pohyb.", "Rest today or just easy movement.");
   if (skips(facts, advice)) advice = fallbackAdvice || L("Trénink dnes zkrať nebo jeď lehce.", "Shorten today's session or keep it easy.");
   advice = lateAdvice(facts, advice);

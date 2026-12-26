@@ -8,6 +8,7 @@
 import { L } from './lang.js';
 import { changeActivityType, groupOfType, typeName, watchType, activityTypes } from './activity-type.js';
 import { kcalTargets } from './activity-edits.js';
+import { updateProfile } from './profile-store.js';
 
 const isTime = v => /^([01]\d|2[0-3]):[0-5]\d$/.test(String(v || ''));
 const minutesOf = t => Number(t.slice(0, 2)) * 60 + Number(t.slice(3));
@@ -34,7 +35,6 @@ async function rawProfile(env) {
   const row = await env.DB.prepare(PROFILE).bind(env.USER_ID).first();
   try { return row ? JSON.parse(row.profile_json) || {} : null; } catch { return {}; }
 }
-const saveProfile = (env, profile) => env.DB.prepare('INSERT INTO dashboard_profile(user_id,id,profile_json) VALUES(?,1,?) ON CONFLICT(user_id,id) DO UPDATE SET profile_json=excluded.profile_json').bind(env.USER_ID, JSON.stringify(profile)).run();
 
 // As Spánek → Jen dnes: the evening's wake time, its own sleep length kept.
 export async function applySleepWake(env, a, meta) {
@@ -42,8 +42,7 @@ export async function applySleepWake(env, a, meta) {
   if (!profile) throw new Error(L('Nejdřív si nastav spánek v aplikaci.', 'Set up sleep in the app first.'));
   const before = profile.sleepTonight ?? null;
   const minutes = before?.date === a.date ? before.minutes ?? null : null;
-  profile.sleepTonight = { date: a.date, minutes, wake: a.time };
-  await saveProfile(env, profile);
+  await updateProfile(env.DB, env.USER_ID, saved => ({ ...saved, sleepTonight: { date: a.date, minutes, wake: a.time } }));
   const { rememberChange } = await import('./activity-chat-edits.js');
   const undo = await rememberChange(env, { kind: 'sleep_wake', date: a.date, wake: a.time, before, ...meta });
   return { status: 'ok', date: a.date, wake: a.time, undo };
@@ -53,9 +52,7 @@ export async function applySleepWake(env, a, meta) {
 export async function undoSleepWake(env, change, fail) {
   const profile = await rawProfile(env), now = profile?.sleepTonight;
   if (!now || now.date !== change.date || now.wake !== change.wake) throw fail(L('Vstávání se od té změny upravilo, vrátit ho už nejde.', 'The wake time has changed since, it can no longer be undone.'));
-  if (change.before) profile.sleepTonight = change.before;
-  else delete profile.sleepTonight;
-  await saveProfile(env, profile);
+  await updateProfile(env.DB, env.USER_ID, ({ sleepTonight, ...saved }) => change.before ? { ...saved, sleepTonight: change.before } : saved);
   return { date: change.date, wake: change.before?.date === change.date ? change.before.wake || null : null };
 }
 
