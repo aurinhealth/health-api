@@ -257,6 +257,10 @@ struct SleepSettingsCard: View {
                 }
                 Text(L10n.f("spánek %@", SleepPlanner.short(tonight.sleep ?? tonight.need)))
                     .font(Typo.caption).foregroundStyle(Palette.muted)
+            } else if tonight.nightShift == true {
+                Text("Dnes bez večerky").font(Typo.heading(22)).foregroundStyle(Palette.ink)
+                Text(L10n.f("spánek %@", SleepPlanner.short(tonight.sleep ?? tonight.need)))
+                    .font(Typo.caption).foregroundStyle(Palette.muted)
             } else {
                 Text("Nastav si budík").font(Typo.heading(22)).foregroundStyle(Palette.ink)
             }
