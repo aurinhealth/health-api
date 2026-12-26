@@ -9,7 +9,7 @@ import { readFileSync } from "node:fs";
 import { createHash, createPrivateKey, sign, X509Certificate } from "node:crypto";
 import { createD1 } from "./helpers/d1.mjs";
 import { scopedDb } from "../src/tenancy.js";
-import { APPLE_ROOT_CA_G3, verifyAppStoreJws, saveAppTransaction, saveAppInstall, handleAppStoreNotification, appAccountToken, storePurchase, forgetEndedPurchases, forgetOldStoreEvents, proTester } from "../src/app-store.js";
+import { APPLE_ROOT_CA_G3, verifyAppStoreJws, saveAppTransaction, saveAppInstall, handleAppStoreNotification, appAccountToken, storePurchase, forgetEndedPurchases, forgetOldStoreEvents, proTester, proActive } from "../src/app-store.js";
 import { subscriptionStatus, plansUnlocked } from "../src/subscription.js";
 import { aiGroup } from "../src/ai-limit-share.js";
 import { deleteAccount, finishAccountDeletions } from "../src/account-data.js";
@@ -548,6 +548,35 @@ test("an ended TestFlight purchase does not push out the App Store one", async (
   await notify(notification("EXPIRED", transaction({ appAccountToken: token, originalTransactionId: "3000000000", expiresDate: now - DAY, signedDate: now + 2000 })), { DB: raw });
   assert.equal(row(raw, 1).original_transaction_id, "2000000000");
   assert.equal((await storePurchase(env)).active, true);
+});
+
+test("a purchase made in a TestFlight build gives Pro on the live server to the account of that install", async () => {
+  const { raw, user } = setup();
+  people(raw, [1, "2026-01-01 00:00:00"], [2, "2026-01-01 00:00:00"]);
+  raw.sqlite.exec("CREATE TABLE IF NOT EXISTS user_consents (user_id INTEGER NOT NULL, kind TEXT NOT NULL, version TEXT, granted_at TEXT, withdrawn_at TEXT, PRIMARY KEY(user_id, kind))");
+  raw.sqlite.prepare("INSERT INTO user_consents VALUES (1,'health','2026-10-11','2026-10-11',NULL),(1,'ai','2026-10-11','2026-10-11',NULL),(2,'health','2026-10-11','2026-10-11',NULL),(2,'ai','2026-10-11','2026-10-11',NULL)").run();
+  const live = id => ({ ...user(id), AI_PAYWALL_ENABLED: "true", CONSENT_REQUIRED: false });
+  const buy = async (id, extra = {}) => saveAppTransaction(user(id), { signedTransaction: jws(transaction({ appAccountToken: await appAccountToken(user(id)), offerType: undefined, ...extra })) }, { roots });
+  // The app reports the install; nothing is bought yet, so the offer still shows.
+  await saveAppInstall(user(1), install("7"), { roots });
+  assert.equal((await subscriptionStatus(live(1))).plan, "free", "no Pro before the purchase");
+  await buy(1);
+  const tester = await subscriptionStatus(live(1));
+  assert.deepEqual([tester.plan, tester.aiAccess, await plansUnlocked(live(1))], ["ai", true, true]);
+  assert.equal((await storePurchase(live(1))).active, true, "Settings shows it as active");
+  assert.equal(await aiGroup(live(1)), "testflight", "its AI keeps the testers' limits");
+  // Another account on the same install holds no install: its purchase unlocks nothing.
+  await saveAppInstall(user(2), install("7"), { roots });
+  await buy(2, { originalTransactionId: "3000000000", transactionId: "3000000000" });
+  assert.equal((await subscriptionStatus(live(2))).plan, "free", "one install, one account");
+  // Nor does a record without Apple's id, the same text for any account.
+  await saveAppInstall(user(2), install(null), { roots });
+  assert.equal(row(raw, 2).testflight, 1);
+  assert.equal((await subscriptionStatus(live(2))).plan, "free", "a record without appTransactionId");
+  // The purchase ran out, or the account moved to the App Store build: the test purchase stops counting.
+  assert.equal(proActive(live(1), row(raw, 1), now + 8 * DAY), false);
+  await saveAppInstall(user(1), install("7", { receiptType: "Production" }), { roots });
+  assert.equal((await subscriptionStatus(live(1))).plan, "free", "the App Store build needs a real purchase");
 });
 
 test("a Sandbox purchase gives Pro on the live server only to the owner and the App Review account", async () => {
