@@ -318,6 +318,7 @@
 "Naplánovat: %@" = "Schedule: %@";
 "Naplánováno, najdeš ho v týdnu i v Intervals.icu." = "Scheduled. You'll find it in your week and in Intervals.icu.";
 "Nastav si budík" = "Set an alarm";
+"Dnes bez večerky" = "No bedtime tonight";
 "Nastavení" = "Settings";
 "Navrhnout funkci" = "Suggest a feature";
 "Nastavit budík a cíl spánku" = "Set alarm and sleep goal";
@@ -747,7 +748,7 @@
 "Tep" = "Heart rate";
 "Bez tepu" = "No HR";
 "Tep při chůzi" = "Walking heart rate";
-"Tep, variabilita tepu (HRV), spánek, dech, okysličení krve, teplota ve spánku, kroky, váha a tělesný tuk, jídlo a pití, tréninky a jak ti šly a co si zapíšeš do deníku." = "Heart rate, heart rate variability (HRV), sleep, breathing, blood oxygen, temperature in sleep, steps, weight and body fat, food and drinks, workouts and how they went, and what you note in the journal.";
+"Tep, variabilita tepu (HRV), spánek, dech, okysličení krve, teplota ve spánku, kroky, váha a tělesný tuk, jídlo a pití včetně alergií a jídel, která nejíš, tréninky a jak ti šly a co si zapíšeš do deníku." = "Heart rate, heart rate variability (HRV), sleep, breathing, blood oxygen, temperature in sleep, steps, weight and body fat, food and drinks, including allergies and foods you don’t eat, workouts and how they went, and what you note in the journal.";
 "Teplota" = "Temperature";
 "Teplota zápěstí" = "Wrist temperature";
 "Tepové zóny pro běh" = "Running heart rate zones";
@@ -3488,7 +3489,7 @@
 "Přidat se na čekací listinu" = "Join the waitlist";
 "Později" = "Later";
 "Tvůj AI kouč" = "Your AI coach";
-"Kouč, jeho denní shrnutí na Dnes, Tréninku a Jídle, jeho paměť po dni s chatem, rozpoznání jídla z fotky a hodnocení tréninku a týdne posílají potřebné údaje, včetně údajů o zdraví a fotek, které pošleš, společnosti OpenAI (USA). Ta je nepoužívá k trénování svých modelů. Cyklus a citlivé položky deníku jen po jejich zapnutí." = "The coach, its daily summary on Today, Training and Food, its memory after a chat day, food recognition from a photo and workout and week reviews send the data they need, incl. health data and photos you send, to OpenAI (USA). OpenAI does not use it to train its models. Cycle and sensitive journal items only after you turn them on.";
+"Kouč, jeho denní shrnutí na Dnes, Tréninku a Jídle, kolo nebo běh, které ti sám připraví na Dnes a v knihovně, jeho paměť po dni s chatem, rozpoznání jídla z fotky a hodnocení tréninku a týdne (po tréninku i samo) posílají potřebné údaje, včetně údajů o zdraví a fotek, které pošleš, společnosti OpenAI (USA). Ta je nepoužívá k trénování svých modelů. Cyklus a citlivé položky deníku jen po jejich zapnutí." = "The coach, its daily summary on Today, Training and Food, the ride or run it prepares on its own on Today and in the library, its memory after a chat day, food recognition from a photo and workout and week reviews (also on their own after a workout) send the data they need, incl. health data and photos you send, to OpenAI (USA). OpenAI does not use it to train its models. Cycle and sensitive journal items only after you turn them on.";
 "Jde to kdykoli vypnout v Nastavení." = "You can turn it off any time in Settings.";
 "Aurin potřebuje věk, výšku a váhu, aby spočítal kalorie, námahu a zotavení. Pohlaví mění výpočet kalorií a tepových zón." = "Aurin needs your age, height and weight to work out calories, strain and recovery. Sex changes how calories and heart rate zones are worked out.";
 "Zadej výšku mezi %@ a %@." = "Enter a height between %@ and %@.";

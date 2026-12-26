@@ -31,4 +31,27 @@ final class GymSidesPickerTests: XCTestCase {
         ])
         XCTAssertTrue(exercise.sidesAhead)
     }
+
+    func testDumbbellWristCurlsGoOneArmAtATime() {
+        XCTAssertTrue(GymSides.oneSided("Dumbbell Wrist Curl"))
+        XCTAssertTrue(GymSides.oneSided("Dumbbell Reverse Wrist Curl"))
+        XCTAssertFalse(GymSides.oneSided("Cable Wrist Curl"))
+    }
+
+    func testLastTimeOfASetBySidesAfterOneRowForBoth() {
+        let exercise = GymExercise(name: "Dumbbell Wrist Curl", superset: nil, sets: [
+            set(1, 1, "L"), set(2, 1, "P"), set(3, 2, "L"), set(4, 2, "P"),
+        ])
+        func shown(_ reps: [Double]) -> [String?] {
+            let last = GymHistory.Session(date: "2026-12-18", sets: reps.map { .init(kg: nil, reps: $0, target: nil, rpe: nil) })
+            return exercise.sets.map { GymSessionMath.lastTime($0, in: exercise, last: last) }
+        }
+        let one = shown([12, 10])
+        XCTAssertNotNil(one[0])
+        XCTAssertEqual(one[0], one[1])
+        XCTAssertEqual(one[2], one[3])
+        XCTAssertNotEqual(one[0], one[2])
+        // By sides last time too: each row its own.
+        XCTAssertEqual(Set(shown([12, 11, 10, 9]).compactMap { $0 }).count, 4)
+    }
 }
