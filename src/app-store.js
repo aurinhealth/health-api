@@ -385,7 +385,9 @@ export async function saveAppInstall(env, body, options = {}) {
   if (app.bundleId !== bundleId(env)) throw refuse(L('Doklad patří jiné aplikaci.', 'The record belongs to another app.'));
   if (!ENVIRONMENTS.has(app.receiptType)) throw refuse(L('Doklad z neznámého prostředí.', 'Record from an unknown environment.'));
   let testflight = app.receiptType === 'Sandbox' ? 1 : 0;
-  const hash = testflight && app.appTransactionId ? hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(app.appTransactionId)))) : null;
+  // The App Review account's purchase counts without it (purchaseActive), so it never
+  // keeps the install from an account the reviewer makes on the same phone.
+  const hash = testflight && app.appTransactionId && !isReviewAccount(env) ? hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(app.appTransactionId)))) : null;
   // Sandbox records always carry 2013-08-01, so only an App Store download has a date.
   const downloaded = app.receiptType === 'Production' && Number(app.originalPurchaseDate) > 0 ? new Date(Number(app.originalPurchaseDate)).toISOString().slice(0, 10) : null;
   const save = (flag, install) => withColumns(env.DB, () => env.DB.prepare("INSERT INTO subscriptions(user_id,plan,testflight,install_hash,first_download_at) VALUES(?,'free',?,?,?) ON CONFLICT(user_id) DO UPDATE SET testflight=excluded.testflight,install_hash=excluded.install_hash,first_download_at=COALESCE(excluded.first_download_at,subscriptions.first_download_at) WHERE subscriptions.testflight IS NOT excluded.testflight OR subscriptions.install_hash IS NOT excluded.install_hash OR (excluded.first_download_at IS NOT NULL AND subscriptions.first_download_at IS NOT excluded.first_download_at)").bind(env.USER_ID, flag, install, downloaded).run());

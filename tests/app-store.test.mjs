@@ -445,6 +445,15 @@ test("one TestFlight install marks one account", async () => {
   assert.equal(row(raw, 2).install_hash, null);
 });
 
+test("the App Review account does not hold the install of the reviewer's phone", async () => {
+  const { raw, user } = setup();
+  const review = { ...user(1), APP_REVIEW_EMAIL: "review@aurin.health", USER_EMAIL: "review@aurin.health" };
+  assert.equal((await saveAppInstall(review, install("7"), { roots })).testflight, true);
+  assert.equal(row(raw, 1).install_hash, null);
+  assert.equal((await saveAppInstall(user(2), install("7"), { roots })).testflight, true);
+  assert.match(row(raw, 2).install_hash, /^[0-9a-f]{64}$/, "the reviewer's own account holds it");
+});
+
 test("a refunded subscription does not come back through another purchase and its old record", async () => {
   const { raw, user } = setup();
   const env = user(1);
