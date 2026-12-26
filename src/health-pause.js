@@ -97,6 +97,8 @@ function release(db, userId, retryAfter) {
   return db.prepare('UPDATE health_pauses SET busy_until = NULL, retry_after = ? WHERE user_id = ?').bind(retryAfter, Number(userId)).run();
 }
 const dropEntry = (db, userId) => db.prepare('DELETE FROM health_pauses WHERE user_id = ?').bind(Number(userId)).run();
+// After a resume: the entry of a new pause made meanwhile stays.
+const dropResumed = (db, userId) => db.prepare("DELETE FROM health_pauses WHERE user_id = ? AND NOT EXISTS (SELECT 1 FROM user_consents WHERE user_id = ? AND kind = 'health' AND withdrawn_at IS NOT NULL)").bind(Number(userId), Number(userId)).run();
 
 // Withdraws the health consent (and the AI consent, which rests on it), notes the
 // pause and deletes the health data. What the request has no time for goes on in
@@ -142,7 +144,7 @@ export async function resumeHealth(env, { budgetMs = REQUEST_BUDGET_MS, now = ne
   if (!purge.done) { await release(db, env.USER_ID, sqlTime(now)); return busy; }
   return { held: true };
 }
-export const resumeDone = env => dropEntry(central(env), env.USER_ID);
+export const resumeDone = env => dropResumed(central(env), env.USER_ID);
 export const resumeFailed = (env, now = new Date()) => release(central(env), env.USER_ID, sqlTime(now));
 
 // Every minute: the rest of the deletion of paused accounts and their last
@@ -163,7 +165,9 @@ export async function finishHealthPauses(db, { databaseForUser = null, budgetMs 
   if (!(await claim(db, userId, at))) return null;
   try {
     if (!(await healthPaused(db, userId))) {
-      await dropEntry(db, userId);
+      // Given by a request from before the pause, not by a resume: the shared plan the pause was to end still ends.
+      await pauseUserHousehold(db, userId);
+      await dropResumed(db, userId);
       return [{ userId, done: true, skipped: 'consent given again' }];
     }
     const data = databaseForUser ? await databaseForUser(userId) : db;

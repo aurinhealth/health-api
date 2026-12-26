@@ -46,7 +46,8 @@ const missingTable = error => /no such table|no such column/i.test(String(error?
 const centralDb = env => env.RAW_DB || env.DB;
 // A consent that already holds keeps its date, as in its history. `household`: only once that one exists.
 const grantConsent = (db, userId, version, now, household = null) => db.prepare(`INSERT INTO user_consents (user_id, kind, version, granted_at, withdrawn_at) SELECT ?, 'household', ?, ?, NULL WHERE ${household ? LINKED : 'true'} ON CONFLICT(user_id, kind) DO UPDATE SET version = excluded.version, granted_at = excluded.granted_at, withdrawn_at = NULL WHERE user_consents.withdrawn_at IS NOT NULL OR user_consents.version <> excluded.version`).bind(Number(userId), version, now, ...(household ? [household] : []));
-const withdrawConsent = (db, userId, now) => db.prepare("UPDATE user_consents SET withdrawn_at = ? WHERE user_id = ? AND kind = 'household' AND withdrawn_at IS NULL").bind(now, Number(userId));
+// Not while linked: an invite accepted meanwhile on another device keeps its consent.
+const withdrawUnlinked = (db, userId, now) => db.prepare("UPDATE user_consents SET withdrawn_at = ? WHERE user_id = ? AND kind = 'household' AND withdrawn_at IS NULL AND NOT EXISTS (SELECT 1 FROM household_members WHERE user_id = ?)").bind(now, Number(userId), Number(userId));
 // What a person saved in their profile, {} for a new account. It throws when it
 // can't be read: nobody is linked with an unknown "I don't eat" list.
 async function savedProfile(db, userId) {
@@ -368,8 +369,7 @@ export async function cleanupUserHousehold(db, userId) {
   await db.batch([
     db.prepare('DELETE FROM household_invites WHERE inviter_user_id = ?').bind(uid),
     db.prepare('DELETE FROM household_shopping_state WHERE scope_key = ?').bind('u:' + uid),
-    withdrawConsent(db, uid, now),
-    ...(hid ? [
+    ...(!hid ? [withdrawUnlinked(db, uid, now)] : [
       db.prepare(`UPDATE user_consents SET withdrawn_at = ? WHERE kind = 'household' AND withdrawn_at IS NULL AND user_id IN (${both})`).bind(now, hid),
       db.prepare(`DELETE FROM household_invites WHERE inviter_user_id IN (${both})`).bind(hid),
       db.prepare('DELETE FROM household_meal_plans WHERE household_id = ?').bind(hid),
@@ -377,7 +377,7 @@ export async function cleanupUserHousehold(db, userId) {
       db.prepare('DELETE FROM household_shopping_state WHERE scope_key = ?').bind('h:' + hid),
       db.prepare('DELETE FROM household_members WHERE household_id = ?').bind(hid),
       db.prepare('DELETE FROM households WHERE id = ?').bind(hid)
-    ] : [])
+    ])
   ]);
 }
 
@@ -553,9 +553,11 @@ export async function handleHouseholdApi(request, env, url, session = {}, { data
 
   // DELETE /app/api/household/invite
   if (path === '/app/api/household/invite' && request.method === 'DELETE') {
-    await db.prepare('DELETE FROM household_invites WHERE inviter_user_id = ?').bind(env.USER_ID).run()
-      .catch(error => { if (!missingTable(error)) throw error; });
-    if (!await getUserHouseholdContext(db, env.USER_ID)) await withdrawConsent(db, env.USER_ID, new Date().toISOString()).run();
+    // In one batch: a new invite made meanwhile on another device keeps its consent.
+    await db.batch([
+      db.prepare('DELETE FROM household_invites WHERE inviter_user_id = ?').bind(env.USER_ID),
+      withdrawUnlinked(db, env.USER_ID, new Date().toISOString())
+    ]).catch(error => { if (!missingTable(error)) throw error; });
     return json({ status: 'ok' });
   }
 
@@ -619,11 +621,11 @@ export async function handleHouseholdApi(request, env, url, session = {}, { data
     const member = (userId, name, share, eater) => db.prepare(`INSERT INTO household_members(household_id, user_id, display_name, share_avoid, diet_eating, diet_avoid_json, joined_at) SELECT ?,?,?,?,?,?,? WHERE ${LINKED}`)
       .bind(hid, Number(userId), cleanName(name, 'Partner'), share, EATING.includes(eater.dietEating) ? eater.dietEating : 'everything', JSON.stringify(cleanAvoid(eater.dietAvoid)), now, hid);
     // One batch: the household starts only while the invite is there (it may have
-    // been cancelled since) and neither has paused health data, everything else only with the household, and an
+    // been cancelled since) and neither has paused health data since the lists were read, everything else only with the household, and an
     // account can be in one household (UNIQUE), so of two accepts one fails whole.
     const statements = [
-      db.prepare('INSERT INTO households(id, cook_days_json, cook_moves_json, created_at) SELECT ?,?,?,? WHERE EXISTS (SELECT 1 FROM household_invites WHERE token = ?) AND NOT EXISTS (SELECT 1 FROM user_consents WHERE kind = \'health\' AND withdrawn_at IS NOT NULL AND user_id IN (?, ?))')
-        .bind(hid, JSON.stringify(cleanCookDays(seed.cookDays) || DEFAULT_COOK_DAYS), JSON.stringify(cleanCookMoves(seed.cookMoves)), now, token, Number(inv.inviter_user_id), Number(env.USER_ID)),
+      db.prepare('INSERT INTO households(id, cook_days_json, cook_moves_json, created_at) SELECT ?,?,?,? WHERE EXISTS (SELECT 1 FROM household_invites WHERE token = ?) AND NOT EXISTS (SELECT 1 FROM user_consents WHERE kind = \'health\' AND (withdrawn_at IS NOT NULL OR granted_at > ?) AND user_id IN (?, ?))')
+        .bind(hid, JSON.stringify(cleanCookDays(seed.cookDays) || DEFAULT_COOK_DAYS), JSON.stringify(cleanCookMoves(seed.cookMoves)), now, token, now, Number(inv.inviter_user_id), Number(env.USER_ID)),
       member(inv.inviter_user_id, inv.inviter_name, 0, inviter),
       member(env.USER_ID, body.name || profile.displayName || session.user?.name, body.shareAvoid === true ? 1 : 0, profile)
     ];
@@ -633,17 +635,18 @@ export async function handleHouseholdApi(request, env, url, session = {}, { data
           .bind(hid, p.start, p.meal, String(p.recipeId), now, hid));
       }
     }
-    // The invites of both have done their job and go with the plans they carried.
-    statements.push(grantConsent(db, env.USER_ID, body.avoidConsent, now, hid), db.prepare('DELETE FROM household_invites WHERE token = ? OR inviter_user_id = ?').bind(token, env.USER_ID));
+    // The consent is about this person, so one given for an own invite ends here and the
+    // history gets both. The invites of both have done their job and go with the plans they carried.
+    statements.push(
+      db.prepare(`UPDATE user_consents SET withdrawn_at = ? WHERE user_id = ? AND kind = 'household' AND withdrawn_at IS NULL AND ${LINKED}`).bind(now, env.USER_ID, hid),
+      grantConsent(db, env.USER_ID, body.avoidConsent, now, hid),
+      db.prepare(`DELETE FROM household_invites WHERE (token = ? OR inviter_user_id = ?) AND ${LINKED}`).bind(token, env.USER_ID, hid));
     try { await db.batch(statements); } catch (error) {
       if (/UNIQUE constraint failed/i.test(String(error?.message || error))) return taken();
       throw error;
     }
-    if (!await getUserHouseholdContext(db, env.USER_ID)) {
-      await withdrawConsent(db, env.USER_ID, new Date().toISOString()).run();
-      return gone();
-    }
     const ctx = await getUserHouseholdContext(db, env.USER_ID);
+    if (!ctx) return gone();
     return json({ status: 'ok', household: serializeHousehold(ctx) });
   }
 
@@ -831,7 +834,7 @@ export async function publicHouseholdInvitePage(request, db, url, env = {}) {
 </ul>
 <a class="button" id="open" href="aurin://open/household/${escapeHtml(inv.token)}">${t('Otevřít v Aurinu', 'Open in Aurin')}</a>
 <p class="note" id="noapp" hidden>${store ? `<a href="${store}">${t('Stáhni si Aurin z App Store', 'Get Aurin on the App Store')}</a>` : t('Aurin je dostupný v App Store.', 'Aurin is available on the App Store.')}</p>`;
-  const script = `<script>document.getElementById("open").addEventListener("click",function(){setTimeout(function(){if(!document.hidden){${store ? `location.href=${JSON.stringify(store)}` : 'document.getElementById("noapp").hidden=false'}}},1500)})</script>`;
+  const script = `<script>document.getElementById("open").addEventListener("click",function(){setTimeout(function(){if(!document.hidden){${store ? 'location.href=document.querySelector("#noapp a").href' : 'document.getElementById("noapp").hidden=false'}}},1500)})</script>`;
   return new Response(inviteHtml({ en, title, description, head, body: body + script }), {
     headers: { ...PAGE_HEADERS, 'Content-Security-Policy': scriptPolicy(script) }
   });

@@ -499,4 +499,37 @@ test('health data paused while an invite is being accepted links nobody', async 
   assert.equal((await api(marie, 'POST', '/app/api/household/accept', { avoidConsent: AGREED, token, name: 'Marie' })).status, 404);
   assert.equal(count(core, 'households'), 0);
   assert.equal(core.sqlite.prepare("SELECT COUNT(*) AS n FROM user_consents WHERE user_id = 20 AND kind = 'household'").get().n, 0);
+  assert.equal(count(core, 'household_invites'), 1, 'the invite of the other person stays');
+  // Paused and turned on again meanwhile: the list read before is a deleted one.
+  core.sqlite.prepare("UPDATE user_consents SET withdrawn_at = NULL, granted_at = '2999-01-01' WHERE user_id = 20").run();
+  assert.equal((await api(marie, 'POST', '/app/api/household/accept', { avoidConsent: AGREED, token, name: 'Marie' })).status, 404);
+  assert.equal(count(core, 'household_members'), 0);
+});
+
+test('joining is a consent of its own in the history, also after an own invite', async () => {
+  const core = setupEnv(), petr = makeEnv(core, 10), marie = makeEnv(core, 20);
+  core.sqlite.exec(readFileSync(new URL('../migrations/0043_consent_events.sql', import.meta.url), 'utf8'));
+  await api(marie, 'POST', '/app/api/household/invite', { avoidConsent: AGREED, name: 'Marie' });
+  const { token } = await (await api(petr, 'POST', '/app/api/household/invite', { avoidConsent: AGREED, name: 'Petr' })).json();
+  assert.equal((await api(marie, 'POST', '/app/api/household/accept', { avoidConsent: AGREED, token, name: 'Marie' })).status, 200);
+  assert.deepEqual(core.sqlite.prepare("SELECT action FROM consent_events WHERE user_id = 20 AND kind = 'household' ORDER BY id").all().map(e => e.action), ['given', 'withdrawn', 'given']);
+  // Cancelling an invite that is gone leaves the consent of the one who is linked.
+  await api(marie, 'DELETE', '/app/api/household/invite');
+  assert.equal(core.sqlite.prepare("SELECT withdrawn_at AS w FROM user_consents WHERE user_id = 20 AND kind = 'household'").get().w, null);
+});
+
+test('a pause made while health data are being turned on again keeps its entry, and a stray consent still ends the plan', async () => {
+  const { core, petr } = await linked();
+  core.sqlite.exec(readFileSync(new URL('../migrations/0032_health_pauses.sql', import.meta.url), 'utf8'));
+  const user = { id: 10, isOwner: false }, entries = () => count(core, 'health_pauses');
+  const consent = at => core.sqlite.prepare("UPDATE user_consents SET withdrawn_at = ? WHERE user_id = 10 AND kind = 'health'").run(at);
+  await pauseHealthData(petr, user);
+  await resumeDone(petr);
+  assert.equal(entries(), 1, 'still paused');
+  // The consent came from a request older than the pause, so nothing ran the pause to its end.
+  consent(null);
+  core.sqlite.exec("INSERT INTO households(id, created_at) VALUES('left', 't'); INSERT INTO household_members(household_id, user_id, display_name, joined_at) VALUES('left', 10, 'Petr', 't'), ('left', 20, 'Marie', 't')");
+  await finishHealthPauses(core, { now: () => new Date(Date.now() + 3600e3) });
+  assert.equal(entries(), 0);
+  assert.equal(count(core, 'households'), 0);
 });
