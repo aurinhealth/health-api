@@ -15,6 +15,7 @@
 // "exclude" takes EU allergens, ingredient keys and the groups of foods people
 // often don't eat ("I don't eat": pork, mushrooms, ...), comma separated.
 import { L, lang } from './lang.js';
+import { cleanAvoid } from './diet.js';
 import { parseItems, shoppingList, PANTRY } from './shopping.js';
 import { waited } from './request-timing.js';
 
@@ -115,10 +116,23 @@ async function savedProfile(db, userId) {
   const row = await db.prepare('SELECT profile_json FROM dashboard_profile WHERE user_id = ? AND id = 1').bind(userId).first();
   return row ? JSON.parse(row.profile_json || 'null') : null;
 }
+// The list, and whether it still waits for a check after paused health data.
 async function dietAvoid(db, userId) {
-  if (!db) return [];
-  const list = (await savedProfile(db, userId))?.dietAvoid;
-  return Array.isArray(list) ? list.map(String) : [];
+  const saved = db ? await savedProfile(db, userId) : null, list = saved?.dietAvoid;
+  return { avoid: Array.isArray(list) ? list.map(String) : [], notice: saved?.avoidAsk ? { avoidCheck: true } : {} };
+}
+// The "I don't eat" list in a profile being saved. The app sends its whole
+// copy of the profile with every setting, and the copy can be old. So only a
+// save from the list's own screen (avoidChecked) takes foods off it or ends the
+// check after paused health data. Any other save can only add foods, and while
+// the check waits it adds nothing: an old copy would bring the deleted list back.
+export function keepAvoid(profile, sent, before) {
+  delete profile.avoidAsk;
+  if (sent?.avoidChecked === true && Array.isArray(sent.dietAvoid)) return profile;
+  if (before?.avoidAsk) return Object.assign(profile, { avoidAsk: true, dietAvoid: [] });
+  const list = value => Array.isArray(value) ? value : [];
+  profile.dietAvoid = cleanAvoid([...list(before?.dietAvoid), ...list(sent?.dietAvoid)]);
+  return profile;
 }
 // The profile for planning recipes, with the diet and "I don't eat" read for
 // sure. The day's own profile read turns a failure into "no profile", which
@@ -127,6 +141,8 @@ export async function planningProfile(db, userId, profile) {
   const saved = await savedProfile(db, userId);
   if (!saved) return profile;
   if (!profile) throw new Error('Profile unavailable');
+  // The list was deleted with paused health data: no recipes until it is checked again (POST /app/api/profile avoidChecked).
+  if (saved.avoidAsk) throw Object.assign(new Error('The "I don\'t eat" list needs a check'), { code: 'check_avoid' });
   return { ...profile, dietEating: saved.dietEating, dietAvoid: saved.dietAvoid };
 }
 
@@ -259,11 +275,11 @@ export async function handleRecipesApi(request, env, url, session = {}) {
     try {
       found = filterRecipes(index, { slot, diet: p.get('diet'), exclude: p.get('exclude'), q: p.get('q'), keto: p.get('keto') === 'true', lowerCarb: p.get('lowerCarb') === 'true', region: p.get('region') });
     } catch (error) { if (error.status === 400) return json({ message: error.message }, 400); throw error; }
-    const page = found.slice(from, from + limit), avoid = await dietAvoid(env.DB, env.USER_ID).catch(() => null);
-    if (!avoid) return unavailable();
+    const page = found.slice(from, from + limit), eater = await dietAvoid(env.DB, env.USER_ID).catch(() => null);
+    if (!eater) return unavailable();
     // A recipe with something from "I don't eat" says so (it is never suggested, but the library shows it).
-    const shown = r => { const hits = avoidHits(index, r, avoid); return { ...row(r), ...(hits.length ? { avoid: hits } : {}) }; };
-    return json({ status: 'ok', version: index.version, total: found.length, recipes: page.map(shown), next: from + limit < found.length ? String(from + limit) : null });
+    const shown = r => { const hits = avoidHits(index, r, eater.avoid); return { ...row(r), ...(hits.length ? { avoid: hits } : {}) }; };
+    return json({ status: 'ok', version: index.version, total: found.length, ...eater.notice, recipes: page.map(shown), next: from + limit < found.length ? String(from + limit) : null });
   }
   let id;
   try { id = decodeURIComponent(path.slice('/app/api/recipes/'.length)); } catch { id = null; }
@@ -278,9 +294,9 @@ export async function handleRecipesApi(request, env, url, session = {}) {
     const en = known?.en || index.ingredients.find(i => i.k.startsWith('u:') && (lang() === 'en' ? i.en : i.cs) === item.untracked)?.en || '';
     if (PANTRY.test(en) && !/\bin oil\b/i.test(en)) item.pantry = true;
   }
-  const avoid = await dietAvoid(env.DB, env.USER_ID).catch(() => null);
-  if (!avoid) return unavailable();
-  const listed = index.byId.get(String(id)), hits = avoidHits(index, listed, avoid);
+  const eater = await dietAvoid(env.DB, env.USER_ID).catch(() => null);
+  if (!eater) return unavailable();
+  const listed = index.byId.get(String(id)), hits = avoidHits(index, listed, eater.avoid);
   // mayContain: allergens some brands of its ingredients have ("may contain" in the app).
-  return json({ status: 'ok', version: index.version, recipe: { ...recipe, mayContain: listed.maybe || [], ...(hits.length ? { avoid: hits } : {}) } });
+  return json({ status: 'ok', version: index.version, ...eater.notice, recipe: { ...recipe, mayContain: listed.maybe || [], ...(hits.length ? { avoid: hits } : {}) } });
 }
