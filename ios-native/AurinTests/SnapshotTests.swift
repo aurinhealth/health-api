@@ -695,6 +695,9 @@ final class SnapshotTests: XCTestCase {
             HealthValueContent(value: .constant(.weight), period: .constant(.days30)).padding(16).padding(.top, 30).environment(AppModel(demo: true)).environment(\.locale, L10n.locale)
         }
         try render("health-vo2max-en", glow: Palette.Glow.health) { VO2maxDetailContent(health: DemoData.health, period: .constant(.months6)).padding(16).padding(.top, 30).environment(\.locale, L10n.locale) }
+        // The evening of a night shift: no bedtime and no "Set an alarm" (Petr 2026-12-23).
+        let shift = try JSONDecoder().decode(HealthSnapshot.Tonight.self, from: Data(#"{"need":510,"base":480,"strain":15,"hrv":0,"debt":15,"naps":0,"bedtime":null,"wake":null,"nightShift":true,"sleep":510}"#.utf8))
+        try render("sleep-night-shift-en", height: 220) { SleepSettingsCard(tonight: shift).padding(16).padding(.top, 30).environment(\.locale, L10n.locale) }
         // Part O, animation A: the answers on their way into the dials.
         try render("setup-build-en", height: 844) {
             SetupBuildToday(chips: ["Male", "1991", "182 cm", "78.5 kg"], sports: ["ride", "run", "strength"], still: true)

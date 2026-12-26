@@ -602,6 +602,7 @@ struct JournalDayEditor: View {
         if value == 1, let extra = item.extra { body["extra"] = JournalStyle.json(extra) }
         if let failure = await save(body) { error = failure; return }
         if item.key == "sick", !model.demo { await sickChanged(on: value == 1) }
+        if item.key == "night_shift" { await nightShiftChanged() }
     }
 
     /// Today and the coach follow a Nemoc of today or yesterday; a ✓ offers the status.
@@ -609,6 +610,14 @@ struct JournalDayEditor: View {
         let today = AppModel.localDate(Date())
         guard date == today || date == AppModel.shift(today, by: -1) else { return }
         if on, model.athleteStatus?.status != "sick" { offerSick = true }
+        await model.refresh()
+    }
+
+    /// A night shift takes that evening's bedtime away: Today, its widget and the
+    /// reminder already planned on the phone follow at once.
+    private func nightShiftChanged() async {
+        let today = AppModel.localDate(Date())
+        guard !model.demo, date == today || date == AppModel.shift(today, by: -1) else { return }
         await model.refresh()
     }
 
@@ -632,6 +641,7 @@ struct JournalDayEditor: View {
             let saved = try await model.api.setJournalFixed(key: item.key, answer: answer, date: date)
             if saved.date == date { day = saved }
             error = nil
+            if item.key == "night_shift" { await nightShiftChanged() }
         } catch {
             self.error = error.localizedDescription
         }
