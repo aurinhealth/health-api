@@ -74,11 +74,10 @@ extension WatchBridge {
                 }
                 last = GymCable.shown(last, today: today, step: GymCable.step(pounds: LiftUnits.pounds(name) || Units.weightUnit == "lb"))
             }
-            // The same place among the work sets as Training mode (GymSessionMath.lastTime).
-            let work = exercise.sets.filter(\.work)
+            // The same set of last time as Training mode.
             for l in gym.exercises[e].lifts.indices {
-                guard let position = work.firstIndex(where: { $0.row == gym.exercises[e].lifts[l].row }),
-                      last.sets.indices.contains(position), let reps = last.sets[position].reps else { continue }
+                guard let set = exercise.sets.first(where: { $0.work && $0.row == gym.exercises[e].lifts[l].row }),
+                      let position = GymSessionMath.lastPosition(set, in: exercise, last: last), let reps = last.sets[position].reps else { continue }
                 gym.exercises[e].lifts[l].last = WatchGym.Last(kg: last.sets[position].kg, reps: Int(reps))
             }
         }

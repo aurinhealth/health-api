@@ -33,7 +33,7 @@ struct TonightWidget: View {
                     }
                 }
             } else {
-                Text("Nastav si budík").font(Typo.heading(22)).foregroundStyle(.white)
+                Text(verbatim: noBedtime).font(Typo.heading(22)).foregroundStyle(.white)
                 Text(verbatim: L10n.f("spánek %@", sleep)).font(Typo.caption).foregroundStyle(Self.soft)
             }
         }
@@ -52,8 +52,11 @@ struct TonightWidget: View {
         .accessibilityHint("Otevře plán spánku")
     }
 
+    /// Before a night shift there is no bedtime to plan (Petr 2026-12-23).
+    private var noBedtime: String { L10n.tr(tonight.nightShift == true ? "Dnes bez večerky" : "Nastav si budík") }
+
     private var spoken: String {
-        guard let bed = tonight.bedtime, let wake = tonight.wake else { return L10n.tr("Dnešní noc") + ", " + L10n.tr("Nastav si budík") }
+        guard let bed = tonight.bedtime, let wake = tonight.wake else { return L10n.tr("Dnešní noc") + ", " + noBedtime }
         return L10n.tr("Dnešní noc") + ", " + L10n.f("v posteli do %@, budík %@", ClockText.format(bed), ClockText.format(wake))
     }
 }
