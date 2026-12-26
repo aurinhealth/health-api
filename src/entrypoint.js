@@ -3858,7 +3858,7 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
         const doneOn=d=>(selected.week?.days||[]).find(x=>x.date===d)?.completed?.find(a=>a?.name)?.name||null;
         step(notesStep(notes.filter(r=>r.notes).map(r=>({text:r.notes,date:r.date,name:doneOn(r.date)})),usedMemories(athleteState)));
         if(blockHistory)Object.assign(coachCtx,{blockHistory,blockFitness:compactWellness(inputs.fitness.wellness,{date,days:90})||[],historyPeriod:{from:shiftDate(date,-84),to:date,source:'cached activities; missing records remain unknown'}});
-      }else focus=await dashboardProfile(env).then(profile=>athleteFocus(profile,date)).catch(()=>null);
+      }else focus=await dashboardProfile(env).then(profile=>{if(profile)coachCtx.diet=dietSummary(profile);return athleteFocus(profile,date);}).catch(()=>null);
       Object.assign(coachCtx,{userInitiated:true,...(focus?.cannotSwim100m?{cannotSwim100m:true}:{}),athleteState:athleteState.status,statusNote:athleteState.note,statusUntil:athleteState.statusUntil,...(askIfBetter?{askIfBetter:true}:{}),...(BROKEN_WORDS.test(message)?{gymStations:stationList()}:{}),...(athleteState.cancelled?.length?{cancelledSessions:athleteState.cancelled}:{}),preferenceMemory:memory?[...new Set([...usedMemories(athleteState),memory])]:usedMemories(athleteState),...memoryCtx,...(sportChanges?{sportsToSuggestChange:{turnedOff:noSport}}:{}),...(ghost?{ghostChat:true}:{}),...(coachCtx.focus?{}:{focus}),conversation});
       const sport=engineSport(focus,selected?.appContext||appContext,message);
       // The library offer is for the day, length and kind the message asks
@@ -3904,7 +3904,7 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
         ({answer,check}=await checkedCoachAnswer(env,answer,{context:coachCtx,message,rewrite,onPhase}));
       }
       // "I don't eat" checked in the answer's words (food audit J1): a named avoided food gets a note under it.
-      const avoided=answer.status==='ok'?avoidedIn(answer.answer,coachCtx.today?.nutrition?.diet?.avoid):null;
+      const avoided=answer.status==='ok'?avoidedIn(answer.answer,(coachCtx.today?.nutrition?.diet||coachCtx.diet)?.avoid):null;
       if(avoided)answer={...answer,answer:String(answer.answer||'')+'\n\n'+L('V odpovědi je něco, co máš v seznamu Nejím. Složení si vždy ověř.',"This answer mentions something on your I don't eat list. Always check the ingredients.")};
       // The answer is written; the app keeps the line under it while the proposals are checked.
       if(Array.isArray(answer.actions)&&answer.actions.length)onProgress(L('Kontroluji návrhy…', 'Checking the proposals…'));

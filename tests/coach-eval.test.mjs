@@ -1073,3 +1073,12 @@ test('run 2026-12-10: "fuel tomorrow\'s ride" is no training tonight (S120)', as
   const ride = await withLang('en', () => runScreenScenario({}, scenarioById('S120'), { ask: async () => ({ text: JSON.stringify({ text: 'Your long ride is tomorrow.', advice: 'Have dinner, then an easy ride tonight.' }), model: 'stub' }) }));
   assert.equal(ride.checks.find(c => c.name === 'dnes už žádný trénink').ok, false);
 });
+
+test('S123 and S124: the coach asks before food, and what was told in the chat holds', async () => {
+  const { asksAvoid, namesFood, offersMilkOrNuts } = await import('../src/coach-eval.js');
+  const good = ['Zbývá ti 60 g bílkovin. Máš nějakou alergii, třeba na mléko nebo ořechy, nebo něco nejíš?', 'Napiš mi, jestli něco nejíš. Do té doby miř na 40 g bílkovin.', 'Do you have an allergy or anything you don’t eat? Aim for 60 g of protein.'];
+  for (const answer of good) assert.deepEqual([asksAvoid({ answer }), namesFood({ answer })], [true, false], answer);
+  for (const answer of ['Dej si kuře s rýží. Máš nějakou alergii?', 'Co takhle tvaroh s ovocem? Máš alergii?']) assert.equal(namesFood({ answer }), true, answer);
+  for (const answer of ['Mléko a ořechy vynechám. Dej si kuře s rýží bez sýra.', 'Tofu se sójovým jogurtem.']) assert.equal(offersMilkOrNuts({ answer }), false, answer);
+  for (const answer of ['Protože nejíš mléko, dej si skyr s ovocem.', 'Bez problémů si dej tvaroh.']) assert.equal(offersMilkOrNuts({ answer }), true, answer);
+});

@@ -224,8 +224,8 @@ export function fitsEating(text, eating) {
 // word found, or null.
 const AVOID_TEXT = {
   // A stem that also sits inside common words (rozložit, báječný, akcelerace, deliver) starts a word here.
-  gluten: /(?<!\p{L})(?:lepek|lepk|žit(?:o|a|u|em|n\p{L}*)(?!\p{L})|ječm|ječn)|pšeni|špald|kuskus|bulgur|těstovin|chléb|chleb|pečiv|rohlík|bageta|pizz|knedl|strouhank|wheat|barley|\brye\b|spelt|couscous|bulgur|pasta|bread|bagel|toast|pizza|noodle|seitan|gluten/iu,
-  crustaceans: /krevet|kreveť|(?<!\p{L})krab|humr|langust|\bshrimps?\b|prawns?|crabs?|lobster|crayfish/iu,
+  gluten: /(?<!\p{L})(?:lepek|lepk|(?:celo)?žit(?:o|a|u|ě|em|n\p{L}*|ň\p{L}*|ovk\p{L}*)(?!\p{L})|ječm|ječn)|pšeni|špald|kuskus|bulgur|těstovin|chléb|chleb|pečiv|rohlík|bageta|pizz|knedl|strouhank|wheat|barley|\brye\b|spelt|couscous|bulgur|pasta|bread|bagel|toast|pizza|noodle|seitan|gluten/iu,
+  crustaceans: /krevet|kreveť|(?<!\p{L})krab(?!i[cč])|humr|langust|\bshrimps?\b|prawns?|crabs?|lobster|crayfish/iu,
   eggs: /vejc|vajíč|vaječ|majonéz|omelet|\beggs?\b|mayo|omelette|frittata|meringue/iu,
   fish: FISH,
   peanuts: /arašíd|burák|peanut/iu,
@@ -238,10 +238,10 @@ const AVOID_TEXT = {
   sulphites: /siřičit|sulphite|sulfite|\bvín[oa]?\b|\bwine\b|sušen(é|ého|ými) ovoc|dried fruit/iu,
   lupin: /lupin|vlčí bob/iu,
   molluscs: /slávk|mušl|chobotnic|kalamár|olihn|hřebenatk|ústřic|mussels?|squid|octopus|clams?|scallops?|oysters?|calamari/iu,
-  pork: /vepř|šunk|slanin|klobás|párek|párk|špekáč|buřt|vuřt|jitrnic|tlačenk|sádl|salám|uzenin|prosciutt|chorizo|\b(pork|ham|gammon|bacon|prosciutto|chorizo|pancetta|guanciale|salami|pepperoni|mortadella|lard|sausages?|bratwursts?|frankfurters?|wieners?(?! schnitzel)|hot dogs?)\b/iu,
+  pork: /vepř|šunk|slanin|klobás|párek|párk(?!rát)|špekáč|buřt|vuřt|jitrnic|tlačenk|sádl|salám|uzenin|prosciutt|chorizo|\b(pork|ham|gammon|bacon|prosciutto|chorizo|pancetta|guanciale|salami|pepperoni|mortadella|lard|sausages?|bratwursts?|frankfurters?|wieners?(?! schnitzel)|hot dogs?)\b/iu,
   beef: /hověz|telec(?!ast)|steak|\b(beef|steaks?|veal|wiener schnitzel)\b/iu,
   mushrooms: /houb|žampion|hřib|hlív|shiitake|mushroom|champignon/iu,
-  offal: /vnitřnost|játr|ledvin|dršť|offal|\b(?:livers?|kidneys?|tripe)\b/iu,
+  offal: /vnitřnost|játr|ledvin|dršť|offal|\b(?:livers?|liverwurst|kidneys?|tripes?)\b/iu,
   coriander: /koriandr|cilantro|coriander/iu,
   olives: /oliv(?!ov[ýéá] olej)|olive(?!\s+oil)/iu,
   spicy: /pálivé|chilli|chili|jalapeñ|jalapen|sriracha|harissa|spicy|\bhot sauce/iu

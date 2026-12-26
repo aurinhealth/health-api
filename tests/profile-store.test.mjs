@@ -86,3 +86,14 @@ test("a row that changes at every try ends with an error, never with an overwrit
   await assert.rejects(updateProfile(env.DB, user.id, saved => { set({ n: ++n }); return { ...saved, mine: true }; }), /nepodařilo uložit|couldn't be saved/);
   assert.deepEqual(get(), { n: 5 });
 });
+
+test("a short food question without a screen tells the coach that the list is missing", async () => {
+  set({ goal: "maintain", avoidAsk: true });
+  const own = { ...env, OPENAI_API_KEY: "test" }, bodies = [], fetchBefore = globalThis.fetch;
+  globalThis.fetch = async (url, init) => { if (String(url).includes("openai")) bodies.push(String(init?.body || "")); return new Response("{}", { status: 503 }); };
+  try {
+    const response = await worker.fetch(new Request("https://staging.example/app/api/assistant", { method: "POST", headers: { Cookie: cookie, Origin: "https://staging.example", "Content-Type": "application/json", "X-App-Build": "9999" }, body: JSON.stringify({ message: "Tip na svačinu" }) }), own, { waitUntil() {} });
+    await response.text();
+  } finally { globalThis.fetch = fetchBefore; }
+  assert.ok(bodies.some(b => b.replace(/\\/g, "").includes('"avoidUnknown":true')), "sent to the model: " + bodies.length);
+});

@@ -238,9 +238,9 @@ test("I don't eat: unknown words are not kept, and the coach gets the list in wo
 
 test("an AI text that names an avoided food, or a hidden source of it, is caught", () => {
   assert.equal(avoidedIn("Dej si těstoviny s pestem.", ["tree nuts"]), "tree nuts");
-  assert.equal(avoidedIn("Dej si žitný chléb.", ["gluten"]), "gluten");
+  for (const food of ["žitný", "celožitné vločky", "žito", "ječné kroupy", "barley"]) assert.equal(avoidedIn("Dej si " + food + ".", ["gluten"]), "gluten", food);
   // Words that only contain a food's stem are no food.
-  for (const text of ["Zbylé bílkoviny můžeš rozložit do dvou jídel.", "Dnes je důležité doplnit bílkoviny.", "Báječný den, okamžitě to využij.", "Akcelerace a decelerace.", "This delivers what you need, no stripes."])
+  for (const text of ["Zbylé bílkoviny můžeš rozložit do dvou jídel.", "Dnes je důležité doplnit bílkoviny.", "Báječný den, okamžitě to využij.", "Akcelerace a decelerace.", "This delivers what you need, no stripes.", "Párkrát týdně stačí krabička."])
     assert.equal(avoidedIn(text, AVOID_WORDS.map(w => w.replace(/_/g, " "))), null, text);
   assert.equal(avoidedIn("Add hummus to the wrap.", ["sesame"]), "sesame");
   assert.equal(avoidedIn("Sójový jogurt s ovocem.", ["milk"]), null);

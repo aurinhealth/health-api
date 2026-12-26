@@ -40,9 +40,11 @@ async function rawProfile(env) {
 export async function applySleepWake(env, a, meta) {
   const profile = await rawProfile(env);
   if (!profile) throw new Error(L('Nejdřív si nastav spánek v aplikaci.', 'Set up sleep in the app first.'));
-  const before = profile.sleepTonight ?? null;
-  const minutes = before?.date === a.date ? before.minutes ?? null : null;
-  await updateProfile(env.DB, env.USER_ID, saved => ({ ...saved, sleepTonight: { date: a.date, minutes, wake: a.time } }));
+  let before = null;
+  await updateProfile(env.DB, env.USER_ID, saved => {
+    before = saved?.sleepTonight ?? null;
+    return { ...saved, sleepTonight: { date: a.date, minutes: before?.date === a.date ? before.minutes ?? null : null, wake: a.time } };
+  });
   const { rememberChange } = await import('./activity-chat-edits.js');
   const undo = await rememberChange(env, { kind: 'sleep_wake', date: a.date, wake: a.time, before, ...meta });
   return { status: 'ok', date: a.date, wake: a.time, undo };
