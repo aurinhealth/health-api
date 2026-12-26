@@ -9,7 +9,7 @@ final class SmokeTests: XCTestCase {
     private var app: XCUIApplication!
     private var step = 0
     /// The test's number: 1-… the first launch, 2-… the main screens, 3-… the status, 4-… the website.
-    private var prefix: String { name.contains("test1") ? "1" : name.contains("test2") ? "2" : name.contains("test3") ? "3" : name.contains("test5") ? "5" : name.contains("test6") ? "6" : "4" }
+    private var prefix: String { name.contains("test1") ? "1" : name.contains("test2") ? "2" : name.contains("test3") ? "3" : name.contains("test5") ? "5" : name.contains("test6") ? "6" : name.contains("test7") ? "7" : "4" }
 
     override func setUp() {
         continueAfterFailure = false
@@ -436,6 +436,42 @@ final class SmokeTests: XCTestCase {
             XCTAssertTrue(coach.waitForExistence(timeout: 8) || app.staticTexts["Kouč používá AI"].exists, "the coach did not open on \(route)")
             shot(file + "-kouc")
         }
+    }
+
+    /// "+", Začít trénink, once more after a finished workout: training mode opens
+    /// again (Grok on 1.1.4 and 1.1.5: the menu closed and nothing opened).
+    func test7StartAfterFinishedGym() {
+        for (from, file) in [("Trénink", "trenink"), ("Dnes", "dnes")] {
+            launch("-demo")
+            startFromPlus(file + "-poprve")
+            tapIfThere(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Začít trénink")).firstMatch)
+            // 3, 2, 1.
+            pause(5)
+            XCTAssertTrue(tapIfThere(app.buttons["Dokončit"].firstMatch), "no Dokončit in the workout")
+            tapIfThere(app.buttons["Dokončit trénink"].firstMatch)
+            let close = app.buttons["Zavřít"].firstMatch
+            XCTAssertTrue(close.waitForExistence(timeout: 15), "no summary after Dokončit")
+            shot(file + "-souhrn")
+            close.tap()
+            XCTAssertTrue(app.buttons["tab.plus"].waitForExistence(timeout: 10), "Zavřít did not leave training mode")
+            // Training mode opens over Trénink, so Zavřít ends there.
+            if from == "Dnes" { tab(from).tap() }
+            startFromPlus(file + "-znovu")
+        }
+    }
+
+    /// Začít trénink on the "+" card; training mode is up once the tab bar is gone.
+    private func startFromPlus(_ file: String) {
+        let plus = app.buttons["tab.plus"]
+        XCTAssertTrue(plus.waitForExistence(timeout: 20), "no + (\(file))")
+        plus.tap()
+        let start = app.buttons["plus.start"]
+        XCTAssertTrue(start.waitForExistence(timeout: 5), "+ did not open (\(file))")
+        pause(1)
+        start.tap()
+        let gone = plus.waitForNonExistence(timeout: 10)
+        shot(file)
+        XCTAssertTrue(gone, "training mode did not open (\(file)): \(app.debugDescription.prefix(6000))")
     }
 
     // MARK: - Helpers
