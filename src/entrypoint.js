@@ -229,7 +229,7 @@ import { handleSyncApi } from "./routes-sync.js";
 import { handleGymToolsApi, handleGymPlanApi, confirmableGym } from "./routes-gym.js";
 import { saveWeek } from "./week-save.js";
 import { handleTrainingEditsApi, handleThresholdApi } from "./routes-training.js";
-import { missedWorkout, missedWorkoutView, missedDecisions } from "./missed-workout.js";
+import { missedWorkout, missedWorkoutView, missedDecisions, offerSwap } from "./missed-workout.js";
 import { handleFoodApi, queueFoodGoogleSafely } from "./routes-food.js";
 import { handleRecipesApi, recipesOn, recipeIndex, planningProfile, keepAvoid, recipeMarks, mealPlan, saveMealPlan } from "./recipes.js";
 import { foodWorkouts, workoutHistory } from "./food-workouts.js";
@@ -4440,7 +4440,7 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       const planWeekLeft={};
       const proposing=syncing.then(p=>isToday&&p.active?planProposal(env,ctx,planWeekLeft).catch(()=>null):null);
       // A key workout of the calendar missed this week (missed-workout.js): this week's calendar and what was let go.
-      const missedUrl=url.origin+'/app/api/training/calendar?start='+shiftDate(date,-3)+'&end='+shiftDate(mondayOfDate(date),7),missedReading=isToday?Promise.all([handleDashboardApi(new Request(missedUrl,{headers:request.headers}),env,ctx,new URL(missedUrl),session).then(r=>r.ok?r.json():null),missedDecisions(env.DB)]).catch(error=>{console.warn('Missed workout not read',error?.message);return null;}):null;
+      const missedUrl=url.origin+'/app/api/training/calendar?start='+[mondayOfDate(date),shiftDate(date,-3)].sort()[0]+'&end='+shiftDate(mondayOfDate(date),7),missedReading=isToday?Promise.all([handleDashboardApi(new Request(missedUrl,{headers:request.headers}),env,ctx,new URL(missedUrl),session).then(r=>r.ok?r.json():null),missedDecisions(env.DB)]).catch(error=>{console.warn('Missed workout not read',error?.message);return null;}):null;
       // A gym plan alone: its sessions this week less the gym days already logged (one read of this week).
       const gymDays=syncing.then(p=>isToday&&!p.active&&p.gym?env.DB.prepare("SELECT COUNT(DISTINCT workout_date) AS n FROM strength_sets WHERE user_id=? AND workout_date>=? AND workout_date<=?").bind(env.USER_ID,mondayOfDate(date),date).first().then(r=>Number(r?.n)||0).catch(()=>null):null);
       const checking=connectionStatus(env).catch(()=>null);
@@ -4493,9 +4493,12 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       // Back from Sick: "Easing back in" and, after today's session, how it felt (illness-return.js).
       if(isToday){const back=illnessReturn(morning?.stateRow,date,{trained:(body.plan||[]).some(i=>i.kind==='workout'&&i.done)});if(back)body.illnessReturn=back;}
       const missedRead=await missedReading;
-      if(missedRead?.[0]?.days&&trainingPlan?.proposal?.type!=='missed'){
+      // Sick, injured or resting: nothing to catch up on.
+      if(missedRead?.[0]?.days&&trainingPlan?.proposal?.type!=='missed'&&(morning?.athleteState||'active')==='active'){
         const red=readinessFor({date,google:health?.wellness||[],intervals:fitness?.wellness||[],sessions:sleep?.sessions||[],profile:profile||{},checkin})?.zone==='red';
-        const missedOne=missedWorkoutView(missedWorkout({days:missedRead[0].days,today:date,decided:missedRead[1],red}),date);
+        const found=missedWorkout({days:missedRead[0].days,today:date,decided:missedRead[1],red,sets:training?.history||[]});
+        if(found?.again)await offerSwap(env.DB,found.date,found.suggest,missedRead[1]).catch(error=>console.error('Swap offer not saved',error.message));
+        const missedOne=missedWorkoutView(found,date);
         if(missedOne)body.missedWorkout=missedOne;
       }
       // "Did you play?": yesterday's practice or match of the week plan that nothing recorded (only for an athlete with other sports).

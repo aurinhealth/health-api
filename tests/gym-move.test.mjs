@@ -1,9 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { createD1 } from "./helpers/d1.mjs";
 import { scopedDb } from "../src/tenancy.js";
 import { handleGymPlanApi } from "../src/routes-gym.js";
 import { readGymPlan, planValues, saveGymPlan, cancelGymPlan } from "../src/gym-plan-store.js";
+import { missedDecisions, offerSwap } from "../src/missed-workout.js";
 import { localToday } from "../src/user-time.js";
 import { shiftDate } from "../src/dashboard-shared.js";
 
@@ -12,9 +14,9 @@ function setup() {
   const raw = createD1();
   return { raw, env: { DB: scopedDb(raw, 1), USER_ID: 1 } };
 }
-async function move(env, date, to) {
+async function move(env, date, to, extra = {}) {
   const url = new URL(ORIGIN + "/app/api/gym");
-  const request = new Request(url, { method: "POST", headers: { Origin: ORIGIN, "Content-Type": "application/json" }, body: JSON.stringify({ date, action: "move", to }) });
+  const request = new Request(url, { method: "POST", headers: { Origin: ORIGIN, "Content-Type": "application/json" }, body: JSON.stringify({ date, action: "move", to, ...extra }) });
   const response = await handleGymPlanApi(request, env, {}, url, { signedIn: true }, {});
   return { status: response.status, body: await response.json() };
 }
@@ -201,4 +203,36 @@ test("a swap of two strength events with one plan leaves the plan on its workout
   // The Upper Body workout now sits on next, and so do its exercises.
   assert.equal((await readGymPlan(env.DB, next)).values[2][3], "Upper Body");
   assert.equal((await readGymPlan(env.DB, today)).stored, false);
+});
+
+test("a missed gym day trades with today's: the undo gives both back, the traded one is not offered again", async () => {
+  const { env, raw } = setup(), today = localToday(), missed = shiftDate(today, -3), key = "gym:" + missed;
+  raw.sqlite.exec(readFileSync(new URL("../staging/schema.sql", import.meta.url), "utf8"));
+  await saveGymPlan(env.DB, missed, plan(missed, "Legs"));
+  await saveGymPlan(env.DB, today, plan(today, "Pull"));
+  const { storeLocalEvent } = await import("../src/local-workouts.js");
+  for (const [date, name] of [[missed, "Legs"], [today, "Pull"]]) await storeLocalEvent(env.DB, { external_id: "health-strength-" + date, category: "WORKOUT", type: "WeightTraining", name, start_date_local: date + "T00:00:00" });
+  const eventDay = async name => (await env.DB.prepare("SELECT start_time,payload_json FROM health_datapoints WHERE user_id=1 AND data_type='planned-workout'").all()).results.find(r => JSON.parse(r.payload_json).name === name)?.start_time.slice(0, 10);
+  const name = async date => (await readGymPlan(env.DB, date)).values[2][3];
+
+  // Not offered on Today's card: the day keeps its own plan, as before.
+  assert.equal((await move(env, missed, today)).status, 409);
+  await offerSwap(env.DB, missed, today);
+  // Sent twice (the first answer was lost): traded once.
+  for (let i = 0; i < 2; i++) assert.equal((await move(env, missed, today)).status, 200);
+  assert.deepEqual([await name(today), await name(missed)], ["Legs", "Pull"]);
+  assert.deepEqual([await eventDay("Legs"), await eventDay("Pull")], [today, missed]);
+  assert.ok((await missedDecisions(env.DB)).has(key));
+
+  // The app's Undo: today's back to its day.
+  for (let i = 0; i < 2; i++) assert.equal((await move(env, today, missed, { back: true })).status, 200);
+  assert.deepEqual([await name(today), await name(missed)], ["Pull", "Legs"]);
+  assert.deepEqual([await eventDay("Legs"), await eventDay("Pull")], [missed, today]);
+  assert.equal((await missedDecisions(env.DB)).has(key), false);
+
+  // Sets logged today: nothing moves.
+  const begun = plan(today, "Pull"); begun[7][6] = "8"; begun[7][8] = "TRUE";
+  await saveGymPlan(env.DB, today, begun);
+  assert.equal((await move(env, missed, today)).status, 409);
+  assert.equal(await name(missed), "Legs");
 });
