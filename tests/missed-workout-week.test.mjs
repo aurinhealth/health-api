@@ -145,6 +145,9 @@ test("last Sunday's squats and a race or a long ride yesterday: the legs recover
   assert.equal(after(ride("2026-11-18", "Long ride", 200, "done")), "2026-11-20");
   assert.equal(after({ ...run("2026-11-18", "10 km", 45, "done"), race: true }), "2026-11-20");
   assert.equal(after(ride("2026-11-18", "VO2max 5x4 min", 70, "done")), "2026-11-19");
+  // Sunday's legs done without logged sets count too.
+  const plain = [{ date: "2026-11-14", activities: [gym("2026-11-14", "legs", "missed")] }, { date: "2026-11-15", activities: [gym("2026-11-15", "legs", "done")] }, ...week()];
+  assert.equal(missedWorkout({ days: plain, today: "2026-11-16" }).suggest, "2026-11-17");
   // Two leg exercises of ten are legs too.
   const mixed = { ...gym("2026-11-18", "back", "missed"), parts: { main: ["back"], all: ["legs", "back"], any: ["legs", "back"] } };
   assert.equal(missedWorkout({ days: week(mixed, gym("2026-11-19", "legs", "done")), today: "2026-11-20" }).suggest, sat);
@@ -159,6 +162,16 @@ test("a swap never takes the week's only exercise of a part, two sessions of a d
   // A day of core alone is known: it trained none of the parts.
   const core = his(); core[0].activities.push({ ...gym("2026-11-16", "back", "done"), parts: gymParts(["Cable Crunch"]) });
   assert.ok(missedWorkout({ days: core, today: sat }).again);
+});
+
+test("today's long ride is over: no fresh legs for it; no intervals next to a race, a missed race is not moved", () => {
+  const v = view({ days: week(gym("2026-11-19", "legs", "missed"), ride(sat, "Long ride", 200, "done")), today: sat });
+  assert.equal(v.suggest, null);
+  assert.doesNotMatch(v.advice, /fresh legs/);
+  const race = { ...run("2026-11-22", "City 5K", 25), race: true };
+  assert.equal(missedWorkout({ days: week(run("2026-11-19", "VO2max 5x4 min", 60, "missed"), race), today: "2026-11-20" }).suggest, "2026-11-20");
+  assert.equal(missedWorkout({ days: week(run("2026-11-19", "VO2max 5x4 min", 60, "missed"), race), today: sat }).suggest, null);
+  assert.equal(missedWorkout({ days: week({ ...run("2026-11-19", "Race 10 km", 45, "missed"), race: true }), today: "2026-11-20" }), null);
 });
 
 test("two key rides missed: neither hides that the week has none", () => {
