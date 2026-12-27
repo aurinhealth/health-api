@@ -13344,5 +13344,6 @@
 "64b63797c6b2983c0b2f":["Ich kann nicht am: {0}", "reviewed"],
 "0e863625b82ce5adebcf":["Geplant: {0} am {1}", "reviewed"],
 "b57abbda30bfee21d41a":[", {0} am {1}", "reviewed"],
-"b93bc69b90901bd30fc7":["Intervalle bleiben mit Abstand zu {0}: {1}.", "reviewed"]
+"b93bc69b90901bd30fc7":["Intervalle bleiben mit Abstand zu {0}: {1}.", "reviewed"],
+"806ae824430330085ea7":["{0}: leichter als vorgeschlagen, damit deine Belastung sicher bleibt.", "reviewed"]
 }

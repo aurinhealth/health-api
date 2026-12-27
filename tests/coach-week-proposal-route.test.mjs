@@ -9,6 +9,9 @@ import { userSessionCookie } from '../src/dashboard-auth.js';
 import worker from '../src/entrypoint.js';
 import { beforeSaving } from '../src/coach-week-proposal.js';
 import { shiftDate } from '../src/dashboard-shared.js';
+import { draftWorkoutId, easierText } from '../src/coach-sunday-week.js';
+import { RUNNING_WORKOUTS } from '../src/running-workouts.js';
+import { withLang } from '../src/lang.js';
 
 const MONDAY = '2027-01-11', NEXT = '2027-01-18';
 const at = iso => mock.timers.setTime(Date.parse(iso));
@@ -203,4 +206,16 @@ test('the week names its sessions by the sport, as on the approved screen', asyn
   at('2027-01-17T19:30:00Z');
   const { week } = await card(await athlete());
   for (const day of week.days.filter(d => d.sport)) assert.match(day.title, { gym: /strength/i, run: /run|intervals/i, ride: /ride|bike/i, swim: /swim/i }[day.sport]);
+});
+
+test('the training plan\'s own workout is saved as proposed, a changed one is picked again', () => {
+  const item = { date: '2027-01-20', sport: 'ride', role: 'quality', minutes: 60, plan: { workoutId: 'test-ftp', family: null, role: 'quality', minutes: 60 } };
+  assert.equal(draftWorkoutId(item), 'test-ftp');
+  assert.equal(draftWorkoutId({ ...item, date: '2027-01-22' }), 'test-ftp', 'moved to another day');
+  assert.equal(draftWorkoutId({ ...item, role: 'endurance', minutes: 50 }), null, 'softened by "Lighter week"');
+  const family = RUNNING_WORKOUTS.find(w => w.level != null).family;
+  assert.match(draftWorkoutId({ ...item, sport: 'run', minutes: 35, plan: { ...item.plan, workoutId: 'x', family } }), /./, 'shorter: the same family at the new length');
+  assert.equal(draftWorkoutId({ ...item, plan: undefined }), null);
+  assert.equal(easierText([]), '');
+  withLang('en', () => assert.equal(easierText([item, { ...item, date: '2027-01-23', role: 'long' }]), ' Wednesday and Saturday came out easier than proposed, to keep your load safe.'));
 });

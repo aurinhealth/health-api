@@ -2,6 +2,7 @@
 // adjustments for Steps 3–5 of the Sunday Coach chat flow. Nothing is written
 // to Intervals.icu or Wahoo until explicit confirmation (/confirm), and all
 // responses stay free of the weekly coach message allowance.
+import { planWorkoutId } from './training-plans.js';
 import { L } from './lang.js';
 import { shiftDate } from './dashboard-shared.js';
 import { ensureAssistantChats, ownedChat } from './assistant-chats.js';
@@ -763,4 +764,21 @@ export function adjustWeekByTextRules(items = [], text = '', { start, today, min
 export function isConfirmationText(text = '') {
   const clean = String(text || '').trim().toLowerCase().replace(/[.!?…]+$/g, '').trim();
   return ['ano', 'jo', 'jasně', 'jasne', 'ok', 'okay', 'dobře', 'dobre', 'platí', 'plati', 'potvrzuji', 'potvrzuju', 'potvrdit', 'souhlasím', 'souhlasim', 'yes', 'yep', 'yeah', 'sure', 'confirm', 'sounds good', 'looks good'].includes(clean);
+}
+
+// The plan's workout of a session still as the plan has it: the same one is saved. A new
+// length takes the plan's workout of that length; a softened session has none.
+export function draftWorkoutId(item) {
+  const p = item?.plan;
+  if (!p?.workoutId || (p.role && p.role !== item.role)) return null;
+  if (Number(item.minutes) === Number(p.minutes)) return p.workoutId;
+  return p.family && item.sport !== 'swim' ? planWorkoutId(item.sport, p, item.minutes, p.shiftBy || 0) : null;
+}
+
+// Said after saving when the day's check (load, readiness, illness) gave an easier session than the list has.
+export function easierText(items = []) {
+  const days = [...new Set(items.filter(x => x.sport !== 'swim' || KEY_ROLES.includes(x.role)).map(x => monIdx(x.date)))].sort((a, b) => a - b);
+  if (!days.length) return '';
+  return ' ' + L(`${capital(joined(days.map(i => DAY_ON()[i])))} vyšel lehčí trénink než v návrhu, aby zátěž zůstala bezpečná.`,
+    `${joined(days.map(i => DAY_NOM()[i]))} came out easier than proposed, to keep your load safe.`);
 }
