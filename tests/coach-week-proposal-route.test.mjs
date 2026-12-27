@@ -195,4 +195,12 @@ test('written in the chat: only "I can\'t on ..." changes the week, the rest is 
     const r = await a.call('coach/week-summary/adjust', { draftId, text, only: 'cannot' });
     assert.deepEqual([r.week.days[1].sport, r.week.days[3].sport], [null, null], text);
   }
+  const back = await a.call('coach/week-summary/adjust', { draftId, cantDays: [] });
+  assert.deepEqual(back.week.days.map(d => d.sport), first.week.days.map(d => d.sport), 'the days taken back bring their sessions back');
+});
+
+test('the week names its sessions by the sport, as on the approved screen', async () => {
+  at('2027-01-17T19:30:00Z');
+  const { week } = await card(await athlete());
+  for (const day of week.days.filter(d => d.sport)) assert.match(day.title, { gym: /strength/i, run: /run|intervals/i, ride: /ride|bike/i, swim: /swim/i }[day.sport]);
 });

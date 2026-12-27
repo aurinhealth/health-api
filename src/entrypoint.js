@@ -96,7 +96,7 @@ import { athleteThresholds, rideFtpFor } from "./intervals-athlete.js";
 import { grantedExtras } from "./google-scopes.js";
 import { renderForEnvironment, MAX_MINUTES } from "./workout-model.js";
 import { plannedEventWorkout } from "./planned-detail.js";
-import { getWeekPlan, saveWeekPlan, sanitizeWeekPlan, addWeekSport, addWeekEvent, resetWeekPlan, planWeekRoles, freeMinutes, roleTime, usualFor, rolesAfterRace, roleFor, ROLE_FOCUS, weekTargets, targetFor, weekLoadsBefore, hrvWeekTrendDown, hrvTrend, hrvSourceRows, weeklyRunCap, weeklyRideCap, capRideLength, noviceSports, hardLegSets, HARD_LEG_SETS, capRunVolume, committedRunMinutes, playedCheck } from "./week-planner.js";
+import { getWeekPlan, saveWeekPlan, sanitizeWeekPlan, addWeekSport, addWeekEvent, resetWeekPlan, planWeekRoles, freeMinutes, roleTime, usualFor, rolesAfterRace, roleFor, ROLE_FOCUS, ROLE_LABELS, weekTargets, targetFor, weekLoadsBefore, hrvWeekTrendDown, hrvTrend, hrvSourceRows, weeklyRunCap, weeklyRideCap, capRideLength, noviceSports, hardLegSets, HARD_LEG_SETS, capRunVolume, committedRunMinutes, playedCheck } from "./week-planner.js";
 import { availabilityOn, longestFree, ownLength, trainingBudget, parseTimeWindow, validDay as validTrainingDay } from './training-availability.js';
 import { saveCalendarFree, clearCalendarFree, pruneCalendarFree } from './calendar-free.js';
 import { getCheckin, readinessCheckin, bedtimeSigns, saveCheckin, feelingOf, journalSickReturn } from './morning-checkin.js';
@@ -1042,6 +1042,10 @@ async function weekSummaryFor(env, ctx, internalAuth, start, today) {
   });
 }
 
+// The planner's plain names ("Endurance", "Long workout") do not say the sport: the week's list writes its own
+// (workoutTitle, "Long ride"); a plan's workout or a race keeps its name.
+const ownLabel = x => x.label && !Object.values(ROLE_LABELS).includes(x.label) ? x.label : null;
+
 // Read-only proposal for next Monday (`start`): nothing is written to Training
 // until the athlete confirms the draft.
 async function sundayNextWeekProposal(env, ctx, internalAuth, nextStart) {
@@ -1089,7 +1093,7 @@ async function sundayNextWeekProposal(env, ctx, internalAuth, nextStart) {
     environment: x.sport === 'gym' ? null : (x.environment || 'outdoor'),
     role: x.role || x.kind || 'endurance',
     focus: x.sport === 'gym' ? null : (ROLE_FOCUS[x.role] || null),
-    label: x.label || null
+    label: ownLabel(x)
   }));
   const planMeta = plan?.pw ? {
     planName: plan.pw.template?.name || null,
@@ -2561,7 +2565,7 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
             const paused=pausedSports(state).flatMap(s=>s==='gym'?['gym','strength']:[s]);
             const runCap=weeklyRunCap(history||[],start);
             const r=await proposeWeekAI(env,facts,{prefs,focus:inputs.focus,usedByDate:{},existingSports:{},planDays:[],fixedHard:[],paused,runCap,rideCap:weeklyRideCap(history||[],start,{ctl:inputs.fitness?.wellness?.filter(w=>Number(w.ctl)>0).at(-1)?.ctl,today})});
-            aiOut={items:(r.items||[]).map(x=>({date:x.date,sport:x.sport==='strength'?'gym':x.sport,minutes:x.minutes,environment:x.sport==='gym'?null:(x.environment||'outdoor'),role:x.role||x.kind||'endurance',focus:x.sport==='gym'?null:(x.focus||ROLE_FOCUS[x.role]||null),label:x.label||null})),reply:r.summary||L('Upravil jsem týden podle tvého přání.','Updated next week as requested.')};
+            aiOut={items:(r.items||[]).map(x=>({date:x.date,sport:x.sport==='strength'?'gym':x.sport,minutes:x.minutes,environment:x.sport==='gym'?null:(x.environment||'outdoor'),role:x.role||x.kind||'endurance',focus:x.sport==='gym'?null:(x.focus||ROLE_FOCUS[x.role]||null),label:ownLabel(x)})),reply:r.summary||L('Upravil jsem týden podle tvého přání.','Updated next week as requested.')};
             // A race has its date: the AI's week goes around it.
             const races=draft.items.filter(x=>x.role==='race');
             if(races.length)aiOut.items=[...races,...aiOut.items.filter(x=>x.role!=='race'&&!races.some(y=>y.date===x.date))].sort((a,b)=>a.date.localeCompare(b.date));
@@ -2573,6 +2577,8 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       }else{
         return Response.json({message:L('Chybí úprava týdne.','Missing adjustment.')},{status:400});
       }
+      // "I can't on Tuesday" in words too: taking the day back in "Days I can't" brings its session back.
+      if(text&&!chip&&!cantDays&&result.blocked&&made&&saysCannot(text))made.base=draft.made.base||draft.items;
       const updated=await saveWeekDraft(env.DB,{...draft,made:result.blocked||!cantDays?made:draft.made,blocked:result.blocked??blocked,items:result.items,previousItems:draft.items});
       const messageId=await appendSundayTurn(env.DB,draft.chatId,userTurn,result.reply);
       return Response.json({status:'ok',draftId:updated.id,messageId,reply:result.reply,week:formatWeekDraftResponse(updated)},{headers:{'Cache-Control':'no-store'}});
