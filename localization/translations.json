@@ -748,10 +748,5 @@
   {"cs":"Dlouhá jízda","en":"Long ride","de":"Lange Radausfahrt","fr":"Sortie longue à vélo","es":"Salida larga en bici"},
   {"cs":"Jízda na kole","en":"Ride","de":"Radfahren","fr":"Vélo","es":"Ciclismo"},
   {"cs":"druhá polovina stejně silná jako první","en":"the last half as strong as the first","de":"zweite Hälfte genauso stark wie die erste","fr":"seconde moitié aussi solide que la première","es":"segunda mitad tan fuerte como la primera"},
-  {"cs":"Dobře, volno máš {0}.","en":"Done, your rest days are {0}.","de":"Erledigt, deine Ruhetage: {0}.","fr":"C'est fait, tes jours de repos : {0}.","es":"Hecho, tus días de descanso: {0}."},
-  {"cs":"{0} už máš volno.","en":"You already have nothing on {0}.","de":"Schon frei: {0}.","fr":"Déjà libre : {0}.","es":"Ya tienes libre: {0}."},
-  {"cs":"Přesunuto: {0}.","en":"Moved: {0}.","de":"Verschoben: {0}.","fr":"Déplacé : {0}.","es":"Movido: {0}."},
-  {"cs":"{0} na {1}","en":"{0} to {1}","de":"{0} auf {1}","fr":"{0} à {1}","es":"{0} a {1}"},
-  {"cs":"Vynecháme: {0}.","en":"Left out: {0}.","de":"Fällt weg: {0}.","fr":"Supprimé : {0}.","es":"Se quita: {0}."},
   {"cs":"Závod zůstává, kde je. Řekni mi jiný den.","en":"The race stays where it is. Tell me another day.","de":"Das Rennen bleibt, wo es ist. Nenn mir einen anderen Tag.","fr":"La course reste à sa date. Dis-moi un autre jour.","es":"La carrera se queda en su día. Dime otro día."}
 ]

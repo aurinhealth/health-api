@@ -13335,5 +13335,9 @@
 "6aaa268799ebd838c3fc":["{0}: An diesem Tag sieht dein Trainingsplan nichts vor.", "reviewed"],
 "ccca981efc7a2d4ccdd0":["{0} hat an diesem Tag nicht in den Plan gepasst.", "reviewed"],
 "5d0748ad55ea79f43f96":["Dieses Training dauert etwa {0} statt {1} Minuten; wähle für ein kürzeres Training weniger Muskelgruppen. ", "reviewed"],
-"073035704ccf7a686779":["Dieses Training dauert etwa {0} statt {1} Minuten: Für die gewählten Muskelgruppen reicht das heute. ", "reviewed"]
+"073035704ccf7a686779":["Dieses Training dauert etwa {0} statt {1} Minuten: Für die gewählten Muskelgruppen reicht das heute. ", "reviewed"],
+"0e07c5029712fca99700":["Schon frei: {0}.", "reviewed"],
+"84a41f4f35b69e93767e":["Verschoben: {0}.", "reviewed"],
+"7094291e6942488109fd":["Fällt weg: {0}.", "reviewed"],
+"ff566cf29ad899c28428":["Erledigt, deine Ruhetage: {0}.", "reviewed"]
 }
