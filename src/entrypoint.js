@@ -2452,7 +2452,7 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       }else if(text){
         // The free time only when the athlete set it: the automatic one knows just the days trained so far.
         const week=await getWeekPlan(env.DB,draft.weekStart).catch(()=>null);
-        result=adjustWeekByTextRules(draft.items,text,{start:draft.weekStart,today:localToday(),minutes:week&&week.availabilityMode!=='auto'?freeMinutes(week):null});
+        result=adjustWeekByTextRules(draft.items,text,{start:draft.weekStart,today:localToday(),minutes:week&&week.availabilityMode!=='auto'?freeMinutes(week):null,busy:(week?.events||[]).flatMap((d,i)=>d?.some(e=>e.kind==='match')?[i]:[])});
         if(!result){
           let aiOut=null;
           try{

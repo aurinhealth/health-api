@@ -362,15 +362,15 @@ export function fallbackSports(focus = null) {
 }
 // The sports the athlete lets the coach suggest (all when never chosen).
 export const allowedSport = (focus, sport) => !Array.isArray(focus?.sports) || kindsOf(focus.sports).includes(sport);
-// The sport usually done on each weekday (Monday first), null where there is none:
-// done in at least three of the last six weeks, the most frequent one of the day.
+// The sports usually done on each weekday (Monday first), the most frequent first:
+// done in at least three of the last six weeks.
 export function usualSports(history = [], reference) {
   const from = shift(reference, -42), weeks = Array.from({ length: 7 }, () => ({}));
   for (const d of history || []) if (d.date >= from && d.date < reference) {
     const day = weeks[(new Date(d.date + 'T12:00:00Z').getUTCDay() + 6) % 7];
     for (const s of new Set((d.daily?.training?.completed || []).map(sportOf).filter(Boolean))) day[s] = (day[s] || 0) + 1;
   }
-  return weeks.map(day => Object.entries(day).filter(([, n]) => n >= 3).sort((a, b) => b[1] - a[1])[0]?.[0] || null);
+  return weeks.map(day => Object.entries(day).filter(([, n]) => n >= 3).sort((a, b) => b[1] - a[1]).map(([s]) => s));
 }
 // A sport turned off in Settings stays out of the usual week too, unless the
 // active training plan trains it (planSports; audit 22.7).
@@ -402,14 +402,29 @@ export function proposeEmptyDays({ prefs, start, today, week = {}, focus = null,
   const candidates = [0, 1, 2, 3, 4, 5, 6].filter(i => shift(start, i) >= today && prefs.availability[i].minutes >= 20 && !sessionsOn((week.days || []).find(d => d.date === shift(start, i))).length && !prefs.events?.[i]?.some(e => e.kind === 'match'));
   let placed = 0;
   // The athlete's own rhythm first: each usual sport on its weekday (Petr 2026-12-27).
-  // Left out when a main sport has no usual day, else the habit would take all its days.
-  const usual = split ? [] : usualSports(suppliedHistory || week.days || [], reference).map(s => s && allowedSport(focus, s) ? s : null);
-  if (usual.some(Boolean) && mains.every(s => usual.includes(s))) for (const i of [...candidates]) {
-    if (placed >= Math.max(0, count - existing)) break;
-    const sport = usual[i], own = prefs.availability[i].preferredSports;
-    if (!sport || (own.length && !own.includes(sport)) || prefs.availability[i].minutes < (sport === 'swim' ? 15 : sport === 'run' ? 20 : 30)) continue;
-    days[i] = [sport]; selected[sport]++; placed++;
-    candidates.splice(candidates.indexOf(i), 1);
+  const slots = Math.max(0, count - existing), shortest = s => s === 'swim' ? 15 : s === 'run' ? 20 : 30;
+  const usual = usualSports(suppliedHistory || week.days || [], reference).map((list, i) => candidates.includes(i) ? list.find(s => allowedSport(focus, s)
+    && (!prefs.availability[i].preferredSports.length || prefs.availability[i].preferredSports.includes(s)) && prefs.availability[i].minutes >= shortest(s)) || null : null);
+  // How often each sport may follow the habit: a triathlete's split holds, and a main
+  // sport without a usual day keeps its share of the week.
+  let limit = wanted;
+  if (!limit && mains.some(s => !usual.includes(s))) {
+    limit = { ride: 0, run: 0, swim: 0, gym: 0 };
+    for (let n = 0; n < slots; n++) limit[[...sports].sort((a, b) => (limit[a] + 1) / (weight[a] || 1) - (limit[b] + 1) / (weight[b] || 1))[0]]++;
+  }
+  // With fewer sessions than usual days every sport keeps one day before any gets a
+  // second, main sports first; the day with the most time, then the ones furthest apart.
+  const rhythm = mainsFirst([...new Set([...sports, ...usual.filter(Boolean)])], mains).filter(s => usual.includes(s));
+  const apart = (i, s) => Math.min(7, ...days.map((d, j) => d.includes(s) ? Math.abs(i - j) : 7));
+  for (let more = true; more;) {
+    more = false;
+    for (const sport of rhythm) {
+      if (placed >= slots || (limit && selected[sport] >= (limit[sport] || 0))) continue;
+      const i = candidates.filter(i => usual[i] === sport).sort((a, b) => apart(b, sport) - apart(a, sport) || prefs.availability[b].minutes - prefs.availability[a].minutes || a - b)[0];
+      if (i == null) continue;
+      days[i] = [sport]; selected[sport]++; placed++; more = true;
+      candidates.splice(candidates.indexOf(i), 1);
+    }
   }
   while (placed < Math.max(0, count - existing) && candidates.length) {
     candidates.sort((a, b) => {
@@ -429,7 +444,7 @@ export function proposeEmptyDays({ prefs, start, today, week = {}, focus = null,
     // the same sport not two days in a row while another day is open.
     const minimum = s => s === 'swim' ? 15 : s === 'run' ? 20 : 30;
     const open = days.map((d, i) => i).filter(i => days[i][0] === null).sort((a, b) => prefs.availability[b].minutes - prefs.availability[a].minutes || a - b);
-    const left = { ...wanted };
+    const left = Object.fromEntries(Object.entries(wanted).map(([s, n]) => [s, n - selected[s]]));
     for (const i of open.filter(i => prefs.availability[i].preferredSports.length)) {
       const sport = prefs.availability[i].preferredSports.find(s => left[s] > 0 && prefs.availability[i].minutes >= minimum(s));
       days[i] = sport ? [sport] : [];

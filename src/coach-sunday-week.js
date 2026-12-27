@@ -463,8 +463,8 @@ export function swapDates(list, d1, d2) {
 // a non-letter ((?<!\p{L}), flag u). Bare two-letter forms ("po", "so", "ne")
 // are left out: in a sentence they are "after", "so" and "no" (code review #1585).
 const WEEKDAY_PATTERNS = [
-  [0, /(?<!\p{L})(?:pond[eě]l[ií]|mon(?:day)?(?!\p{L}))/iu],
-  [1, /(?<!\p{L})(?:[uú]ter[yý]|tue(?:s(?:day)?)?(?!\p{L}))/iu],
+  [0, /(?<!\p{L})(?:pond[eě]l(?:[ií]|k[auy])|mon(?:day)?(?!\p{L}))/iu],
+  [1, /(?<!\p{L})(?:[uú]ter(?:[yý]|k[auy])|tue(?:s(?:day)?)?(?!\p{L}))/iu],
   [2, /(?<!\p{L})(?:st[rř]ed[auy]|wed(?:nesday)?(?!\p{L}))/iu],
   [3, /(?<!\p{L})(?:[cč]tvrt(?:ek|k[ua])|thu(?:rs(?:day)?)?(?!\p{L}))/iu],
   [4, /(?<!\p{L})(?:p[aá]t(?:ek|ku)|fri(?:day)?(?!\p{L}))/iu],
@@ -487,9 +487,28 @@ function extractWeekdays(text) {
 }
 
 // "I can't on Tuesday", "v úterý nemůžu": the day is taken, the training is not called off.
-const CANNOT = /(?<!\p{L})(?:can['’]?t|cannot|can\s+not|won['’]?t|unable|no\s+time|don['’]?t\s+have\s+time|unavailable|not\s+available|busy|away|off|nem[uů][zž]u|nemohu|nem[aá]m\s+[cč]as|nest[ií]h[aá]m|nebudu\s+moc[ti]|pry[cč])(?!\p{L})/iu;
-// Words that carry a wish of their own ("but Sunday works", "only Tuesday").
-const OWN_WISH = /(?<!\p{L})(?:but|only|except|instead|move|swap|ale|jen(?:om)?|pouze|krom[eě]|m[ií]sto|p[rř]esu[nň]|proho[dď])(?!\p{L})/iu;
+const CANNOT = /(?<!\p{L})(?:can['’]?t|cannot|can\s+not|won['’]?t|unable|no\s+time|don['’]?t\s+have\s+time|unavailable|not\s+available|busy|away|(?<!hold\s)off|nem[uů][zž]u|nemohu|nem[aá]m\s+[cč]as|nest[ií]h[aá]m|nebudu\s+moc[ti]|pry[cč])(?!\p{L})/iu;
+// The rest of a sentence the rules understand whole. Any other word ("until", "morning",
+// "Friday works") may change its meaning, so the coach reads it instead.
+const PLAIN = new Set(('i im i\'m i\'ll ill i\'ve am will be is on in the a an and or & to from through thru till until do train training workout have any this next week really sorry unfortunately please my either both days day weekend o víkendu vikendu '
+  + 'v ve na a i ani od do až az já ja jsem budu trénovat trenovat cvičit cvicit prosím prosim bohužel bohuzel příští pristi týden tyden tento to den dny').split(' '));
+const MOVE_WORD = /(?<!\p{L})(?:to|make\s+it|put|move|swap|switch|works|na|dej|p[rř]esu[nň]|proho[dď]|m[uů][zž]u)(?!\p{L})/iu;
+const JOINS = /^(?:and|or|to|from|on|the|till|until|through|thru|either|v|ve|a|i|ani|od|do|a[zž])$/u;
+const REST_WORD = /^(?:volno|voln[ýé]|vynech\p{L}*|odeber\p{L}*|zru[sš]\p{L}*|skip|rest|drop|remove)$/iu;
+const SPORT_WORD = /^(?:b[eě]h\p{L}*|run(?:ning)?|ride|bike|cycling|j[ií]zd\p{L}|kol[oe]|jezdit|plav\p{L}*|swim(?:ming)?|posilov\p{L}*|gym|lift|strength)$/iu;
+function plainDays(text, days, extra = null) {
+  const words = text.replace(/(can['’]?t|cannot)\s+make\s+it(?=\s+(?:on\s+)?(?:mon|tue|wed|thu|fri|sat|sun))/giu, '$1').replace(new RegExp(CANNOT.source, 'giu'), ' ').replace(/’/g, "'").toLowerCase().match(/[\p{L}']+/gu) || [];
+  const rest = words.filter(w => !PLAIN.has(w) && !extra?.test(w) && !WEEKDAY_PATTERNS.some(([, rx]) => rx.exec(w)?.[0] === w));
+  // "until Wednesday" or "od středy" with one day, or a range the days do not fill, is not a list of days.
+  const range = /(?<!\p{L})(?:from|to|through|thru|till|until|od|a[zž]|do\s+(?:pond|[uú]ter|st[rř]ed|[cč]tvrt|p[aá]t|sobot|ned))/iu.test(text);
+  if (range && (days.length < 2 || days.some((d, i) => i && d !== days[i - 1] + 1))) return false;
+  const all = text.toLowerCase().match(/[\p{L}']+/gu) || [], isDay = w => WEEKDAY_PATTERNS.some(([, rx]) => rx.test(w));
+  // "can't on Tuesday, train on Friday": only joining words may stand between the days.
+  const between = all.slice(all.findIndex(isDay), all.findLastIndex(isDay)).filter(w => !isDay(w));
+  if (between.some(w => !JOINS.test(w)) || (all.some(isDay) && all.some(w => /^(?:weekend|v[ií]kend)/u.test(w)))) return false;
+  const sports = rest.filter(w => SPORT_WORD.test(w));
+  return sports.length < 2 && rest.every(w => SPORT_WORD.test(w) || (sports.length && /^(?:long|dlouh\p{L}+)$/u.test(w)));
+}
 const capital = text => text.charAt(0).toUpperCase() + text.slice(1);
 const KEY_ROLES = ['long', 'quality', 'threshold', 'vo2max', 'race', 'test'];
 const isKey = x => KEY_ROLES.includes(x.role);
@@ -498,12 +517,13 @@ const joined = list => list.length > 1 ? list.slice(0, -1).join(', ') + L(' a ',
 // Takes the sessions off the days the athlete cannot train. Each goes to a free
 // day, key sessions first; a hard one keeps away from another hard one where it
 // can. With no free day left a key session takes the place of the shortest easy
-// one, any other session goes. `minutes`: the free time by weekday (null = not set).
-function clearDays(items, blocked, { start, today = start, minutes = null, only = null }) {
+// one, and a long one that fits nowhere gets shorter; any other session goes. `busy`:
+// the weekdays with a match. `minutes`: the free time by weekday (null = not set).
+function clearDays(items, blocked, { start, today = start, minutes = null, only = null, busy = [] }) {
   const day = i => shiftDate(start, i), room = i => minutes?.[i] ?? null;
   const taken = items.filter(x => blocked.includes(monIdx(x.date)) && (!only || only(x)));
   let list = items.filter(x => !taken.includes(x));
-  const moved = [], dropped = [], open = [0, 1, 2, 3, 4, 5, 6].filter(i => !blocked.includes(i) && day(i) >= today);
+  const moved = [], dropped = [], open = [0, 1, 2, 3, 4, 5, 6].filter(i => !blocked.includes(i) && !busy.includes(i) && day(i) >= today);
   const fits = (x, i) => room(i) == null || room(i) >= (Number(x.minutes) || 0);
   for (const x of [...taken].sort((a, b) => isKey(b) - isKey(a) || (Number(b.minutes) || 0) - (Number(a.minutes) || 0))) {
     const from = monIdx(x.date);
@@ -515,8 +535,13 @@ function clearDays(items, blocked, { start, today = start, minutes = null, only 
         .sort((a, b) => (Number(a.minutes) || 0) - (Number(b.minutes) || 0))[0];
       if (easy) { to = monIdx(easy.date); list = list.filter(y => y !== easy); dropped.push(easy); }
     }
+    let shorter = null;
+    if (to == null && x.role === 'long') {
+      to = open.filter(i => room(i) >= 45 && !list.some(y => y.date === day(i))).sort((a, b) => room(b) - room(a) || Math.abs(a - from) - Math.abs(b - from))[0];
+      if (to != null) shorter = room(to);
+    }
     if (to == null) dropped.push(x);
-    else { list = [...list, { ...x, date: day(to) }]; moved.push({ x, to }); }
+    else { list = [...list, { ...x, ...(shorter ? { minutes: shorter } : {}), date: day(to) }]; moved.push({ x, to, shorter }); }
   }
   return { items: list.sort((a, b) => a.date.localeCompare(b.date)), moved, dropped, taken };
 }
@@ -526,28 +551,47 @@ function extractSportFilter(text) {
   if (/(?<!\p{L})(?:dlouh[ýáé]\s+(?:j[ií]zd[au]|kolo)|long\s+(?:ride|bike))/iu.test(text)) return x => x.sport === 'ride' && x.role === 'long';
   if (/(?<!\p{L})(?:dlouh|long)/iu.test(text)) return x => x.role === 'long';
   if (/(?<!\p{L})(?:b[eě]h|run)/iu.test(text)) return x => x.sport === 'run';
-  if (/(?<!\p{L})(?:kolo|j[ií]zd[au]|ride|bike|cycling)/iu.test(text)) return x => x.sport === 'ride';
-  if (/(?<!\p{L})(?:plav[aá]n[ií]|swim)/iu.test(text)) return x => x.sport === 'swim';
-  if (/(?<!\p{L})(?:posilovn[au]|silov|gym|strength|lift)/iu.test(text)) return x => x.sport === 'gym' || x.sport === 'strength';
+  if (/(?<!\p{L})(?:kol[oe]|jezdit|j[ií]zd[auy]|ride|bike|cycling)/iu.test(text)) return x => x.sport === 'ride';
+  if (/(?<!\p{L})(?:plav[aá]|swim)/iu.test(text)) return x => x.sport === 'swim';
+  if (/(?<!\p{L})(?:posilov|silov|gym|strength|lift)/iu.test(text)) return x => x.sport === 'gym' || x.sport === 'strength';
   return null;
 }
 
-export function adjustWeekByTextRules(items = [], text = '', { start, today, minutes = null } = {}) {
+export function adjustWeekByTextRules(items = [], text = '', { start, today, minutes = null, busy = [] } = {}) {
   const q = String(text || '').trim();
   if (!q || !VALID_DATE.test(String(start || ''))) return null;
+
+  const named = extractWeekdays(q);
+  const days = !named.length && CANNOT.test(q) && /(?<!\p{L})(?:weekend|v[ií]kend)/iu.test(q) ? [5, 6] : named;
+  const noms = DAY_NOM();
+  const accs = L(['pondělí', 'úterý', 'středu', 'čtvrtek', 'pátek', 'sobotu', 'neděli'], ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']);
+  const onAcc = L(['v pondělí', 'v úterý', 've středu', 've čtvrtek', 'v pátek', 'v sobotu', 'v neděli'], ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']);
+
+  // "V úterý a ve čtvrtek nemůžu" / "I can't on Tuesday and Thursday"
+  const cannot = days.length > 0 && CANNOT.test(q);
+  if (cannot && days.length < 7 && plainDays(q, days)) {
+    const only = extractSportFilter(q), r = clearDays(items, days, { start, today, minutes, busy, only });
+    // A race has its date: what to do then is not for a rule to say.
+    if (r.taken.some(x => x.role === 'race')) return null;
+    if (!r.taken.length) {
+      return { items, reply: L(`${capital(joined(days.map(i => onAcc[i])))} už máš volno.`, `You already have nothing on ${joined(days.map(i => noms[i]))}.`) };
+    }
+    const parts = [
+      r.moved.length ? L(`Přesunuto: ${joined(r.moved.map(m => `${workoutTitle(m.x).toLowerCase()} na ${accs[m.to]}${m.shorter ? ` (${m.shorter} min)` : ''}`))}.`, `Moved: ${joined(r.moved.map(m => `${workoutTitle(m.x).toLowerCase()} to ${noms[m.to]}${m.shorter ? ` (${m.shorter} min)` : ''}`))}.`) : null,
+      r.dropped.length ? L(`Vynecháme: ${joined(r.dropped.map(x => workoutTitle(x).toLowerCase()))}.`, `Left out: ${joined(r.dropped.map(x => workoutTitle(x).toLowerCase()))}.`) : null
+    ].filter(Boolean);
+    return { items: r.items, reply: parts.join(' ') };
+  }
+  // Said in another way: only a clear move ("make it Friday") stays with the rules.
+  if (cannot && (days.length < 2 || !MOVE_WORD.test(q))) return null;
 
   if (/(?<!\p{L})(?:leh[cč][ií]|m[eé]n[eě]\s+objem|odpo[cč]inkov|snadn[eě]j[sš][ií]|lighter|easier|less\s+volume)/iu.test(q) && !/\b(?:na|to|do)\s+\w+/i.test(q)) {
     return adjustWeekByChip(items, 'lighter', { start });
   }
 
-  const days = extractWeekdays(q);
-  const noms = DAY_NOM();
-  const accs = L(['pondělí', 'úterý', 'středu', 'čtvrtek', 'pátek', 'sobotu', 'neděli'], ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']);
-  const onAcc = L(['v pondělí', 'v úterý', 've středu', 've čtvrtek', 'v pátek', 'v sobotu', 'v neděli'], ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']);
-
   // "Volno ve středu" / "Rest day on Wednesday" / "Odeber čtvrtek"
-  if (/(?<!\p{L})(?:volno|vynech|odeber|zru[sš]|skip|rest|drop|remove)/iu.test(q)) {
-    if (days.length) {
+  if (/(?<!\p{L})(?:volno|vynech|odeber|zru[sš]|skip|rest|drop|remove)/iu.test(q) && !cannot) {
+    if (days.length === 1 || (days.length && !extractSportFilter(q) && plainDays(q, days, REST_WORD))) {
       const dates = days.map(i => shiftDate(start, i));
       if (items.some(x => dates.includes(x.date))) {
         return {
@@ -558,22 +602,10 @@ export function adjustWeekByTextRules(items = [], text = '', { start, today, min
         };
       }
     }
+    if (days.length > 1 && !MOVE_WORD.test(q)) return null;
     if (/(?<!\p{L})(?:m[eé]n[eě]\s+dn[ií]|fewer\s+days)/iu.test(q)) {
       return adjustWeekByChip(items, 'fewer_days', { start });
     }
-  }
-
-  // "V úterý a ve čtvrtek nemůžu" / "I can't on Tuesday and Thursday"
-  if (days.length && days.length < 7 && CANNOT.test(q) && !OWN_WISH.test(q)) {
-    const r = clearDays(items, days, { start, today, minutes, only: extractSportFilter(q) });
-    if (!r.taken.length) {
-      return { items, reply: L(`${capital(joined(days.map(i => onAcc[i])))} už máš volno.`, `You already have nothing on ${joined(days.map(i => noms[i]))}.`) };
-    }
-    const parts = [
-      r.moved.length ? L(`Přesunuto: ${joined(r.moved.map(m => `${workoutTitle(m.x).toLowerCase()} na ${accs[m.to]}`))}.`, `Moved: ${joined(r.moved.map(m => `${workoutTitle(m.x).toLowerCase()} to ${noms[m.to]}`))}.`) : null,
-      r.dropped.length ? L(`Vynecháme: ${joined(r.dropped.map(x => workoutTitle(x).toLowerCase()))}.`, `Left out: ${joined(r.dropped.map(x => workoutTitle(x).toLowerCase()))}.`) : null
-    ].filter(Boolean);
-    return { items: r.items, reply: parts.join(' ') };
   }
 
   // "Prohoď středu a čtvrtek" / "Swap Wednesday and Thursday"
