@@ -597,7 +597,7 @@ function clearDays(items, blocked, { start, today = start, minutes = null, only 
     if (to == null) dropped.push(x);
     else { list = [...list, { ...x, ...(shorter ? { minutes: shorter } : {}), date: day(to) }]; moved.push({ x, to, shorter }, ...(swapped ? [swapped] : [])); }
   }
-  return { items: list.sort((a, b) => a.date.localeCompare(b.date)), moved, dropped, taken, clear: clear && list.some(x => x.role === 'long') };
+  return { items: list.sort((a, b) => a.date.localeCompare(b.date)), moved, dropped, taken, clear: clear && list.find(x => x.role === 'long') || null };
 }
 
 const DAY_ON = () => L(['v pondělí', 'v úterý', 've středu', 've čtvrtek', 'v pátek', 'v sobotu', 'v neděli'], ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']);
@@ -607,7 +607,7 @@ function clearedReply(r) {
   return [
     r.moved.length ? L(`Přesunuto: ${joined(r.moved.map(m => `${workoutTitle(m.x).toLowerCase()} na ${accs[m.to]}${m.shorter ? ` (${m.shorter} min)` : ''}`))}.`, `Moved: ${joined(r.moved.map(m => `${workoutTitle(m.x).toLowerCase()} to ${noms[m.to]}${m.shorter ? ` (${m.shorter} min)` : ''}`))}.`) : null,
     r.dropped.length ? L(`Vynecháme: ${joined(r.dropped.map(x => workoutTitle(x).toLowerCase()))}.`, `Left out: ${joined(r.dropped.map(x => workoutTitle(x).toLowerCase()))}.`) : null,
-    r.clear ? L('Náročný trénink tak není hned vedle dlouhého.', 'That keeps the hard session away from the long one.') : null
+    r.clear ? L(`Intervaly tak nejsou hned vedle dlouhého tréninku ${DAY_ON()[monIdx(r.clear.date)]}.`, `Intervals stay clear of ${noms[monIdx(r.clear.date)]}'s ${workoutTitle(r.clear).toLowerCase()}.`) : null
   ].filter(Boolean).join(' ');
 }
 

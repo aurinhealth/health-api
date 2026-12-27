@@ -13343,5 +13343,6 @@
 "7df6b167ede9a1fc3ecf":["Match prévu : {0}. Dis-moi un autre jour.", "reviewed"],
 "64b63797c6b2983c0b2f":["Je ne peux pas : {0}", "reviewed"],
 "0e863625b82ce5adebcf":["Au programme : {0} ({1})", "reviewed"],
-"b57abbda30bfee21d41a":[", {0} ({1})", "reviewed"]
+"b57abbda30bfee21d41a":[", {0} ({1})", "reviewed"],
+"b93bc69b90901bd30fc7":["Les intervalles restent à distance de : {1} ({0}).", "reviewed"]
 }
