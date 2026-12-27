@@ -385,6 +385,12 @@ extension APIClient {
                        body: ["draftId": JSONValue.number(Double(draftId)), "cantDays": .array(cantDays.map { .number(Double($0)) })])
     }
 
+    /// "I can't on Tuesday" in the athlete's words; `understood` false when it says anything else.
+    func weekDraftCannot(draftId: Int, text: String) async throws -> WeekDraftReply {
+        try await send("/app/api/coach/week-summary/adjust", method: "POST",
+                       body: ["draftId": JSONValue.number(Double(draftId)), "text": .string(text), "only": .string("cannot")])
+    }
+
     /// The coach's own proposal for next week. `chat`: asked from the open chat, where
     /// the server also reads the athlete's state again before a later save.
     func weekProposal(chat: Bool = false) async throws -> WeekProposal {

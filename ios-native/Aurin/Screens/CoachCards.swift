@@ -165,7 +165,7 @@ struct WeekDraftCard: View {
 
     /// A day just picked in "Days I can't" goes pale in the list at once.
     private func pale(_ day: WeekDraft.Day) -> Bool {
-        guard let picked, let i = draft.days.firstIndex(of: day) else { return false }
+        guard live, let picked, let i = draft.days.firstIndex(of: day) else { return false }
         return picked.contains(i)
     }
 

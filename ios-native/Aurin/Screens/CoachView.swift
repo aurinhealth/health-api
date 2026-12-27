@@ -20,6 +20,8 @@ struct CoachView: View {
     var keepChat: (Int) -> Void = { _ in }
     /// A question sent as soon as the chat opens ("Make it lighter" on the workout card).
     var ask: String? = nil
+    /// Opened from the week's card on Today: the week's summary comes first, never as a temporary chat.
+    var week = false
     @State private var messages: [Bubble] = []
     @State private var chatId: Int?
     /// Dočasný chat (Petr 2026-11-07): the coach reads what he knows but keeps
@@ -89,13 +91,14 @@ struct CoachView: View {
     @AppStorage("coach.aiNoteSeen") private var aiNoteSeen = false
 
     init(view: String = "today", date: String? = nil, subject: CoachSubject? = nil, openChat: Int? = nil,
-         keepChat: @escaping (Int) -> Void = { _ in }, ask: String? = nil, preview: [Bubble] = [], previewUsedUp: Bool = false) {
+         keepChat: @escaping (Int) -> Void = { _ in }, ask: String? = nil, week: Bool = false, preview: [Bubble] = [], previewUsedUp: Bool = false) {
         self.view = view
         self.date = date
         self.subject = subject
         self.openChat = openChat
         self.keepChat = keepChat
         self.ask = ask
+        self.week = week
         // Snapshot tests draw a chat without asking the server.
         _messages = State(initialValue: preview)
         _usedUp = State(initialValue: previewUsedUp)
@@ -324,7 +327,7 @@ struct CoachView: View {
         .tint(Palette.ink)
         .task {
             guard !model.demo, home == nil else { return }
-            if openChat == nil, subject == nil, ask == nil, messages.isEmpty, chatId == nil,
+            if openChat == nil, subject == nil, ask == nil, !week, messages.isEmpty, chatId == nil,
                UserDefaults.standard.bool(forKey: "coach.defaultGhost") { ghost = true }
             if let openChat, chatId == nil { await open(openChat) }
             if let ask, messages.isEmpty || messages.allSatisfy({ !$0.mine }) { input = ask; await send() }
@@ -380,7 +383,7 @@ struct CoachView: View {
     private func openPosted() async {
         guard !model.demo, !askedPosted, openChat == nil, subject == nil else { return }
         askedPosted = true
-        for kind in ["race-week", "week-summary"] {
+        for kind in week ? ["week-summary"] : ["race-week", "week-summary"] {
             guard let id = try? await model.api.postedCoachChat(kind) else { continue }
             // The week's summary is in the chat now: Today's card goes back to the day (SundayWeek).
             if kind == "week-summary", let start = SundayWeek.start() { UserDefaults.standard.set(start, forKey: SundayWeek.openedKey) }
@@ -653,6 +656,12 @@ struct CoachView: View {
         guard !text.isEmpty || picture != nil, !sending, !usedUp || replyTo != nil else { return }
         if resend == nil { input = ""; photo = nil }
         error = nil
+        if resend == nil, replyTo == nil, picture == nil, messages.last?.weekDraft?.status == "draft" {
+            sending = true
+            let done = await weekWritten(text)
+            sending = false
+            if done { return }
+        }
         dropCards()
         unfinished = nil
         aiNoteSeen = true
@@ -1389,9 +1398,23 @@ struct CoachView: View {
                                                        from: action?.id == "swap" ? suggestion?.fromWeekday : nil,
                                                        to: action?.id == "swap" ? suggestion?.toWeekday : nil)
             messages.append(Bubble(mine: false, text: r.reply ?? "", weekDraft: r.week))
+            WeekProposalState.changed()
         } catch {
             messages.append(Bubble(mine: false, text: weekFailed))
         }
+    }
+
+    /// "I can't on Tuesday and Thursday" written right under a proposal changes it by the
+    /// rules, free. False: anything else, the coach answers it.
+    private func weekWritten(_ text: String) async -> Bool {
+        guard let draft = messages.last?.weekDraft, draft.status == "draft", !weekBusy, text.count <= 200 else { return false }
+        weekBusy = true
+        defer { weekBusy = false }
+        guard let r = try? await model.api.weekDraftCannot(draftId: draft.draftId, text: text), r.understood != false, let next = r.week else { return false }
+        messages.append(Bubble(mine: true, text: text))
+        messages.append(Bubble(mine: false, text: r.reply ?? "", weekDraft: next))
+        WeekProposalState.changed()
+        return true
     }
 
     /// "I can't on Tuesday and Thursday", the athlete's bubble for the days picked.
@@ -2149,6 +2172,7 @@ struct ChatsPanel: View {
                                             Task {
                                                 var kept: [Int] = []
                                                 for id in ids { do { try await model.api.deleteChat(id: id) } catch { kept.append(id) } }
+                                                WeekProposalState.changed()
                                                 guard !kept.isEmpty else { return }
                                                 let now = Set(chats.map(\.id))
                                                 chats = before.filter { now.contains($0.id) || kept.contains($0.id) }

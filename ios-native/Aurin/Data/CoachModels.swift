@@ -868,4 +868,6 @@ struct WeekProposal: Decodable, Equatable {
 struct WeekDraftReply: Decodable, Equatable {
     var reply: String? = nil
     let week: WeekDraft?
+    /// False: a written message that is not "I can't on ...", for the coach to answer.
+    var understood: Bool? = nil
 }

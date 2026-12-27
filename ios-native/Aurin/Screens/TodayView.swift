@@ -4,6 +4,8 @@ struct TodayView: View {
     @Environment(AppModel.self) private var model
     var openSettings: () -> Void = {}
     var openCoach: () -> Void = {}
+    /// The coach on the week's summary and proposal.
+    var openCoachWeek: () -> Void = {}
     var openCoachChat: (Int) -> Void = { _ in }
     /// Sdílet: the day, a workout or the day's food as an image.
     @State private var sharing = false
@@ -30,7 +32,7 @@ struct TodayView: View {
             ScreenBackground(glow: Palette.Glow.today)
             if let today = model.today {
                 PageScroll {
-                    TodayContent(today: today, openSettings: openSettings, openCoach: openCoach, openCoachChat: openCoachChat, openShare: { sharing = true })
+                    TodayContent(today: today, openSettings: openSettings, openCoach: openCoach, openCoachWeek: openCoachWeek, openCoachChat: openCoachChat, openShare: { sharing = true })
                         .padding(.bottom, PageGrid.tabBottom)
                 }
                 .refreshable {
@@ -101,6 +103,8 @@ struct TodayContent: View {
     let today: TodaySnapshot
     var openSettings: () -> Void = {}
     var openCoach: () -> Void = {}
+    /// The coach on the week's summary and proposal.
+    var openCoachWeek: () -> Void = {}
     var openCoachChat: (Int) -> Void = { _ in }
     var openShare: () -> Void = {}
     /// The account's first letter on the settings button (GET /app/api/me).
@@ -178,7 +182,17 @@ struct TodayContent: View {
         // Again when the chat was opened (the proposal has its chat then) or changed it.
         .task(id: page == nil && !model.demo ? SundayWeek.start().map { "\($0) \(weekOpened) \(proposalRevision)" } : nil) {
             guard page == nil, !model.demo, SundayWeek.start() != nil else { proposal = nil; return }
-            if let next = try? await model.api.weekProposal(), !Task.isCancelled { proposal = next }
+            let api = model.api
+            for wait in [0, 5, 20] {
+                if wait > 0 { try? await Task.sleep(for: .seconds(wait)) }
+                if Task.isCancelled { return }
+                // Its own task: opening the chat meanwhile must not cut the server off while it plans the week.
+                let asked = Task { try await api.weekProposal() }
+                if let next = try? await asked.value {
+                    if !Task.isCancelled { proposal = next }
+                    return
+                }
+            }
         }
     }
 
@@ -362,10 +376,11 @@ struct TodayContent: View {
                               tip: AnyView(VStack(alignment: .leading, spacing: 0) {
                                   if let proposedWeek {
                                       ProposedWeekRow(week: proposedWeek) {
-                                          if let chat = proposal?.chatId { openCoachChat(chat) } else { openCoach() }
+                                          weekOpened = week.start
+                                          if let chat = proposal?.chatId { openCoachChat(chat) } else { openCoachWeek() }
                                       }
                                   } else {
-                                      SundayWeekRow(summary: week) { weekOpened = week.start; openCoach() }
+                                      SundayWeekRow(summary: week) { weekOpened = week.start; openCoachWeek() }
                                   }
                                   if !TodayCoachAction.planned(today).isEmpty {
                                       Rectangle().fill(Palette.hairline).frame(height: 1).padding(.vertical, 14)
