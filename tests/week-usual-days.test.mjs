@@ -147,7 +147,11 @@ test('a sentence that says more than the days is not cut short', () => {
 
 test('a race never moves, a match day is not free and a long ride gets shorter before it goes', () => {
   const race = [...WEEK.slice(0, 4), { date: at(5), sport: 'ride', role: 'race', minutes: 120 }];
-  assert.equal(say("I can't on Saturday", {}, 'en', race), null);
+  for (const text of ["I can't on Saturday", 'Swap Tuesday and Saturday', 'Move the run to Saturday']) {
+    const r = say(text, {}, 'en', race);
+    assert.deepEqual(r.items, race, text);
+    assert.match(r.reply, /race stays/, text);
+  }
   assert.deepEqual(on(say("I can't on Tuesday", { busy: [4] }), 4), []);
   const r = say("I can't on Saturday", { minutes: [60, 60, 60, 60, 0, 150, 60] });
   assert.equal(r.items.find(x => x.role === 'long')?.minutes, 60);

@@ -579,12 +579,15 @@ export function adjustWeekByTextRules(items = [], text = '', { start, today, min
   const accs = L(['pondělí', 'úterý', 'středu', 'čtvrtek', 'pátek', 'sobotu', 'neděli'], ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']);
   const onAcc = L(['v pondělí', 'v úterý', 've středu', 've čtvrtek', 'v pátek', 'v sobotu', 'v neděli'], ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']);
 
+  // A race has its date: no rule and no AI moves it.
+  const raceStays = () => ({ items, reply: L('Závod zůstává, kde je. Řekni mi jiný den.', 'The race stays where it is. Tell me another day.') });
+  const raceOn = (...dates) => items.some(x => x.role === 'race' && dates.includes(x.date));
+
   // "V úterý a ve čtvrtek nemůžu" / "I can't on Tuesday and Thursday"
   const cannot = days.length > 0 && CANNOT.test(q);
   if (cannot && days.length < 7 && plainDays(q, days)) {
     const only = extractSportFilter(q), r = clearDays(items, days, { start, today, minutes, busy, only });
-    // A race has its date: what to do then is not for a rule to say.
-    if (r.taken.some(x => x.role === 'race')) return null;
+    if (r.taken.some(x => x.role === 'race')) return raceStays();
     if (!r.taken.length) {
       return { items, reply: L(`${capital(joined(days.map(i => onAcc[i])))} už máš volno.`, `You already have nothing on ${joined(days.map(i => noms[i]))}.`) };
     }
@@ -623,6 +626,7 @@ export function adjustWeekByTextRules(items = [], text = '', { start, today, min
   // "Prohoď středu a čtvrtek" / "Swap Wednesday and Thursday"
   if (/(?<!\p{L})(?:proho[dď]|vym[eě][nň]|swap|switch)/iu.test(q) && days.length >= 2) {
     const d1 = shiftDate(start, days[0]), d2 = shiftDate(start, days[1]);
+    if (raceOn(d1, d2)) return raceStays();
     return {
       items: swapDates(items, d1, d2),
       reply: L(
@@ -645,6 +649,7 @@ export function adjustWeekByTextRules(items = [], text = '', { start, today, min
         src = [...items].filter(x => fallbackPred(x) && x.date !== toDate).sort((a, b) => (Number(b.minutes) || 0) - (Number(a.minutes) || 0))[0];
       }
       if (src) {
+        if (raceOn(src.date, toDate)) return raceStays();
         const fromIdx = monIdx(src.date);
         const swappedWith = items.find(x => x.date === toDate);
         const updated = swapDates(items, src.date, toDate);
