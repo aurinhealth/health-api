@@ -13340,5 +13340,9 @@
 "84a41f4f35b69e93767e":["Movido: {0}.", "reviewed"],
 "7094291e6942488109fd":["Se quita: {0}.", "reviewed"],
 "ff566cf29ad899c28428":["Hecho, tus días de descanso: {0}.", "reviewed"],
-"7df6b167ede9a1fc3ecf":["Tienes partido: {0}. Dime otro día.", "reviewed"]
+"7df6b167ede9a1fc3ecf":["Tienes partido: {0}. Dime otro día.", "reviewed"],
+"64b63797c6b2983c0b2f":["No puedo: {0}", "reviewed"],
+"0e863625b82ce5adebcf":["Previsto: {0} ({1})", "reviewed"],
+"b57abbda30bfee21d41a":[", {0} ({1})", "reviewed"],
+"b93bc69b90901bd30fc7":["Los intervalos quedan lejos de: {1} ({0}).", "reviewed"]
 }

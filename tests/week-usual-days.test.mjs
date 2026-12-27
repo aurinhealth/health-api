@@ -162,6 +162,7 @@ test('intervals do not land the day before the long ride when an easy day can sw
   const r = say("I can't on Tuesday and Thursday");
   assert.deepEqual([2, 4, 5, 6].map(i => on(r, i)), [['quality'], ['endurance'], ['long'], ['gym_upper']]);
   assert.match(r.reply, /intervals to Wednesday/i);
+  assert.match(r.reply, /Intervals stay clear of Saturday's long ride\.$/);
   assert.equal(r.items.length, WEEK.length);
 });
 

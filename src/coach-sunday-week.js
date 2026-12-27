@@ -49,10 +49,11 @@ const parseJson = (text, fallback = null) => {
 };
 
 // The days the athlete cannot train are kept in the plan's JSON (no new column) and
-// come out as `blocked`: [{ day: 0–6, sport: null = the whole day }].
+// come out as `blocked`: [{ day: 0–6, sport: null = the whole day }]. `made` is what the
+// proposal stood on (day, strain, planned workouts), checked again before saving.
 function hydrateDraft(row) {
   if (!row) return null;
-  const { blocked = [], ...meta } = parseJson(row.plan_meta_json, null) || {};
+  const { blocked = [], made = null, ...meta } = parseJson(row.plan_meta_json, null) || {};
   return {
     id: Number(row.id),
     chatId: Number(row.chat_id),
@@ -60,6 +61,7 @@ function hydrateDraft(row) {
     status: row.status || 'draft',
     planMeta: Object.keys(meta).length ? meta : null,
     blocked,
+    made,
     items: parseJson(row.items_json, []),
     previousItems: parseJson(row.previous_items_json, null),
     backups: parseJson(row.backups_json, null),
@@ -68,17 +70,17 @@ function hydrateDraft(row) {
   };
 }
 
-export async function saveWeekDraft(db, { id = null, chatId, weekStart, status = 'draft', planMeta = null, blocked = [], items = [], previousItems = null, backups = null }) {
+export async function saveWeekDraft(db, { id = null, chatId, weekStart, status = 'draft', planMeta = null, blocked = [], made = null, items = [], previousItems = null, backups = null }) {
   await ensureWeekDrafts(db);
-  const metaJson = planMeta || blocked.length ? JSON.stringify({ ...planMeta, ...(blocked.length ? { blocked } : {}) }) : null;
+  const metaJson = planMeta || blocked.length || made ? JSON.stringify({ ...planMeta, ...(blocked.length ? { blocked } : {}), ...(made ? { made } : {}) }) : null;
   const itemsJson = JSON.stringify(Array.isArray(items) ? items : []);
   const prevJson = previousItems ? JSON.stringify(previousItems) : null;
   const backupsJson = backups ? JSON.stringify(backups) : null;
   if (id) {
     await db.prepare(`UPDATE coach_week_drafts
-      SET status=?, plan_meta_json=?, items_json=?, previous_items_json=?, backups_json=?, updated_at=CURRENT_TIMESTAMP
+      SET chat_id=COALESCE(NULLIF(?,0),chat_id), status=?, plan_meta_json=?, items_json=?, previous_items_json=?, backups_json=?, updated_at=CURRENT_TIMESTAMP
       WHERE user_id=? AND id=?`)
-      .bind(status, metaJson, itemsJson, prevJson, backupsJson, db.userId, Number(id)).run();
+      .bind(Number(chatId) || 0, status, metaJson, itemsJson, prevJson, backupsJson, db.userId, Number(id)).run();
     return readWeekDraft(db, id);
   }
   const row = await db.prepare(`INSERT INTO coach_week_drafts(user_id,chat_id,week_start,status,plan_meta_json,items_json,previous_items_json,backups_json)
@@ -92,6 +94,21 @@ export async function readWeekDraft(db, draftId) {
   await ensureWeekDrafts(db);
   const row = await db.prepare('SELECT * FROM coach_week_drafts WHERE user_id=? AND id=?').bind(db.userId, Number(draftId)).first();
   return hydrateDraft(row);
+}
+
+// The week's latest proposal of any chat; chatId 0 = made for Today, in no chat yet.
+export async function weekDraftOf(db, weekStart) {
+  await ensureWeekDrafts(db);
+  return hydrateDraft(await db.prepare('SELECT * FROM coach_week_drafts WHERE user_id=? AND week_start=? ORDER BY id DESC LIMIT 1').bind(db.userId, weekStart).first());
+}
+
+// Puts the proposal made for Today into its chat, once, with the coach's words.
+export async function attachWeekDraft(db, draft, chatId, reply) {
+  if (!draft || draft.chatId) return false;
+  const r = await db.prepare('UPDATE coach_week_drafts SET chat_id=? WHERE user_id=? AND id=? AND chat_id=0').bind(Number(chatId), db.userId, draft.id).run();
+  if (Number(r?.meta?.changes) !== 1) return false;
+  await appendSundayTurn(db, chatId, null, reply);
+  return true;
 }
 
 // "Save to Training" once: two taps at the same moment cannot both write the week (code review #1585).
@@ -346,6 +363,7 @@ export function buildNextWeekDays(start, items = [], previousItems = null) {
       dayShort: shorts[i],
       rest: false,
       sport,
+      sports: [...new Set([primary, ...dayItems].map(sportName))],
       title,
       minutes: totalMinutes,
       role: primary.role || primary.kind || 'endurance',
@@ -367,6 +385,10 @@ export function formatWeekDraftResponse(draft) {
     status: draft.status,
     planMeta: draft.planMeta || null,
     days,
+    // The whole days ruled out, for the choice of days in the app.
+    cantDays: (draft.blocked || []).filter(b => !b.sport).map(b => b.day).sort((a, b) => a - b),
+    // Saving replaced workouts that Undo can bring back.
+    replaced: (draft.backups || []).some(b => b.oldGymValues || b.oldLocalEventId),
     chips: draft.status === 'draft' ? nextWeekChips(draft.items) : []
   };
 }
@@ -538,13 +560,17 @@ function clearDays(items, blocked, { start, today = start, minutes = null, only 
   const day = i => shiftDate(start, i), room = i => minutes?.[i] ?? null;
   const taken = items.filter(x => blocked.includes(monIdx(x.date)) && (!only || only(x)));
   let list = items.filter(x => !taken.includes(x));
+  let clear = false;
   const moved = [], dropped = [], open = [0, 1, 2, 3, 4, 5, 6].filter(i => !blocked.includes(i) && !busy.includes(i) && day(i) >= today);
   const fits = (x, i) => !closed(earlier, i, x) && (room(i) == null || room(i) >= (Number(x.minutes) || 0));
   for (const x of [...taken].sort((a, b) => isKey(b) - isKey(a) || (Number(b.minutes) || 0) - (Number(a.minutes) || 0))) {
     const from = monIdx(x.date);
     const beside = i => isKey(x) && list.some(y => isKey(y) && Math.abs(monIdx(y.date) - i) === 1) ? 1 : 0;
     const nearest = days => days.sort((a, b) => beside(a) - beside(b) || Math.abs(a - from) - Math.abs(b - from) || a - b)[0];
-    let to = nearest(open.filter(i => fits(x, i) && !list.some(y => y.date === day(i))));
+    const free = open.filter(i => fits(x, i) && !list.some(y => y.date === day(i)));
+    let to = nearest([...free]);
+    // A nearer free day was next to the long one: the coach says why it is not that one.
+    if (to != null && !beside(to) && x.role !== 'long' && free.some(i => beside(i) && Math.abs(i - from) <= Math.abs(to - from))) clear = true;
     let swapped = null;
     if (to == null && isKey(x)) {
       const easy = list.filter(y => !isKey(y) && y.sport !== 'gym' && open.includes(monIdx(y.date)) && fits(x, monIdx(y.date)) && list.filter(z => z.date === y.date).length === 1)
@@ -560,6 +586,7 @@ function clearDays(items, blocked, { start, today = start, minutes = null, only 
         to = monIdx(easy.date);
         list = list.map(y => y === easy ? { ...y, date: day(free) } : y);
         swapped = { x: easy, to: free };
+        if (x.role !== 'long') clear = true;
       }
     }
     let shorter = null;
@@ -570,8 +597,34 @@ function clearDays(items, blocked, { start, today = start, minutes = null, only 
     if (to == null) dropped.push(x);
     else { list = [...list, { ...x, ...(shorter ? { minutes: shorter } : {}), date: day(to) }]; moved.push({ x, to, shorter }, ...(swapped ? [swapped] : [])); }
   }
-  return { items: list.sort((a, b) => a.date.localeCompare(b.date)), moved, dropped, taken };
+  return { items: list.sort((a, b) => a.date.localeCompare(b.date)), moved, dropped, taken, clear: clear && list.find(x => x.role === 'long') || null };
 }
+
+const DAY_ON = () => L(['v pondělí', 'v úterý', 've středu', 've čtvrtek', 'v pátek', 'v sobotu', 'v neděli'], ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']);
+const DAY_TO = () => L(['pondělí', 'úterý', 'středu', 'čtvrtek', 'pátek', 'sobotu', 'neděli'], ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']);
+function clearedReply(r) {
+  const noms = DAY_NOM(), accs = DAY_TO();
+  return [
+    r.moved.length ? L(`Přesunuto: ${joined(r.moved.map(m => `${workoutTitle(m.x).toLowerCase()} na ${accs[m.to]}${m.shorter ? ` (${m.shorter} min)` : ''}`))}.`, `Moved: ${joined(r.moved.map(m => `${workoutTitle(m.x).toLowerCase()} to ${noms[m.to]}${m.shorter ? ` (${m.shorter} min)` : ''}`))}.`) : null,
+    r.dropped.length ? L(`Vynecháme: ${joined(r.dropped.map(x => workoutTitle(x).toLowerCase()))}.`, `Left out: ${joined(r.dropped.map(x => workoutTitle(x).toLowerCase()))}.`) : null,
+    r.clear ? L(`Intervaly tak nejsou hned vedle dlouhého tréninku ${DAY_ON()[monIdx(r.clear.date)]}.`, `Intervals stay clear of ${noms[monIdx(r.clear.date)]}'s ${workoutTitle(r.clear).toLowerCase()}.`) : null
+  ].filter(Boolean).join(' ');
+}
+
+// "Days I can't" of the app: the whole set of days (0 = Monday), in place of the days chosen before.
+export function adjustWeekByDays(items = [], chosen = [], { start, today, minutes = null, busy = [], blocked = [] } = {}) {
+  const days = [...new Set(chosen)].filter(d => Number.isInteger(d) && d >= 0 && d <= 6).sort((a, b) => a - b);
+  const kept = [...blocked.filter(b => b.sport), ...days.map(day => ({ day, sport: null }))];
+  if (!days.length) return { items, blocked: kept, reply: L('Dobře, trénovat můžeš každý den.', 'Got it, every day is open again.') };
+  if (![0, 1, 2, 3, 4, 5, 6].some(i => !days.includes(i) && shiftDate(start, i) >= (today || start))) {
+    return { items, reply: L('To by nezbyl žádný den na trénink, proto týden nechávám, jak je. Nech aspoň jeden den volný.', 'That leaves no day to train, so I kept the week as it is. Leave at least one day open.') };
+  }
+  const r = clearDays(items, days, { start, today, minutes, busy, earlier: kept.filter(b => b.sport) });
+  if (r.taken.some(isRace)) return raceStays(items);
+  if (!r.taken.length) return { items, blocked: kept, reply: L(`${capital(joined(days.map(i => DAY_ON()[i])))} už máš volno.`, `You already have nothing on ${joined(days.map(i => DAY_NOM()[i]))}.`) };
+  return { items: r.items, blocked: kept, reply: clearedReply(r) };
+}
+export const cantDaysText = days => days.length ? L(`${capital(joined(days.map(i => DAY_ON()[i])))} nemůžu`, `I can't on ${joined(days.map(i => DAY_NOM()[i]))}`) : L('Můžu každý den', 'I can train every day');
 
 function extractSportFilter(text) {
   if (/(?<!\p{L})(?:dlouh[ýáé]\s+b[eě]h|long\s+run)/iu.test(text)) return x => x.sport === 'run' && x.role === 'long';
@@ -597,8 +650,7 @@ export function adjustWeekByTextRules(items = [], text = '', { start, today, min
   const named = extractWeekdays(q);
   const days = !named.length && CANNOT.test(q) && /(?<!\p{L})(?:weekend|v[ií]kend)/iu.test(q) ? [5, 6] : named;
   const noms = DAY_NOM();
-  const accs = L(['pondělí', 'úterý', 'středu', 'čtvrtek', 'pátek', 'sobotu', 'neděli'], ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']);
-  const onAcc = L(['v pondělí', 'v úterý', 've středu', 've čtvrtek', 'v pátek', 'v sobotu', 'v neděli'], ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']);
+  const accs = DAY_TO(), onAcc = DAY_ON();
 
   const raceOn = (...dates) => items.some(x => isRace(x) && dates.includes(x.date));
   const matchOn = i => ({ items, reply: L(`${capital(onAcc[i])} máš zápas. Řekni mi jiný den.`, `You have a match on ${noms[i]}. Tell me another day.`) });
@@ -614,11 +666,7 @@ export function adjustWeekByTextRules(items = [], text = '', { start, today, min
     if (!r.taken.length) {
       return { items, blocked: kept, reply: L(`${capital(joined(days.map(i => onAcc[i])))} už máš volno.`, `You already have nothing on ${joined(days.map(i => noms[i]))}.`) };
     }
-    const parts = [
-      r.moved.length ? L(`Přesunuto: ${joined(r.moved.map(m => `${workoutTitle(m.x).toLowerCase()} na ${accs[m.to]}${m.shorter ? ` (${m.shorter} min)` : ''}`))}.`, `Moved: ${joined(r.moved.map(m => `${workoutTitle(m.x).toLowerCase()} to ${noms[m.to]}${m.shorter ? ` (${m.shorter} min)` : ''}`))}.`) : null,
-      r.dropped.length ? L(`Vynecháme: ${joined(r.dropped.map(x => workoutTitle(x).toLowerCase()))}.`, `Left out: ${joined(r.dropped.map(x => workoutTitle(x).toLowerCase()))}.`) : null
-    ].filter(Boolean);
-    return { items: r.items, blocked: kept, reply: parts.join(' ') };
+    return { items: r.items, blocked: kept, reply: clearedReply(r) };
   }
   // Said in another way: only a clear move ("make it Friday") stays with the rules.
   if (cannot && (days.length !== 2 || !MOVE_WORD.test(q.slice(q.search(CANNOT))))) return null;
