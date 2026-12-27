@@ -214,6 +214,5 @@ test("the slow report says why the wait for the database was long", async () => 
     const b = batchingD1(db), read = id => withD1Retry(() => b.prepare("SELECT v FROM t WHERE id=?").bind(id).first(), { target: "user" });
     await Promise.all([read(1), read(2)]);
   });
-  work.waits.d1 = 200;
   assert.match(databaseSummary(work), /, potíže: odmítnuté společné čtení \(D1 DB is overloaded\) 1×, rozpad společného čtení \(Network connection lost\) 1×$/);
 });

@@ -150,7 +150,7 @@ export function slowness(store, { cron = false } = {}) {
 // this isolate ran at the same time (the app's requests at once). It stands
 // before "čekání:", which the report reads (ops-report-html.js parseSlow).
 export function databaseSummary(store) {
-  if (!(store?.waits?.d1 >= 100)) return "";
+  if (!(store?.waits?.d1 >= 100) && !store?.troubles) return "";
   const parts = Object.entries(D1_TARGETS).filter(([kind]) => store.waits[kind] > 0).map(([kind, name]) => `${name} ${store.waits[kind]} ms`);
   parts.push(`SQL ${Math.round(store.sqlMs || 0)} ms (${store.sqlQueries || 0} z ${store.queries || 0} dotazů)`, `souběžně ${store.peers || 0}`);
   const troubles = Object.entries(store.troubles || {}).map(([what, times]) => `${what} ${times}×`);
