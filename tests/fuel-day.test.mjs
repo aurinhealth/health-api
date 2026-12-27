@@ -193,3 +193,8 @@ test('a triathlon saved in the profile as "tri" is not a run of its whole distan
   const race = profileRaceSession({ eventDate: '2026-12-10', eventSport: 'tri', eventKm: 51.5 }, '2026-12-10');
   assert.deepEqual([race.sport, race.minutes], ['ride', 206]);
 });
+
+test("a run with strides counts as a run: long from 2 h, not from 3 h", () => {
+  const run = { type: "Run", name: "Long run with strides", minutes: 130, durationHours: 130 / 60 };
+  assert.equal(sessionType(run), sessionType({ ...run, name: "Long run" }));
+});

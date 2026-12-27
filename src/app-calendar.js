@@ -22,7 +22,8 @@ const round = (v, d = 0) => (v == null ? null : Math.round(v * 10 ** d) / 10 ** 
 const parse = json => { if (json && typeof json === "object") return json; try { return JSON.parse(json || "{}"); } catch { return {}; } };
 const shift = (date, days) => new Date(Date.parse(date + "T12:00:00Z") + days * 86400000).toISOString().slice(0, 10);
 
-const SPORTS = [[/virtualride|ride|cycl|bik|kolo/i, "ride"], [/run|běh/i, "run"], [/weight|strength|gym|posil|síl/i, "strength"], [/swim|plav/i, "swim"], [/walk|hike|chůze|procház/i, "walk"]];
+// "Easy run with strides" is no ride.
+const SPORTS = [[/(?<!st)ride|cycl|bik|kolo/i, "ride"], [/run|běh/i, "run"], [/weight|strength|gym|posil|síl/i, "strength"], [/swim|plav/i, "swim"], [/walk|hike|chůze|procház/i, "walk"]];
 export function sportOf(text) {
   return (SPORTS.find(([re]) => re.test(String(text || ""))) || [null, "other"])[1];
 }
