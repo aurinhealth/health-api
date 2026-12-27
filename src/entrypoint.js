@@ -1043,8 +1043,9 @@ async function weekSummaryFor(env, ctx, internalAuth, start, today) {
 }
 
 // The planner's plain names ("Endurance", "Long workout") do not say the sport: the week's list writes its own
-// (workoutTitle, "Long ride"); a plan's workout or a race keeps its name.
-const ownLabel = x => x.label && !Object.values(ROLE_LABELS).includes(x.label) ? x.label : null;
+// (workoutTitle, "Long ride"); a plan's workout or a race keeps its name, and so does the gym with lighter legs:
+// it is saved as a full body one, not as upper body only.
+const ownLabel = x => x.label && (x.role === 'gym_upper' || !Object.values(ROLE_LABELS).includes(x.label)) ? x.label : null;
 
 // Read-only proposal for next Monday (`start`): nothing is written to Training
 // until the athlete confirms the draft.
@@ -2581,7 +2582,9 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       }
       // "I can't on Tuesday" in words too: taking the day back in "Days I can't" brings its session back.
       if(text&&!chip&&!cantDays&&result.blocked&&made&&saysCannot(text))made.base=draft.made.base||draft.items;
-      const updated=await saveWeekDraft(env.DB,{...draft,made:result.blocked||!cantDays?made:draft.made,blocked:result.blocked??blocked,items:result.items,previousItems:draft.items});
+      // A change refused (a race that day, no day left) keeps the week to count from.
+      const refused=!result.blocked&&!chip&&(cantDays||result.items===draft.items);
+      const updated=await saveWeekDraft(env.DB,{...draft,made:refused?draft.made:made,blocked:result.blocked??blocked,items:result.items,previousItems:draft.items});
       const messageId=await appendSundayTurn(env.DB,draft.chatId,userTurn,result.reply);
       return Response.json({status:'ok',draftId:updated.id,messageId,reply:result.reply,week:formatWeekDraftResponse(updated)},{headers:{'Cache-Control':'no-store'}});
     }catch(error){return Response.json({message:error.message},{status:400})}
@@ -2628,7 +2631,7 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
         if(item.sport==='gym'){
           if(!strengthContext||strengthContext.status!=='ok'){skipped++;continue;}
           const ctxForDay={...strengthContext,date:item.date,strength:{...strengthContext.strength,plannedSessions:[...(strengthContext.strength?.plannedSessions||[]).filter(s=>s.date!==item.date),...builtGyms]}};
-          const plan=generateStrengthPlan(ctxForDay,{durationMinutes:item.minutes||45,likedExercises:taste.liked,dislikedExercises:taste.disliked});
+          const plan=generateStrengthPlan(ctxForDay,{durationMinutes:item.minutes||45,...(item.role==='gym_upper'?{focus:'upper',focusSource:'week'}:{}),likedExercises:taste.liked,dislikedExercises:taste.disliked});
           await writeStrengthPlanToDb(env.DB,plan);
           await markGymForMorning(env,plan.date).catch(error=>console.error('Gym morning mark failed',error.message));
           const startTime=prefs?parseTimeWindow(availabilityOn(prefs,item.date).window)?.start||'00:00':'00:00';
