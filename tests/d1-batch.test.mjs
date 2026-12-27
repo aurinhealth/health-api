@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { batchingD1, MAX_BATCH } from "../src/d1-batch.js";
-import { timed } from "../src/request-timing.js";
+import { databaseSummary, timed } from "../src/request-timing.js";
 import { withD1Retry } from "../src/d1-retry.js";
 import { createD1 } from "./helpers/d1.mjs";
 
@@ -201,4 +201,18 @@ test("tables read before anyone writes them are made by a migration, as their co
   const code = ["manual-pairs", "activity-type", "activity-energy-choices", "morning-checkin", "exercise-feedback", "day-decision"].map(name => read(`src/${name}.js`)).join("\n");
   assert.equal(made.length, 6);
   for (const sql of made) assert.ok(code.includes(sql), sql);
+});
+
+test("the slow report says why the wait for the database was long", async () => {
+  const { db } = counted();
+  const batch = db.batch.bind(db);
+  const failures = ["D1_ERROR: D1 DB is overloaded. Requests queued for too long.", "D1_ERROR: Network connection lost."];
+  db.batch = statements => (failures.length ? Promise.reject(new Error(failures.shift())) : batch(statements));
+  let work;
+  await timed(async store => {
+    work = store;
+    const b = batchingD1(db), read = id => withD1Retry(() => b.prepare("SELECT v FROM t WHERE id=?").bind(id).first(), { target: "user" });
+    await Promise.all([read(1), read(2)]);
+  });
+  assert.match(databaseSummary(work), /, potíže: odmítnuté společné čtení \(D1 DB is overloaded\) 1×, rozpad společného čtení \(Network connection lost\) 1×$/);
 });

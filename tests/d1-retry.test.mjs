@@ -132,3 +132,10 @@ test("a full 10 second window gets one more, longer wait for reads only", async 
   assert.ok(read.last >= 2000 && read.last <= 6000);
   assert.equal(write.calls, 4);
 });
+
+test("a query refused at once and repeated is named in the slow record, though the wait for D1 itself was short", async () => {
+  const { databaseSummary, timed } = await import("../src/request-timing.js");
+  let calls = 0, work;
+  await timed(store => { work = store; return withD1Retry(async () => { if (++calls < 3) throw new Error("D1_ERROR: D1 DB is overloaded."); return "ok"; }, { ...noSleep }); });
+  assert.match(databaseSummary(work), /, potíže: opakování \(D1 DB is overloaded\) 2×$/);
+});
