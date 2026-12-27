@@ -94,6 +94,8 @@ struct WeekDraftCard: View {
     var openTraining: () -> Void
     /// The days being picked; nil while the choice is closed.
     @State var picked: Set<Int>? = nil
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @ScaledMetric(relativeTo: .footnote) var dayWidth: CGFloat = 36
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -145,6 +147,8 @@ struct WeekDraftCard: View {
                     Button { picked = chosen.symmetricDifference([i]) } label: {
                         Text(verbatim: Fmt.weekdayShort(day.date)).font(.subheadline.weight(.medium))
                             .lineLimit(1).minimumScaleFactor(0.6)
+                            // Seven in a row: bigger letters would shrink unevenly in their circles.
+                            .dynamicTypeSize(...DynamicTypeSize.xxLarge)
                             .foregroundStyle(on ? Palette.onButton : Palette.ink)
                             .padding(.horizontal, 4)
                             .frame(width: 42, height: 42)
@@ -169,6 +173,10 @@ struct WeekDraftCard: View {
         return picked.contains(i)
     }
 
+    private func minutes(_ day: WeekDraft.Day) -> some View {
+        Text(verbatim: Fmt.duration(day.minutes)).font(Typo.small).foregroundStyle(Palette.muted)
+    }
+
     private var list: some View {
         VStack(alignment: .leading, spacing: 0) {
             Text(verbatim: L10n.f("TÝDEN OD %@", Fmt.dayMonthShort(draft.weekStart).uppercased()))
@@ -178,15 +186,18 @@ struct WeekDraftCard: View {
             ForEach(draft.sessions, id: \.date) { day in
                 Rectangle().fill(Palette.hairline).frame(height: 1)
                 HStack(spacing: 12) {
-                    Text(verbatim: day.dayShort).font(Typo.small).foregroundStyle(Palette.muted).frame(width: 36, alignment: .leading)
+                    Text(verbatim: day.dayShort).font(Typo.small).foregroundStyle(Palette.muted)
+                        .lineLimit(1).frame(width: dayWidth, alignment: .leading)
                     RoundedRectangle(cornerRadius: 2).fill(Palette.Sport.color(day.sport ?? "gym")).frame(width: 4, height: 20)
                         .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(verbatim: day.title).font(Typo.body.weight(.medium)).foregroundStyle(Palette.ink)
                         if let moved = day.movedLabel { Text(verbatim: moved).font(Typo.caption).foregroundStyle(AurinMark.amber) }
+                        // Large text: the time under the name, both keep their whole words.
+                        if typeSize.isAccessibilitySize { minutes(day) }
                     }
                     Spacer(minLength: 8)
-                    Text(verbatim: Fmt.duration(day.minutes)).font(Typo.small).foregroundStyle(Palette.muted)
+                    if !typeSize.isAccessibilitySize { minutes(day) }
                 }
                 .frame(minHeight: 46)
                 .opacity(pale(day) ? 0.4 : 1)

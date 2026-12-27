@@ -54,7 +54,6 @@ struct ProposedWeekRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Rectangle().fill(Palette.hairline).frame(height: 1)
             Button(action: open) {
                 HStack(spacing: 12) {
                     VStack(alignment: .leading, spacing: 1) {
@@ -84,7 +83,6 @@ struct ProposedWeekRow: View {
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(Self.spoken(week))
         }
-        .padding(.top, 14)
     }
 
     /// The day's sport, a second one small on its edge; a rest day is a pale disc.
