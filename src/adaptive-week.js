@@ -415,12 +415,28 @@ export function proposeEmptyDays({ prefs, start, today, week = {}, focus = null,
   // With fewer sessions than usual days every sport keeps one day before any gets a
   // second, main sports first; the day with the most time, then the ones furthest apart.
   const rhythm = mainsFirst([...new Set([...sports, ...usual.filter(Boolean)])], mains).filter(s => usual.includes(s));
+  // A triathlete's split goes before the habit: a usual day is taken only when every
+  // sport that is left still finds a day of its own.
+  const able = (i, s) => (!prefs.availability[i].preferredSports.length || prefs.availability[i].preferredSports.includes(s)) && prefs.availability[i].minutes >= shortest(s);
+  const seated = (need, free) => {
+    const holder = new Map();
+    const seat = (n, seen) => free.some(i => {
+      if (seen.has(i) || !able(i, need[n])) return false;
+      seen.add(i);
+      if (holder.has(i) && !seat(holder.get(i), seen)) return false;
+      holder.set(i, n);
+      return true;
+    });
+    return need.filter((s, n) => seat(n, new Set())).length;
+  };
+  const need = more => Object.entries(wanted).flatMap(([s, n]) => Array(Math.max(0, n - selected[s] - (s === more ? 1 : 0))).fill(s));
+  const splitHolds = (i, s) => !wanted || seated(need(s), candidates.filter(d => d !== i)) + 1 >= seated(need(), candidates);
   const apart = (i, s) => Math.min(7, ...days.map((d, j) => d.includes(s) ? Math.abs(i - j) : 7));
   for (let more = true; more;) {
     more = false;
     for (const sport of rhythm) {
       if (placed >= slots || (limit && selected[sport] >= (limit[sport] || 0))) continue;
-      const i = candidates.filter(i => usual[i] === sport).sort((a, b) => apart(b, sport) - apart(a, sport) || prefs.availability[b].minutes - prefs.availability[a].minutes || a - b)[0];
+      const i = candidates.filter(i => usual[i] === sport && splitHolds(i, sport)).sort((a, b) => apart(b, sport) - apart(a, sport) || prefs.availability[b].minutes - prefs.availability[a].minutes || a - b)[0];
       if (i == null) continue;
       days[i] = [sport]; selected[sport]++; placed++; more = true;
       candidates.splice(candidates.indexOf(i), 1);

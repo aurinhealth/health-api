@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { proposeEmptyDays, usualSports } from '../src/adaptive-week.js';
 import { sanitizeWeekPlan } from '../src/week-planner.js';
-import { adjustWeekByTextRules } from '../src/coach-sunday-week.js';
+import { adjustWeekByChip, adjustWeekByTextRules } from '../src/coach-sunday-week.js';
 import { withLang } from '../src/lang.js';
 import { shiftDate } from '../src/dashboard-shared.js';
 
@@ -163,4 +163,61 @@ test('intervals do not land the day before the long ride when an easy day can sw
   assert.deepEqual([2, 4, 5, 6].map(i => on(r, i)), [['quality'], ['endurance'], ['long'], ['gym_upper']]);
   assert.match(r.reply, /intervals to Wednesday/i);
   assert.equal(r.items.length, WEEK.length);
+});
+
+test('a triathlete keeps every sport of the split when a usual day would take the only day of another', () => {
+  const days = propose(history({ 0: ['Run'], 1: ['Run'], 2: ['Swim'] }), { focus: { sport: 'triathlon' }, split: { sessions: { ride: 1, run: 1, swim: 1 } }, prefs: prefs([90, 25, 20, 0, 0, 0, 0], { weeklyActivities: 3 }) });
+  assert.deepEqual(days.slice(0, 3), [['ride'], ['run'], ['swim']]);
+});
+
+test('a race survives rest days and the quick options', () => {
+  const race = [...WEEK.slice(0, 4), { date: at(5), sport: 'ride', role: 'race', minutes: 150 }];
+  for (const text of ['Rest on Saturday', 'Rest on Thursday and Saturday']) assert.deepEqual(say(text, {}, 'en', race).items, race, text);
+  for (const chip of ['lighter', 'fewer_days', 'move_long']) {
+    const r = withLang('en', () => adjustWeekByChip(race, chip, { start: START }));
+    assert.deepEqual(r.items.find(x => x.role === 'race'), race[4], chip);
+  }
+  assert.deepEqual(withLang('en', () => adjustWeekByChip([race[4]], 'fewer_days', { start: START })).items, [race[4]]);
+});
+
+test('a "don\'t" is never read as a wish to do it', () => {
+  for (const [text, lang] of [["I can't run on Tuesday, don't move it to Friday", 'en'], ["Don't skip Tuesday", 'en'], ['Do not move the long ride to Sunday', 'en'], ['v úterý nemůžu běhat, nedávej to na pátek', 'cs'], ['nepřesouvej běh na pátek', 'cs']]) assert.equal(say(text, {}, lang), null, text);
+  assert.deepEqual(on(say('přesuň běh na pátek nebo v pátek', {}, 'cs'), 4), ['quality']);
+});
+
+test('days ruled out earlier stay free until the athlete asks for them', () => {
+  const first = say("I can't on Tuesday");
+  assert.deepEqual(first.blocked, [{ day: 1, sport: null }]);
+  const second = say("I can't on Wednesday", { blocked: first.blocked }, 'en', first.items);
+  assert.deepEqual([on(second, 1), on(second, 2)], [[], []]);
+  assert.deepEqual(second.blocked.map(b => b.day), [1, 2]);
+  const back = say('Move the run to Tuesday', { blocked: second.blocked }, 'en', second.items);
+  assert.deepEqual(on(back, 1), ['quality']);
+  assert.deepEqual(back.blocked.map(b => b.day), [2]);
+  assert.deepEqual(say("I can't run on Tuesday").blocked, [{ day: 1, sport: 'run' }]);
+  assert.deepEqual(say('Rest day on Tuesday').blocked, [{ day: 1, sport: null }]);
+  const long = withLang('en', () => adjustWeekByChip(WEEK, 'move_long', { start: START, blocked: [{ day: 6, sport: null }] }));
+  assert.deepEqual(long.items, WEEK);
+});
+
+test('the session that moves is the one on the day named', () => {
+  const runs = [{ date: at(0), sport: 'run', role: 'endurance', minutes: 45 }, { date: at(3), sport: 'run', role: 'quality', minutes: 50 }];
+  const r = say("I can't run on Thursday, make it Friday", {}, 'en', runs);
+  assert.deepEqual([on(r, 0), on(r, 3), on(r, 4)], [['endurance'], [], ['quality']]);
+  assert.deepEqual(on(say('Move the run from Thursday to Friday', {}, 'en', runs), 0), ['endurance']);
+  assert.equal(say("I can't on Tuesday, move the run to Saturday"), null, 'the ride must not land on Tuesday');
+});
+
+test('a session asked for by name does not go to a match day', () => {
+  for (const text of ['Move the run to Friday', 'Swap Tuesday and Friday']) {
+    const r = say(text, { busy: [4] });
+    assert.deepEqual(r.items, WEEK, text);
+    assert.match(r.reply, /match on Friday/);
+  }
+});
+
+test('a shortened long ride keeps away from a hard day when another day has room', () => {
+  const week = [{ date: at(1), sport: 'run', role: 'quality', minutes: 45 }, { date: at(5), sport: 'ride', role: 'long', minutes: 180 }];
+  const r = say("I can't on Saturday and Sunday", { minutes: [30, 60, 120, 30, 90, 0, 0] }, 'en', week);
+  assert.deepEqual(r.items.find(x => x.role === 'long'), { ...week[1], date: at(4), minutes: 90 });
 });

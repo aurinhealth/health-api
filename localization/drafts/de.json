@@ -13339,5 +13339,6 @@
 "0e07c5029712fca99700":["Schon frei: {0}.", "reviewed"],
 "84a41f4f35b69e93767e":["Verschoben: {0}.", "reviewed"],
 "7094291e6942488109fd":["Fällt weg: {0}.", "reviewed"],
-"ff566cf29ad899c28428":["Erledigt, deine Ruhetage: {0}.", "reviewed"]
+"ff566cf29ad899c28428":["Erledigt, deine Ruhetage: {0}.", "reviewed"],
+"7df6b167ede9a1fc3ecf":["Spieltag: {0}. Nenn mir einen anderen Tag.", "reviewed"]
 }

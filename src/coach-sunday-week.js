@@ -48,14 +48,18 @@ const parseJson = (text, fallback = null) => {
   try { return JSON.parse(text); } catch { return fallback; }
 };
 
+// The days the athlete cannot train are kept in the plan's JSON (no new column) and
+// come out as `blocked`: [{ day: 0–6, sport: null = the whole day }].
 function hydrateDraft(row) {
   if (!row) return null;
+  const { blocked = [], ...meta } = parseJson(row.plan_meta_json, null) || {};
   return {
     id: Number(row.id),
     chatId: Number(row.chat_id),
     weekStart: row.week_start,
     status: row.status || 'draft',
-    planMeta: parseJson(row.plan_meta_json, null),
+    planMeta: Object.keys(meta).length ? meta : null,
+    blocked,
     items: parseJson(row.items_json, []),
     previousItems: parseJson(row.previous_items_json, null),
     backups: parseJson(row.backups_json, null),
@@ -64,9 +68,9 @@ function hydrateDraft(row) {
   };
 }
 
-export async function saveWeekDraft(db, { id = null, chatId, weekStart, status = 'draft', planMeta = null, items = [], previousItems = null, backups = null }) {
+export async function saveWeekDraft(db, { id = null, chatId, weekStart, status = 'draft', planMeta = null, blocked = [], items = [], previousItems = null, backups = null }) {
   await ensureWeekDrafts(db);
-  const metaJson = planMeta ? JSON.stringify(planMeta) : null;
+  const metaJson = planMeta || blocked.length ? JSON.stringify({ ...planMeta, ...(blocked.length ? { blocked } : {}) }) : null;
   const itemsJson = JSON.stringify(Array.isArray(items) ? items : []);
   const prevJson = previousItems ? JSON.stringify(previousItems) : null;
   const backupsJson = backups ? JSON.stringify(backups) : null;
@@ -367,10 +371,17 @@ export function formatWeekDraftResponse(draft) {
   };
 }
 
-export function adjustWeekByChip(items = [], chip, { start } = {}) {
+const sportName = x => x.sport === 'strength' ? 'gym' : x.sport;
+const isRace = x => x.role === 'race';
+const closed = (blocked, i, x) => blocked.some(b => b.day === i && (!b.sport || b.sport === sportName(x)));
+// A race has its date: no rule and no AI moves it.
+const raceStays = items => ({ items, reply: L('Závod zůstává, kde je. Řekni mi jiný den.', 'The race stays where it is. Tell me another day.') });
+
+export function adjustWeekByChip(items = [], chip, { start, blocked = [], busy = [] } = {}) {
   const list = items.map(x => ({ ...x }));
   if (chip === 'lighter') {
     const updated = list.map(x => {
+      if (isRace(x)) return x;
       const sport = x.sport === 'strength' ? 'gym' : x.sport;
       const minDur = sport === 'run' || sport === 'swim' ? 20 : 30;
       const nextMinutes = round5((Number(x.minutes) || 45) * 0.8, minDur);
@@ -396,7 +407,7 @@ export function adjustWeekByChip(items = [], chip, { start } = {}) {
 
   if (chip === 'fewer_days') {
     // Drop the shortest non-key endurance/recovery session to free up one more rest day.
-    const sorted = [...list].sort((a, b) => {
+    const sorted = list.filter(x => !isRace(x)).sort((a, b) => {
       const aKey = ['long', 'quality', 'threshold', 'vo2max', 'race', 'test'].includes(a.role) ? 1 : 0;
       const bKey = ['long', 'quality', 'threshold', 'vo2max', 'race', 'test'].includes(b.role) ? 1 : 0;
       if (aKey !== bKey) return aKey - bKey;
@@ -422,7 +433,7 @@ export function adjustWeekByChip(items = [], chip, { start } = {}) {
     const noms = DAY_NOM();
     const accs = L(['pondělí', 'úterý', 'středu', 'čtvrtek', 'pátek', 'sobotu', 'neděli'], ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']);
     const longs = list
-      .filter(x => x.sport !== 'gym')
+      .filter(x => x.sport !== 'gym' && !isRace(x))
       .sort((a, b) => (b.role === 'long' ? 1 : 0) - (a.role === 'long' ? 1 : 0) || (Number(b.minutes) || 0) - (Number(a.minutes) || 0));
     const target = longs[0];
     if (!target) {
@@ -430,7 +441,11 @@ export function adjustWeekByChip(items = [], chip, { start } = {}) {
     }
     const curIdx = monIdx(target.date);
     // Swap Sunday <-> Saturday cleanly; otherwise move to Saturday if not already there, else Sunday.
-    const nextIdx = curIdx === 6 ? 5 : curIdx === 5 ? 6 : 5;
+    const nextIdx = (curIdx === 6 ? [5] : curIdx === 5 ? [6] : [5, 6]).find(i => !busy.includes(i) && !closed(blocked, i, target)
+      && !list.some(x => isRace(x) && monIdx(x.date) === i));
+    if (nextIdx == null || list.some(x => isRace(x) && x.date === target.date)) {
+      return { items: list, reply: L('O víkendu pro něj jiný den není. Napiš mi, který den ti sedí.', 'There is no other weekend day for it. Tell me which day suits you.') };
+    }
     const baseStart = VALID_DATE.test(String(start || '')) ? start : shiftDate(target.date, -curIdx);
     const fromDate = target.date;
     const toDate = shiftDate(baseStart, nextIdx);
@@ -519,12 +534,12 @@ const joined = list => list.length > 1 ? list.slice(0, -1).join(', ') + L(' a ',
 // can. With no free day left a key session takes the place of the shortest easy
 // one, and a long one that fits nowhere gets shorter; any other session goes. `busy`:
 // the weekdays with a match. `minutes`: the free time by weekday (null = not set).
-function clearDays(items, blocked, { start, today = start, minutes = null, only = null, busy = [] }) {
+function clearDays(items, blocked, { start, today = start, minutes = null, only = null, busy = [], earlier = [] }) {
   const day = i => shiftDate(start, i), room = i => minutes?.[i] ?? null;
   const taken = items.filter(x => blocked.includes(monIdx(x.date)) && (!only || only(x)));
   let list = items.filter(x => !taken.includes(x));
   const moved = [], dropped = [], open = [0, 1, 2, 3, 4, 5, 6].filter(i => !blocked.includes(i) && !busy.includes(i) && day(i) >= today);
-  const fits = (x, i) => room(i) == null || room(i) >= (Number(x.minutes) || 0);
+  const fits = (x, i) => !closed(earlier, i, x) && (room(i) == null || room(i) >= (Number(x.minutes) || 0));
   for (const x of [...taken].sort((a, b) => isKey(b) - isKey(a) || (Number(b.minutes) || 0) - (Number(a.minutes) || 0))) {
     const from = monIdx(x.date);
     const beside = i => isKey(x) && list.some(y => isKey(y) && Math.abs(monIdx(y.date) - i) === 1) ? 1 : 0;
@@ -533,7 +548,7 @@ function clearDays(items, blocked, { start, today = start, minutes = null, only 
     let swapped = null;
     if (to == null && isKey(x)) {
       const easy = list.filter(y => !isKey(y) && y.sport !== 'gym' && open.includes(monIdx(y.date)) && fits(x, monIdx(y.date)) && list.filter(z => z.date === y.date).length === 1)
-        .sort((a, b) => (Number(a.minutes) || 0) - (Number(b.minutes) || 0))[0];
+        .sort((a, b) => beside(monIdx(a.date)) - beside(monIdx(b.date)) || (Number(a.minutes) || 0) - (Number(b.minutes) || 0))[0];
       if (easy) { to = monIdx(easy.date); list = list.filter(y => y !== easy); dropped.push(easy); }
     }
     else if (to != null && beside(to)) {
@@ -549,7 +564,7 @@ function clearDays(items, blocked, { start, today = start, minutes = null, only 
     }
     let shorter = null;
     if (to == null && x.role === 'long') {
-      to = open.filter(i => room(i) >= 45 && !list.some(y => y.date === day(i))).sort((a, b) => room(b) - room(a) || Math.abs(a - from) - Math.abs(b - from))[0];
+      to = open.filter(i => room(i) >= 45 && !closed(earlier, i, x) && !list.some(y => y.date === day(i))).sort((a, b) => beside(a) - beside(b) || room(b) - room(a) || Math.abs(a - from) - Math.abs(b - from))[0];
       if (to != null) shorter = room(to);
     }
     if (to == null) dropped.push(x);
@@ -569,7 +584,13 @@ function extractSportFilter(text) {
   return null;
 }
 
-export function adjustWeekByTextRules(items = [], text = '', { start, today, minutes = null, busy = [] } = {}) {
+// "don't move it to Friday", "nepřesouvej to": a no besides the "can't" is for the coach to read.
+const NEGATED = /(?<!\p{L})(?:don['’]?t|do\s+not|not|never|ne(?!d[eě]l|bo(?!\p{L})|j|co(?!\p{L})|k)\p{L}*)(?!\p{L})/iu;
+const negated = text => NEGATED.test(text.replace(new RegExp(CANNOT.source, 'giu'), ' '));
+
+// `blocked`: the days ruled out earlier in this draft. The answer's `blocked` is the
+// list to keep from now on; a day the athlete now asks for by name is free again.
+export function adjustWeekByTextRules(items = [], text = '', { start, today, minutes = null, busy = [], blocked = [] } = {}) {
   const q = String(text || '').trim();
   if (!q || !VALID_DATE.test(String(start || ''))) return null;
 
@@ -579,38 +600,43 @@ export function adjustWeekByTextRules(items = [], text = '', { start, today, min
   const accs = L(['pondělí', 'úterý', 'středu', 'čtvrtek', 'pátek', 'sobotu', 'neděli'], ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']);
   const onAcc = L(['v pondělí', 'v úterý', 've středu', 've čtvrtek', 'v pátek', 'v sobotu', 'v neděli'], ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']);
 
-  // A race has its date: no rule and no AI moves it.
-  const raceStays = () => ({ items, reply: L('Závod zůstává, kde je. Řekni mi jiný den.', 'The race stays where it is. Tell me another day.') });
-  const raceOn = (...dates) => items.some(x => x.role === 'race' && dates.includes(x.date));
+  const raceOn = (...dates) => items.some(x => isRace(x) && dates.includes(x.date));
+  const matchOn = i => ({ items, reply: L(`${capital(onAcc[i])} máš zápas. Řekni mi jiný den.`, `You have a match on ${noms[i]}. Tell me another day.`) });
+  const reopened = (...open) => blocked.filter(b => !open.includes(b.day));
 
   // "V úterý a ve čtvrtek nemůžu" / "I can't on Tuesday and Thursday"
   const cannot = days.length > 0 && CANNOT.test(q);
   if (cannot && days.length < 7 && plainDays(q, days)) {
-    const only = extractSportFilter(q), r = clearDays(items, days, { start, today, minutes, busy, only });
-    if (r.taken.some(x => x.role === 'race')) return raceStays();
+    const only = extractSportFilter(q), r = clearDays(items, days, { start, today, minutes, busy, only, earlier: blocked });
+    if (r.taken.some(isRace)) return raceStays(items);
+    const sports = only ? [...new Set(r.taken.map(sportName))] : [null];
+    const kept = [...blocked, ...days.flatMap(day => sports.map(sport => ({ day, sport })))].filter((b, i, all) => all.findIndex(o => o.day === b.day && o.sport === b.sport) === i);
     if (!r.taken.length) {
-      return { items, reply: L(`${capital(joined(days.map(i => onAcc[i])))} už máš volno.`, `You already have nothing on ${joined(days.map(i => noms[i]))}.`) };
+      return { items, blocked: kept, reply: L(`${capital(joined(days.map(i => onAcc[i])))} už máš volno.`, `You already have nothing on ${joined(days.map(i => noms[i]))}.`) };
     }
     const parts = [
       r.moved.length ? L(`Přesunuto: ${joined(r.moved.map(m => `${workoutTitle(m.x).toLowerCase()} na ${accs[m.to]}${m.shorter ? ` (${m.shorter} min)` : ''}`))}.`, `Moved: ${joined(r.moved.map(m => `${workoutTitle(m.x).toLowerCase()} to ${noms[m.to]}${m.shorter ? ` (${m.shorter} min)` : ''}`))}.`) : null,
       r.dropped.length ? L(`Vynecháme: ${joined(r.dropped.map(x => workoutTitle(x).toLowerCase()))}.`, `Left out: ${joined(r.dropped.map(x => workoutTitle(x).toLowerCase()))}.`) : null
     ].filter(Boolean);
-    return { items: r.items, reply: parts.join(' ') };
+    return { items: r.items, blocked: kept, reply: parts.join(' ') };
   }
   // Said in another way: only a clear move ("make it Friday") stays with the rules.
-  if (cannot && (days.length < 2 || !MOVE_WORD.test(q))) return null;
+  if (cannot && (days.length !== 2 || !MOVE_WORD.test(q.slice(q.search(CANNOT))))) return null;
 
   if (/(?<!\p{L})(?:leh[cč][ií]|m[eé]n[eě]\s+objem|odpo[cč]inkov|snadn[eě]j[sš][ií]|lighter|easier|less\s+volume)/iu.test(q) && !/\b(?:na|to|do)\s+\w+/i.test(q)) {
     return adjustWeekByChip(items, 'lighter', { start });
   }
+  if (negated(q)) return null;
 
   // "Volno ve středu" / "Rest day on Wednesday" / "Odeber čtvrtek"
   if (/(?<!\p{L})(?:volno|vynech|odeber|zru[sš]|skip|rest|drop|remove)/iu.test(q) && !cannot) {
     if (days.length === 1 || (days.length && !extractSportFilter(q) && plainDays(q, days, REST_WORD))) {
       const dates = days.map(i => shiftDate(start, i));
+      if (raceOn(...dates)) return raceStays(items);
       if (items.some(x => dates.includes(x.date))) {
         return {
           items: items.filter(x => !dates.includes(x.date)),
+          blocked: [...reopened(...days), ...days.map(day => ({ day, sport: null }))],
           reply: days.length === 1
             ? L(`Dobře, ${onAcc[days[0]]} jsem nechal volný den.`, `Done, I made ${noms[days[0]]} a rest day.`)
             : L(`Dobře, volno máš ${joined(days.map(i => onAcc[i]))}.`, `Done, your rest days are ${joined(days.map(i => noms[i]))}.`)
@@ -626,8 +652,11 @@ export function adjustWeekByTextRules(items = [], text = '', { start, today, min
   // "Prohoď středu a čtvrtek" / "Swap Wednesday and Thursday"
   if (/(?<!\p{L})(?:proho[dď]|vym[eě][nň]|swap|switch)/iu.test(q) && days.length >= 2) {
     const d1 = shiftDate(start, days[0]), d2 = shiftDate(start, days[1]);
-    if (raceOn(d1, d2)) return raceStays();
+    if (raceOn(d1, d2)) return raceStays(items);
+    const match = [[days[0], d2], [days[1], d1]].find(([to, from]) => busy.includes(to) && items.some(x => x.date === from));
+    if (match) return matchOn(match[0]);
     return {
+      blocked: reopened(days[0], days[1]),
       items: swapDates(items, d1, d2),
       reply: L(
         `Prohodil jsem ${accs[days[0]]} a ${accs[days[1]]}.`,
@@ -642,16 +671,22 @@ export function adjustWeekByTextRules(items = [], text = '', { start, today, min
     const toDate = shiftDate(start, targetDay);
     const sportPred = extractSportFilter(q);
     if (sportPred) {
-      let src = items.find(x => sportPred(x) && x.date !== toDate);
+      // With another day named, the session is the one on that day ("I can't run on Thursday, make it Friday").
+      const from = days.slice(0, -1).map(i => shiftDate(start, i));
+      let src = items.find(x => sportPred(x) && x.date !== toDate && (!from.length || from.includes(x.date)));
+      if (!src && from.length) return null;
       if (!src && /\blong|dlouh/i.test(q)) {
         // Fall back to longest matching endurance session if not tagged role === 'long'.
         const fallbackPred = /\brun|b[eě]h/i.test(q) ? (x => x.sport === 'run') : /\bride|bike|kolo|j[ií]zd/i.test(q) ? (x => x.sport === 'ride') : (x => x.sport !== 'gym');
         src = [...items].filter(x => fallbackPred(x) && x.date !== toDate).sort((a, b) => (Number(b.minutes) || 0) - (Number(a.minutes) || 0))[0];
       }
       if (src) {
-        if (raceOn(src.date, toDate)) return raceStays();
+        if (raceOn(src.date, toDate)) return raceStays(items);
+        if (busy.includes(targetDay)) return matchOn(targetDay);
         const fromIdx = monIdx(src.date);
         const swappedWith = items.find(x => x.date === toDate);
+        // Nothing may land on the day just ruled out, and the rest of that day is a question for the coach.
+        if (cannot && (swappedWith || items.some(x => x !== src && x.date === src.date))) return null;
         const updated = swapDates(items, src.date, toDate);
         const reply = swappedWith
           ? L(
@@ -662,7 +697,7 @@ export function adjustWeekByTextRules(items = [], text = '', { start, today, min
               `Jasně, ${workoutTitle(src).toLowerCase()} přesunu na ${accs[targetDay]}, takže ${onAcc[fromIdx]} máš volno.`,
               `Moved the ${workoutTitle(src).toLowerCase()} to ${noms[targetDay]}, leaving ${noms[fromIdx]} as a rest day.`
             );
-        return { items: updated, reply };
+        return { items: updated, blocked: [...reopened(targetDay), ...(cannot ? [{ day: fromIdx, sport: sportName(src) }] : [])], reply };
       }
     }
   }
