@@ -385,9 +385,21 @@ struct CoachView: View {
             // The week's summary is in the chat now: Today's card goes back to the day (SundayWeek).
             if kind == "week-summary", let start = SundayWeek.start() { UserDefaults.standard.set(start, forKey: SundayWeek.openedKey) }
             // Only on the empty opening: a question the athlete already sent stays in its chat.
-            if messages.isEmpty, chatId == nil, !sending, !ghost { await open(id) }
+            if messages.isEmpty, chatId == nil, !sending, !ghost {
+                await open(id)
+                if kind == "week-summary" { await ownProposal(id) }
+            }
             return
         }
+    }
+
+    /// The coach's own proposal for next week (Pro) not made yet when the summary was
+    /// opened (from the push): it joins the chat as soon as it is there.
+    private func ownProposal(_ id: Int) async {
+        guard latestDraft == nil, let r = try? await model.api.weekProposal(chat: true), r.week != nil, r.chatId == id else { return }
+        WeekProposalState.changed()
+        // Not under the athlete's hands: a chat already going on keeps its messages.
+        if chatId == id, !sending, !weekBusy, !messages.contains(where: \.mine) { await open(id) }
     }
 
     /// Leaving a temporary chat (another chat, a new one, or closing the coach)
@@ -1305,6 +1317,12 @@ struct CoachView: View {
             return Bubble(mine: true, text: photo.text, photoMark: photo.marked)
         }
         if let draft = chat.weekDraft, let i = messages.lastIndex(where: { !$0.mine }) { messages[i].weekDraft = draft }
+        // A proposal not saved yet: the server reads the athlete's state again before a later save.
+        if chat.weekDraft?.status == "draft", !stateAsked, !model.demo {
+            stateAsked = true
+            let api = model.api
+            Task { _ = try? await api.weekProposal(chat: true) }
+        }
         if let card = chat.card { Task { await loadCard(card) } }
     }
 
@@ -1341,15 +1359,18 @@ struct CoachView: View {
         let latest = messages.last(where: { $0.weekDraft.map { $0.status != "undone" } ?? false })?.id
         let index = messages.firstIndex(where: { $0.id == bubble.id }) ?? 0
         let listAbove = messages[..<index].contains { $0.weekDraft != nil }
-        return BubbleView.WeekHooks(started: latest != nil, live: bubble.id == latest, listAbove: listAbove, busy: weekBusy || sending,
+        // The coach's own proposal leaves the question about a missed day until the athlete answers something.
+        return BubbleView.WeekHooks(started: latest != nil && messages.contains(where: \.mine), live: bubble.id == latest, listAbove: listAbove, busy: weekBusy || sending,
                                     step: { action, suggestion in Task { await weekStep(action, suggestion) } },
-                                    adjust: { chip in Task { await weekAdjust(chip) } },
+                                    adjust: { chip in Task { await weekAdjust(chip.label) { try await $0.weekDraftAdjust(draftId: $1, chip: chip.id) } } },
+                                    cannot: { days in Task { await weekAdjust(Self.cannotText(days)) { try await $0.weekDraftAdjust(draftId: $1, cantDays: days) } } },
                                     save: { Task { await weekSave() } },
                                     undo: { Task { await weekUndo() } },
                                     planNext: latest == nil ? ({ Task { await weekStep(nil, nil) } } as () -> Void) : nil,
                                     openTraining: { dismiss(); model.tab = .training; model.paths[.training] = [] })
     }
 
+    @State private var stateAsked = false
     private var latestDraft: WeekDraft? { messages.last(where: { $0.weekDraft.map { $0.status != "undone" } ?? false })?.weekDraft }
 
     /// A failed week step, in the coach's words (not the system's error text).
@@ -1373,14 +1394,25 @@ struct CoachView: View {
         }
     }
 
-    private func weekAdjust(_ chip: WeekDraft.Chip) async {
+    /// "I can't on Tuesday and Thursday", the athlete's bubble for the days picked.
+    static func cannotText(_ days: [Int]) -> String {
+        guard !days.isEmpty else { return L10n.tr("Můžu každý den") }
+        // Czech needs the day in its case, the other languages its name.
+        let czech = ["v pondělí", "v úterý", "ve středu", "ve čtvrtek", "v pátek", "v sobotu", "v neděli"]
+        let names = days.compactMap { !L10n.isEnglish ? czech[safe: $0] : Fmt.weekdayTitle(ISODay.shift("2026-12-28", $0)) }
+        let list = names.count > 1 ? L10n.f("%@ a %@", names.dropLast().joined(separator: ", "), names[names.count - 1]) : names.first ?? ""
+        return L10n.f("Nemůžu %@", list)
+    }
+
+    private func weekAdjust(_ label: String, _ change: (APIClient, Int) async throws -> WeekDraftReply) async {
         guard let draft = latestDraft, !weekBusy else { return }
         weekBusy = true
         defer { weekBusy = false }
-        messages.append(Bubble(mine: true, text: chip.label))
+        messages.append(Bubble(mine: true, text: label))
         do {
-            let r = try await model.api.weekDraftAdjust(draftId: draft.draftId, chip: chip.id)
+            let r = try await change(model.api, draft.draftId)
             messages.append(Bubble(mine: false, text: r.reply ?? "", weekDraft: r.week))
+            WeekProposalState.changed()
         } catch {
             messages.append(Bubble(mine: false, text: weekFailed))
         }
@@ -1396,6 +1428,7 @@ struct CoachView: View {
         do {
             let r = try await model.api.weekDraftConfirm(draftId: draft.draftId, label: label)
             messages.append(Bubble(mine: false, text: r.reply ?? "", weekDraft: r.week))
+            WeekProposalState.changed()
             await model.refreshTraining()
         } catch {
             messages.append(Bubble(mine: false, text: weekFailed))
@@ -1410,6 +1443,7 @@ struct CoachView: View {
         do {
             let r = try await model.api.weekDraftUndo(draftId: draft.draftId)
             messages.append(Bubble(mine: false, text: L10n.tr("Vráceno. Plán je jako předtím."), weekDraft: r.week))
+            WeekProposalState.changed()
             await model.refreshTraining()
         } catch {
             messages.append(Bubble(mine: false, text: weekFailed))
@@ -1465,6 +1499,7 @@ struct BubbleView: View {
         var busy = false
         var step: (WeekSummary.StoodOut.Suggestion.Action, WeekSummary.StoodOut.Suggestion) -> Void = { _, _ in }
         var adjust: (WeekDraft.Chip) -> Void = { _ in }
+        var cannot: ([Int]) -> Void = { _ in }
         var save: () -> Void = {}
         var undo: () -> Void = {}
         /// "Plan next week with the coach" on Your week; nil once a proposal exists.
@@ -1597,7 +1632,7 @@ struct BubbleView: View {
                 }
             }
             if let draft = bubble.weekDraft, draft.status != "undone" {
-                WeekDraftCard(draft: draft, live: week.live, listAbove: week.listAbove, busy: week.busy, adjust: week.adjust,
+                WeekDraftCard(draft: draft, live: week.live, listAbove: week.listAbove, busy: week.busy, adjust: week.adjust, cannot: week.cannot,
                               save: week.save, undo: week.undo, openTraining: week.openTraining)
             }
             if let race = bubble.raceWeek {

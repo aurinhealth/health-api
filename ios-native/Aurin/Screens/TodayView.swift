@@ -4,6 +4,7 @@ struct TodayView: View {
     @Environment(AppModel.self) private var model
     var openSettings: () -> Void = {}
     var openCoach: () -> Void = {}
+    var openCoachChat: (Int) -> Void = { _ in }
     /// Sdílet: the day, a workout or the day's food as an image.
     @State private var sharing = false
     /// The free week once after the setup (SetupProOffer), when Today has loaded.
@@ -29,7 +30,7 @@ struct TodayView: View {
             ScreenBackground(glow: Palette.Glow.today)
             if let today = model.today {
                 PageScroll {
-                    TodayContent(today: today, openSettings: openSettings, openCoach: openCoach, openShare: { sharing = true })
+                    TodayContent(today: today, openSettings: openSettings, openCoach: openCoach, openCoachChat: openCoachChat, openShare: { sharing = true })
                         .padding(.bottom, PageGrid.tabBottom)
                 }
                 .refreshable {
@@ -100,6 +101,7 @@ struct TodayContent: View {
     let today: TodaySnapshot
     var openSettings: () -> Void = {}
     var openCoach: () -> Void = {}
+    var openCoachChat: (Int) -> Void = { _ in }
     var openShare: () -> Void = {}
     /// The account's first letter on the settings button (GET /app/api/me).
 
@@ -121,9 +123,13 @@ struct TodayContent: View {
     /// Sunday 19:00 to Monday 12:00: the week's numbers for the coach card (SundayWeek).
     @State private var sundayWeek: WeekSummary?
     @AppStorage(SundayWeek.openedKey) private var weekOpened = ""
+    /// The coach's own proposal for next week (Pro): it keeps the card until it is saved, also once opened.
+    @State private var proposal: WeekProposal?
+    @AppStorage(WeekProposalState.key) private var proposalRevision = 0
+    private var proposedWeek: WeekDraft? { proposal?.week.flatMap { $0.status == "draft" ? $0 : nil } }
     private var weekShown: (WeekSummary, String)? {
         guard selectedDate == nil, page == nil, !model.demo, let week = sundayWeek, week.start == SundayWeek.start(),
-              weekOpened != week.start, let text = SundayWeek.text(week) else { return nil }
+              weekOpened != week.start || proposedWeek != nil, let text = SundayWeek.text(week) else { return nil }
         return (week, text)
     }
 
@@ -166,8 +172,13 @@ struct TodayContent: View {
         }
         .sheet(isPresented: $showMonth) { MonthCalendarSheet(date: today.date) }
         .task(id: page == nil && !model.demo ? SundayWeek.start() : nil) {
-            guard page == nil, !model.demo, let start = SundayWeek.start(), weekOpened != start else { return }
+            guard page == nil, !model.demo, let start = SundayWeek.start() else { return }
             sundayWeek = try? await model.api.weekSummary(start: start)
+        }
+        // Again when the chat was opened (the proposal has its chat then) or changed it.
+        .task(id: page == nil && !model.demo ? SundayWeek.start().map { "\($0) \(weekOpened) \(proposalRevision)" } : nil) {
+            guard page == nil, !model.demo, SundayWeek.start() != nil else { proposal = nil; return }
+            if let next = try? await model.api.weekProposal(), !Task.isCancelled { proposal = next }
         }
     }
 
@@ -344,10 +355,18 @@ struct TodayContent: View {
                     .padding(.top, 12)
             } else if coachShown, let shown = weekShown {
                 // Sunday evening to Monday noon: how the week went, Open leads to the chat's summary.
-                let (week, text) = shown, advice = L10n.tr("Otevři svůj týden a vyber si jeden cíl.")
+                let (week, text) = shown
+                let advice = proposedWeek.map { $0.weekStart <= today.date ? L10n.tr("Tady je plán na tento týden.") : L10n.tr("Tady je plán na příští týden.") }
+                    ?? L10n.tr("Otevři svůj týden a vyber si jeden cíl.")
                 CoachTextCard(screen: "today", fallbackText: text, fallbackAdvice: advice,
                               tip: AnyView(VStack(alignment: .leading, spacing: 0) {
-                                  SundayWeekRow(summary: week) { weekOpened = week.start; openCoach() }
+                                  if let proposedWeek {
+                                      ProposedWeekRow(week: proposedWeek) {
+                                          if let chat = proposal?.chatId { openCoachChat(chat) } else { openCoach() }
+                                      }
+                                  } else {
+                                      SundayWeekRow(summary: week) { weekOpened = week.start; openCoach() }
+                                  }
                                   if !TodayCoachAction.planned(today).isEmpty {
                                       Rectangle().fill(Palette.hairline).frame(height: 1).padding(.vertical, 14)
                                       TodayCoachAction(today: today)

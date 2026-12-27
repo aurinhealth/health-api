@@ -107,7 +107,7 @@ struct RootView: View {
     @ViewBuilder private func tabScreen(_ tab: AppTab) -> some View {
         // Every page of a tab takes the tab's tint (concept rule D-TMAVY-1).
         switch tab {
-        case .today: TodayView(openSettings: { showSettings = true }, openCoach: { showCoach = true }).environment(\.tabActions, tabActions)
+        case .today: TodayView(openSettings: { showSettings = true }, openCoach: { showCoach = true }, openCoachChat: { coachChat = CoachChatRef(id: $0) }).environment(\.tabActions, tabActions)
             .environment(\.tabGlow, Palette.Glow.today)
         case .training: TrainingView().environment(\.tabActions, tabActions)
             .environment(\.tabGlow, Palette.Glow.training)

@@ -6468,3 +6468,12 @@
 "Začne zároveň s plánem." = "Starts together with your plan.";
 "Začni krátkým během a chůzí." = "Start with short runs and walks.";
 "Závod bez plánu" = "Race without a plan";
+/* The coach's own proposal for next week: Today and the chat (SundayWeekToday.swift, CoachCards.swift) */
+"Navržený týden" = "Proposed week";
+"Tady je plán na příští týden." = "Here is a plan for next week.";
+"Tady je plán na tento týden." = "Here is a plan for this week.";
+"Dny, kdy nemůžu" = "Days I can't";
+"Které dny nemůžeš trénovat?" = "Which days can't you train?";
+"Nemůžu %@" = "I can't on %@";
+"Můžu každý den" = "I can train every day";
+"Vrátit tyhle tréninky z Tréninku zase odebere." = "Undo takes these sessions out of Training.";

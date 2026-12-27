@@ -37,6 +37,77 @@ enum SundayWeek {
     }
 }
 
+/// The coach's own proposal for next week changed in the chat: Today's card asks again.
+enum WeekProposalState {
+    static let key = "today.weekProposalRevision"
+    static func changed() { UserDefaults.standard.set(UserDefaults.standard.integer(forKey: key) + 1, forKey: key) }
+}
+
+/// "Proposed week / 5 sessions, 6 h / Open" and the seven days with their sports,
+/// inside Today's coach card with Pro (approved 2026-12-27, coach-week-proposal).
+/// The same proposal as in the chat, not saved until the athlete saves it there.
+struct ProposedWeekRow: View {
+    let week: WeekDraft
+    let open: () -> Void
+
+    private var amount: String { L10n.f("%@, %@", WeekDraftCard.sessionCount(week.sessions.count), Fmt.duration(week.minutes)) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Rectangle().fill(Palette.hairline).frame(height: 1)
+            Button(action: open) {
+                HStack(spacing: 12) {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("Navržený týden").font(Typo.body.weight(.semibold)).foregroundStyle(Palette.ink)
+                        Text(verbatim: amount).font(Typo.caption).foregroundStyle(Palette.muted)
+                    }
+                    Spacer(minLength: 8)
+                    Text("Otevřít").font(.subheadline.weight(.semibold)).foregroundStyle(Palette.onButton)
+                        .padding(.horizontal, 16).frame(minHeight: 36)
+                        .background(Palette.button, in: Capsule())
+                }
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityElement(children: .combine)
+            HStack(spacing: 0) {
+                ForEach(week.days, id: \.date) { day in
+                    VStack(spacing: 7) {
+                        Text(verbatim: Fmt.weekdayShort(day.date)).font(Typo.caption).foregroundStyle(Palette.muted)
+                            .lineLimit(1).minimumScaleFactor(0.6)
+                        disc(day).frame(width: 36, height: 36)
+                    }
+                    .frame(maxWidth: .infinity)
+                }
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Self.spoken(week))
+        }
+        .padding(.top, 14)
+    }
+
+    /// The day's sport, a second one small on its edge; a rest day is a pale disc.
+    @ViewBuilder private func disc(_ day: WeekDraft.Day) -> some View {
+        if day.rest {
+            Circle().fill(Palette.ink.opacity(0.07)).frame(width: 26, height: 26)
+        } else {
+            let sports = day.sports ?? [day.sport ?? "gym"]
+            SportDisc(sport: sports.first ?? "gym", size: 34)
+                .overlay(alignment: .bottomTrailing) {
+                    if let second = sports[safe: 1] {
+                        SportDisc(sport: second, size: 17).background(Palette.card, in: Circle()).offset(x: 4, y: 4)
+                    }
+                }
+        }
+    }
+
+    /// "Monday Strength training, Tuesday Intervals": the days with a session.
+    static func spoken(_ week: WeekDraft) -> String {
+        week.sessions.map { Fmt.weekdayTitle($0.date) + " " + $0.title }.joined(separator: ", ")
+    }
+}
+
 /// "Nov 16 to 22 / Your week / Open" inside Today's coach card.
 struct SundayWeekRow: View {
     let summary: WeekSummary

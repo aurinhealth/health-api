@@ -379,6 +379,23 @@ extension APIClient {
         try await send("/app/api/coach/week-summary/adjust", method: "POST", body: ["draftId": JSONValue.number(Double(draftId)), "chip": .string(chip)])
     }
 
+    /// "Days I can't": the whole set of days, 0 = Monday, in place of the one before.
+    func weekDraftAdjust(draftId: Int, cantDays: [Int]) async throws -> WeekDraftReply {
+        try await send("/app/api/coach/week-summary/adjust", method: "POST",
+                       body: ["draftId": JSONValue.number(Double(draftId)), "cantDays": .array(cantDays.map { .number(Double($0)) })])
+    }
+
+    /// The coach's own proposal for next week. `chat`: asked from the open chat, where
+    /// the server also reads the athlete's state again before a later save.
+    func weekProposal(chat: Bool = false) async throws -> WeekProposal {
+        for wait in [6, 10, 0] {
+            let r: WeekProposal = try await send("/app/api/coach/week-summary/proposal", method: "POST", body: ["chat": JSONValue.bool(chat)])
+            guard r.pending == true, wait > 0 else { return r }
+            try await Task.sleep(for: .seconds(wait))
+        }
+        return WeekProposal()
+    }
+
     /// Writes the proposal to Training ("Save to Training").
     func weekDraftConfirm(draftId: Int, label: String) async throws -> WeekDraftReply {
         try await send("/app/api/coach/week-summary/confirm", method: "POST", body: ["draftId": JSONValue.number(Double(draftId)), "userText": .string(label)])

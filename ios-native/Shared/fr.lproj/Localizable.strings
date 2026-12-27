@@ -6178,3 +6178,12 @@
 "Začne zároveň s plánem." = "Démarre en même temps que ton plan.";
 "Začni krátkým během a chůzí." = "Commence par de courtes sorties en alternant course et marche.";
 "Závod bez plánu" = "Compétition sans plan";
+/* The coach's own proposal for next week: Today and the chat (SundayWeekToday.swift, CoachCards.swift) */
+"Navržený týden" = "Semaine proposée";
+"Tady je plán na příští týden." = "Voici un plan pour la semaine prochaine.";
+"Tady je plán na tento týden." = "Voici un plan pour cette semaine.";
+"Dny, kdy nemůžu" = "Jours impossibles";
+"Které dny nemůžeš trénovat?" = "Quels jours ne peux-tu pas t'entraîner ?";
+"Nemůžu %@" = "Je ne peux pas : %@";
+"Můžu každý den" = "Je peux m'entraîner tous les jours";
+"Vrátit tyhle tréninky z Tréninku zase odebere." = "Annuler retire ces séances d'Entraînement.";

@@ -374,6 +374,8 @@ struct CoachSourceLines: View {
 /// a tap sends the chip's text as the athlete's message, no chip stays selected.
 struct CoachChips: View {
     let chips: [String]
+    /// The chip whose choice is open under the row.
+    var selected: String? = nil
     var tap: (String) -> Void
 
     var body: some View {
@@ -386,8 +388,10 @@ struct CoachChips: View {
                         .padding(.horizontal, 16)
                         .frame(minHeight: 44)
                         .cardSurface(cornerRadius: 22)
+                        .overlay { if chip == selected { Capsule().strokeBorder(Palette.ink, lineWidth: 1.5) } }
                 }
                 .buttonStyle(.plain)
+                .accessibilityAddTraits(chip == selected ? .isSelected : [])
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
