@@ -2417,7 +2417,7 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       // The move is for next week only (Petr 2026-12-10, mockup v2): it changes the
       // draft, never the usual week; the draft shows "moved from" on both days.
       const from=Number(body.swap?.fromWeekday),to=Number(body.swap?.toWeekday);
-      const moved=decision==='swap'&&[from,to].every(d=>Number.isInteger(d)&&d>=0&&d<=6)&&from!==to;
+      const moved=decision==='swap'&&[from,to].every(d=>Number.isInteger(d)&&d>=0&&d<=6)&&from!==to&&!proposed.items.some(x=>x.role==='race'&&[from,to].some(d=>x.date===shiftDate(nextStart,d)));
       const draft=await saveWeekDraft(env.DB,{chatId:chat.id,weekStart:nextStart,status:'draft',planMeta:proposed.planMeta,items:moved?swapDates(proposed.items,shiftDate(nextStart,from),shiftDate(nextStart,to)):proposed.items,...(moved?{previousItems:proposed.items}:{})});
       const reply=moved
         ?L('Posunul jsem to v návrhu příštího týdne. Uloží se, až klepneš Uložit.','Moved it in the proposal for next week. Nothing goes to Training until you save it.')
@@ -2444,13 +2444,16 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       const chip=typeof body.chip==='string'?body.chip.trim():null;
       const text=typeof body.text==='string'?body.text.trim().slice(0,500):null;
       let result=null,userTurn=text;
+      const week=await getWeekPlan(env.DB,draft.weekStart).catch(()=>null);
+      const busy=(week?.events||[]).flatMap((d,i)=>d?.some(e=>e.kind==='match')?[i]:[]),blocked=draft.blocked;
       if(chip){
-        result=adjustWeekByChip(draft.items,chip,{start:draft.weekStart});
+        result=adjustWeekByChip(draft.items,chip,{start:draft.weekStart,busy,blocked});
         if(!result)return Response.json({message:L('Neznámá úprava.','Unknown adjustment.')},{status:400});
         const chipLabels={lighter:L('Lehčí týden','Lighter week'),fewer_days:L('Méně dní','Fewer days'),move_long:L('Přesunout dlouhý trénink','Move the long session')};
         userTurn=text||chipLabels[chip]||chip;
       }else if(text){
-        result=adjustWeekByTextRules(draft.items,text,{start:draft.weekStart});
+        // The free time only when the athlete set it: the automatic one knows just the days trained so far.
+        result=adjustWeekByTextRules(draft.items,text,{start:draft.weekStart,today:localToday(),minutes:week&&week.availabilityMode!=='auto'?freeMinutes(week):null,busy,blocked});
         if(!result){
           let aiOut=null;
           try{
@@ -2462,18 +2465,23 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
             const weekdayNames=L(['pondělí','úterý','středa','čtvrtek','pátek','sobota','neděle'],['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday']);
             const coach=coachContext({...inputs,thresholds:await cached(env,ctx,'thresholds',()=>athleteThresholds(env)).catch(()=>null),now:localNow()});
             delete coach.methodology;delete coach.cyclingCoachV2;
-            const facts={start,today:start,correction:text,previousProposal:draft.items.map(x=>({date:x.date,sport:x.sport,minutes:x.minutes,environment:x.environment||'outdoor',kind:KINDS.includes(x.role)?x.role:'endurance'})),weekDays:dates.map((d,i)=>({date:d,weekday:weekdayNames[i]})),availabilityByDate:Object.fromEntries(dates.map(d=>[d,availabilityOn(prefs,d).minutes??null])),existingSessions:[],rulesProposal:draft.items,readiness:{score:null,zone:null,tsb:null},recoveryWeek:false,weather:Object.fromEntries(Object.entries(weather||{}).map(([d,w])=>[d,{max:w.max,rain:w.rain,wind:w.wind}])),trainingPlan:draft.planMeta,coach,preferenceMemory:usedMemories(state).length?usedMemories(state):undefined};
+            const facts={start,today:start,correction:blocked.length?`${text}\n(Said earlier about this week, still valid unless changed above: cannot train on ${blocked.map(b=>dates[b.day]+(b.sport?` (${b.sport})`:'')).join(', ')}.)`:text,previousProposal:draft.items.map(x=>({date:x.date,sport:x.sport,minutes:x.minutes,environment:x.environment||'outdoor',kind:KINDS.includes(x.role)?x.role:'endurance'})),weekDays:dates.map((d,i)=>({date:d,weekday:weekdayNames[i]})),availabilityByDate:Object.fromEntries(dates.map(d=>[d,availabilityOn(prefs,d).minutes??null])),existingSessions:[],rulesProposal:draft.items,readiness:{score:null,zone:null,tsb:null},recoveryWeek:false,weather:Object.fromEntries(Object.entries(weather||{}).map(([d,w])=>[d,{max:w.max,rain:w.rain,wind:w.wind}])),trainingPlan:draft.planMeta,coach,preferenceMemory:usedMemories(state).length?usedMemories(state):undefined};
             const paused=pausedSports(state).flatMap(s=>s==='gym'?['gym','strength']:[s]);
             const runCap=weeklyRunCap(history||[],start);
             const r=await proposeWeekAI(env,facts,{prefs,focus:inputs.focus,usedByDate:{},existingSports:{},planDays:[],fixedHard:[],paused,runCap,rideCap:weeklyRideCap(history||[],start,{ctl:inputs.fitness?.wellness?.filter(w=>Number(w.ctl)>0).at(-1)?.ctl,today})});
             aiOut={items:(r.items||[]).map(x=>({date:x.date,sport:x.sport==='strength'?'gym':x.sport,minutes:x.minutes,environment:x.sport==='gym'?null:(x.environment||'outdoor'),role:x.role||x.kind||'endurance',focus:x.sport==='gym'?null:(x.focus||ROLE_FOCUS[x.role]||null),label:x.label||null})),reply:r.summary||L('Upravil jsem týden podle tvého přání.','Updated next week as requested.')};
+            // A race has its date: the AI's week goes around it.
+            const races=draft.items.filter(x=>x.role==='race');
+            if(races.length)aiOut.items=[...races,...aiOut.items.filter(x=>x.role!=='race'&&!races.some(y=>y.date===x.date))].sort((a,b)=>a.date.localeCompare(b.date));
+            // A day the AI used on the athlete's new word is open again.
+            aiOut.blocked=blocked.filter(b=>!aiOut.items.some(x=>x.date===shiftDate(draft.weekStart,b.day)&&(!b.sport||x.sport===b.sport)));
           }catch{aiOut=null;}
           result=aiOut||{items:draft.items,reply:L('Zkus použít jednu z voleb pod kartou, nebo napiš který trénink a na jaký den přesunout.','Try one of the quick options below the card, or tell me which workout to move to which day.')};
         }
       }else{
         return Response.json({message:L('Chybí úprava týdne.','Missing adjustment.')},{status:400});
       }
-      const updated=await saveWeekDraft(env.DB,{id:draft.id,chatId:draft.chatId,weekStart:draft.weekStart,status:'draft',planMeta:draft.planMeta,items:result.items,previousItems:draft.items});
+      const updated=await saveWeekDraft(env.DB,{id:draft.id,chatId:draft.chatId,weekStart:draft.weekStart,status:'draft',planMeta:draft.planMeta,blocked:result.blocked??blocked,items:result.items,previousItems:draft.items});
       const messageId=await appendSundayTurn(env.DB,draft.chatId,userTurn,result.reply);
       return Response.json({status:'ok',draftId:updated.id,messageId,reply:result.reply,week:formatWeekDraftResponse(updated)},{headers:{'Cache-Control':'no-store'}});
     }catch(error){return Response.json({message:error.message},{status:400})}
