@@ -362,6 +362,16 @@ export function fallbackSports(focus = null) {
 }
 // The sports the athlete lets the coach suggest (all when never chosen).
 export const allowedSport = (focus, sport) => !Array.isArray(focus?.sports) || kindsOf(focus.sports).includes(sport);
+// The sport usually done on each weekday (Monday first), null where there is none:
+// done in at least three of the last six weeks, the most frequent one of the day.
+export function usualSports(history = [], reference) {
+  const from = shift(reference, -42), weeks = Array.from({ length: 7 }, () => ({}));
+  for (const d of history || []) if (d.date >= from && d.date < reference) {
+    const day = weeks[(new Date(d.date + 'T12:00:00Z').getUTCDay() + 6) % 7];
+    for (const s of new Set((d.daily?.training?.completed || []).map(sportOf).filter(Boolean))) day[s] = (day[s] || 0) + 1;
+  }
+  return weeks.map(day => Object.entries(day).filter(([, n]) => n >= 3).sort((a, b) => b[1] - a[1])[0]?.[0] || null);
+}
 // A sport turned off in Settings stays out of the usual week too, unless the
 // active training plan trains it (planSports; audit 22.7).
 export function proposeEmptyDays({ prefs, start, today, week = {}, focus = null, history: suppliedHistory = null, split = null, planSports = [] }) {
@@ -391,6 +401,16 @@ export function proposeEmptyDays({ prefs, start, today, week = {}, focus = null,
   // A match day stays the match's (week-planner.js sanitizeEvents).
   const candidates = [0, 1, 2, 3, 4, 5, 6].filter(i => shift(start, i) >= today && prefs.availability[i].minutes >= 20 && !sessionsOn((week.days || []).find(d => d.date === shift(start, i))).length && !prefs.events?.[i]?.some(e => e.kind === 'match'));
   let placed = 0;
+  // The athlete's own rhythm first: each usual sport on its weekday (Petr 2026-12-27).
+  // Left out when a main sport has no usual day, else the habit would take all its days.
+  const usual = split ? [] : usualSports(suppliedHistory || week.days || [], reference).map(s => s && allowedSport(focus, s) ? s : null);
+  if (usual.some(Boolean) && mains.every(s => usual.includes(s))) for (const i of [...candidates]) {
+    if (placed >= Math.max(0, count - existing)) break;
+    const sport = usual[i], own = prefs.availability[i].preferredSports;
+    if (!sport || (own.length && !own.includes(sport)) || prefs.availability[i].minutes < (sport === 'swim' ? 15 : sport === 'run' ? 20 : 30)) continue;
+    days[i] = [sport]; selected[sport]++; placed++;
+    candidates.splice(candidates.indexOf(i), 1);
+  }
   while (placed < Math.max(0, count - existing) && candidates.length) {
     candidates.sort((a, b) => {
       const score = i => (days.some((d, j) => d.length && Math.abs(i - j) === 1) ? -1000 : 0) + (prefs.availability[i].minutes || 0);

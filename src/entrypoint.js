@@ -2450,7 +2450,9 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
         const chipLabels={lighter:L('Lehčí týden','Lighter week'),fewer_days:L('Méně dní','Fewer days'),move_long:L('Přesunout dlouhý trénink','Move the long session')};
         userTurn=text||chipLabels[chip]||chip;
       }else if(text){
-        result=adjustWeekByTextRules(draft.items,text,{start:draft.weekStart});
+        // The free time only when the athlete set it: the automatic one knows just the days trained so far.
+        const week=await getWeekPlan(env.DB,draft.weekStart).catch(()=>null);
+        result=adjustWeekByTextRules(draft.items,text,{start:draft.weekStart,today:localToday(),minutes:week&&week.availabilityMode!=='auto'?freeMinutes(week):null});
         if(!result){
           let aiOut=null;
           try{
