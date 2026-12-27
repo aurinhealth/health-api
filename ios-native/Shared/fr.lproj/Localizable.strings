@@ -5831,6 +5831,10 @@
 "%@ z %@ tréninků tohoto týdne hotovo." = "%1$@ séances sur %2$@ faites cette semaine.";
 "1 trénink tento týden." = "1 séance cette semaine.";
 "%@ tréninků tento týden." = "%@ séances cette semaine.";
+"%@ z %@ tréninků minulého týdne hotovo." = "%1$@ séances sur %2$@ faites la semaine dernière.";
+"1 trénink minulý týden." = "1 séance la semaine dernière.";
+"%@ tréninků minulý týden." = "%@ séances la semaine dernière.";
+"Nemůžu" = "Je ne peux pas";
 "Otevři svůj týden a vyber si jeden cíl." = "Ouvre ta semaine et choisis une priorité.";
 "1 noc hotová, %@ zbývá" = "1 nuit faite, encore %@";
 "%@ nocí hotovo, %@ zbývá" = "%1$@ nuits faites, encore %2$@";
@@ -6178,3 +6182,12 @@
 "Začne zároveň s plánem." = "Démarre en même temps que ton plan.";
 "Začni krátkým během a chůzí." = "Commence par de courtes sorties en alternant course et marche.";
 "Závod bez plánu" = "Compétition sans plan";
+/* The coach's own proposal for next week: Today and the chat (SundayWeekToday.swift, CoachCards.swift) */
+"Navržený týden" = "Semaine proposée";
+"Tady je plán na příští týden." = "Voici un plan pour la semaine prochaine.";
+"Tady je plán na tento týden." = "Voici un plan pour cette semaine.";
+"Dny, kdy nemůžu" = "Jours impossibles";
+"Které dny nemůžeš trénovat?" = "Quels jours ne peux-tu pas t'entraîner ?";
+"Nemůžu %@" = "Je ne peux pas : %@";
+"Můžu každý den" = "Je peux m'entraîner tous les jours";
+"Vrátit tyhle tréninky z Tréninku zase odebere." = "Annuler retire ces séances d'Entraînement.";

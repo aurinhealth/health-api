@@ -2489,6 +2489,41 @@ final class SnapshotTests: XCTestCase {
         try render("library-icon", glow: Palette.Glow.training, height: 60, width: 120) { LibraryHeaderIcon().environment(model) }
     }
 
+    /// The coach's own proposal for next week (approved 2026-12-27): Today's card and the chat.
+    func testCoachWeekProposal() throws {
+        defer { L10n.setLanguage("cs") }
+        func week(_ status: String, _ cant: String) throws -> WeekDraft {
+            let day = { (d: String, short: String, sport: String, title: String, minutes: Int) in
+                #"{"date":"\#(d)","dayShort":"\#(short)","rest":\#(sport.isEmpty),"sport":\#(sport.isEmpty ? "null" : "\"\(sport)\""),"title":"\#(title)","minutes":\#(minutes)}"#
+            }
+            let days = [day("2026-12-28", "Mon", "gym", "Strength training", 60), day("2026-12-29", "Tue", "run", "Intervals", 45),
+                        day("2026-12-30", "Wed", "ride", "Endurance ride", 45), day("2026-12-31", "Thu", "gym", "Upper body strength", 60),
+                        day("2027-01-01", "Fri", "", "Rest day", 0), day("2027-01-02", "Sat", "ride", "Long ride", 150), day("2027-01-03", "Sun", "", "Rest day", 0)]
+            let json = #"{"draftId":7,"weekStart":"2026-12-28","status":"\#(status)","cantDays":\#(cant),"replaced":false,"chips":[{"id":"lighter","label":"Lighter week"},{"id":"fewer_days","label":"Fewer days"},{"id":"move_long","label":"Move the long ride"}],"days":[\#(days.joined(separator: ","))]}"#
+            return try JSONDecoder().decode(WeekDraft.self, from: Data(json.utf8))
+        }
+        let draft = try week("draft", "[]"), saved = try week("confirmed", "[]"), model = AppModel(demo: true)
+        func card() -> some View {
+            CoachTextCard(screen: "today", fallbackText: L10n.f("%@ z %@ tréninků tohoto týdne hotovo.", "4", "5"), fallbackAdvice: L10n.tr("Tady je plán na příští týden."),
+                          tip: AnyView(ProposedWeekRow(week: draft) {}), pinned: (L10n.f("%@ z %@ tréninků tohoto týdne hotovo.", "4", "5"), L10n.tr("Tady je plán na příští týden.")), why: TodayWhy(DemoData.today), whyLast: true)
+                .padding(16).environment(model).environment(\.locale, L10n.locale)
+        }
+        func chat(_ draft: WeekDraft, _ picked: Set<Int>? = nil) -> some View {
+            WeekDraftCard(draft: draft, live: true, listAbove: false, busy: false, adjust: { _ in }, save: {}, undo: {}, openTraining: {}, picked: picked)
+                .padding(16).environment(model).environment(\.locale, L10n.locale)
+        }
+        for language in ["en", "cs"] {
+            L10n.setLanguage(language)
+            try render("coach-week-today-" + language) { card() }
+            try render("coach-week-chat-" + language) { chat(draft) }
+            try render("coach-week-days-" + language) { chat(draft, [1, 3]) }
+            try render("coach-week-saved-" + language) { chat(saved) }
+        }
+        L10n.setLanguage("en")
+        try render("coach-week-today-large-text", width: 375, typeSize: .accessibility3) { card() }
+        try render("coach-week-days-large-text", width: 375, typeSize: .accessibility3) { chat(draft, [1, 3]) }
+    }
+
     private func render<V: View>(_ name: String, glow: Color = Palette.Glow.today, height: CGFloat? = nil, width: CGFloat = 390, typeSize: DynamicTypeSize = .large, window: Bool = false, @ViewBuilder _ content: () -> V) throws {
         try FileManager.default.createDirectory(at: outputDirectory, withIntermediateDirectories: true)
         for (suffix, scheme) in [("light", ColorScheme.light), ("dark", ColorScheme.dark)] {

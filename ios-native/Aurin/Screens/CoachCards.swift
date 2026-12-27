@@ -87,33 +87,94 @@ struct WeekDraftCard: View {
     var listAbove = true
     let busy: Bool
     var adjust: (WeekDraft.Chip) -> Void
+    /// "Days I can't": the days picked, 0 = Monday.
+    var cannot: ([Int]) -> Void = { _ in }
     var save: () -> Void
     var undo: () -> Void
     var openTraining: () -> Void
+    /// The days being picked; nil while the choice is closed.
+    @State var picked: Set<Int>? = nil
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @ScaledMetric(relativeTo: .footnote) var dayWidth: CGFloat = 36
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             // After saving, the latest reply holds only Open Training and Undo: the week is above it.
             if !(live && listAbove && draft.status == "confirmed") { list }
             if live, draft.status == "draft" {
-                CoachChips(chips: (draft.chips ?? []).map(\.label)) { label in
-                    if let chip = draft.chips?.first(where: { $0.label == label }) { adjust(chip) }
+                let days = L10n.tr("Dny, kdy nemůžu")
+                CoachChips(chips: [days] + (draft.chips ?? []).map(\.label), selected: picked == nil ? nil : days) { label in
+                    if label == days {
+                        withMotion(.snappy) { picked = picked == nil ? Set(draft.cantDays ?? []) : nil }
+                    } else if let chip = draft.chips?.first(where: { $0.label == label }) { picked = nil; adjust(chip) }
                 }
                 .disabled(busy)
-                Button(action: save) {
-                    Text("Uložit do Tréninku").font(.body.weight(.semibold)).foregroundStyle(Palette.onButton)
-                        .frame(maxWidth: .infinity).frame(minHeight: 50)
-                        .background(Palette.button, in: Capsule())
+                if let picked {
+                    dayChoice(picked)
+                    let same = picked == Set(draft.cantDays ?? [])
+                    wide("Upravit týden") { cannot(picked.sorted()) }
+                        .disabled(busy || same).opacity(same ? 0.4 : 1)
+                } else {
+                    wide("Uložit do Tréninku", action: save).disabled(busy)
                 }
-                .buttonStyle(.plain).disabled(busy)
             } else if live, draft.status == "confirmed" {
                 HStack(spacing: 8) {
                     pill("Otevřít Trénink", action: openTraining)
                     pill("Vrátit", action: undo).disabled(busy)
                 }
-                Text("Vrátit dá zpátky plán, který jsi měl předtím.").font(Typo.caption).foregroundStyle(Palette.muted)
+                Text(verbatim: draft.replaced == false ? L10n.tr("Vrátit tyhle tréninky z Tréninku zase odebere.") : L10n.tr("Vrátit dá zpátky plán, který jsi měl předtím.")).font(Typo.caption).foregroundStyle(Palette.muted)
             }
         }
+    }
+
+    private func wide(_ title: LocalizedStringKey, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title).font(.body.weight(.semibold)).foregroundStyle(Palette.onButton)
+                .frame(maxWidth: .infinity).frame(minHeight: 50)
+                .background(Palette.button, in: Capsule())
+        }
+        .buttonStyle(.plain)
+    }
+
+    /// The week's seven days as circles, more of them at once.
+    private func dayChoice(_ chosen: Set<Int>) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Které dny nemůžeš trénovat?").font(.subheadline.weight(.semibold)).foregroundStyle(Palette.ink)
+                .accessibilityAddTraits(.isHeader)
+            HStack(spacing: 0) {
+                ForEach(Array(draft.days.enumerated()), id: \.offset) { i, day in
+                    let on = chosen.contains(i)
+                    Button { picked = chosen.symmetricDifference([i]) } label: {
+                        Text(verbatim: Fmt.weekdayShort(day.date)).font(.subheadline.weight(.medium))
+                            .lineLimit(1).minimumScaleFactor(0.6)
+                            // Seven in a row: bigger letters would shrink unevenly in their circles.
+                            .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+                            .foregroundStyle(on ? Palette.onButton : Palette.ink)
+                            .padding(.horizontal, 4)
+                            .frame(width: 42, height: 42)
+                            .background(on ? Palette.button : Palette.card, in: Circle())
+                            .overlay { if !on { Circle().strokeBorder(Palette.ink.opacity(0.12)) } }
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(Fmt.weekdayTitle(day.date))
+                    .accessibilityAddTraits(on ? .isSelected : [])
+                }
+            }
+        }
+        .disabled(busy)
+        .padding(.vertical, 4)
+    }
+
+    /// A day just picked in "Days I can't" goes pale in the list at once.
+    private func pale(_ day: WeekDraft.Day) -> Bool {
+        guard live, let picked, let i = draft.days.firstIndex(of: day) else { return false }
+        return picked.contains(i)
+    }
+
+    private func minutes(_ day: WeekDraft.Day) -> some View {
+        Text(verbatim: Fmt.duration(day.minutes)).font(Typo.small).foregroundStyle(Palette.muted)
     }
 
     private var list: some View {
@@ -125,18 +186,23 @@ struct WeekDraftCard: View {
             ForEach(draft.sessions, id: \.date) { day in
                 Rectangle().fill(Palette.hairline).frame(height: 1)
                 HStack(spacing: 12) {
-                    Text(verbatim: day.dayShort).font(Typo.small).foregroundStyle(Palette.muted).frame(width: 36, alignment: .leading)
+                    Text(verbatim: day.dayShort).font(Typo.small).foregroundStyle(Palette.muted)
+                        .lineLimit(1).frame(width: dayWidth, alignment: .leading)
                     RoundedRectangle(cornerRadius: 2).fill(Palette.Sport.color(day.sport ?? "gym")).frame(width: 4, height: 20)
                         .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(verbatim: day.title).font(Typo.body.weight(.medium)).foregroundStyle(Palette.ink)
                         if let moved = day.movedLabel { Text(verbatim: moved).font(Typo.caption).foregroundStyle(AurinMark.amber) }
+                        // Large text: the time under the name, both keep their whole words.
+                        if typeSize.isAccessibilitySize { minutes(day) }
                     }
                     Spacer(minLength: 8)
-                    Text(verbatim: Fmt.duration(day.minutes)).font(Typo.small).foregroundStyle(Palette.muted)
+                    if !typeSize.isAccessibilitySize { minutes(day) }
                 }
                 .frame(minHeight: 46)
+                .opacity(pale(day) ? 0.4 : 1)
                 .accessibilityElement(children: .combine)
+                .accessibilityValue(Text(verbatim: pale(day) ? L10n.tr("Nemůžu") : ""))
             }
             Rectangle().fill(Palette.hairline).frame(height: 1)
             Text(verbatim: L10n.f("%@, %@", Self.sessionCount(draft.sessions.count), Fmt.duration(draft.minutes)))

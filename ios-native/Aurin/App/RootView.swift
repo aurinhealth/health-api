@@ -12,6 +12,8 @@ struct RootView: View {
     /// Once, for an account set up before "Share usage data" (src/usage-stats.js).
     @State private var usageNotice = false
     @State private var showCoach = false
+    /// The coach opened from the week's card on Today: on that week, not on another message of the coach.
+    @State private var coachWeek = false
     /// Sdílet in the header of Trénink, Jídlo and Zdraví (Dnes has its own).
     @State private var showShare = false
     @State private var showSyncStatus = false
@@ -107,7 +109,7 @@ struct RootView: View {
     @ViewBuilder private func tabScreen(_ tab: AppTab) -> some View {
         // Every page of a tab takes the tab's tint (concept rule D-TMAVY-1).
         switch tab {
-        case .today: TodayView(openSettings: { showSettings = true }, openCoach: { showCoach = true }).environment(\.tabActions, tabActions)
+        case .today: TodayView(openSettings: { showSettings = true }, openCoach: { showCoach = true }, openCoachWeek: { coachWeek = true; showCoach = true }, openCoachChat: { coachChat = CoachChatRef(id: $0) }).environment(\.tabActions, tabActions)
             .environment(\.tabGlow, Palette.Glow.today)
         case .training: TrainingView().environment(\.tabActions, tabActions)
             .environment(\.tabGlow, Palette.Glow.training)
@@ -379,7 +381,7 @@ struct RootView: View {
             .onChange(of: openSheet) { _, sheet in
                 if let sheet { ScreenTrail.visit(sheet) } else { ScreenTrail.visit(model.tab, model.paths[model.tab]?.last) }
             }
-            .sheet(isPresented: $showCoach) { CoachView(view: coachView, date: model.selectedDate).dynamicTypeSize(Self.textSizes) }
+            .sheet(isPresented: $showCoach, onDismiss: { coachWeek = false }) { CoachView(view: coachView, date: model.selectedDate, week: coachWeek).dynamicTypeSize(Self.textSizes) }
             .sheet(isPresented: $showShare) {
                 if let today = model.today {
                     ShareSheet(source: .today(today), start: model.tab == .food ? .food : model.tab == .training ? .activity : nil)
