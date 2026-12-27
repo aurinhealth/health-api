@@ -61,7 +61,7 @@ test('"I can\'t on Tuesday" moves that session to a free day', () => {
     assert.ok(r, text);
     assert.deepEqual(on(r, 1), [], text);
     assert.equal(r.items.length, WEEK.length, text);
-    assert.ok(r.items.some(x => x.role === 'quality' && [4, 6].includes((Date.parse(x.date) - Date.parse(START)) / 864e5)), text);
+    assert.ok(r.items.some(x => x.role === 'quality' && [2, 4, 6].includes((Date.parse(x.date) - Date.parse(START)) / 864e5)), text);
   }
 });
 
@@ -86,7 +86,7 @@ test('without a free day the key session stays and an easier one goes', () => {
 test('a day gone by and a day without time never take a session', () => {
   const minutes = [60, 60, 60, 60, 0, 150, 60];
   const r = say("I can't on Tuesday", { minutes });
-  assert.deepEqual(on(r, 6), ['quality']);
+  assert.deepEqual([on(r, 4), on(r, 6), on(r, 2)], [[], ['endurance'], ['quality']]);
   const late = say("I can't on Saturday", { today: at(5), minutes: Array(7).fill(null) });
   assert.deepEqual(on(late, 6), ['long']);
 });
@@ -152,4 +152,11 @@ test('a race never moves, a match day is not free and a long ride gets shorter b
   const r = say("I can't on Saturday", { minutes: [60, 60, 60, 60, 0, 150, 60] });
   assert.equal(r.items.find(x => x.role === 'long')?.minutes, 60);
   assert.match(r.reply, /Sunday \(60 min\)/);
+});
+
+test('intervals do not land the day before the long ride when an easy day can swap', () => {
+  const r = say("I can't on Tuesday and Thursday");
+  assert.deepEqual([2, 4, 5, 6].map(i => on(r, i)), [['quality'], ['endurance'], ['long'], ['gym_upper']]);
+  assert.match(r.reply, /intervals to Wednesday/i);
+  assert.equal(r.items.length, WEEK.length);
 });

@@ -530,10 +530,22 @@ function clearDays(items, blocked, { start, today = start, minutes = null, only 
     const beside = i => isKey(x) && list.some(y => isKey(y) && Math.abs(monIdx(y.date) - i) === 1) ? 1 : 0;
     const nearest = days => days.sort((a, b) => beside(a) - beside(b) || Math.abs(a - from) - Math.abs(b - from) || a - b)[0];
     let to = nearest(open.filter(i => fits(x, i) && !list.some(y => y.date === day(i))));
+    let swapped = null;
     if (to == null && isKey(x)) {
       const easy = list.filter(y => !isKey(y) && y.sport !== 'gym' && open.includes(monIdx(y.date)) && fits(x, monIdx(y.date)) && list.filter(z => z.date === y.date).length === 1)
         .sort((a, b) => (Number(a.minutes) || 0) - (Number(b.minutes) || 0))[0];
       if (easy) { to = monIdx(easy.date); list = list.filter(y => y !== easy); dropped.push(easy); }
+    }
+    else if (to != null && beside(to)) {
+      // Next to another hard day: better in the place of an easy session, which takes the free day.
+      const easy = list.filter(y => !isKey(y) && y.sport !== 'gym' && open.includes(monIdx(y.date)) && !beside(monIdx(y.date)) && fits(x, monIdx(y.date)) && fits(y, to) && list.filter(z => z.date === y.date).length === 1)
+        .sort((a, b) => Math.abs(monIdx(a.date) - from) - Math.abs(monIdx(b.date) - from))[0];
+      if (easy) {
+        const free = to;
+        to = monIdx(easy.date);
+        list = list.map(y => y === easy ? { ...y, date: day(free) } : y);
+        swapped = { x: easy, to: free };
+      }
     }
     let shorter = null;
     if (to == null && x.role === 'long') {
@@ -541,7 +553,7 @@ function clearDays(items, blocked, { start, today = start, minutes = null, only 
       if (to != null) shorter = room(to);
     }
     if (to == null) dropped.push(x);
-    else { list = [...list, { ...x, ...(shorter ? { minutes: shorter } : {}), date: day(to) }]; moved.push({ x, to, shorter }); }
+    else { list = [...list, { ...x, ...(shorter ? { minutes: shorter } : {}), date: day(to) }]; moved.push({ x, to, shorter }, ...(swapped ? [swapped] : [])); }
   }
   return { items: list.sort((a, b) => a.date.localeCompare(b.date)), moved, dropped, taken };
 }
