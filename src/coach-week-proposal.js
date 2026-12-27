@@ -55,11 +55,29 @@ export function proposalText({ usual = [], start, today }) {
   return `${days} ${first}${b ? L(`, ${name(b)} ${on[monIdx(b.date)]}`, `, the ${name(b)} on ${on[monIdx(b.date)]}`) : ''}. ${saved}`;
 }
 
-// The planned workouts of a week, one read. The proposal keeps them, so a workout
-// added since is noticed before it is replaced.
+// The planned workouts of a week, one read; a note or a target of the calendar is none.
+// The proposal keeps their ids, so a workout added since is noticed before saving.
 export async function plannedIds(db, start) {
-  const rows = await db.prepare("SELECT external_id FROM health_datapoints WHERE user_id=? AND source_family IN ('intervals','local') AND data_type='planned-workout' AND start_time>=? AND start_time<? AND (record_role IS NULL OR record_role!='duplicate') ORDER BY external_id LIMIT 60")
+  const rows = await db.prepare("SELECT external_id,payload_json FROM health_datapoints WHERE user_id=? AND source_family IN ('intervals','local') AND data_type='planned-workout' AND start_time>=? AND start_time<? AND (record_role IS NULL OR record_role!='duplicate') ORDER BY external_id LIMIT 60")
     .bind(db.userId, start, shiftDate(start, 7)).all();
-  return (rows.results || []).map(r => String(r.external_id));
+  const workout = r => { try { return Boolean(sportOf(JSON.parse(r.payload_json))); } catch { return false; } };
+  return (rows.results || []).filter(workout).map(r => String(r.external_id));
 }
 export const addedSince = (made, now) => now.filter(id => !(made?.planned || []).includes(id));
+
+// Said once before saving: what was added to the week or changed in the body since the
+// proposal was made. Null = nothing to say, or it was said already.
+export function beforeSaving(made, planned) {
+  const added = addedSince(made, planned).filter(id => !(made.told || []).includes(id));
+  const tired = made.strain != null && made.strainNow != null && made.strainNow > made.strain;
+  if (!added.length && !tired) return null;
+  // Saving takes only Aurin's own workouts off the days; one from Intervals.icu stays.
+  const own = added.some(id => id.startsWith('planned:local-')), other = added.some(id => !id.startsWith('planned:local-'));
+  const reply = [
+    own ? L('Od návrhu ti v tomhle týdnu přibyl v Tréninku další trénink. Uložením ho nahradíš tímhle návrhem.', 'A workout was added to this week in Training since I made this. Saving replaces it with this proposal.') : null,
+    other ? L('Od návrhu ti v tomhle týdnu přibyl trénink z Intervals.icu. Zůstane tam vedle tohohle návrhu.', 'A workout from Intervals.icu was added to this week since I made this. It stays next to this proposal.') : null,
+    tired ? L('Tvoje tělo je na tom hůř, než když jsem návrh dělal. Zvaž lehčí týden.', 'Your body looks more tired than when I made this. Consider a lighter week.') : null,
+    L('Pokud to tak chceš, klepni na Uložit znovu.', 'To go ahead, tap Save to Training again.')
+  ].filter(Boolean).join(' ');
+  return { reply, made: { ...made, told: [...(made.told || []), ...added], ...(tired ? { strain: made.strainNow } : {}) } };
+}

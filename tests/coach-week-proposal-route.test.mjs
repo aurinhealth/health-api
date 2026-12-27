@@ -7,6 +7,7 @@ import { createD1 } from './helpers/d1.mjs';
 import { ensureTenancy, signInEmailUser } from '../src/tenancy.js';
 import { userSessionCookie } from '../src/dashboard-auth.js';
 import worker from '../src/entrypoint.js';
+import { beforeSaving } from '../src/coach-week-proposal.js';
 import { shiftDate } from '../src/dashboard-shared.js';
 
 const MONDAY = '2027-01-11', NEXT = '2027-01-18';
@@ -63,6 +64,8 @@ test('the card and the chat show one proposal, made once', async () => {
   assert.equal(a.drafts(), 1);
   const tapped = await a.call('coach/week-summary/next-week', { chatId: posted.chatId, weekStart: MONDAY, decision: 'swap', swap: { fromWeekday: 1, toWeekday: 2 } });
   assert.equal(tapped.draftId, first.week.draftId, 'the question about a missed day changes the same proposal');
+  const twice = await a.call('coach/week-summary/next-week', { chatId: posted.chatId, weekStart: MONDAY, decision: 'swap', swap: { fromWeekday: 1, toWeekday: 2 } });
+  assert.deepEqual(twice.week.days, tapped.week.days, 'sent twice, moved once');
   assert.deepEqual([tapped.week.days[1].sport, tapped.week.days[2].sport], [null, 'run']);
 });
 
@@ -110,6 +113,9 @@ test('"Days I can\'t" is kept, a workout added since is said before it is replac
   const one = await a.call('coach/week-summary/adjust', { ...base, cantDays: [1, 3] });
   assert.deepEqual(one.week.cantDays, [1, 3]);
   assert.ok(one.week.days[1].rest && one.week.days[3].rest);
+  const back = await a.call('coach/week-summary/adjust', { ...base, cantDays: [] });
+  assert.deepEqual(back.week.days.map(d => d.sport), first.week.days.map(d => d.sport), 'a day taken back brings its session back');
+  await a.call('coach/week-summary/adjust', { ...base, cantDays: [1, 3] });
   const lighter = await a.call('coach/week-summary/adjust', { ...base, chip: 'lighter' });
   assert.deepEqual(lighter.week.cantDays, [1, 3]);
   const all = await a.call('coach/week-summary/adjust', { ...base, cantDays: [0, 1, 2, 3, 4, 5, 6] });
@@ -120,7 +126,36 @@ test('"Days I can\'t" is kept, a workout added since is said before it is replac
   const asked = await a.call('coach/week-summary/confirm', { ...base, userText: 'Save to Training' });
   assert.equal(asked.week.status, 'draft');
   assert.match(asked.reply, /was added/);
+  assert.equal((await card(a)).week, null, 'the card stays away from a week with a workout');
   const saved = await a.call('coach/week-summary/confirm', base);
   assert.equal(saved.week.status, 'confirmed');
   assert.equal((await card(a)).week, null);
+});
+
+test('two requests at once make one proposal and the second one waits', async () => {
+  at('2027-01-17T19:30:00Z');
+  const a = await athlete(), both = await Promise.all([card(a), card(a)]);
+  assert.equal(a.drafts(), 1);
+  assert.equal(both.filter(r => r.week).length + both.filter(r => r.pending).length, 2);
+});
+
+test('a note in the calendar is no workout, and a proposal used from another chat belongs to it', async () => {
+  at('2027-01-17T19:30:00Z');
+  const a = await athlete();
+  env.DB.sqlite.prepare("INSERT INTO health_datapoints(user_id,source_family,data_type,external_id,start_time,end_time,payload_json) VALUES(?,'intervals','planned-workout','planned:n1',?,?,?)")
+    .run(a.user.id, NEXT + 'T00:00:00', NEXT + 'T00:00:00', JSON.stringify({ name: 'Dentist', category: 'NOTE', start_date_local: NEXT + 'T00:00:00' }));
+  const made = await card(a);
+  assert.ok(made.week);
+  const chatId = Number(env.DB.sqlite.prepare("INSERT INTO assistant_chats(user_id,title) VALUES(?,'Your week')").run(a.user.id).lastInsertRowid);
+  const used = await a.call('coach/week-summary/next-week', { chatId, weekStart: MONDAY });
+  assert.equal(used.draftId, made.week.draftId);
+  await a.call('coach/week-summary/adjust', { draftId: used.draftId, chatId, cantDays: [1] });
+});
+
+test('before saving the coach says once what changed since', () => {
+  const made = { planned: ['planned:1'], strain: 0, strainNow: 2 };
+  const say = beforeSaving(made, ['planned:1', 'planned:2']);
+  assert.match(say.reply, /./);
+  assert.equal(beforeSaving(say.made, ['planned:1', 'planned:2']), null);
+  assert.equal(beforeSaving({ planned: [], strain: null, strainNow: 2 }, []), null, 'an unknown state is not compared');
 });

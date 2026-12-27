@@ -78,9 +78,9 @@ export async function saveWeekDraft(db, { id = null, chatId, weekStart, status =
   const backupsJson = backups ? JSON.stringify(backups) : null;
   if (id) {
     await db.prepare(`UPDATE coach_week_drafts
-      SET status=?, plan_meta_json=?, items_json=?, previous_items_json=?, backups_json=?, updated_at=CURRENT_TIMESTAMP
+      SET chat_id=COALESCE(NULLIF(?,0),chat_id), status=?, plan_meta_json=?, items_json=?, previous_items_json=?, backups_json=?, updated_at=CURRENT_TIMESTAMP
       WHERE user_id=? AND id=?`)
-      .bind(status, metaJson, itemsJson, prevJson, backupsJson, db.userId, Number(id)).run();
+      .bind(Number(chatId) || 0, status, metaJson, itemsJson, prevJson, backupsJson, db.userId, Number(id)).run();
     return readWeekDraft(db, id);
   }
   const row = await db.prepare(`INSERT INTO coach_week_drafts(user_id,chat_id,week_start,status,plan_meta_json,items_json,previous_items_json,backups_json)
