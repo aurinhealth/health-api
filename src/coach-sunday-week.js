@@ -641,6 +641,13 @@ function extractSportFilter(text) {
 const NEGATED = /(?<!\p{L})(?:don['’]?t|do\s+not|not|never|ne(?!d[eě]l|bo(?!\p{L})|j|co(?!\p{L})|k)\p{L}*)(?!\p{L})/iu;
 const negated = text => NEGATED.test(text.replace(new RegExp(CANNOT.source, 'giu'), ' '));
 
+// "I can't on Tuesday and Thursday" and nothing else: the only written message the app
+// sends here instead of to the coach.
+export function saysCannot(text = '') {
+  const q = String(text || '').trim(), days = extractWeekdays(q);
+  return !q.includes('?') && days.length > 0 && days.length < 7 && CANNOT.test(q) && !negated(q) && plainDays(q, days);
+}
+
 // `blocked`: the days ruled out earlier in this draft. The answer's `blocked` is the
 // list to keep from now on; a day the athlete now asks for by name is free again.
 export function adjustWeekByTextRules(items = [], text = '', { start, today, minutes = null, busy = [], blocked = [] } = {}) {

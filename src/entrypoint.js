@@ -212,7 +212,7 @@ import { planningHistory, triathlonHistory, planForWeek, planTrendCheck, syncedP
 import { rideReviewsForCoach, rideDetailsFor, isRideType } from "./coach-ride-reviews.js";
 import { gapCheckin, postGapCheckin, welcomeBack, welcomeAnswer, easierWeek, injuryTrial, trialQuestion } from "./coach-gap-checkin.js";
 import { weekSummary, summaryWeek, summaryDue, postWeekSummary, SUMMARY_FROM_HOUR } from "./coach-week-summary.js";
-import { saveWeekDraft, readLatestWeekDraft, readWeekDraft, appendSundayTurn, formatWeekDraftResponse, adjustWeekByChip, adjustWeekByTextRules, swapDates, claimWeekDraft, openWeekDays, clearDraftWeek, undoDraftWeek, weekDraftOf, attachWeekDraft, adjustWeekByDays, cantDaysText } from "./coach-sunday-week.js";
+import { saveWeekDraft, readLatestWeekDraft, readWeekDraft, appendSundayTurn, formatWeekDraftResponse, adjustWeekByChip, adjustWeekByTextRules, swapDates, claimWeekDraft, openWeekDays, clearDraftWeek, undoDraftWeek, weekDraftOf, attachWeekDraft, adjustWeekByDays, cantDaysText, saysCannot } from "./coach-sunday-week.js";
 import { proposalCardDue, proposalPossible, usualSessions, proposalText, plannedIds, addedSince, beforeSaving } from "./coach-week-proposal.js";
 import { raceWeek, postRaceWeek, RACE_WEEK_DAYS, RACE_WEEK_SPORTS } from "./coach-race-week.js";
 import { stepList, bodySteps, historyStep, reviewStep, todayStep, notesStep, writingStep, checkStep, refineStep, sourceLines, cardSteps, REPEATED_STEPS } from "./coach-steps.js";
@@ -2449,7 +2449,10 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
         if((await request.json().catch(()=>null))?.chat)await automaticWeekDraft(env,ctx,internalAuth,shiftDate(start,7),{keptOnly:true});
         return none();
       }
-      let draft=await automaticWeekDraft(env,ctx,internalAuth,shiftDate(start,7));
+      // Finished also when the app leaves meanwhile (Today closed): the claim is taken for half an hour.
+      const working=automaticWeekDraft(env,ctx,internalAuth,shiftDate(start,7));
+      ctx.waitUntil?.(working.catch(()=>null));
+      let draft=await working;
       // Another request is working it out right now: the app asks again in a moment.
       if(!draft&&await env.DB.prepare("SELECT 1 AS n FROM push_log WHERE user_id=? AND kind='coach-week-draft' AND local_date=? AND sent_at>datetime('now','-1 minutes')").bind(env.DB.userId??env.USER_ID,shiftDate(start,7)).first().catch(()=>null)&&!await weekDraftOf(env.DB,shiftDate(start,7)))return Response.json({status:'ok',week:null,pending:true},{headers:{'Cache-Control':'no-store'}});
       if(!draft)return none();
@@ -2519,6 +2522,8 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       const chip=typeof body.chip==='string'?body.chip.trim():null;
       const cantDays=Array.isArray(body.cantDays)?[...new Set(body.cantDays)].filter(d=>Number.isInteger(d)&&d>=0&&d<=6).sort((a,b)=>a-b):null;
       const text=typeof body.text==='string'?body.text.trim().slice(0,500):null;
+      // Written under the proposal in the app's field: anything but "I can't on ..." is for the coach to answer.
+      if(body.only==='cannot'&&!(text&&saysCannot(text)))return Response.json({status:'ok',understood:false},{headers:{'Cache-Control':'no-store'}});
       let result=null,userTurn=text;
       const week=await getWeekPlan(env.DB,draft.weekStart).catch(()=>null);
       const busy=(week?.events||[]).flatMap((d,i)=>d?.some(e=>e.kind==='match')?[i]:[]),blocked=draft.blocked;

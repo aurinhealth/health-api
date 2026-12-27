@@ -182,3 +182,17 @@ test('any sport added is said before saving, and the chat asked meanwhile shares
   at('2027-01-18T13:00:00Z');
   await a.call('coach/week-summary/proposal', { chat: true });
 });
+
+test('written in the chat: only "I can\'t on ..." changes the week, the rest is left to the coach', async () => {
+  at('2027-01-17T19:30:00Z');
+  const a = await athlete(), first = await card(a), draftId = first.week.draftId;
+  for (const text of ['Why is Wednesday a rest day', "Why can't I run on Tuesday?", 'Rest day on Tuesday', 'Lighter week', 'How did I sleep']) {
+    const r = await a.call('coach/week-summary/adjust', { draftId, text, only: 'cannot' });
+    assert.equal(r.understood, false, text);
+  }
+  assert.deepEqual((await card(a)).week.days, first.week.days);
+  for (const text of ["I can't on Tuesday and Thursday", 'v úterý a ve čtvrtek nemůžu']) {
+    const r = await a.call('coach/week-summary/adjust', { draftId, text, only: 'cannot' });
+    assert.deepEqual([r.week.days[1].sport, r.week.days[3].sport], [null, null], text);
+  }
+});
