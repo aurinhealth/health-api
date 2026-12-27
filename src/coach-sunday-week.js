@@ -2,6 +2,7 @@
 // adjustments for Steps 3–5 of the Sunday Coach chat flow. Nothing is written
 // to Intervals.icu or Wahoo until explicit confirmation (/confirm), and all
 // responses stay free of the weekly coach message allowance.
+import { planWorkoutId } from './training-plans.js';
 import { L } from './lang.js';
 import { shiftDate } from './dashboard-shared.js';
 import { ensureAssistantChats, ownedChat } from './assistant-chats.js';
@@ -611,15 +612,19 @@ function clearedReply(r) {
   ].filter(Boolean).join(' ');
 }
 
+// A day must stay open: said instead of emptying the week.
+const noDayLeft = (days, start, today) => ![0, 1, 2, 3, 4, 5, 6].some(i => !days.includes(i) && shiftDate(start, i) >= (today || start));
+const keepsWeek = items => ({ items, reply: L('To by nezbyl žádný den na trénink, proto týden nechávám, jak je. Nech aspoň jeden den volný.', 'That leaves no day to train, so I kept the week as it is. Leave at least one day open.') });
+
 // "Days I can't" of the app: the whole set of days (0 = Monday), in place of the days chosen before.
 export function adjustWeekByDays(items = [], chosen = [], { start, today, minutes = null, busy = [], blocked = [] } = {}) {
   const days = [...new Set(chosen)].filter(d => Number.isInteger(d) && d >= 0 && d <= 6).sort((a, b) => a - b);
-  const kept = [...blocked.filter(b => b.sport), ...days.map(day => ({ day, sport: null }))];
+  const sportBans = blocked.filter(b => b.sport), kept = [...sportBans, ...days.map(day => ({ day, sport: null }))];
+  if (days.length && noDayLeft(days, start, today)) return keepsWeek(items);
+  // "I can't run on Tuesday" said earlier holds in the week counted anew.
+  for (const ban of sportBans) items = clearDays(items, [ban.day], { start, today, minutes, busy, only: x => closed([ban], ban.day, x), earlier: kept }).items;
   if (!days.length) return { items, blocked: kept, reply: L('Dobře, trénovat můžeš každý den.', 'Got it, every day is open again.') };
-  if (![0, 1, 2, 3, 4, 5, 6].some(i => !days.includes(i) && shiftDate(start, i) >= (today || start))) {
-    return { items, reply: L('To by nezbyl žádný den na trénink, proto týden nechávám, jak je. Nech aspoň jeden den volný.', 'That leaves no day to train, so I kept the week as it is. Leave at least one day open.') };
-  }
-  const r = clearDays(items, days, { start, today, minutes, busy, earlier: kept.filter(b => b.sport) });
+  const r = clearDays(items, days, { start, today, minutes, busy, earlier: sportBans });
   if (r.taken.some(isRace)) return raceStays(items);
   if (!r.taken.length) return { items, blocked: kept, reply: L(`${capital(joined(days.map(i => DAY_ON()[i])))} už máš volno.`, `You already have nothing on ${joined(days.map(i => DAY_NOM()[i]))}.`) };
   return { items: r.items, blocked: kept, reply: clearedReply(r) };
@@ -641,14 +646,25 @@ function extractSportFilter(text) {
 const NEGATED = /(?<!\p{L})(?:don['’]?t|do\s+not|not|never|ne(?!d[eě]l|bo(?!\p{L})|j|co(?!\p{L})|k)\p{L}*)(?!\p{L})/iu;
 const negated = text => NEGATED.test(text.replace(new RegExp(CANNOT.source, 'giu'), ' '));
 
+const namedDays = q => {
+  const named = extractWeekdays(q);
+  return !named.length && CANNOT.test(q) && /(?<!\p{L})(?:weekend|v[ií]kend)/iu.test(q) ? [5, 6] : named;
+};
+
+// "I can't on Tuesday and Thursday" and nothing else: the only written message the app
+// sends here instead of to the coach.
+export function saysCannot(text = '') {
+  const q = String(text || '').trim(), days = namedDays(q);
+  return !q.includes('?') && days.length > 0 && days.length < 7 && CANNOT.test(q) && !negated(q) && plainDays(q, days);
+}
+
 // `blocked`: the days ruled out earlier in this draft. The answer's `blocked` is the
 // list to keep from now on; a day the athlete now asks for by name is free again.
 export function adjustWeekByTextRules(items = [], text = '', { start, today, minutes = null, busy = [], blocked = [] } = {}) {
   const q = String(text || '').trim();
   if (!q || !VALID_DATE.test(String(start || ''))) return null;
 
-  const named = extractWeekdays(q);
-  const days = !named.length && CANNOT.test(q) && /(?<!\p{L})(?:weekend|v[ií]kend)/iu.test(q) ? [5, 6] : named;
+  const days = namedDays(q);
   const noms = DAY_NOM();
   const accs = DAY_TO(), onAcc = DAY_ON();
 
@@ -659,7 +675,9 @@ export function adjustWeekByTextRules(items = [], text = '', { start, today, min
   // "V úterý a ve čtvrtek nemůžu" / "I can't on Tuesday and Thursday"
   const cannot = days.length > 0 && CANNOT.test(q);
   if (cannot && days.length < 7 && plainDays(q, days)) {
-    const only = extractSportFilter(q), r = clearDays(items, days, { start, today, minutes, busy, only, earlier: blocked });
+    const only = extractSportFilter(q);
+    if (!only && noDayLeft([...days, ...blocked.filter(b => !b.sport).map(b => b.day)], start, today)) return keepsWeek(items);
+    const r = clearDays(items, days, { start, today, minutes, busy, only, earlier: blocked });
     if (r.taken.some(isRace)) return raceStays(items);
     const sports = only ? [...new Set(r.taken.map(sportName))] : [null];
     const kept = [...blocked, ...days.flatMap(day => sports.map(sport => ({ day, sport })))].filter((b, i, all) => all.findIndex(o => o.day === b.day && o.sport === b.sport) === i);
@@ -756,4 +774,21 @@ export function adjustWeekByTextRules(items = [], text = '', { start, today, min
 export function isConfirmationText(text = '') {
   const clean = String(text || '').trim().toLowerCase().replace(/[.!?…]+$/g, '').trim();
   return ['ano', 'jo', 'jasně', 'jasne', 'ok', 'okay', 'dobře', 'dobre', 'platí', 'plati', 'potvrzuji', 'potvrzuju', 'potvrdit', 'souhlasím', 'souhlasim', 'yes', 'yep', 'yeah', 'sure', 'confirm', 'sounds good', 'looks good'].includes(clean);
+}
+
+// The plan's workout of a session still as the plan has it: the same one is saved. A new
+// length takes the plan's workout of that length; a softened session has none.
+export function draftWorkoutId(item) {
+  const p = item?.plan;
+  if (!p?.workoutId || (p.role && p.role !== item.role)) return null;
+  if (Number(item.minutes) === Number(p.minutes)) return p.workoutId;
+  return p.family && item.sport !== 'swim' ? planWorkoutId(item.sport, p, item.minutes, p.shiftBy || 0) : null;
+}
+
+// Said after saving when the day's check (load, readiness, illness) gave an easier session than the list has.
+export function easierText(items = []) {
+  const days = [...new Set(items.filter(x => x.sport !== 'swim' || KEY_ROLES.includes(x.role)).map(x => monIdx(x.date)))].sort((a, b) => a - b);
+  if (!days.length) return '';
+  return ' ' + L(`${capital(joined(days.map(i => DAY_ON()[i])))} vyšel lehčí trénink než v návrhu, aby zátěž zůstala bezpečná.`,
+    `${joined(days.map(i => DAY_NOM()[i]))} came out easier than proposed, to keep your load safe.`);
 }

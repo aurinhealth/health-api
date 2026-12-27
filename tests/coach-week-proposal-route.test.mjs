@@ -9,6 +9,9 @@ import { userSessionCookie } from '../src/dashboard-auth.js';
 import worker from '../src/entrypoint.js';
 import { beforeSaving } from '../src/coach-week-proposal.js';
 import { shiftDate } from '../src/dashboard-shared.js';
+import { draftWorkoutId, easierText } from '../src/coach-sunday-week.js';
+import { RUNNING_WORKOUTS } from '../src/running-workouts.js';
+import { withLang } from '../src/lang.js';
 
 const MONDAY = '2027-01-11', NEXT = '2027-01-18';
 const at = iso => mock.timers.setTime(Date.parse(iso));
@@ -181,4 +184,74 @@ test('any sport added is said before saving, and the chat asked meanwhile shares
   assert.match((await a.call('coach/week-summary/confirm', { draftId: asked.draftId, chatId })).reply, /was added/);
   at('2027-01-18T13:00:00Z');
   await a.call('coach/week-summary/proposal', { chat: true });
+});
+
+test('written in the chat: only "I can\'t on ..." changes the week, the rest is left to the coach', async () => {
+  at('2027-01-17T19:30:00Z');
+  const a = await athlete(), first = await card(a), draftId = first.week.draftId;
+  for (const text of ['Why is Wednesday a rest day', "Why can't I run on Tuesday?", 'Rest day on Tuesday', 'Lighter week', 'How did I sleep']) {
+    const r = await a.call('coach/week-summary/adjust', { draftId, text, only: 'cannot' });
+    assert.equal(r.understood, false, text);
+  }
+  assert.deepEqual((await card(a)).week.days, first.week.days);
+  for (const text of ["I can't on Tuesday and Thursday", 'v úterý a ve čtvrtek nemůžu']) {
+    const r = await a.call('coach/week-summary/adjust', { draftId, text, only: 'cannot' });
+    assert.deepEqual([r.week.days[1].sport, r.week.days[3].sport], [null, null], text);
+  }
+  const back = await a.call('coach/week-summary/adjust', { draftId, cantDays: [] });
+  assert.deepEqual(back.week.days.map(d => d.sport), first.week.days.map(d => d.sport), 'the days taken back bring their sessions back');
+});
+
+test('the week names its sessions by the sport, as on the approved screen', async () => {
+  at('2027-01-17T19:30:00Z');
+  const { week } = await card(await athlete());
+  for (const day of week.days.filter(d => d.sport)) assert.match(day.title, { gym: /strength|gym/i, run: /run|intervals/i, ride: /ride|bike/i, swim: /swim/i }[day.sport]);
+});
+
+test('the training plan\'s own workout is saved as proposed, a changed one is picked again', () => {
+  const item = { date: '2027-01-20', sport: 'ride', role: 'quality', minutes: 60, plan: { workoutId: 'test-ftp', family: null, role: 'quality', minutes: 60 } };
+  assert.equal(draftWorkoutId(item), 'test-ftp');
+  assert.equal(draftWorkoutId({ ...item, date: '2027-01-22' }), 'test-ftp', 'moved to another day');
+  assert.equal(draftWorkoutId({ ...item, role: 'endurance', minutes: 50 }), null, 'softened by "Lighter week"');
+  const family = RUNNING_WORKOUTS.find(w => w.level != null).family;
+  assert.match(draftWorkoutId({ ...item, sport: 'run', minutes: 35, plan: { ...item.plan, workoutId: 'x', family } }), /./, 'shorter: the same family at the new length');
+  assert.equal(draftWorkoutId({ ...item, plan: undefined }), null);
+  assert.equal(easierText([]), '');
+  withLang('en', () => assert.equal(easierText([item, { ...item, date: '2027-01-23', role: 'long' }]), ' Wednesday and Saturday came out easier than proposed, to keep your load safe.'));
+});
+
+test('days in words and days picked hold together, and a refused change keeps the week to count from', async () => {
+  at('2027-01-17T19:30:00Z');
+  const a = await athlete(), first = await card(a), draftId = first.week.draftId, sports = r => r.week.days.map(d => d.sport);
+  const say = text => a.call('coach/week-summary/adjust', { draftId, text, only: 'cannot' }), pick = cantDays => a.call('coach/week-summary/adjust', { draftId, cantDays });
+  await say("I can't run on Tuesday");
+  const both = await pick([3]);
+  assert.notEqual(both.week.days[1].sport, 'run', 'the run stays off Tuesday');
+  assert.ok(sports(both).includes('run'));
+  assert.equal(both.week.days[3].sport, null);
+  await pick([0, 1, 2, 3]);
+  const none = await say("I can't on Friday, Saturday and Sunday");
+  assert.match(none.reply, /at least one day/);
+  assert.ok(sports(none).some(Boolean));
+  const weekend = await say("I can't on the weekend");
+  assert.match(weekend.reply, /at least one day|Moved|Left out/);
+});
+
+test('a race day ruled out in words is refused and the days taken back still bring the sessions back', async () => {
+  at('2027-01-17T19:30:00Z');
+  const a = await athlete(), first = await card(a), draftId = first.week.draftId;
+  const row = env.DB.sqlite.prepare('SELECT items_json FROM coach_week_drafts WHERE id=?').get(draftId);
+  env.DB.sqlite.prepare('UPDATE coach_week_drafts SET items_json=? WHERE id=?').run(JSON.stringify(JSON.parse(row.items_json).map(x => x.sport === 'ride' ? { ...x, role: 'race' } : x)), draftId);
+  await a.call('coach/week-summary/adjust', { draftId, cantDays: [0, 1, 2, 3] });
+  assert.match((await a.call('coach/week-summary/adjust', { draftId, text: "I can't on Saturday", only: 'cannot' })).reply, /race stays/);
+  const back = await a.call('coach/week-summary/adjust', { draftId, cantDays: [] });
+  assert.deepEqual(back.week.days.map(d => d.sport), first.week.days.map(d => d.sport));
+});
+
+test('the gym with lighter legs is named and saved as such', async () => {
+  at('2027-01-17T19:30:00Z');
+  const a = await athlete(), { week } = await card(a), day = week.days.find(d => d.role === 'gym_upper');
+  assert.match(day.title, /with reserve/i);
+  assert.equal((await a.call('coach/week-summary/confirm', { draftId: week.draftId })).week.status, 'confirmed');
+  assert.match(JSON.stringify((await a.call('gym?date=' + day.date)).values), /Full Body with reserve/);
 });
