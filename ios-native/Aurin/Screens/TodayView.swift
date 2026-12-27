@@ -133,7 +133,9 @@ struct TodayContent: View {
     private var proposedWeek: WeekDraft? { proposal?.week.flatMap { $0.status == "draft" ? $0 : nil } }
     private var weekShown: (WeekSummary, String)? {
         guard selectedDate == nil, page == nil, !model.demo, let week = sundayWeek, week.start == SundayWeek.start(),
-              weekOpened != week.start || proposedWeek != nil, let text = SundayWeek.text(week) else { return nil }
+              weekOpened != week.start || proposedWeek != nil, 
+              // On Monday the proposal is "this week", so the week that ended is the last one.
+              let text = SundayWeek.text(week, last: proposedWeek.map { $0.weekStart <= today.date } ?? false) else { return nil }
         return (week, text)
     }
 
@@ -387,7 +389,7 @@ struct TodayContent: View {
                                       TodayCoachAction(today: today)
                                   }
                                   coachThings(plain: true)
-                              }), pinned: (text, advice), why: TodayWhy(today))
+                              }), pinned: (text, advice), why: TodayWhy(today), whyLast: proposedWeek != nil)
                     .padding(.top, 12)
             } else if coachShown, let missed = today.missedWorkout {
                 // A key workout missed this week: the card proposes its day (Petr 2026-11-21).

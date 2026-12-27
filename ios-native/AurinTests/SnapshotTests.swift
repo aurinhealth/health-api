@@ -2505,7 +2505,7 @@ final class SnapshotTests: XCTestCase {
         let draft = try week("draft", "[]"), saved = try week("confirmed", "[]"), model = AppModel(demo: true)
         func card() -> some View {
             CoachTextCard(screen: "today", fallbackText: L10n.f("%@ z %@ tréninků tohoto týdne hotovo.", "4", "5"), fallbackAdvice: L10n.tr("Tady je plán na příští týden."),
-                          tip: AnyView(ProposedWeekRow(week: draft) {}), pinned: (L10n.f("%@ z %@ tréninků tohoto týdne hotovo.", "4", "5"), L10n.tr("Tady je plán na příští týden.")))
+                          tip: AnyView(ProposedWeekRow(week: draft) {}), pinned: (L10n.f("%@ z %@ tréninků tohoto týdne hotovo.", "4", "5"), L10n.tr("Tady je plán na příští týden.")), why: TodayWhy(DemoData.today), whyLast: true)
                 .padding(16).environment(model).environment(\.locale, L10n.locale)
         }
         func chat(_ draft: WeekDraft, _ picked: Set<Int>? = nil) -> some View {

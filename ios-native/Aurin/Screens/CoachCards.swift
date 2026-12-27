@@ -202,6 +202,7 @@ struct WeekDraftCard: View {
                 .frame(minHeight: 46)
                 .opacity(pale(day) ? 0.4 : 1)
                 .accessibilityElement(children: .combine)
+                .accessibilityValue(Text(verbatim: pale(day) ? L10n.tr("Nemůžu") : ""))
             }
             Rectangle().fill(Palette.hairline).frame(height: 1)
             Text(verbatim: L10n.f("%@, %@", Self.sessionCount(draft.sessions.count), Fmt.duration(draft.minutes)))

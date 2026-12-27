@@ -29,11 +29,11 @@ enum SundayWeek {
 
     /// "4 of 5 sessions done this week." or, without a plan, "3 workouts this week."
     /// (never "3 of 0"); nil for a week with nothing in it.
-    static func text(_ summary: WeekSummary) -> String? {
+    static func text(_ summary: WeekSummary, last: Bool = false) -> String? {
         let w = summary.workouts
-        if w.planned > 0 { return L10n.f("%@ z %@ tréninků tohoto týdne hotovo.", String(done(summary)), String(w.planned)) }
-        if w.done == 1 { return L10n.tr("1 trénink tento týden.") }
-        return w.done > 1 ? L10n.f("%@ tréninků tento týden.", String(w.done)) : nil
+        if w.planned > 0 { return L10n.f(last ? "%@ z %@ tréninků minulého týdne hotovo." : "%@ z %@ tréninků tohoto týdne hotovo.", String(done(summary)), String(w.planned)) }
+        if w.done == 1 { return L10n.tr(last ? "1 trénink minulý týden." : "1 trénink tento týden.") }
+        return w.done > 1 ? L10n.f(last ? "%@ tréninků minulý týden." : "%@ tréninků tento týden.", String(w.done)) : nil
     }
 }
 
@@ -49,18 +49,21 @@ enum WeekProposalState {
 struct ProposedWeekRow: View {
     let week: WeekDraft
     let open: () -> Void
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     private var amount: String { L10n.f("%@, %@", WeekDraftCard.sessionCount(week.sessions.count), Fmt.duration(week.minutes)) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             Button(action: open) {
-                HStack(spacing: 12) {
+                // Large text: Open under the words, so they are not cut into syllables.
+                let row = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12)) : AnyLayout(HStackLayout(spacing: 12))
+                row {
                     VStack(alignment: .leading, spacing: 1) {
                         Text("Navržený týden").font(Typo.body.weight(.semibold)).foregroundStyle(Palette.ink)
                         Text(verbatim: amount).font(Typo.caption).foregroundStyle(Palette.muted)
                     }
-                    Spacer(minLength: 8)
+                    if !typeSize.isAccessibilitySize { Spacer(minLength: 8) }
                     Text("Otevřít").font(.subheadline.weight(.semibold)).foregroundStyle(Palette.onButton)
                         .padding(.horizontal, 16).frame(minHeight: 36)
                         .background(Palette.button, in: Capsule())
@@ -75,6 +78,7 @@ struct ProposedWeekRow: View {
                     VStack(spacing: 7) {
                         Text(verbatim: Fmt.weekdayShort(day.date)).font(Typo.caption).foregroundStyle(Palette.muted)
                             .lineLimit(1).minimumScaleFactor(0.6)
+                            .dynamicTypeSize(...DynamicTypeSize.xxLarge)
                         disc(day).frame(width: 36, height: 36)
                     }
                     .frame(maxWidth: .infinity)

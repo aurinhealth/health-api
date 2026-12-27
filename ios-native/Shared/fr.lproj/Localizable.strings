@@ -5831,6 +5831,10 @@
 "%@ z %@ tréninků tohoto týdne hotovo." = "%1$@ séances sur %2$@ faites cette semaine.";
 "1 trénink tento týden." = "1 séance cette semaine.";
 "%@ tréninků tento týden." = "%@ séances cette semaine.";
+"%@ z %@ tréninků minulého týdne hotovo." = "%1$@ séances sur %2$@ faites la semaine dernière.";
+"1 trénink minulý týden." = "1 séance la semaine dernière.";
+"%@ tréninků minulý týden." = "%@ séances la semaine dernière.";
+"Nemůžu" = "Je ne peux pas";
 "Otevři svůj týden a vyber si jeden cíl." = "Ouvre ta semaine et choisis une priorité.";
 "1 noc hotová, %@ zbývá" = "1 nuit faite, encore %@";
 "%@ nocí hotovo, %@ zbývá" = "%1$@ nuits faites, encore %2$@";
