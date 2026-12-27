@@ -1104,17 +1104,18 @@ async function sundayNextWeekProposal(env, ctx, internalAuth, nextStart) {
 // The coach's own proposal for next week (Pro): made once a week and kept, so Today's
 // card and the chat show the same one. Null when the week cannot follow the athlete
 // (coach-week-proposal.js), when it was saved, or when a workout was added since.
-async function automaticWeekDraft(env, ctx, internalAuth, nextStart) {
+async function automaticWeekDraft(env, ctx, internalAuth, nextStart, { keptOnly = false } = {}) {
   if (!await isPro(env) || (await getAthleteState(env.DB)).status !== 'active') return null;
   const today = localToday(), kept = await weekDraftOf(env.DB, nextStart);
   if (kept) {
     if (kept.status !== 'draft' || addedSince(kept.made, await plannedIds(env.DB, nextStart)).length) return null;
     // On a later day the athlete's state is read once more here: saving has no room for it (queries per request).
-    if (!kept.made || kept.made.checked === today || kept.made.day >= today) return kept;
+    if (!kept.made || kept.made.checked === today || kept.made.day >= today || localHour() < 5) return kept;
     const strainNow = await loadCoachInputs(env, ctx, internalAuth, today).then(inputs => weekCheckState(env, inputs, today)).then(x => x.strain.level).catch(() => null);
     const fresh = await readWeekDraft(env.DB, kept.id);
     return fresh.status === 'draft' ? saveWeekDraft(env.DB, { ...fresh, made: { ...fresh.made, checked: today, strainNow } }) : null;
   }
+  if (keptOnly) return null;
   // A week with a workout in it is the athlete's: nothing is worked out.
   if ((await plannedIds(env.DB, nextStart)).length) return null;
   const user = env.DB.userId ?? env.USER_ID;
@@ -2442,8 +2443,12 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
     if(request.headers.get('Origin')!==url.origin)return Response.json({message:L('Neplatný původ požadavku.', 'Invalid request origin.')},{status:403});
     try{
       const today=localToday(),none=()=>Response.json({status:'ok',week:null},{headers:{'Cache-Control':'no-store'}});
-      if(!proposalCardDue(today,localHour()))return none();
       const start=summaryWeek(today,mondayOfDate(today));
+      if(!proposalCardDue(today,localHour())){
+        // The chat opened with a proposal not saved yet: only the athlete's state is read again.
+        if((await request.json().catch(()=>null))?.chat)await automaticWeekDraft(env,ctx,internalAuth,shiftDate(start,7),{keptOnly:true});
+        return none();
+      }
       let draft=await automaticWeekDraft(env,ctx,internalAuth,shiftDate(start,7));
       // Another request is working it out right now: the app asks again in a moment.
       if(!draft&&await env.DB.prepare("SELECT 1 AS n FROM push_log WHERE user_id=? AND kind='coach-week-draft' AND local_date=? AND sent_at>datetime('now','-1 minutes')").bind(env.DB.userId??env.USER_ID,shiftDate(start,7)).first().catch(()=>null)&&!await weekDraftOf(env.DB,shiftDate(start,7)))return Response.json({status:'ok',week:null,pending:true},{headers:{'Cache-Control':'no-store'}});
@@ -2477,9 +2482,11 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       const nextStart=shiftDate(baseStart,7);
       const decision=String(body.decision||'next_week');
       // The week's proposal is one: Today's, or this chat's, is used again while nothing was planned since.
-      const last=await weekDraftOf(env.DB,nextStart);
-      const kept=last?.status==='draft'&&last.made&&[0,chat.id].includes(last.chatId)&&!addedSince(last.made,await plannedIds(env.DB,nextStart)).length?last:null;
-      const proposed=kept||await sundayNextWeekProposal(env,ctx,internalAuth,nextStart);
+      const usable=async()=>{const last=await weekDraftOf(env.DB,nextStart);return last?.status==='draft'&&last.made&&[0,chat.id].includes(last.chatId)&&!addedSince(last.made,await plannedIds(env.DB,nextStart)).length?last:null;};
+      let kept=await usable(),proposed=kept;
+      // Today's card may have finished its own meanwhile: that one is used.
+      if(!kept){proposed=await sundayNextWeekProposal(env,ctx,internalAuth,nextStart);kept=await usable();if(kept)proposed=kept;}
+      if(kept?.made.moved&&decision==='keep'&&kept.previousItems)proposed=kept={...kept,items:kept.previousItems,made:{...kept.made,moved:null}};
       // The move is for next week only (Petr 2026-12-10, mockup v2): it changes the
       // draft, never the usual week; the draft shows "moved from" on both days.
       const from=Number(body.swap?.fromWeekday),to=Number(body.swap?.toWeekday);
@@ -2515,7 +2522,8 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       let result=null,userTurn=text;
       const week=await getWeekPlan(env.DB,draft.weekStart).catch(()=>null);
       const busy=(week?.events||[]).flatMap((d,i)=>d?.some(e=>e.kind==='match')?[i]:[]),blocked=draft.blocked;
-      let made=draft.made?{...draft.made,base:null}:null;
+      // "Lighter week" eases the sessions of the days ruled out too; after any other change those stay out.
+      let made=draft.made?{...draft.made,moved:null,base:chip==='lighter'&&draft.made.base?adjustWeekByChip(draft.made.base,chip,{start:draft.weekStart}).items:null}:null;
       // The free time only when the athlete set it: the automatic one knows just the days trained so far.
       const minutes=week&&week.availabilityMode!=='auto'?freeMinutes(week):null;
       if(cantDays){
@@ -2524,7 +2532,7 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
         result=adjustWeekByDays(base,cantDays,{start:draft.weekStart,today:localToday(),minutes,busy,blocked});
         // Refused (a race, no day left): the week stays as it is now.
         if(!result.blocked)result={...result,items:draft.items};
-        else if(draft.made)made={...draft.made,base:cantDays.length?base:null};
+        else if(draft.made)made={...draft.made,moved:null,base:cantDays.length?base:null};
         userTurn=cantDaysText(cantDays);
       }else if(chip){
         result=adjustWeekByChip(draft.items,chip,{start:draft.weekStart,busy,blocked});

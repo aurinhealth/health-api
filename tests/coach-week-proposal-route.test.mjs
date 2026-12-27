@@ -146,6 +146,9 @@ test('a note in the calendar is no workout, and a proposal used from another cha
     .run(a.user.id, NEXT + 'T00:00:00', NEXT + 'T00:00:00', JSON.stringify({ name: 'Dentist', category: 'NOTE', start_date_local: NEXT + 'T00:00:00' }));
   const made = await card(a);
   assert.ok(made.week);
+  env.DB.sqlite.prepare("INSERT INTO health_datapoints(user_id,source_family,data_type,external_id,start_time,end_time,payload_json) VALUES(?,'intervals','planned-workout','planned:t1',?,?,?)")
+    .run(a.user.id, NEXT + 'T00:00:00', NEXT + 'T00:00:00', JSON.stringify({ name: 'Week', category: 'TARGET', type: 'Ride', load_target: 300, start_date_local: NEXT + 'T00:00:00' }));
+  assert.ok((await card(a)).week, 'a week target is none either');
   const chatId = Number(env.DB.sqlite.prepare("INSERT INTO assistant_chats(user_id,title) VALUES(?,'Your week')").run(a.user.id).lastInsertRowid);
   const used = await a.call('coach/week-summary/next-week', { chatId, weekStart: MONDAY });
   assert.equal(used.draftId, made.week.draftId);
@@ -158,4 +161,24 @@ test('before saving the coach says once what changed since', () => {
   assert.match(say.reply, /./);
   assert.equal(beforeSaving(say.made, ['planned:1', 'planned:2']), null);
   assert.equal(beforeSaving({ planned: [], strain: null, strainNow: 2 }, []), null, 'an unknown state is not compared');
+});
+
+test('any sport added is said before saving, and the chat asked meanwhile shares the proposal', async () => {
+  at('2027-01-17T19:30:00Z');
+  const a = await athlete();
+  const chatId = Number(env.DB.sqlite.prepare("INSERT INTO assistant_chats(user_id,title) VALUES(?,'Your week')").run(a.user.id).lastInsertRowid);
+  const [, asked] = await Promise.all([card(a), a.call('coach/week-summary/next-week', { chatId, weekStart: MONDAY })]);
+  assert.equal(a.drafts(), 1);
+  const swap = await a.call('coach/week-summary/next-week', { chatId, weekStart: MONDAY, decision: 'swap', swap: { fromWeekday: 1, toWeekday: 2 } });
+  assert.equal(swap.week.days[2].sport, 'run');
+  assert.equal((await a.call('coach/week-summary/next-week', { chatId, weekStart: MONDAY, decision: 'keep' })).week.days[1].sport, 'run');
+  await a.call('coach/week-summary/adjust', { draftId: asked.draftId, chatId, cantDays: [0, 1, 2, 3, 4] });
+  await a.call('coach/week-summary/adjust', { draftId: asked.draftId, chatId, chip: 'lighter' });
+  const back = await a.call('coach/week-summary/adjust', { draftId: asked.draftId, chatId, cantDays: [] });
+  assert.equal(back.week.days.filter(d => !d.rest).length, 4);
+  env.DB.sqlite.prepare("INSERT INTO health_datapoints(user_id,source_family,data_type,external_id,start_time,end_time,payload_json) VALUES(?,'local','planned-workout','planned:local-bb',?,?,?)")
+    .run(a.user.id, NEXT + 'T18:00:00', NEXT + 'T19:00:00', JSON.stringify({ name: 'Basketball', type: 'Basketball', start_date_local: NEXT + 'T18:00:00' }));
+  assert.match((await a.call('coach/week-summary/confirm', { draftId: asked.draftId, chatId })).reply, /was added/);
+  at('2027-01-18T13:00:00Z');
+  await a.call('coach/week-summary/proposal', { chat: true });
 });

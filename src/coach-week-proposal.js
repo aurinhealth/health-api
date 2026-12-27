@@ -14,9 +14,10 @@ const CARD_UNTIL_HOUR = 12;
 export const proposalCardDue = (today, hour) => summaryDue(today, hour) && !(monIdx(today) === 0 && hour >= CARD_UNTIL_HOUR);
 
 // Only when the week can follow the athlete: the days chosen in Weekly plan or training
-// in at least 3 of the last 6 weeks, and nothing planned in that week yet.
+// in at least 3 of the last 6 weeks, and no gym in that week yet. Its other planned
+// workouts are plannedIds, asked before anything is worked out.
 export function proposalPossible({ prefs, history = [], days = [], start, today }) {
-  if (days.some(d => d.date >= start && d.date <= shiftDate(start, 6) && sessionsOn(d).length)) return false;
+  if (days.some(d => d.date >= start && d.date <= shiftDate(start, 6) && sessionsOn(d).some(a => sportOf(a) === 'gym'))) return false;
   if ((prefs?.days || []).some(d => d.length)) return true;
   const weeks = new Set(), before = today < start ? today : start;
   for (const d of history) {
@@ -55,12 +56,14 @@ export function proposalText({ usual = [], start, today }) {
   return `${days} ${first}${b ? L(`, ${name(b)} ${on[monIdx(b.date)]}`, `, the ${name(b)} on ${on[monIdx(b.date)]}`) : ''}. ${saved}`;
 }
 
-// The planned workouts of a week, one read; a note or a target of the calendar is none.
+// Entries of the calendar that are no workout (as in app-calendar.js); any sport is one.
+const NOT_WORKOUTS = /^(?:NOTE|HOLIDAY|SICK|INJURED|SET_EFTP|SET_FITNESS|FITNESS_DAYS|SEASON_START|TARGET|PLAN)$/i;
+// The planned workouts of a week, one read.
 // The proposal keeps their ids, so a workout added since is noticed before saving.
 export async function plannedIds(db, start) {
   const rows = await db.prepare("SELECT external_id,payload_json FROM health_datapoints WHERE user_id=? AND source_family IN ('intervals','local') AND data_type='planned-workout' AND start_time>=? AND start_time<? AND (record_role IS NULL OR record_role!='duplicate') ORDER BY external_id LIMIT 60")
     .bind(db.userId, start, shiftDate(start, 7)).all();
-  const workout = r => { try { return Boolean(sportOf(JSON.parse(r.payload_json))); } catch { return false; } };
+  const workout = r => { try { const e = JSON.parse(r.payload_json); return !NOT_WORKOUTS.test(e.category || '') && e.type !== 'Nutrition'; } catch { return false; } };
   return (rows.results || []).filter(workout).map(r => String(r.external_id));
 }
 export const addedSince = (made, now) => now.filter(id => !(made?.planned || []).includes(id));
