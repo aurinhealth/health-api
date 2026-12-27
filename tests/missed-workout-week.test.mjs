@@ -93,7 +93,7 @@ test("the week's only key ride, and on Saturday an easy one again", () => {
   const days = week(ride("2026-11-17", "VO2max 5x4 min", 70, "missed"), ride("2026-11-19", "Easy Z2 ride", 60, "done"), ride(sat, "Easy Z2 ride", 60));
   const v = view({ days, today: sat });
   assert.equal(v.suggest, sat);
-  assert.equal(v.text, "On Tuesday you missed VO2max 5x4 min. It was the only key ride of the week.");
+  assert.equal(v.text, "On Tuesday you missed VO2max 5x4 min. No other key ride this week, done or planned.");
   assert.equal(v.detail, "From Tuesday, replaces Easy Z2 ride");
   // Another key ride done: Tuesday's is let go without a word.
   const two = week(ride("2026-11-17", "VO2max 5x4 min", 70, "missed"), ride("2026-11-19", "Threshold 3x10", 70, "done"), ride(sat, "Easy Z2 ride", 60));
@@ -134,6 +134,36 @@ test("a session gives its day only when all it trains was trained, and never bes
   // Back was missed, but tomorrow trains it: nothing is missing and today stays.
   const near = missedWorkout({ days: week(gym("2026-11-16", "shoulders", "done"), gym("2026-11-19", "back", "missed"), gym(sat, "shoulders", "planned"), gym("2026-11-22", "back", "planned")), today: "2026-11-20" });
   assert.equal(near.again, undefined);
+});
+
+test("last Sunday's squats and a race or a long ride yesterday: the legs recover first", () => {
+  // Saturday's intervals missed, squats on Sunday: not on Monday.
+  const days = [{ date: "2026-11-14", activities: [ride("2026-11-14", "VO2max 5x4 min", 70, "missed")] }, { date: "2026-11-15", activities: [{ ...gym("2026-11-15", "legs", "done"), parts: undefined }] }, ...week()];
+  assert.equal(missedWorkout({ days, today: "2026-11-16", sets: sets("2026-11-15", "legs") }).suggest, "2026-11-17");
+  // Legs the day after a long ride or a race wait a day; after intervals they may come.
+  const after = done => missedWorkout({ days: week(gym("2026-11-17", "legs", "missed"), done), today: "2026-11-19" }).suggest;
+  assert.equal(after(ride("2026-11-18", "Long ride", 200, "done")), "2026-11-20");
+  assert.equal(after({ ...run("2026-11-18", "10 km", 45, "done"), race: true }), "2026-11-20");
+  assert.equal(after(ride("2026-11-18", "VO2max 5x4 min", 70, "done")), "2026-11-19");
+  // Two leg exercises of ten are legs too.
+  const mixed = { ...gym("2026-11-18", "back", "missed"), parts: { main: ["back"], all: ["legs", "back"], any: ["legs", "back"] } };
+  assert.equal(missedWorkout({ days: week(mixed, gym("2026-11-19", "legs", "done")), today: "2026-11-20" }).suggest, sat);
+});
+
+test("a swap never takes the week's only exercise of a part, two sessions of a day count together", () => {
+  const only = his(); only[5].activities[0].parts = gymParts([...EX.back, "Incline Dumbbell Press"]); only[6].activities = [];
+  only[0].activities = [];
+  assert.equal(missedWorkout({ days: only, today: sat }), null);
+  const both = his(); both[1].activities.unshift(gym("2026-11-17", "legs", "done"));
+  assert.equal(missedWorkout({ days: both, today: sat }), null);
+  // A day of core alone is known: it trained none of the parts.
+  const core = his(); core[0].activities.push({ ...gym("2026-11-16", "back", "done"), parts: gymParts(["Cable Crunch"]) });
+  assert.ok(missedWorkout({ days: core, today: sat }).again);
+});
+
+test("two key rides missed: neither hides that the week has none", () => {
+  const days = week(ride("2026-11-16", "Threshold 3x10", 70, "missed"), ride("2026-11-17", "Easy Z2 ride", 60, "done"), ride("2026-11-19", "VO2max 5x4 min", 70, "missed"), ride(sat, "Easy Z2 ride", 60));
+  assert.equal(view({ days, today: sat }).text, "On Thursday you missed VO2max 5x4 min. No other key ride this week, done or planned.");
 });
 
 test("languages without these sentences keep the short card, with the same proposal", () => {

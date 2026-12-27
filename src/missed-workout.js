@@ -40,11 +40,11 @@ const partOf = exercise => {
   return !muscle ? undefined : muscle !== "calves" && PARTS.includes(part) ? part : null;
 };
 // A gym session's parts: `any` has at least one exercise, `all` two or more, `main` (what it is for)
-// at least 30 % of them. Null when an exercise is unknown: nothing can be said for sure.
+// at least 30 % of them. Core or calves alone train none of them; null when an exercise is unknown: nothing can be said for sure.
 export function gymParts(exercises = []) {
   const count = {}, list = exercises.map(partOf); let total = 0;
   for (const part of list) if (part) { count[part] = (count[part] || 0) + 1; total++; }
-  if (!total || list.includes(undefined)) return null;
+  if (!list.length || list.includes(undefined)) return null;
   const most = Math.max(...Object.values(count)), main = PARTS.filter(p => count[p] && (count[p] === most || count[p] / total >= .3));
   return { main, all: PARTS.filter(p => count[p] >= 2 || main.includes(p)), any: PARTS.filter(p => count[p]) };
 }
@@ -79,7 +79,15 @@ export function missedWorkout({ days = [], today, decided = new Set(), red = fal
   // What the gym trained this week: the sets, else the plan of a session done without them.
   const bySets = partsBySets(sets.filter(s => s.workout_date >= monday && s.workout_date <= today));
   const gymDone = week.filter(a => gym(a) && a.status === "done");
-  const trainedOn = new Map([...bySets, ...gymDone.filter(a => !bySets.has(a.date)).map(a => [a.date, a.parts || null])]);
+  const trainedOn = new Map(bySets);
+  // Two sessions of a day count together; one nobody knows makes the day unknown.
+  for (const a of gymDone) if (!bySets.has(a.date)) {
+    const had = trainedOn.get(a.date);
+    trainedOn.set(a.date, had === null || !a.parts ? null : { any: [...(had?.any || []), ...a.parts.any], all: [...(had?.all || []), ...a.parts.all] });
+  }
+  // For recovery on the neighbouring days, last Sunday counts too.
+  const lately = partsBySets(sets);
+  const loaded = (date, part) => Boolean((trainedOn.get(date) || lately.get(date))?.all.includes(part));
   const touched = part => [...trainedOn.values()].some(t => t?.any.includes(part));
   const trained = part => [...trainedOn.values()].some(t => t?.all.includes(part));
   // The last day that trained all of these at once: what the sentence names.
@@ -87,22 +95,28 @@ export function missedWorkout({ days = [], today, decided = new Set(), red = fal
   // A session nobody knows the exercises of (or an activity without a sport) may have been the missing one: then nothing is said about parts.
   const known = !days.some(d => d.stub && d.date >= monday && d.date <= today) && ![...trainedOn.values()].includes(null) && week.filter(a => gym(a) && planned(a)).every(a => a.parts);
   const parts = a => a.parts || null;
+  // What a session needs recovery for: what it is for, and the legs also from two exercises.
+  const heavy = p => p.all.includes("legs") && !p.main.includes("legs") ? ["legs", ...p.main] : p.main;
 
   const assess = missed => {
     const inWeek = missed.date >= monday;
     if (gym(missed)) {
-      const own = parts(missed), legs = Boolean(own?.main.includes("legs"));
+      const own = parts(missed), legs = Boolean(own?.all.includes("legs"));
       const gap = inWeek && known && own ? own.main.filter(p => !touched(p) && !week.some(a => gym(a) && planned(a) && a.parts.any.includes(p))) : [];
-      // Heavy legs keep a day from a hard ride or run ahead, two days from a race.
+      // Heavy legs keep a day from a hard ride or run ahead, two days from a race. The day after intervals
+      // they may come (24 hours are enough), not the day after a race or a long ride or run.
+      const tired = date => on(shiftDate(date, -1)).some(a => a.race || ((a.sport === "ride" || a.sport === "run") && long(a)));
       const legDay = date => [0, 1].flatMap(k => on(shiftDate(date, k))).find(a => (a.sport === "ride" || a.sport === "run") && hardEndurance(a)) || [0, 1, 2].flatMap(k => on(shiftDate(date, k))).find(a => a.race);
       // Not next to a day that trains the same (the arms help everywhere and decide only on their own).
       const big = list => list.length > 1 ? list.filter(p => p !== "arms") : list;
-      const near = date => own && [-1, 1].map(k => shiftDate(date, k)).some(d => big(own.main).some(p => trainedOn.get(d)?.all.includes(p) || on(d).some(a => gym(a) && planned(a) && a.parts && big(a.parts.main).includes(p))));
-      const free = date => !(red && date === today) && !(legs && legDay(date)) && !near(date);
+      const near = date => own && [-1, 1].map(k => shiftDate(date, k)).some(d => big(heavy(own)).some(p => loaded(d, p) || on(d).some(a => gym(a) && planned(a) && a.parts && big(heavy(a.parts)).includes(p))));
+      const free = date => !(red && date === today) && !(legs && (legDay(date) || tired(date))) && !near(date);
+      // What only that session has, one exercise included, would be gone from the week.
+      const elsewhere = (part, but) => week.some(a => a !== but && gym(a) && planned(a) && a.parts?.any.includes(part));
       // A session of parts trained already this week gives its day (only between two plans of the app).
       const repeats = date => {
         const there = on(date).filter(gym), a = there[0];
-        return there.length === 1 && !missed.eventId && !a.eventId && planned(a) && !a.begun && a.parts?.all.every(trained) && dayOf(a.parts.main) ? a : null;
+        return there.length === 1 && !missed.eventId && !a.eventId && planned(a) && !a.begun && a.parts?.main.length && a.parts.all.every(trained) && a.parts.any.every(p => touched(p) || own.any.includes(p) || elsewhere(p, a)) && dayOf(a.parts.main) ? a : null;
       };
       const swapDay = gap.length ? ahead.find(d => free(d) && repeats(d)) : null;
       if (swapDay) {
@@ -111,7 +125,7 @@ export function missedWorkout({ days = [], today, decided = new Set(), red = fal
       }
       // A free day: without another gym session.
       const suggest = ahead.find(d => free(d) && !on(d).some(gym)) || null;
-      const next = !suggest && own && !gap.length ? week.filter(a => gym(a) && planned(a) && a.parts && own.main.every(p => a.parts.all.includes(p))).map(a => a.date).sort()[0] : null;
+      const next = !suggest && own?.main.length && !gap.length ? week.filter(a => gym(a) && planned(a) && a.parts && own.main.every(p => a.parts.all.includes(p))).map(a => a.date).sort()[0] : null;
       const freshFor = !suggest && legs ? ahead.map(legDay).find(Boolean)?.title : null;
       return { suggest, gap, ...(next ? { next, parts: own.main } : {}), ...(freshFor ? { freshFor } : {}) };
     }
@@ -121,12 +135,12 @@ export function missedWorkout({ days = [], today, decided = new Set(), red = fal
       // Not on or next to another hard ride, run or swim (one done yesterday counts), not on a gym day.
       if ([-1, 0, 1].some(k => on(shiftDate(date, k)).some(hardEndurance)) || there.some(gym)) return false;
       // Intervals on a bike or on foot are not done the day after heavy legs, nor the day before.
-      if (missed.sport !== "swim" && [-1, 1].some(k => { const d = shiftDate(date, k); return trainedOn.get(d)?.all.includes("legs") || on(d).some(a => gym(a) && a.parts?.main.includes("legs")); })) return false;
+      if (missed.sport !== "swim" && [-1, 1].some(k => { const d = shiftDate(date, k); return loaded(d, "legs") || on(d).some(a => gym(a) && a.parts?.all.includes("legs")); })) return false;
       // What it replaces must be an easy planned session the app can remove.
       return there.every(a => a.status === "planned" && a.eventId);
     };
-    // The sport's only hard session of the week, and its easy ones done so far.
-    const same = week.filter(a => a.sport === missed.sport && a.id !== missed.id);
+    // No other hard session of the sport this week, done or planned, and its easy ones done so far.
+    const same = week.filter(a => a.sport === missed.sport && a.status !== "missed");
     const only = inWeek && ["ride", "run", "swim"].includes(missed.sport) && !same.some(hardEndurance);
     return { suggest: ahead.find(fits) || null, gap: only ? [missed.sport] : [], easyDone: only ? same.filter(a => a.status === "done").length : 0 };
   };
@@ -177,7 +191,7 @@ export function missedWorkoutView(m, today) {
       move: L(`Trénovat ${day} ${want}`, `Train ${want} ${day}`) };
   }
   const gymGap = gap.length > 0 && gym(m);
-  const sportGap = gap.length > 0 && !gym(m) ? { ride: L("Byla to jediná klíčová jízda týdne.", "It was the only key ride of the week."), run: L("Byl to jediný klíčový běh týdne.", "It was the only key run of the week."), swim: L("Bylo to jediné klíčové plavání týdne.", "It was the only key swim of the week.") }[m.sport] : null;
+  const sportGap = gap.length > 0 && !gym(m) ? { ride: L("Jiná klíčová jízda tento týden nebyla a ani není v plánu.", "No other key ride this week, done or planned."), run: L("Jiný klíčový běh tento týden nebyl a ani není v plánu.", "No other key run this week, done or planned."), swim: L("Jiné klíčové plavání tento týden nebylo a ani není v plánu.", "No other key swim this week, done or planned.") }[m.sport] : null;
   const text = youMissed + (gymGap ? " " + L(`Na ${partNames(gap)} tento týden žádný jiný trénink není.`, `Nothing else trains ${partNames(gap)} this week.`) : sportGap ? " " + sportGap : "");
   const to = m.suggest === today ? L("na dnešek", "to today") : m.suggest ? TO()[weekday(m.suggest)] : null;
   const advice = to ? L("Přesuň ho ", "Move it ") + to + "?"
