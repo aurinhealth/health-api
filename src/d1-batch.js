@@ -24,8 +24,8 @@
 // it is at fault, and asking up to 20 reads one by one would hit a busy database
 // with 20 trips instead of one (load test 2026-12-23: 120 app opens, /me failed
 // in 102 of 240). The whole trip waits and goes again as one.
-import { overloadedD1, readOnlySql, retryDelays, spread, TRIED, transientD1Error } from "./d1-retry.js";
-import { countTrip, timingStore, viaBatcher, waited } from "./request-timing.js";
+import { overloadedD1, readOnlySql, retryDelays, spread, transientD1Error, TRIED, troubleOf } from "./d1-retry.js";
+import { countTrip, noteTrouble, timingStore, viaBatcher, waited } from "./request-timing.js";
 
 // Smaller trips keep one big read (a 90-day health read) from holding the others' answers.
 export const MAX_BATCH = 20;
@@ -88,6 +88,7 @@ export function batchingD1(binding) {
           console.warn(JSON.stringify({ d1_batch_retry: attempt + 1, reads: reads.length }));
           // Meanwhile d1-retry.js must not send the same reads a second time (its hedge).
           const store = reads[0].store;
+          noteTrouble(store, `odmítnuté společné čtení (${troubleOf(failure)})`);
           store.backingOff = (store.backingOff || 0) + 1;
           try { await pause(spread(delays[attempt])); } finally { store.backingOff--; }
           return runTrip(reads, attempt + 1);
@@ -97,6 +98,7 @@ export function batchingD1(binding) {
         for (const read of reads) read.reject(failure);
         return;
       }
+      noteTrouble(reads[0].store, `rozpad společného čtení (${troubleOf(failure)})`);
       // A table or column this database lacks fails only the reads that name it: the others go again as one trip.
       const missing = missingName(failure), spoils = read => !missing || read.sql.toLowerCase().includes(missing);
       const others = reads.filter(read => !spoils(read)), split = others.length < reads.length;

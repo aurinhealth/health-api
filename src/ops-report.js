@@ -21,7 +21,7 @@ export { money };
 
 const scope = new AsyncLocalStorage();
 const day = (date = new Date()) => date.toISOString().slice(0, 10);
-const text = value => String(value?.message ?? value ?? "").replace(/\s+/g, " ").trim().slice(0, 300);
+const text = value => String(value?.message ?? value ?? "").replace(/\s+/g, " ").trim().slice(0, 500);
 
 export async function ensureOpsEvents(db) {
   await db.prepare("CREATE TABLE IF NOT EXISTS ops_events (day TEXT NOT NULL,kind TEXT NOT NULL,service TEXT NOT NULL,count INTEGER NOT NULL DEFAULT 0,last_message TEXT,PRIMARY KEY(day,kind,service))").run();
