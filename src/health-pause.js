@@ -10,6 +10,7 @@ import { L } from './lang.js';
 import { PERSONAL_TABLES } from './tenancy.js';
 import { purgeUserData } from './account-data.js';
 import { CONSENT_VERSION, AI_CONSENT_VERSION } from './consent.js';
+import { pauseUserHousehold } from './household.js';
 
 // What is not health data and stays: the account and sign-in, Pro and the AI
 // allowance (pausing does not start the limits over), bought coach messages
@@ -27,9 +28,9 @@ export const KEPT_TABLES = new Set([
   // 2026-11-25); the "I don't eat" list itself goes below.
   'recipe_marks', 'meal_plans',
   'saved_workouts', 'workout_shares',
-  // Cleaned below instead: the profile keeps its settings, sync_status the
-  // switches of what is read (source-reading.js) and the Apple Health connection.
-  'dashboard_profile', 'sync_status'
+  // Cleaned below / in pauseUserHousehold: the profile keeps settings, the
+  // household is left with all its rows.
+  'dashboard_profile', 'sync_status', 'household_members'
 ]);
 export const PAUSE_DELETE_ORDER = Object.keys(PERSONAL_TABLES).filter(table => !KEPT_TABLES.has(table));
 
@@ -96,6 +97,8 @@ function release(db, userId, retryAfter) {
   return db.prepare('UPDATE health_pauses SET busy_until = NULL, retry_after = ? WHERE user_id = ?').bind(retryAfter, Number(userId)).run();
 }
 const dropEntry = (db, userId) => db.prepare('DELETE FROM health_pauses WHERE user_id = ?').bind(Number(userId)).run();
+// After a resume: the entry of a new pause made meanwhile stays.
+const dropResumed = (db, userId) => db.prepare("DELETE FROM health_pauses WHERE user_id = ? AND NOT EXISTS (SELECT 1 FROM user_consents WHERE user_id = ? AND kind = 'health' AND withdrawn_at IS NOT NULL)").bind(Number(userId), Number(userId)).run();
 
 // Withdraws the health consent (and the AI consent, which rests on it), notes the
 // pause and deletes the health data. What the request has no time for goes on in
@@ -110,14 +113,17 @@ export async function pauseHealthData(env, user, { budgetMs = REQUEST_BUDGET_MS,
     withdraw('ai'),
     db.prepare('INSERT INTO health_pauses (user_id, requested_at, retry_after, busy_until) VALUES (?, ?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET requested_at = excluded.requested_at, retry_after = excluded.retry_after, busy_until = excluded.busy_until, attempts = 0, last_error = NULL').bind(env.USER_ID, sqlTime(now), sqlTime(now), later(now, LEASE_SECONDS))
   ]);
+  // First, as the other person's plan is made from this list; what fails here goes on in the next cron minute.
+  const left = await pauseUserHousehold(db, env.USER_ID).then(() => true).catch(error => { console.error('Household pause cleanup failed', error.message); return false; });
   let purge = { done: false, deleted: {} };
   try {
     purge = await deleteHealthData(env.DB, env.USER_ID, { deadline: Date.now() + budgetMs, chunkRows });
   } catch (error) {
     console.error('Health data deletion continues in the cron', error.message);
   }
-  await release(db, env.USER_ID, purge.done ? later(now, LAST_PASS_MINUTES * 60) : sqlTime(now));
-  return { status: 'ok', deleted: purge.deleted, pending: !purge.done };
+  const done = purge.done && left;
+  await release(db, env.USER_ID, done ? later(now, LAST_PASS_MINUTES * 60) : sqlTime(now));
+  return { status: 'ok', deleted: purge.deleted, pending: !done };
 }
 
 // Turning paused health data back on (the consent route): holds the entry, runs
@@ -133,11 +139,12 @@ export async function resumeHealth(env, { budgetMs = REQUEST_BUDGET_MS, now = ne
   catch (error) { if (missingTable(error)) return { held: false }; throw error; }
   if (!entry) return { held: false };
   if (!(await claim(db, env.USER_ID, now))) return busy;
-  const purge = await deleteHealthData(env.DB, env.USER_ID, { deadline: Date.now() + budgetMs }).catch(error => { console.error('Health data deletion before resuming failed', error.message); return { done: false }; });
+  // A shared plan that outlived the pause would go on with an empty "I don't eat" list.
+  const purge = await pauseUserHousehold(db, env.USER_ID).then(() => deleteHealthData(env.DB, env.USER_ID, { deadline: Date.now() + budgetMs })).catch(error => { console.error('Health data deletion before resuming failed', error.message); return { done: false }; });
   if (!purge.done) { await release(db, env.USER_ID, sqlTime(now)); return busy; }
   return { held: true };
 }
-export const resumeDone = env => dropEntry(central(env), env.USER_ID);
+export const resumeDone = env => dropResumed(central(env), env.USER_ID);
 export const resumeFailed = (env, now = new Date()) => release(central(env), env.USER_ID, sqlTime(now));
 
 // Every minute: the rest of the deletion of paused accounts and their last
@@ -158,10 +165,13 @@ export async function finishHealthPauses(db, { databaseForUser = null, budgetMs 
   if (!(await claim(db, userId, at))) return null;
   try {
     if (!(await healthPaused(db, userId))) {
-      await dropEntry(db, userId);
+      // Given by a request from before the pause, not by a resume: the shared plan the pause was to end still ends.
+      await pauseUserHousehold(db, userId);
+      await dropResumed(db, userId);
       return [{ userId, done: true, skipped: 'consent given again' }];
     }
     const data = databaseForUser ? await databaseForUser(userId) : db;
+    await pauseUserHousehold(db, userId);
     const purge = await deleteHealthData(data, userId, { deadline: Date.now() + budgetMs, chunkRows, maxChunks });
     // Done before LAST_PASS_MINUTES since the pause (the request had no time for all of it):
     // the last pass still follows, for what a sync running at the pause writes later.
@@ -191,7 +201,7 @@ const CONNECTING = /^\/(oauth\/(google|intervals|ultrahuman|whoop|wahoo)|auth\/a
 export function pausedRefusal(method, pathname) {
   if (!pathname.startsWith('/app/api/') && !CONNECTING.test(pathname)) return null;
   if (OPEN_WHILE_PAUSED.some(open => open.test(pathname))) return null;
-  if (pathname === '/app/api/connections' && method === 'DELETE') return null;
+  if ((pathname === '/app/api/connections' || pathname === '/app/api/household') && method === 'DELETE') return null;
   return Response.json({ status: 'health_paused', message: L('Souhlas se zdravotními daty je odvolaný. Znovu ho dáš v aplikaci.', 'Your health data consent is withdrawn. Give it again in the app.') }, { status: 403, headers: { 'Cache-Control': 'no-store' } });
 }
 
@@ -204,6 +214,6 @@ export function consentRefusal(method, pathname) {
   if (method === 'GET' || method === 'HEAD') { if (!CONNECTING.test(pathname)) return null; }
   else if (!pathname.startsWith('/app/api/') && !CONNECTING.test(pathname)) return null;
   if (OPEN_WHILE_PAUSED.some(open => open.test(pathname))) return null;
-  if (pathname === '/app/api/connections' && method === 'DELETE') return null;
+  if ((pathname === '/app/api/connections' || pathname === '/app/api/household') && method === 'DELETE') return null;
   return Response.json({ status: 'health_consent_required', message: L('Nejdřív potvrď souhlas se zpracováním údajů o zdraví.', 'First confirm your consent to processing health data.') }, { status: 403, headers: { 'Cache-Control': 'no-store' } });
 }

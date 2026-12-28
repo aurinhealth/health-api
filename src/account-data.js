@@ -12,6 +12,7 @@ import { revokeIntervals } from "./intervals-oauth.js";
 import { rememberAiLimits } from "./ai-limit-memory.js";
 import { keepEndedPurchases, withColumns } from "./app-store.js";
 import { isStaging } from "./staging.js";
+import { cleanupUserHousehold, householdExport } from "./household.js";
 
 // Sign-in keys of the connected services are never exported.
 const SECRET_TABLES = new Set(["connection_credentials"]);
@@ -49,6 +50,11 @@ export async function* exportPages(db, userId, { pageRows = EXPORT_PAGE_ROWS } =
   }
 }
 
+async function* exportAll(env, options) {
+  yield* exportPages(env.DB, env.USER_ID, options);
+  yield* await householdExport(env.RAW_DB || env.DB, env.USER_ID);
+}
+
 export function exportAccountStream(env, user, { now = new Date(), pageRows = EXPORT_PAGE_ROWS } = {}) {
   const encoder = new TextEncoder();
   const header = { format: EXPORT_FORMAT, version: EXPORT_VERSION, exportedAt: now.toISOString(), account: { email: user?.email || null, name: user?.name || null } };
@@ -58,7 +64,7 @@ export function exportAccountStream(env, user, { now = new Date(), pageRows = EX
       controller.enqueue(encoder.encode(JSON.stringify(header) + "\n"));
     },
     async pull(controller) {
-      pages ||= exportPages(env.DB, env.USER_ID, { pageRows });
+      pages ||= exportAll(env, { pageRows });
       try {
         const next = await pages.next();
         if (next.done) { controller.close(); return; }
@@ -167,6 +173,8 @@ export async function deleteAccount(env, user, { fetchImpl = fetch, budgetMs = R
   await forgetWaitlistEmail(env.RAW_DB || env.DB, user.email);
   let purge;
   try {
+    // Before the account's own rows, which say what household it is in.
+    await cleanupUserHousehold(env.RAW_DB || env.DB, env.USER_ID);
     purge = await purgeUserData(env.DB, env.USER_ID, { deadline: Date.now() + budgetMs, chunkRows });
   } catch (error) {
     console.error("Account data deletion continues in the cron", error.message);
@@ -240,6 +248,7 @@ async function finishOne(db, userId, { deadline, chunkRows, maxChunks, databaseF
     await db.prepare("DELETE FROM account_deletions WHERE user_id = ?").bind(userId).run();
     return { userId, done: false, skipped: "account exists" };
   }
+  await cleanupUserHousehold(db, userId);
   const data = databaseForUser ? await databaseForUser(userId) : db;
   const { done, deleted, chunks } = await purgeUserData(data, userId, { deadline, chunkRows, maxChunks });
   if (done) {

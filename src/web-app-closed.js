@@ -29,8 +29,8 @@ const OPEN_PATHS = new Set([
   "/auth/app/connect"
 ]);
 const OWNER_PATHS = new Set(["/app/owner", "/app/owner/data", "/auth/passkey/options", "/auth/passkey/verify"]);
-// /t/<id>: a workout shared with a link (workout-templates.js).
-const OPEN_PREFIXES = ["/oauth/", "/.well-known/", "/t/", "/support/report/"];
+// /t/<id>: a workout shared with a link (workout-templates.js); /h/<token>: household invite (household.js).
+const OPEN_PREFIXES = ["/oauth/", "/.well-known/", "/t/", "/h/", "/support/report/"];
 
 export function webAppClosed(app) {
   return {
