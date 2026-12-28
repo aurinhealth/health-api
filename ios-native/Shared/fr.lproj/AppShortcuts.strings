@@ -21,6 +21,6 @@
 "Zeptat se kouče v aplikaci ${applicationName}" = "Demander à mon coach dans ${applicationName}";
 "${applicationName} kouč" = "${applicationName} coach";
 "Kolik mi dnes zbývá sníst v aplikaci ${applicationName}" = "Combien puis-je encore manger dans ${applicationName}";
-"${applicationName} jídlo" = "${applicationName} nutrition";
+"${applicationName} jídlo" = "${applicationName} repas";
 "Začít trénink v aplikaci ${applicationName}" = "Démarrer ma séance dans ${applicationName}";
 "${applicationName} začít trénink" = "${applicationName} démarrer la séance";

@@ -1618,7 +1618,7 @@ struct FeedbackSheet: View {
                         }
                         .font(Typo.caption).foregroundStyle(Palette.muted)
                     }
-                    TextField("Poznámka pro trenéra (nohy těžké, spal jsem málo…)", text: $notes, axis: .vertical)
+                    TextField("Poznámka pro kouče (nohy těžké, spal jsem málo…)", text: $notes, axis: .vertical)
                         .lineLimit(3...6)
                         .padding(12)
                         .background(Palette.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))

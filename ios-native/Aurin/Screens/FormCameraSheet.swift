@@ -136,7 +136,7 @@ struct FormCameraSheet: View {
                                 .font(.system(size: 15, weight: .semibold)).foregroundStyle(.white)
                                 .frame(width: 44, height: 44).background(Circle().fill(Color.black.opacity(0.55)))
                         }
-                        .accessibilityLabel(L10n.tr(lens.wide ? "Širokoúhlý objektiv" : "Hlavní objektiv"))
+                        .accessibilityLabel(L10n.tr(lens.wide ? "Ultraširokoúhlý objektiv" : "Hlavní objektiv"))
                     }
                 }
             }

@@ -10,6 +10,23 @@ final class PluralTests: XCTestCase {
         super.tearDown()
     }
 
+    func testWaterDaysInEveryLanguage() {
+        let expected = ["en": "0 of 1 past day at goal", "de": "0 von 1 vergangenen Tag im Ziel",
+                        "fr": "0 sur 1 jour passé à l’objectif", "es": "0 de 1 día pasado en el objetivo"]
+        for (language, text) in expected {
+            L10n.setLanguage(language)
+            XCTAssertEqual(L10n.plural("%lld z %lld minulých dnů v cíli", 0, 1), text)
+        }
+    }
+
+    func testSpanishPartOfTheDay() {
+        L10n.setLanguage("es")
+        XCTAssertEqual(L10n.dayPart("sábado", "dopoledne"), "sábado por la mañana")
+        XCTAssertEqual(L10n.dayPart("sábado", "odpoledne"), "sábado por la tarde")
+        L10n.setLanguage("en")
+        XCTAssertEqual(L10n.dayPart("Saturday", "dopoledne"), "Saturday morning")
+    }
+
     func testCzechForms() {
         L10n.setLanguage("cs")
         XCTAssertEqual(L10n.plural("%lld dní", 1), "1 den")
@@ -22,6 +39,9 @@ final class PluralTests: XCTestCase {
         XCTAssertEqual(L10n.plural("Zbývá %lld sérií", 3), "Zbývají 3 série")
         XCTAssertEqual(L10n.plural("%lld položek", 1), "1 položku")
         XCTAssertEqual(L10n.plural("%lld z %lld sérií", 2, 3), "2 z 3 sérií")
+        XCTAssertEqual(L10n.plural("%lld z %lld minulých dnů v cíli", 0, 1), "0 z 1 minulého dne v cíli")
+        XCTAssertEqual(L10n.plural("%lld z %lld dnů v cíli", 3, 7), "3 z 7 dnů v cíli")
+        XCTAssertEqual(L10n.plural("z %@ porcí", "3", 3), "z 3 porcí")
         XCTAssertEqual(L10n.plural("%lld/%lld sérií, %lld cviků", 2, 7, 3), "2/7 sérií, 3 cviky")
         XCTAssertEqual(L10n.plural("%lld týdnů od %@", 1, "28. prosince"), "1 týden od 28. prosince")
         XCTAssertEqual(L10n.plural("%@ bodů připravenosti", "−8", 8), "−8 bodů připravenosti")
