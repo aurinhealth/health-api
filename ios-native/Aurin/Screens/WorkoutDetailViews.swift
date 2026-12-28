@@ -22,16 +22,20 @@ struct WeekSessionsList: View {
     /// A joined pair's second leg right under its first.
     private var shown: [WeekSession] { PlanLinks.joined(sessions.filter { !hidden.contains($0.id) }) }
 
+    @ViewBuilder private func link(_ session: WeekSession) -> some View {
+        let after = session.after.flatMap { a in sessions.first { $0.eventId == a }?.sport }
+        if let route = Self.destination(session) {
+            RouteButton(route: route) { SessionRow(session: session, today: today, afterSport: after) }.buttonStyle(.plain)
+        } else {
+            SessionRow(session: session, today: today, afterSport: after)
+        }
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             ForEach(Array(shown.enumerated()), id: \.element.id) { index, session in
                 HStack(spacing: 0) {
-                    NavigationLink(value: Self.destination(session)) {
-                        SessionRow(session: session, today: today,
-                                   afterSport: session.after.flatMap { a in sessions.first { $0.eventId == a }?.sport })
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(Self.destination(session) == nil)
+                    link(session)
                     let upcoming = PlanSessionActions.upcoming(session)
                     let missed = PlanSessionActions.missed(session)
                     let changeable = GymPlanActions.changeable(session) && !upcoming
@@ -590,6 +594,8 @@ struct ActivityDetailContent: View {
     var swimSets: AnyView?
     /// Its pace without the rests, seconds per 100 m, for the numbers on top.
     var swimPace: Double?
+    /// The intervals after the first five, opened and closed in place by a tap.
+    @State private var allLaps = false
     /// The minute picked, shared by the charts and the strip under the route map.
     private let cursor: WorkoutCursor
     /// Lifting the finger keeps the minute, so it is still there after scrolling to the map or the other chart.
@@ -675,7 +681,7 @@ struct ActivityDetailContent: View {
                 .font(.caption.weight(.medium)).tracking(1.2).textCase(.uppercase).foregroundStyle(Palette.muted)
                 .padding(.top, 28).padding(.bottom, 8)
                 VStack(spacing: 0) {
-                    ForEach(Array(laps.prefix(30).enumerated()), id: \.offset) { i, lap in
+                    ForEach(Array(laps.prefix(allLaps ? laps.count : Self.lapsShown(of: laps.count)).enumerated()), id: \.offset) { i, lap in
                         HStack(spacing: 0) {
                             Text(verbatim: lap.label ?? "\(i + 1)").font(.subheadline).foregroundStyle(Palette.ink).lineLimit(1)
                                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -687,6 +693,28 @@ struct ActivityDetailContent: View {
                         }
                         .padding(.vertical, 10)
                         .overlay(alignment: .top) { Rectangle().fill(Palette.hairline).frame(height: 1) }
+                    }
+                    if Self.lapsShown(of: laps.count) < laps.count {
+                        ScrollViewReader { proxy in
+                            Button {
+                                withMotion(.snappy) {
+                                    allLaps.toggle()
+                                    // Closed from its end, a long list would leave the reader far below it.
+                                    if !allLaps { proxy.scrollTo("laps.more", anchor: .center) }
+                                }
+                            } label: {
+                                HStack(spacing: 8) {
+                                    Text(verbatim: allLaps ? L10n.tr("Zobrazit méně") : Self.moreLapsText(sent: laps.count, count: detail.intervalCount)).multilineTextAlignment(.center)
+                                    Image(systemName: allLaps ? "chevron.up" : "chevron.down").scaledFont(13, weight: .semibold).accessibilityHidden(true)
+                                }
+                                .font(Typo.bodyStrong).foregroundStyle(Palette.amber)
+                                .frame(maxWidth: .infinity, minHeight: 48)
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .overlay(alignment: .top) { Rectangle().fill(Palette.hairline).frame(height: 1) }
+                            .id("laps.more")
+                        }
                     }
                 }
             }
@@ -718,6 +746,15 @@ struct ActivityDetailContent: View {
                 }
             }
         }
+    }
+
+    /// How many intervals show before a tap: up to eight all of them, else the first five.
+    static func lapsShown(of count: Int) -> Int { count <= 8 ? count : 5 }
+
+    /// "Show all 42 intervals", or "Show 60 of 84" when the server sent only the first of them.
+    static func moreLapsText(sent: Int, count: Int?) -> String {
+        if let count, count > sent { return L10n.f("Zobrazit %@ z %@", String(sent), String(count)) }
+        return L10n.f("Zobrazit všech %@ úseků", String(sent))
     }
 
     /// Duration, distance, speed or pace, heart rate, power and energy, as the concept's six.
@@ -1580,7 +1617,8 @@ struct FeedbackSheet: View {
     let session: WeekSession
     /// The library workout of a planned session, when its plan names one.
     var workoutId: String? = nil
-    @State private var rpe = 6.0
+    /// The effort, once chosen: a note alone is saved without one.
+    @State private var rpe: Int?
     @State private var notes = ""
     @State private var link: ScheduledWorkout?
     @State private var reflection: CoachReflection?
@@ -1601,6 +1639,9 @@ struct FeedbackSheet: View {
         return nil
     }
 
+    /// Neither an effort, a note nor how the plan fitted: nothing to save.
+    private var nothing: Bool { rpe == nil && fit == nil && notes.nilIfBlank == nil }
+
     var body: some View {
         PageScroll {
             VStack(alignment: .leading, spacing: 16) {
@@ -1609,23 +1650,7 @@ struct FeedbackSheet: View {
                 if loading {
                     ProgressView().frame(maxWidth: .infinity).padding(.vertical, 30)
                 } else {
-                    HStack(alignment: .firstTextBaseline) {
-                        Text("Náročnost").font(.body)
-                        Spacer()
-                        VStack(alignment: .trailing, spacing: 2) {
-                            Text("\(Int(rpe)) / 10").font(Typo.number(24))
-                            Text(Self.effortWord(Int(rpe))).font(Typo.small.weight(.medium)).foregroundStyle(Palette.amber)
-                        }
-                    }
-                    VStack(spacing: 4) {
-                        Slider(value: $rpe, in: 1...10, step: 1).tint(Palette.ink).disabled(saved)
-                        HStack {
-                            Text(verbatim: L10n.pick("Lehké", "Easy"))
-                            Spacer()
-                            Text(verbatim: L10n.pick("Velmi těžké", "Very hard"))
-                        }
-                        .font(Typo.caption).foregroundStyle(Palette.muted)
-                    }
+                    EffortScale(value: $rpe) { Text("Náročnost").font(.body) }.disabled(saved)
                     TextField("Poznámka pro kouče (nohy těžké, spal jsem málo…)", text: $notes, axis: .vertical)
                         .lineLimit(3...6)
                         .padding(12)
@@ -1646,7 +1671,7 @@ struct FeedbackSheet: View {
                         PrimaryButton(title: "Hotovo") { dismiss() }
                     } else {
                         PrimaryButton(title: saving ? "Ukládám…" : "Uložit", busy: saving) { Task { await save() } }
-                            .disabled(saving)
+                            .disabled(saving || nothing)
                     }
                     coachNote
                 }
@@ -1688,11 +1713,13 @@ struct FeedbackSheet: View {
             fit = own.rating
             fitText = own.text ?? ""
         }
-        link = ScheduledWorkout.link(for: session, in: allLinks)
+        // The day's other sessions: a rating is never taken from one of them.
+        await model.loadCalendar(from: date, to: date)
+        let day = model.calendar[date]
+        link = ScheduledWorkout.link(for: session, day: day, in: allLinks)
         known = reflections.count
-        let id = target?.id
-        reflection = reflections.first(where: { id != nil && $0.workoutId == id }) ?? reflections.first
-        if let r = link?.feedbackRpe ?? reflection?.rpe { rpe = min(10, max(1, r.rounded())) }
+        reflection = CoachReflection.own(for: session, workoutId: target?.id, day: day, in: reflections)
+        rpe = (link?.feedbackRpe ?? reflection?.rpe).map { min(10, max(1, Int($0.rounded()))) }
         if let n = reflection?.notes?.nilIfBlank { notes = n }
     }
 
@@ -1707,14 +1734,21 @@ struct FeedbackSheet: View {
                 try await model.api.rateWorkout(date: session.date, sessionId: session.id, sport: session.sport, rating: fit,
                                                 text: fitText.trimmingCharacters(in: .whitespacesAndNewlines))
             }
-            if let target, link?.rated != true {
+            // Only how the plan fitted: no rating and no note for the coach.
+            if rpe == nil, text.isEmpty {
+                saved = true
+                return
+            }
+            // The library workout is rated once: a note alone leaves that for the
+            // effort, unless it is what completes a session kept only in the app.
+            if let target, link?.rated != true, rpe != nil || link?.local == true {
                 do {
                     // A session kept only in the app has no activity: its planned length counts.
                     let minutes: Int? = link?.local == true ? (session.minutes ?? link?.durationMinutes.map { Int($0) }) : nil
-                    let result = try await model.api.workoutFeedback(workoutId: target.id, scheduledDate: target.date, rpe: Int(rpe), notes: text, minutes: minutes)
+                    let result = try await model.api.workoutFeedback(workoutId: target.id, scheduledDate: target.date, rpe: rpe, notes: text, minutes: minutes)
                     saved = true
                     status = Self.intervalsText(result.intervals)
-                    await AppleHealthExport.shared.saveEffort(Int(rpe), session: session)
+                    if let rpe { await AppleHealthExport.shared.saveEffort(rpe, session: session) }
                     await model.refreshTraining()
                     if result.reflection == "pending" { await awaitReflection(date: target.date) }
                     return
@@ -1722,9 +1756,9 @@ struct FeedbackSheet: View {
                     // The plan did not pair with this activity: the note still goes to the coach.
                 }
             }
-            if let note = try await model.api.coachReflection(date: session.date, rpe: Int(rpe), notes: text) { reflection = note }
+            if let note = try await model.api.coachReflection(date: session.date, sessionId: session.id, rpe: rpe, notes: text) { reflection = note }
             saved = true
-            await AppleHealthExport.shared.saveEffort(Int(rpe), session: session)
+            if let rpe { await AppleHealthExport.shared.saveEffort(rpe, session: session) }
             await model.refreshTraining()
         } catch {
             self.error = error.localizedDescription
@@ -1755,6 +1789,9 @@ struct FeedbackSheet: View {
                "Hodně náročné", "Velmi těžké", "Na hraně", "Maximum"]
         return words[min(10, max(1, rpe)) - 1]
     }
+
+    /// The word of the chosen effort, or that none was chosen.
+    static func effortText(_ rpe: Int?) -> String { rpe.map(effortWord) ?? L10n.tr("Bez hodnocení") }
 
     static func intervalsText(_ intervals: WorkoutFeedbackResult.Intervals?) -> String? {
         switch intervals?.status {
@@ -1789,7 +1826,8 @@ struct ManualWorkoutSheet: View {
     private var heart: WindowHeartRate? { draft.result(for: window)?.heart }
     private var watch: WatchMatch? { draft.result(for: window)?.watch }
     @State private var pair = true
-    @State private var rpe = 6
+    /// The effort, once chosen. Without a heart rate the workout is not saved until it is.
+    @State private var rpe: Int?
     @State private var saving = false
     @State private var error: String?
     @State private var minutesMoved = false
@@ -1994,38 +2032,8 @@ struct ManualWorkoutSheet: View {
             .cardSurface(cornerRadius: 18)
         } else {
             // No watch on: how hard it felt stands in for the heart rate.
-            effortGrid
-        }
-    }
-
-    private var effortGrid: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text(verbatim: L10n.tr("Jak náročné to bylo").uppercased(with: Fmt.locale))
-                .font(.caption.weight(.semibold)).tracking(1.2).foregroundStyle(Palette.muted)
-                .accessibilityAddTraits(.isHeader)
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 5), spacing: 8) {
-                ForEach(1...10, id: \.self) { value in
-                    let on = rpe == value
-                    Button { rpe = value } label: {
-                        Text("\(value)").font(Typo.bodyStrong).monospacedDigit()
-                            .foregroundStyle(on ? Palette.onButton : Palette.ink)
-                            .frame(maxWidth: .infinity).frame(height: 44)
-                            .background(on ? Palette.button : Palette.track, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(Text(verbatim: "\(value), " + FeedbackSheet.effortWord(value).inSentence))
-                    .accessibilityAddTraits(on ? .isSelected : [])
-                }
-            }
-            // The ends of the scale, as WHOOP and Apple Fitness label them (D-PLUS-4).
-            HStack {
-                Text("1 Velmi lehké")
-                Spacer()
-                Text("10 Maximum")
-            }
-            .font(Typo.caption).foregroundStyle(Palette.muted)
-            .accessibilityHidden(true)
-            Text(verbatim: "\(rpe), " + FeedbackSheet.effortWord(rpe).inSentence).font(Typo.small).foregroundStyle(Palette.secondary)
+            EffortScale(value: $rpe) { SectionLabel(text: "Jak náročné to bylo") }
+                .onChange(of: rpe) { error = nil }
         }
     }
 
@@ -2048,6 +2056,9 @@ struct ManualWorkoutSheet: View {
 
     // MARK: Save
 
+    /// The effort stands in for the heart rate, so one of the two has to be there (approved 28 Dec 2026).
+    nonisolated static func needsEffort(avgHr: Int?, rpe: Int?) -> Bool { avgHr == nil && rpe == nil }
+
     private func save() async {
         if model.demo { dismiss(); return }
         guard !saving else { return }
@@ -2057,6 +2068,10 @@ struct ManualWorkoutSheet: View {
         let requested = window
         if draft.result(for: requested) == nil { await loadHeart(for: requested) }
         guard let current = draft.result(for: window) else { return }
+        if Self.needsEffort(avgHr: current.heart?.avgHr, rpe: rpe) {
+            error = L10n.pick("Klepni na sloupec, jak náročné to bylo.", "Tap a bar to say how hard it was.")
+            return
+        }
         let type = sport == "other" ? other?.type : nil
         let title = sport == "other" ? (other?.name ?? L10n.tr("Trénink")) : L10n.tr(["ride": "Jízda", "run": "Běh", "swim": "Plavání"][sport] ?? "Posilovna")
         let start = startAt, date = AppModel.localDate(start)

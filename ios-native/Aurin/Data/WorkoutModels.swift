@@ -259,6 +259,8 @@ struct ActivityDetail: Decodable, Equatable {
     let analysis: Analysis?
     var streams: [Stream]?
     let intervals: [Lap]?
+    /// How many there are: the server sends the first 60. nil from an older server.
+    var intervalCount: Int? = nil
     let hrr: HeartRateRecovery?
     /// Heart-rate zones with their bpm range; power zones are in `analysis`.
     var hrZones: [Zone]? = nil
@@ -512,12 +514,19 @@ struct ScheduledWorkout: Decodable, Equatable {
     var rated: Bool { feedbackId != nil }
     var local: Bool { eventId?.hasPrefix("local-") == true }
 
-    /// The calendar link of a week session: by its event, else the day and sport.
-    static func link(for session: WeekSession, in links: [ScheduledWorkout]) -> ScheduledWorkout? {
-        let event = session.eventId.map { String($0.dropFirst($0.hasPrefix("planned:") ? 8 : 0)) }
-        if let event, let byEvent = links.first(where: { $0.eventId == event }) { return byEvent }
-        let sameDay = links.filter { $0.scheduledDate == session.date && !$0.workoutId.isEmpty }
-        return sameDay.first { $0.sport == session.sport } ?? (sameDay.count == 1 ? sameDay.first : nil)
+    /// The calendar link of a week session: by its event (or the plan it
+    /// fulfils), else the day and sport. Never the link of another sport, nor
+    /// one that another session of `day` fulfils or could as well be.
+    static func link(for session: WeekSession, day: CalendarDay?, in links: [ScheduledWorkout]) -> ScheduledWorkout? {
+        func event(_ id: String?) -> String? { id.map { String($0.dropFirst($0.hasPrefix("planned:") ? 8 : 0)) } }
+        if let own = event(session.eventId ?? session.plannedId), let byEvent = links.first(where: { $0.eventId == own }) { return byEvent }
+        let others = (day?.activities ?? []).filter { $0.status == "done" && $0.id != session.id }
+        guard !others.contains(where: { $0.sport == session.sport }) else { return nil }
+        let taken = Set(others.compactMap { event($0.plannedId) })
+        let sameDay = links.filter { link in
+            link.scheduledDate == session.date && !link.workoutId.isEmpty && !(link.eventId.map { taken.contains($0) } ?? false)
+        }
+        return sameDay.first { $0.sport == session.sport } ?? (sameDay.count == 1 && sameDay[0].sport == nil ? sameDay[0] : nil)
     }
 }
 
@@ -554,5 +563,19 @@ struct CoachReflection: Decodable, Equatable, Identifiable {
         notes = value(.notes)?.string
         text = value(.text)?.string
         id = value(.id)?.string ?? ((date ?? "") + "|" + (text ?? ""))
+    }
+
+    /// The newest note of this session out of the day's notes: kept for its
+    /// library workout, for the session itself (coach-reflection.js sessionNote)
+    /// or for its activity (rated through the coach). A note with no workout, as
+    /// older versions saved it, counts only when `day` shows no other session it
+    /// could belong to.
+    static func own(for session: WeekSession, workoutId: String?, day: CalendarDay?, in notes: [CoachReflection]) -> CoachReflection? {
+        // Rated while still planned: kept under the plan it fulfils.
+        let ids = [workoutId, "session:" + session.id, session.plannedId.map { "session:" + $0 }, session.activityId].compactMap { $0?.nilIfBlank }
+        if let own = notes.first(where: { note in note.workoutId.map { ids.contains($0) } ?? false }) { return own }
+        guard workoutId?.nilIfBlank == nil, let day,
+              !day.activities.contains(where: { $0.status == "done" && $0.sport != "walk" && $0.id != session.id }) else { return nil }
+        return notes.first { $0.workoutId == nil }
     }
 }

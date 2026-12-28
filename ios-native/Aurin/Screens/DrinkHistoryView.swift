@@ -215,7 +215,7 @@ struct DrinkHistoryView: View {
                     if index > 0 { Rectangle().fill(Palette.hairline).frame(height: 1) }
                     let kind = DrinkKind.find(g.kind)
                     HStack(spacing: 12) {
-                        Image(systemName: kind?.symbol ?? "drop.fill").scaledFont(15, cap: .denseCap)
+                        DrinkIcon(kind: kind, size: 15, cap: .denseCap)
                             .foregroundStyle(DrinkHistory.color(g.kind))
                             .frame(width: 34, height: 34)
                             .background(DrinkHistory.color(g.kind).opacity(0.14), in: Circle())

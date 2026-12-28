@@ -250,6 +250,7 @@ extension AppModel {
         writes.clear()
         // Apple Health was allowed for this account, not the next one.
         AppleHealth.shared.pause()
+        AccountCaches.forgetOwner()
         forgetAccountData()
         forgetAlarmAndCalendar()
         forgetGymDay(keepWorkout: keepWorkout)
@@ -348,6 +349,7 @@ extension AppModel {
         AppleHealth.shared.serverChanged()
         clearLocal(expired: true)
         forgetGymDay()
+        AccountCaches.forgetOwner()
         writes.clear()
         if api.hasSession {
             await signedIn()

@@ -174,7 +174,7 @@ struct PillCard: View {
     /// The calendar behind `content` on Health; on the calendar only the content.
     @ViewBuilder private func linked(@ViewBuilder _ content: () -> some View) -> some View {
         if opensCalendar {
-            NavigationLink(value: AppRoute.cycle) {
+            RouteButton(route: .cycle) {
                 content().frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
             }
             .buttonStyle(.plain)

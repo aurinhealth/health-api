@@ -577,6 +577,8 @@ struct DrinkKind: Identifiable {
     let id: String
     let label: String
     let symbol: String
+    /// Our own drawing where the system has no fitting symbol; the symbol stays as a fallback for the watch.
+    var asset: String? = nil
     let factor: Double
 
     static let all: [DrinkKind] = [
@@ -584,7 +586,7 @@ struct DrinkKind: Identifiable {
         DrinkKind(id: "tea", label: "Čaj", symbol: "cup.and.saucer.fill", factor: 1),
         DrinkKind(id: "coffee", label: "Káva", symbol: "mug.fill", factor: 0.9),
         DrinkKind(id: "juice", label: "Džus", symbol: "takeoutbag.and.cup.and.straw.fill", factor: 1),
-        DrinkKind(id: "milk", label: "Mléko", symbol: "carton.fill", factor: 1.1),
+        DrinkKind(id: "milk", label: "Mléko", symbol: "waterbottle.fill", asset: "PlusMilk", factor: 1.1),
         DrinkKind(id: "sport", label: "Ionťák", symbol: "bolt.fill", factor: 1.1),
         DrinkKind(id: "soda", label: "Limonáda", symbol: "bubbles.and.sparkles.fill", factor: 0.9),
         // The preview only; the numbers come from the server (HYDRATION_FACTORS in src/fluids.js, beer 0 since NUT-2).
@@ -596,6 +598,58 @@ struct DrinkKind: Identifiable {
     static func find(_ id: String) -> DrinkKind? { all.first { $0.id == id } }
 }
 
+/// A drink's icon: its own drawing in the size of a system symbol, or the symbol.
+struct DrinkIcon: View {
+    let kind: DrinkKind?
+    let size: CGFloat
+    var cap: DynamicTypeSize = .screenCap
+
+    var body: some View {
+        if let asset = kind?.asset {
+            // The square symbol gives the size and grows with the text; the drawing has an empty margin around it.
+            Image(systemName: "square.fill").scaledFont(size, cap: cap).hidden()
+                .overlay { Image(decorative: asset).renderingMode(.template).resizable().scaledToFit().scaleEffect(1.5) }
+        } else {
+            Image(systemName: kind?.symbol ?? "drop.fill").scaledFont(size, cap: cap)
+        }
+    }
+}
+
+/// The number of the drink sheet as it is typed: whole ml, or whole fl oz in imperial units.
+enum DrinkAmount {
+    /// What the server takes for one drink; in fl oz the last whole ounce under it.
+    static let most = PendingDrinks.range.upperBound, least = PendingDrinks.range.lowerBound
+
+    static func shown(_ ml: Int, imperial: Bool = Units.imperial) -> String {
+        imperial ? String(Int((Double(ml) / Units.mlPerFluidOunce).rounded())) : String(ml)
+    }
+
+    /// Only digits, and never over the most that can be logged.
+    static func limited(_ text: String, imperial: Bool = Units.imperial) -> String {
+        let digits = text.compactMap(\.wholeNumberValue).filter { (0...9).contains($0) }.map(String.init).joined()
+        guard !digits.isEmpty else { return "" }
+        let top = imperial ? Int(Double(most) / Units.mlPerFluidOunce) : most
+        return String(min(top, Int(digits) ?? top))
+    }
+
+    /// The amount to save; nil while the number is empty or too small.
+    static func ml(_ text: String, imperial: Bool = Units.imperial) -> Int? {
+        guard let value = Int(text) else { return nil }
+        let ml = imperial ? Units.roundedMl(fluidOunces: Double(value)) : value
+        return (least...most).contains(ml) ? ml : nil
+    }
+
+    /// −/+ by 50 ml down to 50, or by 1 fl oz; a smaller or larger typed amount never jumps the other way.
+    static func stepped(_ ml: Int, _ direction: Int, imperial: Bool = Units.imperial) -> Int {
+        if imperial {
+            let ounces = max(1, (Double(ml) / Units.mlPerFluidOunce).rounded() + Double(direction))
+            let next = Units.roundedMl(fluidOunces: ounces)
+            return next > most ? ml : next
+        }
+        return min(most, max(min(50, ml), ml + 50 * direction))
+    }
+}
+
 struct DrinkSheet: View {
     @Environment(\.dismiss) private var dismiss
     let save: (Int, String) async -> Void
@@ -604,12 +658,17 @@ struct DrinkSheet: View {
     @State private var kind = "water"
     @State private var ml = 250
     @State private var saving = false
+    /// The big number as it is typed; a tap empties it and the amount so far stays in grey.
+    @State private var text = ""
+    @State private var beforeTyping = 250
+    @FocusState private var typing: Bool
 
     init(kind: String = "water", ml: Int = 250, editing: Bool = false, save: @escaping (Int, String) async -> Void) {
         self.save = save
         self.editing = editing
         _kind = State(initialValue: kind)
         _ml = State(initialValue: ml)
+        _text = State(initialValue: DrinkAmount.shown(ml))
     }
     @AppStorage(DrinkPrefs.shelfKey) private var shelf = ""
     @State private var presetSaved = false
@@ -624,7 +683,7 @@ struct DrinkSheet: View {
                     ForEach(DrinkKind.all) { d in
                         Button { kind = d.id } label: {
                             VStack(spacing: 5) {
-                                Image(systemName: d.symbol).scaledFont(18)
+                                DrinkIcon(kind: d, size: 18)
                                 Text(verbatim: L10n.tr(d.label)).font(.caption2.weight(.medium)).lineLimit(1).minimumScaleFactor(0.7)
                             }
                             .foregroundStyle(kind == d.id ? Palette.onButton : Palette.ink)
@@ -640,14 +699,34 @@ struct DrinkSheet: View {
                     Button { step(-1) } label: { Image(systemName: "minus.circle").scaledFont(28).tapTarget(width: 28, height: 28) }
                         .accessibilityLabel("Méně").accessibilityValue(Units.volumeText(Double(ml)))
                     Spacer()
-                    Text(Units.imperial ? Fmt.int(Units.volume(Double(ml))) : String(ml)).font(Typo.number(64)).foregroundStyle(Palette.ink)
+                    TextField(DrinkAmount.shown(ml), text: $text)
+                        .keyboardType(.numberPad)
+                        .font(Typo.number(64)).foregroundStyle(Palette.ink)
+                        .multilineTextAlignment(.center)
+                        .fixedSize()
+                        .focused($typing)
+                        .tint(Palette.amber)
+                        .accessibilityLabel(Text("Množství"))
+                        .accessibilityIdentifier("drink.amount")
                     Text(verbatim: Units.volumeUnit).font(Typo.small).foregroundStyle(Palette.muted)
                     Spacer()
                     Button { step(1) } label: { Image(systemName: "plus.circle").scaledFont(28).tapTarget(width: 28, height: 28) }
                         .accessibilityLabel("Více").accessibilityValue(Units.volumeText(Double(ml)))
+                        .accessibilityIdentifier("drink.more")
                 }
                 .foregroundStyle(Palette.ink)
-                ChipFlow(items: Array(Set(amounts + DrinkPrefs.amounts(kind))).sorted(), label: { Units.volumeText(Double($0)) }, isOn: { $0 == ml }, toggle: { ml = $0 })
+                .onChange(of: typing) { _, on in
+                    if on { beforeTyping = ml }
+                    text = on ? "" : DrinkAmount.shown(ml)
+                }
+                .onChange(of: text) { _, new in
+                    guard typing else { return }
+                    let kept = DrinkAmount.limited(new)
+                    if kept != new { text = kept }
+                    ml = DrinkAmount.ml(kept) ?? beforeTyping
+                }
+                .onChange(of: ml) { _, new in if !typing { text = DrinkAmount.shown(new) } }
+                ChipFlow(items: Array(Set(amounts + DrinkPrefs.amounts(kind))).sorted(), label: { Units.volumeText(Double($0)) }, isOn: { $0 == ml }, toggle: { typing = false; ml = $0 })
                 HStack(spacing: 16) {
                     Button {
                         DrinkPrefs.save(DrinkPrefs.toggle(kind, ml: ml, on: DrinkPrefs.shelf(shelf)))
@@ -689,7 +768,7 @@ struct DrinkSheet: View {
                         dismiss()
                     }
                 }
-                .disabled(saving)
+                .disabled(saving || (typing && !text.isEmpty && DrinkAmount.ml(text) == nil))
             }
         }
         .glassSheetBackground()
@@ -697,13 +776,9 @@ struct DrinkSheet: View {
 
     private var favorite: Bool { DrinkPrefs.shelf(shelf).contains { $0.kind == kind } }
 
-    /// −/+ by 50 ml, or by 1 fl oz in imperial units; the amount stays in ml.
+    /// VoiceOver presses − and + without a touch, so the typing is ended here too: the number shows the new amount.
     private func step(_ direction: Int) {
-        if Units.imperial {
-            let ounces = max(1, Units.volume(Double(ml)).rounded() + Double(direction))
-            ml = min(2000, Units.roundedMl(fluidOunces: ounces))
-        } else {
-            ml = min(2000, max(50, ml + 50 * direction))
-        }
+        typing = false
+        ml = DrinkAmount.stepped(ml, direction)
     }
 }

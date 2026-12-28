@@ -85,7 +85,7 @@ struct TodayTrainingRow: View {
             if let lighter = item.lighter {
                 Group {
                     if !ProStore.shared.entitled, let route = item.session.flatMap(WeekSessionsList.destination) {
-                        NavigationLink(value: route) { lighterLine(lighter) }.buttonStyle(.plain)
+                        RouteButton(route: route) { lighterLine(lighter) }.buttonStyle(.plain)
                     } else {
                         Button { askLighter = true } label: { lighterLine(lighter) }.buttonStyle(.plain)
                     }
@@ -115,7 +115,7 @@ struct TodayTrainingRow: View {
     private var row: some View {
         HStack(spacing: 12) {
             if let route = item.session.flatMap(WeekSessionsList.destination) {
-                NavigationLink(value: route) { info }.buttonStyle(.plain)
+                RouteButton(route: route) { info }.buttonStyle(.plain)
             } else {
                 info
             }

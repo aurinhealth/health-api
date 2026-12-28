@@ -58,9 +58,11 @@ extension APIClient {
 
     /// RPE and a note for a planned library workout: the server pairs it with
     /// the activity, writes the RPE to Intervals.icu and asks the coach.
-    func workoutFeedback(workoutId: String, scheduledDate: String, rpe: Int, notes: String, minutes: Int? = nil) async throws -> WorkoutFeedbackResult {
+    /// Without an effort chosen the field is left out.
+    func workoutFeedback(workoutId: String, scheduledDate: String, rpe: Int?, notes: String, minutes: Int? = nil) async throws -> WorkoutFeedbackResult {
         var body: JSONObject = ["workoutId": .string(workoutId), "scheduledDate": .string(scheduledDate),
-                                "rpe": .number(Double(rpe)), "notes": .string(notes)]
+                                "notes": .string(notes)]
+        if let rpe { body["rpe"] = .number(Double(rpe)) }
         // A session written into the app by hand has no activity to pair with.
         if let minutes {
             body["manualComplete"] = .bool(true)
@@ -69,11 +71,13 @@ extension APIClient {
         return try await send("/app/api/workouts/feedback", method: "POST", body: body)
     }
 
-    /// RPE and a note for any session; the coach answers at once.
-    func coachReflection(date: String, rpe: Int, notes: String) async throws -> CoachReflection? {
+    /// RPE and a note for any session; the coach answers at once. The server
+    /// keeps the note for that session (`CoachReflection.own`).
+    func coachReflection(date: String, sessionId: String, rpe: Int?, notes: String) async throws -> CoachReflection? {
         struct Response: Decodable { let reflection: CoachReflection? }
-        let r: Response = try await send("/app/api/coach/reflections", method: "POST",
-                                         body: ["date": JSONValue.string(date), "rpe": .number(Double(rpe)), "notes": .string(notes)])
+        var body: JSONObject = ["date": .string(date), "sessionId": .string(sessionId), "notes": .string(notes)]
+        if let rpe { body["rpe"] = .number(Double(rpe)) }
+        let r: Response = try await send("/app/api/coach/reflections", method: "POST", body: body)
         return r.reflection
     }
 

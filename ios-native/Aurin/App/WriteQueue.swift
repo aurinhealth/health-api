@@ -61,6 +61,9 @@ final class WriteQueue {
     /// A write that just went out, drawn over the screens until their next load.
     @ObservationIgnored var settled: @MainActor (_ id: UUID, _ overlay: OutboxOverlay) -> Void = { _, _ in }
 
+    /// Foods logged or taken away that already went out, for the meal plan until its week loads again.
+    private(set) var sentFoods: [(id: UUID, overlay: OutboxOverlay)] = []
+
     @ObservationIgnored private let api: APIClient
     @ObservationIgnored private var sending = false
     @ObservationIgnored private var sendAgain = false
@@ -276,6 +279,18 @@ final class WriteQueue {
         }
         settled(item.id, overlay)
         for more in item.then ?? [] { settled(item.id, more) }
+        let foods = ([overlay] + (item.then ?? [])).filter { [.food, .removeFood].contains($0.kind) }
+        sentFoods = (sentFoods + foods.map { (UUID(), $0) }).suffix(60)
+    }
+
+    /// The meal plan's week loaded after these went out.
+    func forgetFoods(_ ids: Set<UUID>) {
+        if sentFoods.contains(where: { ids.contains($0.id) }) { sentFoods.removeAll { ids.contains($0.id) } }
+    }
+
+    /// Foods on the way and the ones just sent, in order.
+    var foods: [OutboxOverlay] {
+        sentFoods.map(\.overlay) + items.flatMap(\.overlays).filter { [.food, .removeFood].contains($0.kind) }
     }
 
     // MARK: - The gym sheet
@@ -389,6 +404,7 @@ final class WriteQueue {
     func forgetSent() {
         note = nil
         sentIds = [:]
+        sentFoods = []
         gymPending = [:]
         reloadTodayAfterSend = false
     }

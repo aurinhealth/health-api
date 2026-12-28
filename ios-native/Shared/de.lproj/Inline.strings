@@ -49,7 +49,6 @@
 "Muscles at a glance" = "Muskeln im Überblick";
 "N" = "N";
 "NE" = "NO";
-"Not rated" = "Nicht bewertet";
 "NW" = "NW";
 "Near max" = "Fast maximal";
 "Neutral" = "Neutral";
@@ -552,3 +551,4 @@
 "Memory and temporary chat" = "Erinnerung und temporärer Chat";
 "Couldn’t load. Try again later." = "Konnte nicht geladen werden. Versuch es später noch einmal.";
 "The week is still being saved to Training." = "Die Woche wird noch im Training gespeichert.";
+"Tap a bar to say how hard it was." = "Tippe auf einen Balken: Wie anstrengend war es?";

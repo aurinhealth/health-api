@@ -40,13 +40,10 @@ struct RouteStrip: View {
         let picked = index
         let shown = text(picked.map { samples[$0].value } ?? average)
         VStack(alignment: .leading, spacing: 6) {
-            ViewThatFits(in: .horizontal) {
-                HStack(alignment: .firstTextBaseline) {
-                    time(picked).fixedSize()
-                    Spacer(minLength: 12)
-                    reading(picked, shown).fixedSize()
-                }
-                VStack(alignment: .leading, spacing: 4) { time(picked); reading(picked, shown) }
+            // Both texts take their place all the time, so the first touch does not move the page.
+            ZStack(alignment: .leading) {
+                header(nil, text(average)).opacity(picked == nil ? 1 : 0)
+                header(picked ?? 0, shown).opacity(picked == nil ? 0 : 1)
             }
             GeometryReader { box in
                 RouteStripShape(samples: samples, colors: colors, floorZero: floorZero)
@@ -69,8 +66,19 @@ struct RouteStrip: View {
         }
     }
 
+    private func header(_ picked: Int?, _ shown: (value: String, unit: String)) -> some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .firstTextBaseline) {
+                time(picked).fixedSize()
+                Spacer(minLength: 12)
+                reading(picked, shown).fixedSize()
+            }
+            VStack(alignment: .leading, spacing: 4) { time(picked); reading(picked, shown) }
+        }
+    }
+
     private func time(_ picked: Int?) -> some View {
-        Text(verbatim: picked.map { StreamChart.clock(samples[$0].minute) } ?? L10n.pick("Přejeď prstem a sleduj trasu", "Slide to follow the route"))
+        Text(verbatim: picked.map { StreamChart.clock(samples[$0].minute) } ?? L10n.pick("Přejeď po proužku", "Slide to follow the route"))
             .font(Typo.small).monospacedDigit().foregroundStyle(Palette.muted)
     }
 
