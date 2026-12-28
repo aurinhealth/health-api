@@ -133,6 +133,8 @@ enum KeyboardDismiss {
             config.cornerStyle = .capsule
             config.contentInsets = NSDirectionalEdgeInsets(top: 6, leading: 14, bottom: 6, trailing: 14)
             config.baseForegroundColor = .label
+            // Solid: on iOS 26 the strip is clear and the page's text showed through the button.
+            config.background.backgroundColor = .systemGray5
             // To whatever field is editing: this bar lives in the keyboard's
             // own window, so ending editing in its window ended nothing (IMG_0533).
             let button = UIButton(configuration: config, primaryAction: UIAction { _ in

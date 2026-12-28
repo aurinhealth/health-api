@@ -646,7 +646,7 @@ struct DrinkLine: View {
     var body: some View {
         let kind = DrinkKind.find(drink.kind)
         HStack(spacing: 10) {
-            Image(systemName: kind?.symbol ?? "drop.fill").scaledFont(13, cap: .denseCap).foregroundStyle(Palette.blue).frame(width: 20)
+            DrinkIcon(kind: kind, size: 13, cap: .denseCap).foregroundStyle(Palette.blue).frame(width: 20)
             Text(verbatim: L10n.tr(kind?.label ?? drink.kind)).font(Typo.small).foregroundStyle(Palette.secondary)
             if let t = drink.time { Text(ClockText.format(t)).font(Typo.tiny).foregroundStyle(Palette.faint) }
             if let app = drink.app { AppTag(name: app) }
