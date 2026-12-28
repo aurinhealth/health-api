@@ -379,11 +379,10 @@ struct TodayContent: View {
                               tip: AnyView(VStack(alignment: .leading, spacing: 0) {
                                   if let proposedWeek {
                                       ProposedWeekRow(week: proposedWeek) {
-                                          weekOpened = week.start
                                           if let chat = proposal?.chatId { openCoachChat(chat) } else { openCoachWeek() }
                                       }
                                   } else {
-                                      SundayWeekRow(summary: week) { weekOpened = week.start; openCoachWeek() }
+                                      SundayWeekRow(summary: week, open: openCoachWeek)
                                   }
                                   if !TodayCoachAction.planned(today).isEmpty {
                                       Rectangle().fill(Palette.hairline).frame(height: 1).padding(.vertical, 14)

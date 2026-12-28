@@ -6500,3 +6500,6 @@
 "Nemůžu %@" = "No puedo: %@";
 "Můžu každý den" = "Puedo entrenar todos los días";
 "Vrátit tyhle tréninky z Tréninku zase odebere." = "Deshacer quita estas sesiones de Entrenamiento.";
+"Zobrazit všech %@ úseků" = "Mostrar los %@ intervalos";
+"Zobrazit %@ z %@" = "Mostrar %1$@ de %2$@";
+"Zobrazit méně" = "Mostrar menos";

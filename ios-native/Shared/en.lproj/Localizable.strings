@@ -6789,3 +6789,6 @@
 "Nemůžu %@" = "I can't on %@";
 "Můžu každý den" = "I can train every day";
 "Vrátit tyhle tréninky z Tréninku zase odebere." = "Undo takes these sessions out of Training.";
+"Zobrazit všech %@ úseků" = "Show all %@ intervals";
+"Zobrazit %@ z %@" = "Show %1$@ of %2$@";
+"Zobrazit méně" = "Show fewer";
