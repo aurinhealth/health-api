@@ -34,6 +34,9 @@ enum FreeTime {
         return monday.map { $0.prefix(1).uppercased(with: Fmt.locale) + $0.dropFirst() }
     }
 
+    /// Any date on that weekday (0 = Monday), for its name in a sentence.
+    static func day(_ weekday: Int) -> String { ISODay.shift("2026-10-12", weekday) }
+
     /// The Monday of a day's week (2026-10-12 is a Monday).
     static func monday(_ iso: String) -> String {
         guard let a = ISODay.date("2026-10-12"), let b = ISODay.date(iso) else { return iso }

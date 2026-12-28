@@ -109,8 +109,9 @@ struct ShoppingListView: View {
     }
 
     private var period: String? {
-        guard store.total > 0, let last = plan.week?.days.last?.date else { return nil }
-        let today = AppModel.localDate(Date())
+        let today = plan.today()
+        // Last week's plan can still be here on a Monday without a signal: no dates rather than ones that run backwards.
+        guard store.total > 0, let last = plan.week?.days.last?.date, last >= today else { return nil }
         let range = today == last ? Fmt.weekdayDayMonthShort(today) : Fmt.weekdayDayMonthShort(today) + " – " + Fmt.weekdayDayMonthShort(last)
         let people = L10n.plural("%lld osob", plan.table.count)
         let mine = plan.alone ? "" : " " + (plan.hasMyName ? L10n.f("Snídaně a svačiny jsou jen pro: %@.", plan.myName) : L10n.tr("Snídaně a svačiny jsou jen pro tebe."))

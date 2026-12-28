@@ -184,7 +184,8 @@ struct PrimaryButton: View {
             // Disabled (busy keeps the dark button): a light capsule with readable
             // text instead of the system's faded black one (Gemini 13, "Send code").
             .font(Typo.bodyStrong).foregroundStyle(enabled || busy ? Palette.onButton : Palette.muted)
-            .frame(maxWidth: .infinity).frame(height: 50)
+            // Taller when a long title needs two lines in large text.
+            .frame(maxWidth: .infinity, minHeight: 50)
             .background(enabled || busy ? Palette.button : Palette.ink.opacity(0.08), in: Capsule())
         }
         .buttonStyle(PrimaryPress())

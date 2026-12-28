@@ -12,6 +12,8 @@ final class PlanSetup {
     var blocked: String?
     var failed = false
     var busy = false
+    /// Saving an hour for the FTP test.
+    private(set) var makingRoom = false
     var error: String?
     /// The day the athlete chose to start; nil: the plan's own.
     var start: String?
@@ -81,6 +83,38 @@ final class PlanSetup {
             failed = true
             blocked = nil
         }
+    }
+
+    /// An hour for the FTP test on that day, the other days as they are, then the preview again. The usual week gets it;
+    /// a first week with its own time (or shift work, two weeks in turn) only that week.
+    func makeRoom(_ day: PlanPreview.TestRoom.Day, _ api: APIClient) async {
+        guard let preview, let room = preview.testRoom, !busy, !makingRoom else { return }
+        makingRoom = true
+        defer { makingRoom = false }
+        do {
+            let monday = Self.firstMonday(preview), prefs = try await api.weekPlan(start: monday).prefs
+            if let minutes = Self.minutes(WeekPlanPrefs.minutes(prefs), on: day.day, needed: room.needed) {
+                let days = WeekPlanPrefs.days(prefs).map { Array($0.prefix(WeekPlanPrefs.maxPerDay)) }
+                try await api.saveWeekPlan(start: Self.ownWeek(prefs) ? monday : nil,
+                                           prefs: WeekPlanPrefs.edited(prefs, minutes: minutes, days: days, weeklyActivities: WeekPlanPrefs.weeklyActivities(prefs)))
+            }
+            if let plan = day.plan { ownDays = true; days = plan; count = nil }
+            error = nil
+            await load(api)
+        } catch { self.error = error.localizedDescription }
+    }
+
+    /// The week's minutes with enough on that day; nil when it has enough or no limit.
+    static func minutes(_ minutes: [Int], on day: Int, needed: Int) -> [Int]? {
+        guard minutes.indices.contains(day), minutes[day] >= 0, minutes[day] < needed else { return nil }
+        var next = minutes
+        next[day] = needed
+        return next
+    }
+
+    /// The week keeps its own time: set for it alone, or one of two weeks in turn.
+    static func ownWeek(_ prefs: JSONValue?) -> Bool {
+        WeekPlanPrefs.source(prefs) == "week" || WeekPlanPrefs.object(prefs)["alternate"]?.string?.isEmpty == false
     }
 
     var body: JSONObject {
