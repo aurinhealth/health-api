@@ -248,7 +248,7 @@ export async function resetWeekPlan(db, date) {
 // the quality days' sport takes turns by week, so the weekday order never decides it.
 // Other sports that load the legs (riding, climbing and paddling spare them).
 const LEG_KINDS = new Set(["team", "racket", "skate", "ski", "combat", "fitness"]);
-export function planWeekRoles(days = [], { readiness = "green", quality = null, prefer = null, minutes = null, avoid = null, longDay = null, mainSport = null, week = null, events = null, test = null } = {}) {
+export function planWeekRoles(days = [], { readiness = "green", quality = null, prefer = null, minutes = null, avoid = null, longDay = null, mainSport = null, week = null, events = null, test = null, from: leftFrom = 0, longDone = false, done = [] } = {}) {
   const has = (i, s) => (days[i] || []).includes(s);
   // The athlete's other sports (sanitizeEvents): a match is the week's hard day for the
   // legs, so the day before, the day itself and the day after get no long or quality
@@ -292,8 +292,13 @@ export function planWeekRoles(days = [], { readiness = "green", quality = null, 
   }
   // The athlete's own long day ("Long ride", "Long run") wins when it is a ride or run day,
   // also of a support sport (the athlete chose it); the day before it gets no key session.
-  const own = Number.isInteger(longDay) && endurance.includes(longDay) && !avoidedSport(longDay);
+  let own = Number.isInteger(longDay) && endurance.includes(longDay) && !avoidedSport(longDay);
   if (own) long = longDay;
+  // Laid out from a day in the week on: a long day gone by goes to the longest day left, one already done is not placed again.
+  if (long != null && (longDone || long < leftFrom)) {
+    own = false;
+    long = longDone ? null : keyDays.filter(i => i >= leftFrom && !avoided(i)).sort((a, b) => free(b) - free(a) || Number(b >= 5) - Number(a >= 5) || b - a)[0];
+  }
   if (long != null && endurance.length >= 2) role[long] = "long";
   const usual = keyDays.length >= 4 ? 2 : keyDays.length >= 2 ? 1 : 0;
   const planned = Number.isInteger(quality) ? Math.min(quality, Math.max(0, keyDays.length - (role[long] && keyDays.includes(long) ? 1 : 0))) : usual;
@@ -322,23 +327,26 @@ export function planWeekRoles(days = [], { readiness = "green", quality = null, 
   const roomOn = i => !(Number(minutes?.[i] ?? test?.minutes) < test.minutes);
   const roomForAll = i => !(Number(minutes?.[i] ?? Infinity) < test.minutes + 30 * ((days[i] || []).length - 1));
   let testDay = null;
-  if (test && qualityDays.length) {
-    const from = test.from || 0, mine = keyDays.filter(i => i >= from && (!prefer || main(i) === prefer) && !avoided(i) && !(own && i === before(long)));
+  if ((test || leftFrom) && qualityDays.length) {
+    // done: weekdays of the week's hard sessions already behind; no other one goes next to them, rather none.
+    const from = Math.max(test?.from || 0, leftFrom), open = i => i >= from && !done.some(d => Math.abs(d - i) === 1), mine = keyDays.filter(i => open(i) && (!prefer || main(i) === prefer) && !avoided(i) && !(own && i === before(long)));
     // A plan started mid-week: the key days before its start go to the days left, not next to each other.
-    const lost = qualityDays.filter(i => i < from);
+    const lost = qualityDays.filter(i => !open(i));
     for (const i of lost) delete role[i];
-    const kept = qualityDays.filter(i => i >= from);
+    const kept = qualityDays.filter(open);
     const refill = list => { for (const i of mine) if (list.length < qualityDays.length && !role[i] && list.every(q => apart(q, i) >= 2)) { list.push(i); role[i] = "quality"; } };
     refill(kept);
     kept.sort((a, b) => a - b);
-    const rest = kept.slice(1), other = mine.filter(i => rest.every(q => apart(q, i) >= 2));
-    testDay = kept.find(roomForAll) ?? other.find(i => i !== long && roomForAll(i)) ?? kept.find(roomOn) ?? other.filter(roomOn).sort((a, b) => Number(a === long) - Number(b === long) || a - b)[0] ?? null;
-    if (!kept.includes(testDay)) {
-      if (kept.length) delete role[kept[0]];
-      if (testDay != null) { role[testDay] = "quality"; if (from) refill([...rest, testDay]); }
+    if (test) {
+      const rest = kept.slice(1), other = mine.filter(i => rest.every(q => apart(q, i) >= 2));
+      testDay = kept.find(roomForAll) ?? other.find(i => i !== long && roomForAll(i)) ?? kept.find(roomOn) ?? other.filter(roomOn).sort((a, b) => Number(a === long) - Number(b === long) || a - b)[0] ?? null;
+      if (!kept.includes(testDay)) {
+        if (kept.length) delete role[kept[0]];
+        if (testDay != null) { role[testDay] = "quality"; if (from) refill([...rest, testDay]); }
+      }
     }
   }
-  for (const i of endurance) if (!role[i]) role[i] = ["quality", "long"].includes(role[before(i)]) || match(i) || match(i - 1) ? "recovery" : "endurance";
+  for (const i of endurance) if (!role[i]) role[i] = ["quality", "long"].includes(role[before(i)]) || done.includes(i - 1) || match(i) || match(i - 1) ? "recovery" : "endurance";
   // Legs stay fresh for ride/run intervals and long sessions, the day before too (not swim, which loads shoulders).
   const legDay = i => (days[(i + 7) % 7] || []).some(s => s === "ride" || s === "run"), keyLegs = i => ["quality", "long"].includes(role[(i + 7) % 7]) && legDay(i);
   const hardSoon = i => keyLegs(i) || keyLegs(i + 1) || matchNear(i) || practice(i) || practice(i + 1) || matches >= 2;
@@ -398,11 +406,12 @@ export const roleTime = (prefs, week = null) => ({ minutes: freeMinutes(prefs), 
 // its sport first and as main sport (a triathlon plan keeps its own split).
 // `sports`: a multisport plan's sports; the others (an athlete's own swim next
 // to a duathlon) get no key session.
-export function planRoleOptions(plan, quality = null, sports = null, test = null) {
+// `from`: the weekday the plan's week was laid out from (training-plans.js leftFrom).
+export function planRoleOptions(plan, quality = null, sports = null, test = null, left = null) {
   if (!plan?.sport) return {};
   const tri = plan.sport === "triathlon", list = tri && sports?.length ? sports : ["ride", "run", "swim"];
   const avoid = tri ? ["ride", "run", "swim"].filter(s => !list.includes(s)) : [];
-  return { ...(quality != null ? { quality } : {}), ...(test ? { test } : {}), prefer: tri ? (list.includes("ride") ? "ride" : list[0]) : plan.sport, ...(tri ? {} : { mainSport: plan.sport }), ...(avoid.length ? { avoid } : {}) };
+  return { ...(quality != null ? { quality } : {}), ...(test ? { test } : {}), ...(left && !tri ? left : {}), prefer: tri ? (list.includes("ride") ? "ride" : list[0]) : plan.sport, ...(tri ? {} : { mainSport: plan.sport }), ...(avoid.length ? { avoid } : {}) };
 }
 
 // Role of one sport on one date, for the generator.
