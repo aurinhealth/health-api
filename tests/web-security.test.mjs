@@ -99,7 +99,14 @@ test("no script runs unless the page names it", async () => {
 });
 
 test("the website runs its own scripts and only them", async () => {
-  for (const response of [overviewPage(), privacyPage()]) {
+  // The homepage: its one script file, by its whole address, and no inline script.
+  const home = overviewPage(), page = await home.text(), allowed = home.headers.get("Content-Security-Policy");
+  const files = [...page.matchAll(/<script[^>]+src="([^"?]+)/g)].map((m) => "https://aurin.health" + m[1]);
+  assert.equal(files.length, 1);
+  assert.equal(allowed.match(/script-src ([^;]*)/)[1], files[0]);
+  for (const [tag] of page.matchAll(/<script(?![^>]+src=)[^>]*>/g)) assert.match(tag, /type="application\/(ld\+)?json"/);
+  assert.doesNotMatch(page, /<[a-z]+[^<>]*\son[a-z]+=/i);
+  for (const response of [overviewPage(undefined, { newHome: false }), privacyPage()]) {
     const policy = response.headers.get("Content-Security-Policy"), html = await response.text();
     // Every inline script of the page and nothing more: no waitlist, so no Cloudflare Turnstile (and no Web
     // Analytics beacon: it would need consent).

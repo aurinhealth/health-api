@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {overviewPage} from '../src/site-pages.js';
+import {supportPage} from '../src/site-pages.js';
 
 // Surfaces, lines and text greys must come from tokens (or color-mix() of tokens), otherwise a
 // light theme cannot change them. Saturated mid-tone colours (chart data, accents) work on both
@@ -29,7 +29,7 @@ test('theme layers take surface, line and text colours from tokens',()=>{
 });
 
 test('the design system defines every token the layers mix from, once',async()=>{
-  const html=await overviewPage().text();
+  const html=await supportPage().text();
   const roots=html.match(/:root\{[^}]*\}/g)||[];
   const {DARK_SITE}=await import('../src/design-system.js');
   assert.equal(roots.length,DARK_SITE?2:1,'all colour tokens live in design-system.js');
@@ -37,7 +37,7 @@ test('the design system defines every token the layers mix from, once',async()=>
 });
 
 test('the public pages keep the app’s light palette without a theme switch',async()=>{
-  const html=await overviewPage().text();
+  const html=await supportPage().text();
   assert.match(html,/:root\{color-scheme:light;[^}]*--bg:#F3EFE8;/);
   assert.doesNotMatch(html,/lw-theme|data-theme/,'one look, taken from Palette.swift');
 });
@@ -56,7 +56,7 @@ test('theme layers take small font sizes from the type scale',()=>{
 });
 
 test('the site keeps to its type scale, corners and two shadows (DESIGN.md)',async()=>{
-  const html=await overviewPage().text();
+  const html=await supportPage().text();
   assert.match(html,/--fs-12:12px;--fs-14:14px;--fs-17:17px;--fs-20:20px;--fs-28:28px;--fs-44:44px;--fs-64:64px;--fs-88:88px;/);
   // The site's styles take sizes, corners and shadows from tokens.
   const src=readFileSync(new URL('../src/site-pages.js',import.meta.url),'utf8');
@@ -79,7 +79,7 @@ test('the dark tokens cover every colour of the light ones, and wait for the dar
   // Colours that stay the same in both palettes: the mark, the plates' fill, other brands, fixed device glare.
   const same=new Set(['--logo-load','--logo-recovery','--health-red','--google-blue','--plate-25','--plate-20','--plate-15','--plate-10','--plate-5','--plate-2-5','--plate-1-25']);
   assert.deepEqual([...light].filter(n=>!dark.has(n)&&!same.has(n)),[],'give these a dark value from Palette.swift');
-  const html=await overviewPage().text();
+  const html=await supportPage().text();
   if(!DARK_SITE){assert.doesNotMatch(html,/prefers-color-scheme:dark/);return;}
   const {readdirSync}=await import('node:fs');
   const files=new Set(readdirSync(new URL('../public/site/app/',import.meta.url)));

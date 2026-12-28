@@ -306,10 +306,10 @@ const mark = width => `<svg class="mark" viewBox="6 10 88 80" width="${width}" h
 
 // The App Store: the official badge (Apple's artwork, unchanged, once on the page: black on the light site, white
 // in dark mode) in the hero, plain "Get the app" buttons in the nav and at the end.
-// Enable only once the listing is public. Staging previews the complete launch page.
-const APP_STORE_LIVE = false;
-// The new homepage (site-home.js). Off, aurin.health keeps today's overview and only staging shows the new page.
-const NEW_HOME = false;
+// On since 1.1.1 is in the App Store.
+const APP_STORE_LIVE = true;
+// The homepage (site-home.js). Off, aurin.health goes back to the overview it had before 1.1.1.
+const NEW_HOME = true;
 const soon = cs => `<span class="soon">${cs ? "Brzy v App Storu" : "Coming soon to the App Store"}</span>`;
 export const APP_STORE_URL = 'https://apps.apple.com/app/id6827125354';
 const BADGE_IMG = '<img src="/site/badges/app-store-black.svg" alt="Download on the App Store" width="156" height="52">';
@@ -445,13 +445,13 @@ const TABS = [['today', 'Today'], ['coach', 'Coach'], ['training', 'Training'], 
 const tabsOf = lang => lang === 'cs' ? [['today','Dnes'],['coach','Kouč'],['training','Trénink'],['food','Jídlo'],['health','Zdraví']] : TABS;
 
 // The share image (link previews on X, Facebook, LinkedIn, Slack, iMessage). The networks keep an image
-// for days by its URL, so ?v= goes up whenever og-en.jpg is rendered again (a JPEG: a tenth of the PNG's size).
-const shareImage = lang => `/site/og-${lang}.jpg?v=18`;
-const SHARE_IMAGE_ALT = 'Aurin: Four sports. One plan. Built around your sleep. The Training screen with this morning’s 8.2 km run and tonight’s strength workout.';
+// for days by its URL, so ?v= goes up whenever the pictures are rendered again (scripts/site-home-share.mjs).
+const shareImage = lang => `/site/og-${lang}.jpg?v=19`;
+const SHARE_IMAGE_ALT = 'Aurin: Ready for today? A dial with a readiness of 78, good, in your usual range.';
 
 // What every page of the site says about itself to browsers, search engines and link previews.
 function siteHead({title, description, lang, origin, path, czech, index = true, jsonLd = null}) {
-  const alt = lang === 'cs' ? 'Aurin na iPhonu. V tréninkovém plánu je ranní běh na 8,2 km a večerní posilovna.' : SHARE_IMAGE_ALT;
+  const alt = lang === 'cs' ? 'Aurin: Co dnes zvládneš? Kruh s připraveností 78, dobrá, v obvyklém rozmezí.' : SHARE_IMAGE_ALT;
   const self = `${origin}${lang === 'cs' ? '/cs' : ''}${path}`;
   return `<meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -597,7 +597,7 @@ export const googleDisclosure = () => `<details class="disclosure" lang="en"><su
 <p style="margin:12px 0 0">Aurin’s use and transfer to any other app of information received from Google APIs will adhere to the <a href="${API_POLICY}">Google API Services User Data Policy</a>, including the Limited Use requirements.</p>
 <p style="margin:12px 0 0">The use of information received from Google Health API and/or Developer Tools will adhere to the <a href="${HEALTH_POLICY}">Google Health API Developer and User Data Policy</a>, including the Limited Use requirements.</p></div></details>`;
 
-// `newHome` false: today's overview also on staging, where it shows its launch state (tests).
+// `newHome` false: the overview aurin.health had before 1.1.1 (tests).
 export function overviewPage(request, {newHome = pageLang(request).newHome} = {}) {
   const {lang, origin, store} = pageLang(request, true);
   const cs = lang === 'cs', copy = overviewCopy[lang];

@@ -22,15 +22,15 @@ as guidance, applying judgment in each language.
    directory keeps full 1206 × 2622 PNGs for App Store artwork. Only demo data belongs here.
 3. Run `node scripts/site-import-locales.mjs <unzipped-directory>` to check and copy all WebP pairs.
    English stays in public/site/app and each other locale gets a language subdirectory. The new homepage takes its
-   own pictures from the same artifact (below). Run scripts/render-overview.mjs
-   to regenerate og-en.jpg and og-cs.jpg, copy these to public/site and bump the share image version.
+   own pictures from the same artifact (below). When the opening changed,
+   run scripts/site-home-share.mjs public/site/ to regenerate og-en.jpg and og-cs.jpg and bump the share image version.
    Include localized Apple artwork when available. Run tests/site-pages.test.mjs before merging.
 4. Check the deployed staging links and images in both appearances. A capture never publishes anything.
 
-## The new homepage (`src/site-home.js`)
+## The homepage (`src/site-home.js`)
 
-The app shown as a product, approved on 2026-12-23 (`web-home` in aurin-domov `design/schvalene.md`). Staging shows it;
-aurin.health keeps today's overview until `NEW_HOME` in `src/site-pages.js` is on. Words are in
+The app shown as a product, approved on 2026-12-23 (`web-home` in aurin-domov `design/schvalene.md`). Live on
+aurin.health since 1.1.1 is in the App Store; `NEW_HOME` in `src/site-pages.js` brings the former overview back. Words are in
 `src/site-home-copy.js`, look and motion in `public/site/home/`. It has one look for light and dark mode.
 
 - It tells the app's sample Thursday in numbers (sleep, the run, the calorie target, sets, bedtime). When
@@ -65,7 +65,6 @@ aurin.health keeps today's overview until `NEW_HOME` in `src/site-pages.js` is o
 - The muscles show the app's 3D figure, rendered ahead by `scripts/render-muscles-site.mjs` (the licensed
   model never goes on the website). When a screen they show changes, take them again.
 - The coach's card beside the hero phone follows the sample day (`HERO_COACH`, `DemoEnglish.swift`, `tests/site-pages.test.mjs`).
-- After changing the hero, render the localized share images (1200×630) again.
 - Colours come from the light palette in `ios-native/Shared/Palette.swift`.
 - The site shows only the sample day, never anyone's real data (the "From a real day" cards were dropped
   on 2026-10-29).
