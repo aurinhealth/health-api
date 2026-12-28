@@ -20,8 +20,10 @@ struct CoachView: View {
     var keepChat: (Int) -> Void = { _ in }
     /// A question sent as soon as the chat opens ("Make it lighter" on the workout card).
     var ask: String? = nil
-    /// Opened from the week's card on Today: the week's summary comes first, never as a temporary chat.
+    /// Opened from Today's week card: its chat, never a temporary one.
     var week = false
+    /// The week's chat is on its way: said on the opening, which would look empty.
+    @State private var openingWeek: Bool
     @State private var messages: [Bubble] = []
     @State private var chatId: Int?
     /// Dočasný chat (Petr 2026-11-07): the coach reads what he knows but keeps
@@ -105,6 +107,7 @@ struct CoachView: View {
         self.keepChat = keepChat
         self.ask = ask
         self.week = week
+        _openingWeek = State(initialValue: week)
         // Snapshot tests draw a chat without asking the server.
         _messages = State(initialValue: preview)
         _usedUp = State(initialValue: previewUsedUp)
@@ -180,7 +183,9 @@ struct CoachView: View {
                     // Lazy: a long chat lays out only the bubbles on screen.
                     LazyVStack(alignment: .leading, spacing: 18) {
                         if messages.isEmpty {
-                            if let current {
+                            if openingWeek {
+                                CoachThinkingRow(text: L10n.tr("Načítám týden…"), since: nil)
+                            } else if let current {
                                 CoachOpening(subject: current)
                             } else {
                                 CoachDayOpening(words: dayWords, ghost: ghost, small: topic != nil)
@@ -307,6 +312,10 @@ struct CoachView: View {
             if openChat == nil, subject == nil, ask == nil, !week, messages.isEmpty, chatId == nil,
                defaultGhost { ghost = true }
             if let openChat, chatId == nil { await open(openChat) }
+            // Today's proposed week showed here: once it is saved, the card goes back to the day.
+            if openChat != nil, let start = SundayWeek.start(), latestDraft?.weekStart == ISODay.shift(start, 7) {
+                UserDefaults.standard.set(start, forKey: SundayWeek.openedKey)
+            }
             if let ask, messages.isEmpty || messages.allSatisfy({ !$0.mine }) { input = ask; await send() }
             home = try? await model.api.coaches(date: AppModel.localDate(Date()))
             await loadAllowance()
@@ -430,7 +439,8 @@ struct CoachView: View {
     private func openPosted() async {
         guard !model.demo, !askedPosted, openChat == nil, subject == nil else { return }
         askedPosted = true
-        for kind in week ? ["week-summary"] : ["race-week", "week-summary"] {
+        if week { await openWeek(); return }
+        for kind in ["race-week", "week-summary"] {
             guard let id = try? await model.api.postedCoachChat(kind) else { continue }
             // The week's summary is in the chat now: Today's card goes back to the day (SundayWeek).
             if kind == "week-summary", let start = SundayWeek.start() { UserDefaults.standard.set(start, forKey: SundayWeek.openedKey) }
@@ -450,6 +460,26 @@ struct CoachView: View {
         WeekProposalState.changed()
         // Not under the athlete's hands: a chat already going on keeps its messages.
         if chatId == id, !sending, !weekBusy, !messages.contains(where: \.mine) { await open(id) }
+    }
+
+    /// "Open" on Today's week card. The card stays until the week really showed: closed
+    /// meanwhile or without a connection, the next tap opens it.
+    private func openWeek() async {
+        defer { openingWeek = false }
+        do {
+            let id = try await model.api.weekChat()
+            if let id {
+                // A question sent meanwhile stays in its chat.
+                guard messages.isEmpty, chatId == nil, !sending, !ghost else { return }
+                await open(id)
+                guard !messages.isEmpty else { return }
+            }
+            if let start = SundayWeek.start() { UserDefaults.standard.set(start, forKey: SundayWeek.openedKey) }
+            openingWeek = false
+            if let id { await ownProposal(id) }
+        } catch {
+            if !Task.isCancelled { self.error = weekFailed }
+        }
     }
 
     /// Leaving a temporary chat (another chat, a new one, or closing the coach)
@@ -483,7 +513,7 @@ struct CoachView: View {
     /// answered from data (free, no AI). Not while an interrupted answer waits to be loaded:
     /// loadAnswer would take a data answer for it.
     private var showsTopics: Bool {
-        (usedUp && unfinished == nil || messages.isEmpty && current == nil) && !sending && !needsConsent && !needsSubscription && !focused
+        (usedUp && unfinished == nil || messages.isEmpty && current == nil) && !openingWeek && !sending && !needsConsent && !needsSubscription && !focused
     }
 
     /// The main endurance sport of the week, for the topics' questions.

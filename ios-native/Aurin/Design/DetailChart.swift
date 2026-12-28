@@ -235,6 +235,7 @@ struct DetailChart: View {
             }
         }
         .chartXSelection(value: $picked)
+        .dayTick(selected?.id)
         .chartOverlay { proxy in
             GeometryReader { geo in
                 if let frame = proxy.plotFrame, let average, let y = proxy.position(forY: average) {

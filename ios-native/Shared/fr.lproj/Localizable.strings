@@ -6187,3 +6187,6 @@
 "Nemůžu %@" = "Je ne peux pas : %@";
 "Můžu každý den" = "Je peux m’entraîner tous les jours";
 "Vrátit tyhle tréninky z Tréninku zase odebere." = "Annuler retire ces séances d’Entraînement.";
+"Zobrazit všech %@ úseků" = "Afficher les %@ intervalles";
+"Zobrazit %@ z %@" = "Afficher %1$@ sur %2$@";
+"Zobrazit méně" = "Afficher moins";
