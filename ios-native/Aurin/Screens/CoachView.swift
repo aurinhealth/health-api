@@ -471,6 +471,8 @@ struct CoachView: View {
     private func leaveGhost() {
         guard ghost else { return }
         ghost = false
+        // An answer still coming would open the left chat again.
+        answering?.cancel()
         guard let id = chatId, !model.demo else { return }
         let api = model.api
         Task { try? await api.deleteChat(id: id) }
@@ -685,7 +687,7 @@ struct CoachView: View {
     private func send(replyTo: Int? = nil, resend: String? = nil, resendPhoto: UIImage? = nil) async {
         let task = Task { await deliver(replyTo: replyTo, resend: resend, resendPhoto: resendPhoto) }
         // A second tap while an answer is on its way does nothing: Stop keeps the first one.
-        if !sending { answering = task }
+        if !sending, answering == nil { answering = task }
         await task.value
         if answering == task { answering = nil }
     }
@@ -742,6 +744,8 @@ struct CoachView: View {
         defer { background.end() }
         // The chat the server saves the answer in (the "chat" event).
         var savedIn: Int?
+        // As asked: the chat may be left, and no longer temporary, before the answer ends.
+        let temporary = ghost
         // Made smaller first: the server takes one JPEG up to about 1.8 MB.
         var image: String?
         if let picture {
@@ -762,7 +766,10 @@ struct CoachView: View {
             for try await event in model.api.askCoach(text, chatId: chatId, view: view, date: date, image: image, appContext: current?.appContext, ghost: ghost, reply: replyTo) {
                 switch event {
                 case .progress(let p): progress = p
-                case .chat(let chat): savedIn = chat
+                case .chat(let chat):
+                    savedIn = chat
+                    // Leaving a temporary chat deletes it, so its id is needed at once.
+                    if temporary, ghost { chatId = chat }
                 case .step(let step): edit(id) { $0.steps = CoachStep.merged($0.steps, step) }
                 case .answer(let a):
                     if Date().timeIntervalSince(shownAt) >= 0.1 {
@@ -808,10 +815,10 @@ struct CoachView: View {
                     if let keys = result.removedWorkouts, !keys.isEmpty { Task { for key in keys { await AppleHealthExport.shared.removeWorkout(key: key) } } }
                     // A sport turned off: Training and Aktivita dne without it.
                     if result.sportChanges?.removed?.isEmpty == false { Task { await model.refreshTraining(); await model.reloadToday() } }
-                    if let chat = result.chatId {
+                    // A temporary chat is never opened again.
+                    if let chat = result.chatId, !temporary || ghost {
                         chatId = chat
-                        // A temporary chat is never opened again.
-                        if aboutSubject && !ghost { keepChat(chat) }
+                        if aboutSubject && !temporary { keepChat(chat) }
                     }
                     if let a = result.coachAllowance {
                         // No line at 75 %: the counter above the field says it from 4 left (AI-4).
@@ -823,7 +830,7 @@ struct CoachView: View {
             }
             if let last = unshown { edit(id) { $0.text = last } }
             // The stream ends without an error when Stop cancels it.
-            if Task.isCancelled { stop(id, savedIn: savedIn); return }
+            if Task.isCancelled { stop(id, savedIn: temporary ? nil : savedIn); return }
             messages.removeAll { $0.id == id && $0.text.isEmpty && $0.food == nil }
         } catch APIError.aiConsentRequired {
             messages.removeAll { $0.id == id }
@@ -844,14 +851,14 @@ struct CoachView: View {
             if let a { allowance = a }
             usedUp = true
         } catch where Task.isCancelled {
-            stop(id, savedIn: savedIn)
+            stop(id, savedIn: temporary ? nil : savedIn)
         } catch {
             let answered = !(messages.first { $0.id == id }?.text.isEmpty ?? true)
             if let savedIn, error is URLError || (error as? APIError) == .interrupted {
                 // The server finishes the answer and saves it in the chat: load it, don't ask (and count) again.
                 messages.removeAll { $0.id == id && $0.text.isEmpty }
                 chatId = savedIn
-                if aboutSubject && !ghost { keepChat(savedIn) }
+                if aboutSubject && !temporary { keepChat(savedIn) }
                 unfinished = (savedIn, newestStored)
                 self.error = L10n.tr("Spojení se přerušilo. Kouč odpověď dopíše a uloží ji do chatu.")
             } else if !answered {
@@ -875,13 +882,14 @@ struct CoachView: View {
     }
 
     /// Stop: the words that came stay, with "Stopped" under them; the chat goes on where the server keeps it.
+    /// `savedIn` nil: a temporary chat, whose id is set as soon as the server names it.
     private func stop(_ bubble: UUID, savedIn: Int?) {
         edit(bubble) { if $0.answeredIn == nil { $0.stopped = true } }
         // The server still finishes and counts the message.
         if !model.demo { Task { await loadAllowance() } }
         guard let savedIn else { return }
         chatId = savedIn
-        if aboutSubject && !ghost { keepChat(savedIn) }
+        if aboutSubject { keepChat(savedIn) }
     }
 
     /// A chip of the server's question: its text goes as the athlete's message, in this chat.
@@ -1307,8 +1315,14 @@ struct CoachView: View {
         sending = true
         // Used up: the answer gets the room, the topics come back under it.
         if usedUp { topic = nil }
-        let result = try? await model.api.dataAnswer(intent: intent, range: prompt.range, chatId: chatId, ghost: ghost)
+        let temporary = ghost
+        let result = try? await model.api.dataAnswer(intent: intent, range: prompt.range, chatId: chatId, ghost: temporary)
         sending = false
+        // The temporary chat was left meanwhile: what the server opened for it goes.
+        if temporary, !ghost {
+            if let id = result?.chatId { try? await model.api.deleteChat(id: id) }
+            return
+        }
         // The data did not load: said under the question with Try again, no AI instead.
         // Used up, or tried again: no answer at all says so too, never a message to the coach (AI) instead.
         if let failure = result?.failure ?? ((usedUp || again) && result?.card == nil ? L10n.tr("Odpověď z dat se teď nepodařilo načíst.") : nil) {
