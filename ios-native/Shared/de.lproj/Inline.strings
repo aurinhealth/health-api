@@ -1,4 +1,5 @@
 /* English texts written in the code (L10n.pick, L10n.added). Keyed by the English; a missing one stays English. */
+"%1$@, zone %2$@" = "%1$@, Zone %2$@";
 ", " = " ";
 "%1$@ of %2$@ set" = "%1$@ von %2$@ Satz";
 "%1$@ of %2$@ sets" = "%1$@ von %2$@ Sätzen";
@@ -48,6 +49,7 @@
 "Muscles at a glance" = "Muskeln im Überblick";
 "N" = "N";
 "NE" = "NO";
+"Not rated" = "Nicht bewertet";
 "NW" = "NW";
 "Near max" = "Fast maximal";
 "Neutral" = "Neutral";
@@ -65,6 +67,7 @@
 "Really hard" = "Extrem schwer";
 "S" = "S";
 "SE" = "SO";
+"Slide to follow the route" = "Wischen, um der Strecke zu folgen";
 "SW" = "SW";
 "Sad" = "Traurig";
 "Saturday" = "Samstag";
@@ -79,6 +82,7 @@
 "Strong" = "Stark";
 "Suggest" = "Vorschlagen";
 "Sunday" = "Sonntag";
+"Tap to rate" = "Zum Bewerten tippen";
 "Then" = "Danach";
 "Thursday" = "Donnerstag";
 "Tuesday" = "Dienstag";
