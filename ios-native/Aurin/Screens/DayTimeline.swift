@@ -411,7 +411,7 @@ private struct WorkoutLink: ViewModifier {
         } else if item.sport == "strength", !item.done, item.status != "missed" {
             NavigationLink(value: AppRoute.trainingMode(day)) { content }.buttonStyle(.plain)
         } else if let session = item.session, let route = WeekSessionsList.destination(session) {
-            NavigationLink(value: route) { content }.buttonStyle(.plain)
+            RouteButton(route: route) { content }.buttonStyle(.plain)
         } else if item.sport == "strength", !item.done {
             NavigationLink(value: AppRoute.trainingMode(day)) { content }.buttonStyle(.plain)
         } else {

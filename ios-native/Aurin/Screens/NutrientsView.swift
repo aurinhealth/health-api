@@ -144,7 +144,7 @@ struct NutrientsContent: View {
             VStack(spacing: 0) {
                 ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
                     if index > 0 { Rectangle().fill(Palette.hairline).frame(height: 1) }
-                    NavigationLink { NutrientDetailView(key: item.key, date: date) } label: { NutrientLine(item: item) }
+                    CardLink { NutrientDetailView(key: item.key, date: date) } label: { NutrientLine(item: item) }
                         .buttonStyle(.plain)
                 }
             }

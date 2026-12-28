@@ -17,10 +17,10 @@ struct PlanSummaryCard: View {
                 RouteLink(route: .trainingPlan) { PlanCardBody(card: card) }
             } else if let race {
                 // A race saved without a plan: its day, and the way to a plan for it.
-                Button(action: open) { PlanCardBody(card: race) }.buttonStyle(PressableCardStyle())
+                RouteLink(route: .choosePlan, before: keep) { PlanCardBody(card: race) }
             } else if tried || model.demo {
                 // Only once the plans are loaded: no "Žádný tréninkový plán" flash before a plan shows.
-                Button(action: open) {
+                RouteLink(route: .choosePlan, before: keep) {
                     HStack(spacing: 8) {
                         Text(verbatim: L10n.tr("Žádný tréninkový plán")).font(Typo.body).foregroundStyle(Palette.muted)
                         Spacer(minLength: 8)
@@ -31,7 +31,6 @@ struct PlanSummaryCard: View {
                     .cardSurface(cornerRadius: 18)
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(PressableCardStyle())
                 .accessibilityElement(children: .combine)
                 .accessibilityAddTraits(.isButton)
             }
@@ -56,10 +55,8 @@ struct PlanSummaryCard: View {
 
     private var race: PlanCardData? { plans == nil ? nil : training.event.flatMap(PlanCardData.init(saved:)) }
 
-    private func open() {
-        model.trainingPlans = plans ?? model.trainingPlans
-        model.push(.choosePlan)
-    }
+    /// Choose a plan opens with the plans already loaded here.
+    private func keep() { model.trainingPlans = plans ?? model.trainingPlans }
 
     private func load() async {
         if let fresh = try? await model.api.trainingPlans() { plans = fresh }

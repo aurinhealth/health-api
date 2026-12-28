@@ -27,6 +27,46 @@ final class SwipeBackTests: XCTestCase {
         expect(waitUntil { self.onScreen(back) == nil }, "the edge swipe did not go back from Resting HR")
     }
 
+    /// The page that grew from a card also closes by dragging it down: the card
+    /// it returns to must still be drawn (iOS 26 lost it, Design/CardZoom.swift).
+    func testCardStaysAfterDragDown() {
+        app.launchArguments = ["-demo", "-AppleLanguages", "(cs)", "-AppleLocale", "cs_CZ"]
+        app.launch()
+        let cards = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH %@", "open.readiness"))
+        XCTAssertTrue(cards.firstMatch.waitForExistence(timeout: 20), "readiness is missing on Dnes")
+        var card = onScreen(cards)
+        for _ in 0..<3 where card == nil { app.swipeUp(); card = onScreen(cards) }
+        guard let card else { return XCTFail("readiness is not on screen") }
+        let before = contrast(card)
+        card.tap()
+        let back = app.buttons.matching(identifier: "Zpět")
+        XCTAssertTrue(waitUntil { self.onScreen(back) != nil }, "readiness did not open")
+        wait(1.5)
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25))
+            .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.9)), withVelocity: .fast, thenHoldForDuration: 0)
+        wait(1.5)
+        // A system without the zoom keeps the page open: the button closes it.
+        if let button = onScreen(back) { button.tap(); wait(1.5) }
+        expect(cardStays(cards, before), "readiness is blank after its page was dragged down")
+    }
+
+    private func cardStays(_ cards: XCUIElementQuery, _ before: Double) -> Bool {
+        waitUntil { self.onScreen(cards).map { self.contrast($0) > before / 2 } ?? false }
+    }
+
+    /// How much the element's picture differs in brightness: next to nothing where only the background is left.
+    private func contrast(_ element: XCUIElement) -> Double {
+        let side = 48
+        guard let image = element.screenshot().image.cgImage,
+              let context = CGContext(data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: side,
+                                      space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue) else { return 0 }
+        context.draw(image, in: CGRect(x: 0, y: 0, width: side, height: side))
+        guard let data = context.data else { return 0 }
+        let pixels = UnsafeRawBufferPointer(start: data, count: side * side)
+        let mean = pixels.reduce(0) { $0 + Double($1) } / Double(pixels.count)
+        return (pixels.reduce(0) { $0 + pow(Double($1) - mean, 2) } / Double(pixels.count)).squareRoot()
+    }
+
     private func swipeBack(from identifier: String) {
         app.launchArguments = ["-demo", "-swipeBackLog", "-AppleLanguages", "(cs)", "-AppleLocale", "cs_CZ"]
         app.launch()
@@ -41,6 +81,7 @@ final class SwipeBackTests: XCTestCase {
             var card = onScreen(cards)
             for _ in 0..<3 where card == nil { app.swipeUp(); card = onScreen(cards) }
             guard let card else { return XCTFail("\(identifier) is not on screen") }
+            let before = contrast(card)
             card.tap()
             // The detail's "Zpět" tells it opened: the card itself, bound by index,
             // can lose its activation point under the pushed page (CI, #1259).
@@ -60,6 +101,7 @@ final class SwipeBackTests: XCTestCase {
                 }
             }
             expect(wentBack, "the edge swipe did not go back from \(identifier) (round \(round))")
+            expect(cardStays(cards, before), "\(identifier) is blank after the swipe back (round \(round))")
             wait(1)
         }
     }

@@ -1,5 +1,16 @@
 import SwiftUI
 
+/// Opens the day's target. Its own view, so a picture of the card without links needs no model.
+private struct DailyTargetLink<Label: View>: View {
+    @Environment(AppModel.self) private var model
+    let food: FoodSnapshot
+    @ViewBuilder let label: Label
+
+    var body: some View {
+        RouteButton(route: .dailyTarget(food.date), before: { model.targetDay = food }) { label }.buttonStyle(.plain)
+    }
+}
+
 /// The Today card of Food (approved screen `food-today`, 23 Dec 2026): how much
 /// is left to eat in words, the target as one bar (base green, training blue and
 /// striped while planned, over amber) with its names under it, the next meal
@@ -66,7 +77,7 @@ struct FoodHero: View {
     @ViewBuilder private func link(@ViewBuilder _ content: () -> some View) -> some View {
         let label = content().frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
         if linked {
-            NavigationLink { DailyTargetPage(food: food) } label: { label }.buttonStyle(.plain)
+            DailyTargetLink(food: food) { label }
         } else {
             label
         }

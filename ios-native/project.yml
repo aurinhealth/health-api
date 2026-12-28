@@ -114,6 +114,8 @@ targets:
         NSCalendarsFullAccessUsageDescription: Aurin podle událostí v kalendáři pozná, kolik máš ten den času na trénink, a když to zapneš, zapíše do něj naplánované tréninky. Události zůstávají v telefonu.
         NSCalendarsUsageDescription: Aurin podle událostí v kalendáři pozná, kolik máš ten den času na trénink, a když to zapneš, zapíše do něj naplánované tréninky. Události zůstávají v telefonu.
         # iOS 26 AlarmKit: the alarm from Nastavení → Spánek rings like the Clock's.
+        NSRemindersFullAccessUsageDescription: Aurin v Připomínkách vytvoří nákupní seznam z plánu jídel a převezme, co odškrtneš. Tvoje ostatní připomínky nečte ani nemění.
+        NSRemindersUsageDescription: Aurin v Připomínkách vytvoří nákupní seznam z plánu jídel a převezme, co odškrtneš. Tvoje ostatní připomínky nečte ani nemění.
         NSAlarmKitUsageDescription: Aurin tě vzbudí v čase budíku, podle kterého počítá večerku.
         NSFaceIDUsageDescription: Aurin se zeptá na Face ID, než smaže tvůj účet.
         # aurin://open/sleep: the widgets open a screen of the app.

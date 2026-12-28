@@ -55,7 +55,7 @@ struct ActivityComparisonSection: View {
                         SectionLabel(text: "Minule vs dnes")
                         Spacer()
                         if let earlier = c.session {
-                            NavigationLink(value: AppRoute.activity(earlier)) {
+                            RouteButton(route: .activity(earlier)) {
                                 HStack(spacing: 3) {
                                     Text(verbatim: Fmt.dayMonth(earlier.date))
                                     Image(systemName: "chevron.right").font(.caption2.weight(.semibold))

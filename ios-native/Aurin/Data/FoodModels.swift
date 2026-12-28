@@ -8,7 +8,7 @@ struct FoodSnapshot: Decodable, Equatable {
     let trainingBonus: Double?
     let sentence: String?
     let macros: Macros
-    let meals: [Meal]
+    var meals: [Meal]
     let water: Water
     /// The meals of the day the athlete chose (Nastavení → Jídla dne).
     var mealSlots: [String]? = nil
@@ -25,6 +25,10 @@ struct FoodSnapshot: Decodable, Equatable {
     var heavyTraining: String? = nil
     /// What Food → Week adds to the day's own target, already in `target` (src/food-week-change.js).
     var weekChange: WeekChange? = nil
+    /// Only where the meal plan is on: when the user cooks.
+    var cooking: CookSetup? = nil
+    /// The day's workouts at their times, with what to eat and drink on them (only with the meal plan).
+    var workouts: [FoodWorkout]? = nil
 
     struct WeekChange: Decodable, Equatable {
         let kcal: Double
@@ -134,12 +138,19 @@ struct FoodSnapshot: Decodable, Equatable {
         let type: String
         let label: String
         let time: String
-        let kcal: Double?
-        let entries: [Entry]
+        var kcal: Double?
+        var entries: [Entry]
         /// What is left for this meal, while it is still ahead.
         let suggestion: Suggestion?
         /// The meal's part of the whole day's target.
         var target: Suggestion? = nil
+        /// The meal plan's dish and what Swap offers instead (src/cook-plan.js), or a meal of plain foods.
+        var recipe: PlannedDish? = nil
+        var swaps: [PlannedDish]? = nil
+        var simple: SimpleMeal? = nil
+        var simpleSwaps: [SimpleMeal]? = nil
+        /// A recipe was looked for and none fits what the user doesn't eat.
+        var noRecipe: Bool? = nil
         var id: String { type }
     }
 

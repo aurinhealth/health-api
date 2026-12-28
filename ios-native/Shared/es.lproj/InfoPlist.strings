@@ -8,3 +8,5 @@
 "NSBluetoothAlwaysUsageDescription" = "Aurin se conecta al sensor de frecuencia cardiaca que emparejes para mostrar tu frecuencia cardiaca en el modo entrenamiento.";
 "NSCalendarsFullAccessUsageDescription" = "Aurin usa los eventos de tu calendario para ver cuánto tiempo tienes cada día para entrenar y, si lo activas, añade en él tus entrenamientos planificados. Tus eventos se quedan en tu teléfono.";
 "NSCalendarsUsageDescription" = "Aurin usa los eventos de tu calendario para ver cuánto tiempo tienes cada día para entrenar y, si lo activas, añade en él tus entrenamientos planificados. Tus eventos se quedan en tu teléfono.";
+"NSRemindersFullAccessUsageDescription" = "Aurin crea en Recordatorios una lista de la compra a partir de tu plan de comidas y recoge lo que marcas. No lee ni cambia tus otros recordatorios.";
+"NSRemindersUsageDescription" = "Aurin crea en Recordatorios una lista de la compra a partir de tu plan de comidas y recoge lo que marcas. No lee ni cambia tus otros recordatorios.";

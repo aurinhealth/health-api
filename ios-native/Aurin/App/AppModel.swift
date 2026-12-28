@@ -372,6 +372,9 @@ final class AppModel {
     }
 
     /// A detail on top of the current tab's screens.
+    /// The day whose Daily target was opened: Food can show another day than `food`.
+    @ObservationIgnored var targetDay: FoodSnapshot?
+
     /// Choose a plan opens straight on its races ("Choose another race").
     @ObservationIgnored var choosingRace = false
 

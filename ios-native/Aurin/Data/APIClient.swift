@@ -1072,11 +1072,18 @@ final class APIClient: @unchecked Sendable {
         request.setValue(String(Self.apiLevel), forHTTPHeaderField: "X-Aurin-Api")
         // What Food → Week adds to the days' calorie targets.
         if let change = WeekTarget.header() { request.setValue(change, forHTTPHeaderField: "X-Food-Week") }
+        // The meal plan leaves out what the people without an own account don't eat.
+        if Self.plansMeals(path), let avoid = HouseholdPeople.avoidHeader() { request.setValue(avoid, forHTTPHeaderField: "X-Food-Avoid-Secret") }
         // Writes with the session cookie must come from the site's own origin.
         if method != "GET" && (path.hasPrefix("/app/") || path.hasPrefix("/auth/")) {
             request.setValue(baseURL.absoluteString.trimmingCharacters(in: CharacterSet(charactersIn: "/")), forHTTPHeaderField: "Origin")
         }
         return request
+    }
+
+    /// The requests whose answer picks dishes for the whole table.
+    static func plansMeals(_ path: String) -> Bool {
+        ["/app/api/food/week-plan", "/app/api/food-today", "/app/api/recipes/"].contains { path.hasPrefix($0) }
     }
 
     private func check(_ response: URLResponse, _ data: Data) throws {

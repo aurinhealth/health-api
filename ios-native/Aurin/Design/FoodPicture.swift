@@ -32,6 +32,12 @@ struct FoodPicture: Decodable, Sendable {
         return find(Array(words[..<cut])) ?? (cut < words.count ? find(Array(words[(cut + 1)...])) : nil) ?? (own ? Self.meal : Self.plate)
     }
 
+    /// An ingredient before cooking: its raw picture when there is one ("Chicken breast").
+    func raw(_ name: String) -> String {
+        let words = Self.words(name)
+        return ["raw", "syrova"].lazy.compactMap { names[(words + [$0]).joined(separator: " ")] }.first ?? id(name)
+    }
+
     private static let joining: Set<String> = ["with", "without", "in", "s", "se", "v", "ve", "na", "bez", "mit", "ohne", "avec", "sans", "con", "sin", "and", "a"]
 
     /// "Káva, překapávaná" → ["kava", "prekapavana"].

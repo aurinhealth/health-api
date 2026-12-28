@@ -10,3 +10,5 @@
 "NSBluetoothAlwaysUsageDescription" = "Aurin se připojí ke snímači tepu, který si spáruješ, aby v režimu tréninku ukázal tep.";
 "NSCalendarsFullAccessUsageDescription" = "Aurin podle událostí v kalendáři pozná, kolik máš ten den času na trénink, a když to zapneš, zapíše do něj naplánované tréninky. Události zůstávají v telefonu.";
 "NSCalendarsUsageDescription" = "Aurin podle událostí v kalendáři pozná, kolik máš ten den času na trénink, a když to zapneš, zapíše do něj naplánované tréninky. Události zůstávají v telefonu.";
+"NSRemindersFullAccessUsageDescription" = "Aurin v Připomínkách vytvoří nákupní seznam z plánu jídel a převezme, co odškrtneš. Tvoje ostatní připomínky nečte ani nemění.";
+"NSRemindersUsageDescription" = "Aurin v Připomínkách vytvoří nákupní seznam z plánu jídel a převezme, co odškrtneš. Tvoje ostatní připomínky nečte ani nemění.";
