@@ -203,7 +203,7 @@ struct CalendarDayList: View {
                 ForEach(Array(list.enumerated()), id: \.element.id) { index, activity in
                     if index > 0 { Rectangle().fill(Palette.hairline).frame(height: 1) }
                     if let route = Self.route(activity) {
-                        NavigationLink(value: route) { CalendarActivityRow(activity: activity, chevron: true) }.buttonStyle(.plain)
+                        RouteButton(route: route) { CalendarActivityRow(activity: activity, chevron: true) }.buttonStyle(.plain)
                     } else if activity.status == "done" {
                         Button { watch = activity } label: { CalendarActivityRow(activity: activity, chevron: true) }.buttonStyle(.plain)
                     } else {
