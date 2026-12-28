@@ -4,16 +4,15 @@ import {existsSync,readFileSync,readdirSync,statSync} from 'node:fs';
 import worker from '../src/entrypoint.js';
 import {notFoundPage,overviewPage,privacyPage,termsPage,supportPage,healthDataPage,robotsTxt,sitemapXml,googleDisclosure,GOOGLE_DISCLOSURE_ON_HOME,WEARABLES,WORDMARKS,HERO_COACH,APP_STORE_URL} from '../src/site-pages.js';
 
-// Today's overview stays on aurin.health until the new homepage (NEW_HOME) replaces it. Staging already shows the
-// new one, so the tests of today's launch state ask for it by name.
-const todaysPage=request=>overviewPage(request,{newHome:false});
+// The overview aurin.health had before 1.1.1, kept to go back to (NEW_HOME off): its tests ask for it by name.
+const formerPage=request=>overviewPage(request,{newHome:false});
 
 test('the overview keeps what Google verification reads on the homepage',async()=>{
   const html=await overviewPage().text();
   assert.match(html,/<title>Aurin/);
   // The disclosure is on the overview while Google verifies the app; the switch can take it off later.
   assert.equal(html.includes('Google Health data disclosure'),GOOGLE_DISCLOSURE_ON_HOME);
-  for(const page of [overviewPage,privacyPage,termsPage,supportPage])assert.doesNotMatch(await page().text(),/sheet/i,'Google Sheets is gone; the public pages must not mention it');
+  for(const page of [overviewPage,privacyPage,termsPage,supportPage])assert.doesNotMatch(await page().text(),/(?<!style)sheet/i,'Google Sheets is gone; the public pages must not mention it');
   assert.match(googleDisclosure(),/may read fitness, health-metric, sleep, and nutrition data from Google Health/);
   assert.match(googleDisclosure(),/add nutrition logs to Google Health when you ask/);
   for(const href of ['/privacy','/terms','/support'])assert.match(html,new RegExp('href="'+href+'"'),href);
@@ -22,7 +21,7 @@ test('the overview keeps what Google verification reads on the homepage',async()
 
 test('public pages use the app’s light palette',async()=>{
   const {DARK_SITE}=await import('../src/design-system.js');
-  for(const page of [overviewPage,privacyPage,termsPage,supportPage]){
+  for(const page of [formerPage,privacyPage,termsPage,supportPage]){
     const html=await page().text();
     assert.match(html,/<html lang="en" class="site"/);
     assert.match(html,/:root\{color-scheme:light;[^}]*--bg:#F3EFE8;/);
@@ -33,7 +32,7 @@ test('public pages use the app’s light palette',async()=>{
 });
 
 test('the overview follows the app tab by tab and every file it loads exists',async()=>{
-  const html=await overviewPage(new Request('https://aurin.health/')).text();
+  const html=await formerPage(new Request('https://aurin.health/')).text();
   // The app's tabs in its order, the coach right after Today, the muscles under Training.
   const ids=[...html.matchAll(/<section id="([a-z]+)"/g)].map(m=>m[1]);
   assert.deepEqual(ids,['today','coach','training','muscles','food','health','privacy','faq']);
@@ -61,7 +60,7 @@ test('every web locale has its own complete simulator set, theme variants and sh
   for (const locale of locales) {
     const lang = locale.split('_')[0];
     const prefix = lang === 'en' ? '' : lang + '/';
-    const html = await todaysPage(new Request('https://staging.aurin.health/' + prefix)).text();
+    const html = await formerPage(new Request('https://staging.aurin.health/' + prefix)).text();
     assert.ok(html.includes('<html lang="' + lang + '"'));
     const card = 'og-' + lang + '.jpg';
     assert.ok(existsSync(new URL('../public/site/' + card, import.meta.url)));
@@ -98,7 +97,7 @@ test('every public page carries a link preview with the share image and icons',a
 test('the coach’s card in the hero is the sample morning the app shows',async()=>{
   const demo=readFileSync(new URL('../ios-native/Aurin/Data/DemoData.swift',import.meta.url),'utf8');
   const today=JSON.parse(demo.replaceAll('\r','').match(/json = """\n([\s\S]*?)\n    """/)[1]);
-  const html=await overviewPage().text();
+  const html=await formerPage().text();
   const min=today.sleep.minutes;
   assert.ok(html.includes(`You slept ${Math.floor(min/60)} h ${min%60} min`));
   const run=demo.match(/"minutes": 42,.*?"distanceKm": ([0-9.]+)/);
@@ -110,7 +109,7 @@ test('the coach’s card in the hero is the sample morning the app shows',async(
 
 test('both launch states keep plan details out of the hero and show the coach before the phone',async()=>{
   for(const host of ['aurin.health','staging.aurin.health']){
-    const html=await todaysPage(new Request('https://'+host+'/')).text();
+    const html=await formerPage(new Request('https://'+host+'/')).text();
     const hero=html.match(/<section class="hero">([\s\S]*?)<\/section>/)[1];
     assert.doesNotMatch(hero,/\bFree\b|Aurin Pro/);
     assert.match(hero,/<div class="coach">[\s\S]*<summary>Why fewer squats\?<\/summary>[\s\S]*<div class="stage">/);
@@ -140,42 +139,33 @@ test('URLs select the language independently of cookies and browser preferences'
 test('Czech homepage keeps local links, sample values and launch state on both hosts',async()=>{
   for(const host of ['aurin.health','staging.aurin.health']){
     const request=new Request('https://'+host+'/cs/',{headers:{'accept-language':'en'}});
-    const response=host==='aurin.health'?await worker.fetch(request,{},{waitUntil(){}}):todaysPage(request);
+    const response=formerPage(request);
     assert.equal(response.status,200);
     assert.equal(response.headers.get('content-language'),'cs');
     const html=await response.text();
     for(const text of ['<html lang="cs"','href="/cs/#today"','href="/cs/privacy"','href="/cs/terms"','hreflang="en" href="/"','href="https://aurin.health/cs/"','"inLanguage":"cs"','8,2&nbsp;km','7&nbsp;h 12&nbsp;min','350&nbsp;kcal','Proč dnes méně dřepů?','Co je zdarma?','AI kouč','Které svaly','Přes Apple Health'])assert.ok(html.includes(text),text);
     const hero=html.split('<section class="hero">')[1].split('</section>')[0];
     assert.doesNotMatch(hero,/Free|Aurin Pro|Coming soon|Download on the App Store/);
-    if(host==='aurin.health'){
-      assert.match(hero,/Brzy v App Storu/);
-      assert.doesNotMatch(html,/apps\.apple\.com|qr-app-store|downloadUrl/);
-    }else{
-      assert.ok(hero.includes(APP_STORE_URL));
-      assert.match(hero,/qr-app-store/);
-      assert.match(hero,/Stáhnout v App Storu/);
-      assert.doesNotMatch(html,/Brzy v App Storu/);
-    }
+    assert.ok(hero.includes(APP_STORE_URL));
+    assert.match(hero,/qr-app-store/);
+    assert.match(hero,/Stáhnout v App Storu/);
+    assert.doesNotMatch(html,/Brzy v App Storu/);
   }
 });
 
-test('before launch only staging advertises a download, including shared navigation and 404',async()=>{
-  for(const page of [overviewPage,privacyPage,termsPage,supportPage,healthDataPage,notFoundPage]){
-    for(const host of ['aurin.health','staging.aurin.health.example.org']){
-      const html=await page(new Request('https://'+host+'/?store=true')).text();
-      assert.doesNotMatch(html,/apps\.apple\.com|downloadUrl|qr-app-store|Download on the App Store|Get the app/);
-      assert.ok(html.includes('href="/#how"'));
+test('every page on both hosts leads to the App Store, including shared navigation and 404',async()=>{
+  for(const page of [overviewPage,formerPage,privacyPage,termsPage,supportPage,healthDataPage,notFoundPage])
+    for(const host of ['aurin.health','staging.aurin.health']){
+      const html=await page(new Request('https://'+host+'/')).text();
+      assert.ok(html.includes('href="'+APP_STORE_URL+'"'));
+      assert.doesNotMatch(html,/Coming soon|Brzy v App Storu/);
+      // The former overview's chapter; the homepage has no such place to go to.
+      if(page!==formerPage)assert.doesNotMatch(html,/#how"/);
     }
-    const preview=await page(new Request('https://staging.aurin.health/')).text();
-    assert.ok(preview.includes('href="'+APP_STORE_URL+'"'));
-  }
-  const home=await overviewPage().text();
-  assert.match(home,/Coming soon to the App Store/);
-  assert.match(home,/id="how"/);
 });
 
 test('the overview speaks English and leads to the App Store, with no waitlist left',async()=>{
-  const en=await todaysPage(new Request('https://staging.aurin.health/')).text();
+  const en=await formerPage(new Request('https://staging.aurin.health/')).text();
   assert.match(en,/src="\/site\/qr-app-store\.svg"/);
   assert.ok(en.includes('"downloadUrl":"'+APP_STORE_URL+'"'));
   assert.doesNotMatch(en,/Coming soon/);
@@ -300,7 +290,7 @@ test('the site’s service logos are the app’s own files, and the Connections 
 });
 
 test('the questions answer what a first visitor asks, readable without a tap',async()=>{
-  const html=await overviewPage().text();
+  const html=await formerPage().text();
   const faq=html.slice(html.indexOf('<section id="faq"'),html.indexOf('<section class="final">'));
   const qs=[...faq.matchAll(/<div><h3>([^<]+)<\/h3><p>/g)].map(m=>m[1]);
   assert.deepEqual(qs,['Do I need an Apple Watch?','Can I use Aurin on Android?','When will I see my first readiness score?','What’s free?','Is Aurin a medical device?']);
@@ -372,7 +362,7 @@ test('app screens on the site are real shots, not an empty screen', () => {
 // Right under the hero, the watches and rings Aurin reads: only devices the app supports (Apple Watch through
 // Apple Health, Fitbit through Google Health, WHOOP and Ultrahuman directly). Pixel Watch pairs only with Android.
 test('right under the hero, the wearables Aurin reads, and no device it does not support',async()=>{
-  const html=await overviewPage().text();
+  const html=await formerPage().text();
   const works=html.match(/<section class="works">[\s\S]*?<\/section>/)[0];
   assert.ok(html.indexOf('<section class="works">')<html.indexOf('<section class="how">'));
   // A name as text, or the brand's own wordmark with the name as its alt text (black and white files both there).
@@ -387,7 +377,7 @@ test('right under the hero, the wearables Aurin reads, and no device it does not
 });
 
 test('the overview stays short, names the sports in the app’s order and labels Pro and the estimates',async()=>{
-  const html=await overviewPage(new Request('https://aurin.health/')).text();
+  const html=await formerPage(new Request('https://aurin.health/')).text();
   const section=id=>html.match(new RegExp('<section id="'+id+'"[\\s\\S]*?</section>'))[0];
   assert.match(section('training'),/rides, runs, swims and gym sessions/);
   assert.match(section('coach'),/The AI coach is part of Aurin Pro\./);
@@ -454,7 +444,7 @@ test('the privacy policy gives the log ceiling, the answer deadline, the home au
 });
 
 test('language dialog links only to published translations of this page',async()=>{
-  for(const [page,path] of [[todaysPage,'/'],[privacyPage,'/privacy'],[termsPage,'/terms']]){
+  for(const [page,path] of [[formerPage,'/'],[privacyPage,'/privacy'],[termsPage,'/terms']]){
     for(const lang of ['en','cs']){
       const cs=lang==='cs';
       const html=await page(new Request('https://staging.aurin.health'+(cs?'/cs':'')+path)).text();
@@ -481,10 +471,10 @@ test('language dialog links only to published translations of this page',async()
 const STAGING='https://staging.aurin.health';
 const newHome=async path=>worker.fetch(new Request(STAGING+path),{},{waitUntil(){}});
 
-test('the new homepage is on staging only, has its chapters in order and loads only files that exist',async()=>{
+test('the homepage is on both hosts, has its chapters in order and loads only files that exist',async()=>{
   for(const path of ['/','/cs/']){
     const live=await (await worker.fetch(new Request('https://aurin.health'+path),{},{waitUntil(){}})).text();
-    assert.doesNotMatch(live,/site\/home\//,'aurin.health keeps today’s overview');
+    assert.match(live,/<script[^>]+src="\/site\/home\/home\.js/,'aurin.health shows it too');
     const response=await newHome(path),html=await response.text(),lang=path==='/'?'en':'cs';
     assert.equal(response.status,200);
     assert.equal(response.headers.get('content-language'),lang);

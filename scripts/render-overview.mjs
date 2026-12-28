@@ -40,17 +40,9 @@ await page.evaluate(async () => {
 });
 for (const shot of await page.locator('[data-shot]').all()) {
   const name = await shot.getAttribute('data-shot');
-  // The share image is a JPEG: link previews load it on every share, and as a PNG it weighed 300 kB.
-  const file = name === 'og-en' ? `${name}.jpg` : `${name}.png`;
-  await shot.screenshot({path: join(out, file), animations: 'disabled', ...(name === 'og-en' ? {type: 'jpeg', quality: 88} : {})});
+  const file = `${name}.png`;
+  await shot.screenshot({path: join(out, file), animations: 'disabled'});
   console.log(file);
 }
-await page.goto(url + '?lang=cs');
-await page.evaluate(async () => {
-  await document.fonts.ready;
-  await document.querySelector('#og img').decode();
-});
-await page.locator('[data-shot="og-cs"]').screenshot({path: join(out, 'og-cs.jpg'), type: 'jpeg', quality: 88});
-console.log('og-cs.jpg');
 await browser.close();
 server.close();
