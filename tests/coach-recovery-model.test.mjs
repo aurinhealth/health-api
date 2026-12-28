@@ -123,7 +123,7 @@ test('a red morning or signs of illness leave the gym out today',()=>{
   assert.throws(()=>generateStrengthPlan(breathing,{maxExercises:6}),/nad tvým obvyklým rozmezím|above your usual range/);
 });
 
-// Petr 2026-12-28: a red morning refused the workout he asked for. A low readiness makes it lighter
+// 2026-12-28: a red morning refused a workout the athlete asked for. A low readiness makes it lighter
 // and says so; signs of illness still stop it, and so does everything nobody asked for (test above).
 const kg=r=>Number(String(r[3]).replace(',','.')),work=plan=>plan.rows.filter(r=>r[0]==='WORK');
 const benched=[-3,-7].flatMap(o=>[1,2,3].map(set_no=>({workout_date:day(o),exercise:'Barbell Bench Press',set_no,type:'WORK',planned_kg:80,actual_kg:80,actual_reps:8,planned_reps:'6–10',rpe:8,completed:1})));
