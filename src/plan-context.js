@@ -136,12 +136,12 @@ export async function planTrendCheck(env,plan,monday,{hrvDown=false,hrv=null,thr
   await savePlanState(env.DB,next);
   return next.proposal&&next.proposal!==plan.proposal?next:null;
 }
-// The key days (quality, test, long) the plan put in a week.
+// The key days (quality, test, long) the plan put in a week; none before the day it started on.
 export async function planKeyDates(env,plan,monday){
   const pw=planWeek(plan,monday),prefs=pw?await getWeekPlan(env.DB,monday).catch(()=>null):null;
   if(!prefs?.days)return [];
   const roles=planWeekRoles(prefs.days,{...await weekRoleOptions(env,null,plan,pw),...roleTime(prefs,monday)});
-  return roles.map((d,i)=>d.items.some(x=>planSports(plan).includes(x.sport)&&['quality','long'].includes(x.role))?shiftDate(monday,i):null).filter(Boolean);
+  return roles.map((d,i)=>d.items.some(x=>planSports(plan).includes(x.sport)&&['quality','long'].includes(x.role))?shiftDate(monday,i):null).filter(d=>d&&!(plan.firstDay&&d<plan.firstDay));
 }
 
 // The weather is cached for 30 minutes per place (the week per week, the

@@ -7,6 +7,7 @@ import { ensureTenancy, signInEmailUser } from "../src/tenancy.js";
 import { userSessionCookie } from "../src/dashboard-auth.js";
 import { getWeekPlan, planWeekRoles, saveWeekPlan, testRoom } from "../src/week-planner.js";
 import { clearCalendarFree, saveCalendarFree } from "../src/calendar-free.js";
+import { planKeyDates } from "../src/plan-context.js";
 import worker from "../src/entrypoint.js";
 import { localToday } from '../src/user-time.js';
 
@@ -170,6 +171,10 @@ test("a plan offered on a Tuesday without a chosen day: neither its preview nor 
     assert.equal((await post({ action: "start", templateId: "ride-ftp", days: [0, 2, 4] })).status, 200);
     const plan = env.DB.sqlite.prepare("SELECT start_date, state_json FROM training_plans WHERE user_id=? AND template_id='ride-ftp' AND status='active'").get(user.id);
     assert.deepEqual([plan.start_date, JSON.parse(plan.state_json).firstDay], [monday, tuesday]);
+    // The Monday review asks only about key sessions from the first day on.
+    const vo2 = { templateId: "ride-vo2", sport: "ride", startDate: monday };
+    assert.ok((await planKeyDates({ ...env, DB: db }, vo2, monday)).includes(monday));
+    assert.ok((await planKeyDates({ ...env, DB: db }, { ...vo2, firstDay: tuesday }, monday)).every(d => d > monday));
   } finally {
     await post({ action: "stop", sport: "ride" });
     mock.timers.reset();
