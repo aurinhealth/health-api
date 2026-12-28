@@ -1898,7 +1898,10 @@ export function planCompletion(plan, { days = [], doneDates = [], today }) {
     if (end > today) break;
     // A gym week has its own number of sessions.
     let planned = template.weeks[i].gym ? Math.min(gymSessions(plan, { spec: template.weeks[i], template }), days.length || 7) : Number(plan.weekDays?.[monday]) || n;
-    if (plan.firstDay && monday === mondayOf(plan.firstDay)) planned = Math.min(planned, Math.max(1, days.filter(d => shift(monday, d) >= plan.firstDay).length));
+    if (plan.firstDay && monday === mondayOf(plan.firstDay)) {
+      const left = template.weeks[i].gym ? gymDaysFrom(Array.from({ length: 7 }, (_, d) => days.includes(d) ? ["gym"] : []), planned, weekdayOf(plan.firstDay)) : days.filter(d => shift(monday, d) >= plan.firstDay);
+      planned = Math.min(planned, Math.max(1, left.length));
+    }
     planned -= Object.entries(plan.edits || {}).filter(([d, e]) => e.skip && d >= monday && d < end).length;
     const did = [...done].filter(d => d >= monday && d < end).length;
     out[i + 1] = planned > 0 ? Math.round(Math.min(did, planned) / planned * 100) : 100;

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { planTemplates, getTemplate, planWorkoutId, planStart, planDays, planWeek, planQuality, planTest, planLoad, applyPlan, raceWorkout, raceId, templateSummary, levelShift, gymPhaseFor, planPreview, planChoice, planUndo } from "../src/training-plans.js";
+import { planTemplates, getTemplate, planWorkoutId, planStart, planDays, planWeek, planQuality, planTest, planLoad, applyPlan, raceWorkout, raceId, templateSummary, levelShift, gymPhaseFor, planPreview, planChoice, planUndo, planCompletion } from "../src/training-plans.js";
 import { planWeekRoles, planRoleOptions, weekTargets } from "../src/week-planner.js";
 import { CYCLING_WORKOUTS, RUNNING_WORKOUTS, getWorkout } from "../src/workout-library.js";
 import { SWIMMING_WORKOUTS } from "../src/swimming-workouts.js";
@@ -87,6 +87,8 @@ test("a gym plan started mid-week has its strength test and its sessions on the 
       const list = Array.from({ length: 7 }, (_, i) => gym.includes(i) ? ["gym"] : []);
       assert.deepEqual(list.map((_, i) => i).filter(i => gymPhaseFor({ ...plan, firstDay: on(start) }, on(i), list)), want);
       assert.equal(planPreview(getTemplate("gym-strength"), { days: gym, firstDay: on(start), startDate: when.startDate }).weeks[0].sessions, want.length);
+      // All of them done is a whole week done.
+      assert.equal(planCompletion({ ...plan, firstDay: on(start) }, { days: gym, doneDates: want.map(on), today: on(7) })[1], 100);
     }
     // The next week is a whole one.
     assert.equal(days.filter((_, i) => gymPhaseFor(plan, on(7 + i), days)).length, 3);

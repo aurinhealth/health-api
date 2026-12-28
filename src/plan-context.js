@@ -143,6 +143,8 @@ export async function planKeyDates(env,plan,monday){
   const roles=planWeekRoles(prefs.days,{...await weekRoleOptions(env,null,plan,pw),...roleTime(prefs,monday)});
   let items=roles.flatMap((d,i)=>d.items.filter(x=>planSports(plan).includes(x.sport)).map(x=>({...x,date:shiftDate(monday,i)})));
   if(plan.firstDay)items=plan.sport==='triathlon'?items.filter(x=>x.date>=plan.firstDay):fromFirstDay(items,plan.firstDay,plan.sport);
+  // Three runs or fewer left in the first week: one key session, as applyPlan keeps it.
+  if(plan.sport==='run'&&plan.firstDay>monday&&items.length<=3){const key=items.find(x=>x.role==='quality');items=items.filter(x=>x.role!=='quality'||x===key);}
   return [...new Set(items.filter(x=>['quality','long'].includes(x.role)).map(x=>x.date))];
 }
 

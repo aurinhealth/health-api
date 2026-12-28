@@ -178,6 +178,9 @@ test("a plan offered on a Tuesday without a chosen day: neither its preview nor 
     // A key session moved from Monday to Wednesday is asked for there.
     const base = { templateId: "ride-base", sport: "ride", startDate: monday };
     assert.deepEqual(await planKeyDates({ ...env, DB: db }, { ...base, firstDay: tuesday }, monday), [iso(monday, 2), iso(monday, 4)]);
+    // Three runs left have one key session next to the long run.
+    await saveWeekPlan(db, { ...usual, days: Array.from({ length: 7 }, (_, i) => [0, 2, 4, 5].includes(i) ? ["run"] : []) });
+    assert.deepEqual(await planKeyDates({ ...env, DB: db }, { templateId: "run-maintain", sport: "run", startDate: monday, firstDay: tuesday }, monday), [iso(monday, 2), iso(monday, 5)]);
   } finally {
     await post({ action: "stop", sport: "ride" });
     mock.timers.reset();
