@@ -751,6 +751,13 @@ final class SnapshotTests: XCTestCase {
         answer.followUps = ["Why skip the squats?", "What should I eat before it?"]
         try chat("coach-v2-talk", [question, answer])
         try chat("coach-v2-talk-large", [question, answer], typeSize: .accessibility2)
+        // The approved look coach-read-aloud: the last answer read, and an older one with only the stop.
+        let older = CoachView.Bubble(mine: false, text: "You slept 7 h 12 min.")
+        for (file, id) in [("coach-v2-reading", answer.id), ("coach-v2-reading-older", older.id)] {
+            try render(file, height: 844, window: true) {
+                CoachView(preview: [older, question, answer], previewReading: id).environment(model).environment(\.locale, L10n.locale)
+            }
+        }
         var confirmed = answer
         confirmed.states = [9: .confirmed]
         confirmed.decided = [9: "Done."]

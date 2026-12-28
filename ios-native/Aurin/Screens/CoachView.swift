@@ -95,9 +95,11 @@ struct CoachView: View {
     @State private var scrolled = false
     /// The open chat's name; a new one is called by its first question, as the server names it.
     @State private var chatTitle: String?
+    /// Reads an answer aloud with the iPhone's voice.
+    @State private var reader = CoachReader()
 
     init(view: String = "today", date: String? = nil, subject: CoachSubject? = nil, openChat: Int? = nil,
-         keepChat: @escaping (Int) -> Void = { _ in }, ask: String? = nil, week: Bool = false, preview: [Bubble] = [], previewUsedUp: Bool = false) {
+         keepChat: @escaping (Int) -> Void = { _ in }, ask: String? = nil, week: Bool = false, preview: [Bubble] = [], previewUsedUp: Bool = false, previewReading: UUID? = nil) {
         self.view = view
         self.date = date
         self.subject = subject
@@ -108,6 +110,7 @@ struct CoachView: View {
         // Snapshot tests draw a chat without asking the server.
         _messages = State(initialValue: preview)
         _usedUp = State(initialValue: previewUsedUp)
+        if let previewReading { _reader = State(initialValue: CoachReader(reading: previewReading)) }
     }
 
     struct Bubble: Identifiable, Equatable {
@@ -191,6 +194,7 @@ struct CoachView: View {
                         ForEach(messages) { bubble in
                             BubbleView(bubble: bubble,
                                        last: bubble.id == lastAnswer?.id && !sending,
+                                       writing: sending && bubble.id == messages.last?.id,
                                        rate: canRate(bubble) ? { rating in rateTapped(bubble.id, rating) } : nil,
                                        decide: { action, confirm in Task { await decide(action, confirm: confirm, in: bubble.id) } },
                                        confirmSports: { action, sports in Task { await decide(action, confirm: true, sports: sports, in: bubble.id) } },
@@ -320,8 +324,18 @@ struct CoachView: View {
         // The message field sits right on the keyboard, without the keyboard-down bar.
         .onAppear { KeyboardDismiss.noHideBar = true }
         // Closing the coach leaves a temporary chat too.
-        .onDisappear { leaveGhost(); KeyboardDismiss.noHideBar = false }
+        .onDisappear { leaveGhost(); reader.stop(); KeyboardDismiss.noHideBar = false }
+        // Reading aloud ends with a new question and with another chat.
+        .onChange(of: sending) { _, now in if now { reader.stop() } }
+        .onChange(of: questions) { reader.stop() }
+        .onChange(of: readingHere) { _, here in if !here { reader.stop() } }
+        .environment(reader)
     }
+
+    /// How many messages the athlete wrote here.
+    private var questions: Int { messages.filter(\.mine).count }
+    /// The answer being read is still in the open chat.
+    private var readingHere: Bool { messages.contains { $0.id == reader.reading } }
 
     /// Pro, the message allowance and the packs on sale (GET /app/api/subscription).
     /// With unlock, an allowance no longer used up opens the field again.
@@ -1402,6 +1416,7 @@ struct CoachView: View {
         usedUp = allowance?.usedUp == true && !runningChat
         // The proposals stay under the answer they came with, decided or still open.
         let actions = chat.actions ?? []
+        let read = messages.first { $0.id == reader.reading }?.serverId
         messages = chat.messages.map { m in
             guard m.role == "user" else {
                 var bubble = Bubble(mine: false, text: Self.withoutProposalNote(m.content), serverId: m.serverId,
@@ -1421,6 +1436,8 @@ struct CoachView: View {
             let photo = Self.withoutPhotoMark(m.content)
             return Bubble(mine: true, text: photo.text, photoMark: photo.marked)
         }
+        // The phone's copy replaced by the server's: the same answer goes on being read.
+        if let read, let same = messages.first(where: { $0.serverId == read }) { reader.moved(to: same.id) }
         if let draft = chat.weekDraft, let i = messages.lastIndex(where: { !$0.mine }) { messages[i].weekDraft = draft }
         // A proposal not saved yet: the server reads the athlete's state again before a later save.
         if chat.weekDraft?.status == "draft", !stateAsked, !model.demo {
@@ -1587,6 +1604,8 @@ struct BubbleView: View {
     let bubble: CoachView.Bubble
     /// The last answer: thumbs, copy and its time under it. Older answers have them on a long press.
     var last = false
+    /// The answer is still coming: not read aloud before it is whole.
+    var writing = false
     /// "up", "down" or nil (taken back); nil when the answer can't be rated.
     var rate: ((String?) -> Void)? = nil
     var decide: (CoachAction, Bool) -> Void
@@ -1650,6 +1669,15 @@ struct BubbleView: View {
     @Environment(\.fullTypeSize) private var fullTypeSize
     @Environment(\.dynamicTypeSize) private var typeSize
 
+    /// Reads answers aloud in the open chat; nil elsewhere.
+    @Environment(CoachReader.self) private var reader: CoachReader?
+
+    private var reading: Bool { reader?.reading == bubble.id }
+    private var read: (() -> Void)? {
+        guard let reader, !writing else { return nil }
+        return { reader.toggle(bubble.id, text: bubble.text) }
+    }
+
     private var messageTypeSize: DynamicTypeSize { max(fullTypeSize ?? typeSize, typeSize) }
 
     @ViewBuilder private var foundRing: some View {
@@ -1688,7 +1716,7 @@ struct BubbleView: View {
                         .dynamicTypeSize(messageTypeSize)
                         .overlay { foundRing }
                         .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 12, style: .continuous))
-                        .contextMenu { AnswerActions.menu(text: bubble.text, rating: bubble.rating, rate: rate) }
+                        .contextMenu { AnswerActions.menu(text: bubble.text, rating: bubble.rating, rate: rate, read: read, reading: reading) }
                 }
             }
             if bubble.stopped {
@@ -1770,7 +1798,9 @@ struct BubbleView: View {
             }
             // Under everything the answer brought (cards, memory lines), as at Bevel.
             if last, !bubble.mine, !bubble.text.isEmpty {
-                AnswerActions(text: bubble.text, rating: bubble.rating, at: bubble.at, rate: rate)
+                AnswerActions(text: bubble.text, rating: bubble.rating, at: bubble.at, rate: rate, read: read, reading: reading)
+            } else if reading, let read {
+                StopReadingButton(stop: read)
             }
             // Suggested follow-ups (Nastavení kouče → Navazující otázky), only under the latest answer.
             if last, followUpsOn, !bubble.mine, !bubble.followUps.isEmpty, let askFollowUp {
