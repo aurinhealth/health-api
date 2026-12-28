@@ -325,7 +325,7 @@ struct GymBuilderView: View {
                     .padding(.horizontal, 16).frame(minHeight: 44)
                     .cardSurface(cornerRadius: 22)
                     .padding(.top, 64)
-                    .transition(.move(edge: .top).combined(with: .opacity))
+                    .motionTransition(.move(edge: .top).combined(with: .opacity))
                     .task {
                         try? await Task.sleep(for: .seconds(3))
                         withMotion(.snappy) { savedNote = false }
@@ -802,7 +802,7 @@ struct GymBuilderView: View {
         .cardSurface(cornerRadius: 22)
         .transition(.opacity)
         .task(id: removed.id) {
-            try? await Task.sleep(for: .seconds(TrainingModeView.undoRemoveSeconds))
+            try? await Task.sleep(for: .seconds(UIAccessibility.isVoiceOverRunning ? 20 : TrainingModeView.undoRemoveSeconds))
             if lastRemoved?.id == removed.id { withMotion(.snappy) { lastRemoved = nil } }
         }
     }

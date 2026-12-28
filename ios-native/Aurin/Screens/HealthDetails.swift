@@ -791,6 +791,16 @@ struct RegularityChart: View {
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Fmt.oneStop(L10n.f("Usínáš obvykle mezi %@ a %@.", Self.clock(usual - Self.band), Self.clock(usual + Self.band))))
+        .accessibilityValue(spokenNights)
+    }
+
+    private var spokenNights: String {
+        let words: [String] = nights.map { night in
+            let inside = abs(night.value - usual) <= Self.band
+            let place = L10n.tr(inside ? "V obvyklém čase" : "Dřív nebo později než obvykle")
+            return Fmt.weekdayShort(night.date) + " " + Self.clock(night.value) + ", " + place
+        }
+        return words.joined(separator: ". ")
     }
 
     private func scale(_ width: CGFloat) -> Scale {

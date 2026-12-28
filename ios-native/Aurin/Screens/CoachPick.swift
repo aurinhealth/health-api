@@ -619,7 +619,7 @@ struct CoachPickView: View {
     /// What the athlete sees less, each with "Doporučovat znovu".
     private func lessSection(_ less: [String]) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Doporučuješ méně").font(Typo.caption.weight(.semibold)).textCase(.uppercase).tracking(1).foregroundStyle(Palette.muted)
+            Text("Doporučuju méně").font(Typo.caption.weight(.semibold)).textCase(.uppercase).tracking(1).foregroundStyle(Palette.muted)
             ForEach(less, id: \.self) { kind in
                 HStack {
                     Image(systemName: CoachPick.symbol(kind)).foregroundStyle(Palette.muted).frame(width: 24)

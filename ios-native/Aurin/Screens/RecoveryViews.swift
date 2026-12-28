@@ -55,7 +55,7 @@ struct RecoveryTipRows: View {
                 }
                 if let pick = today.recovery?.suggestion, !pick.automatic, !items.isEmpty {
                     NavigationLink { MobilitySetup() } label: {
-                        Label((L10n.pick("Mobilita", "Mobility")) + " · " + String(pick.minutes) + " min", systemImage: "figure.flexibility")
+                        Label(L10n.pick("Mobilita", "Mobility") + ", " + String(pick.minutes) + "\u{00A0}min", systemImage: "figure.flexibility")
                             .font(Typo.small).padding(.vertical, 10)
                     }
                 }
@@ -120,6 +120,7 @@ struct RecoveryTipRows: View {
             }
             .buttonStyle(.plain)
             .disabled(savingSauna || model.demo || (item.isDone && item.savedId == nil))
+            .accessibilityValue(item.isDone ? L10n.tr("Hotovo") : "")
             .accessibilityHint(item.isDone ? L10n.tr("Vrátit") : L10n.tr("Označit jako hotové"))
         default:
             line(item, trailing: AnyView(EmptyView()))
@@ -490,6 +491,8 @@ struct RecoveryRoutineView: View {
             // not at this tick), or now after Další cvik.
             endsAt = min(endsAt ?? Date(), Date()).addingTimeInterval(Double(remaining))
             paused = false
+            // Only the move on now, not each one that ended in the background.
+            if endsAt.map({ $0 > Date() }) == true { AccessibilityNotification.Announcement(exercises[next].name).post() }
         } else {
             timerOn = false
         }
@@ -518,6 +521,7 @@ struct RecoveryRoutineView: View {
             saved = true
             timerOn = false
             error = nil
+            AccessibilityNotification.Announcement(L10n.tr("Uloženo do plánu dne")).post()
             await model.refresh()
         } catch {
             self.error = error.localizedDescription
@@ -898,7 +902,7 @@ private struct MobilitySetup: View {
             } header: {
                 Text(verbatim: L10n.pick("Mobilita na Dnes", "Mobility on Today"))
             } footer: {
-                Text(verbatim: L10n.pick("Ve vybrané dny Aurin ráno sestaví mobilitu podle zátěže. Ruční plány mají přednost. Rozcvičení a protažení v posilovně nastavíš zvlášť.", "On selected days, Aurin builds a session from your training that morning. Manual plans take priority. Gym warm-ups and stretches have separate settings."))
+                Text(verbatim: L10n.pick("Ve vybrané dny Aurin ráno sestaví mobilitu podle zátěže. Ruční plány mají přednost. Rozcvičku a protažení v posilovně nastavíš zvlášť.", "On selected days, Aurin builds a session from your training that morning. Manual plans take priority. Gym warm-ups and stretches have separate settings."))
             }.disabled(!loaded)
             Section {
                 ForEach(dates, id: \.self) { day in

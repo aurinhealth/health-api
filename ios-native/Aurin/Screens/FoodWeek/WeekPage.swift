@@ -280,7 +280,7 @@ struct WeekWords {
         case .empty: return L10n.tr("Nezapsáno")
         case .partial, .skipped: return Fmt.int(day.eaten) + " kcal, " + status(day, closed: closed)
         case .complete:
-            let verdict = day.hit ? L10n.tr("na cíli") : L10n.f(day.off > 0 ? "%@ kcal nad cílem" : "%@ kcal pod cílem", Fmt.int(abs(day.off)))
+            let verdict = day.hit ? L10n.tr("v cíli") : L10n.f(day.off > 0 ? "%@ kcal nad cílem" : "%@ kcal pod cílem", Fmt.int(abs(day.off)))
             return Fmt.int(day.eaten) + " kcal, " + verdict
         }
     }
