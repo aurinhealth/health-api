@@ -6502,3 +6502,13 @@
 "Zobrazit %@ z %@" = "Afficher %1$@ sur %2$@";
 "Zobrazit méně" = "Afficher moins";
 "Snídaně a svačiny jsou jen pro tebe." = "Petit-déjeuner et collations sont seulement pour toi.";
+"%@ k dispozici" = "%@ disponibles";
+"je potřeba %@" = "%@ nécessaire";
+"navíc" = "de plus";
+"Tahle jízda změří výkon, který dokážeš udržet. Aurin podle něj nastaví intenzitu tréninků na kole." = "Cette sortie mesure la puissance que tu peux tenir. Aurin s’en sert pour régler l’intensité de tes entraînements à vélo.";
+"Přidat čas %@" = "Ajouter du temps %@";
+"V kalendáři ti zbývá méně než hodina." = "Ton calendrier laisse moins d’une heure.";
+"Vybrat jiný den" = "Choisir un autre jour";
+"Test FTP potřebuje hodinu. Ostatní dny zůstanou, jak je máš." = "Le test FTP demande une heure. Tes autres jours restent inchangés.";
+"Nastavit %@" = "Régler sur %@";
+"Test FTP" = "Test FTP";

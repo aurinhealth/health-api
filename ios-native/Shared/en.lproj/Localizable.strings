@@ -6791,3 +6791,13 @@
 "Zobrazit %@ z %@" = "Show %1$@ of %2$@";
 "Zobrazit méně" = "Show fewer";
 "Snídaně a svačiny jsou jen pro tebe." = "Breakfast and snacks are for you only.";
+"%@ k dispozici" = "%@ available";
+"je potřeba %@" = "%@ needed";
+"navíc" = "more";
+"Tahle jízda změří výkon, který dokážeš udržet. Aurin podle něj nastaví intenzitu tréninků na kole." = "This ride measures the power you can sustain. Aurin uses it to set the intensity of your cycling workouts.";
+"Přidat čas %@" = "Add time %@";
+"V kalendáři ti zbývá méně než hodina." = "Your calendar leaves less than an hour.";
+"Vybrat jiný den" = "Choose another day";
+"Test FTP potřebuje hodinu. Ostatní dny zůstanou, jak je máš." = "The FTP test needs one hour. Your other daily settings stay the same.";
+"Nastavit %@" = "Set %@";
+"Test FTP" = "FTP test";

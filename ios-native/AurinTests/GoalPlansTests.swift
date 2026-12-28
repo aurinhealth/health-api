@@ -103,6 +103,53 @@ final class GoalPlansTests: XCTestCase {
         XCTAssertNil(setup.planTarget)
     }
 
+    func testTheRaceIsSavedWithItsGoalTimeOnlyForARun() {
+        var race = RaceDraft.own("run")
+        race.target = 6300
+        XCTAssertEqual(race.applied(to: [:], title: "Half", km: 21.1)["eventTarget"], .number(6300))
+        race.target = nil
+        XCTAssertEqual(race.applied(to: ["eventTarget": .number(6300)], title: "Half", km: 21.1)["eventTarget"], .null)
+        var ride = RaceDraft.own("ride")
+        ride.target = 6300
+        XCTAssertEqual(ride.applied(to: [:], title: "Fondo", km: 100)["eventTarget"], .null)
+    }
+
+    func testTheGoalTimeInSettingsIsTheRunningPlans() throws {
+        let json = #"{"templates":[],"active":{"templateId":"run-ultra","name":"Ultra","startDate":"2027-05-10","raceDate":"2027-08-28","raceKm":100,"week":2,"weeksCount":16,"started":true,"race":{"km":100,"target":60000},"template":{"id":"run-ultra","sport":"run","name":"Ultra","goal":"","description":"","level":"advanced","weeksCount":16,"days":[4,5],"race":{"km":50,"options":[50,80,100]},"weeks":[]}},"activeGym":null,"started":null}"#
+        let active = try XCTUnwrap(JSONDecoder().decode(TrainingPlans.self, from: Data(json.utf8)).active)
+        var profile: JSONObject = ["eventSport": .string("run"), "eventDate": .string("2027-08-28"), "eventKm": .number(170), "eventTarget": .number(1000)]
+        // The plan prepares for 100 of the 170 km: at its pace over a day, so the time saved with the race.
+        XCTAssertEqual(GoalsSettingsView.goalTime(profile, plan: active), 1000)
+        profile["eventKm"] = .number(130)
+        XCTAssertEqual(GoalsSettingsView.goalTime(profile, plan: active), 78000)
+        // Changed to a race this plan is not for: its own time stays.
+        profile["eventKm"] = .number(21.1)
+        XCTAssertEqual(GoalsSettingsView.goalTime(profile, plan: active), 1000)
+        profile["eventKm"] = .number(100)
+        XCTAssertEqual(GoalsSettingsView.goalTime(profile, plan: active), 60000)
+        // Another race than the plan's, and no plan: the time saved with the race.
+        profile["eventDate"] = .string("2027-10-01")
+        XCTAssertEqual(GoalsSettingsView.goalTime(profile, plan: active), 1000)
+        XCTAssertEqual(GoalsSettingsView.goalTime(profile, plan: nil), 1000)
+        XCTAssertNil(GoalsSettingsView.goalTime([:], plan: nil))
+        // 42.2 in the profile and 42.195 km in the plan are the same race.
+        XCTAssertEqual(RaceDraft.target(13500, from: 42.2, to: 42.195), 13500)
+    }
+
+    func testTheHourForTheFTPTestChangesOnlyItsDay() throws {
+        XCTAssertEqual(PlanSetup.minutes([0, 45, 0, 30, 0, 15, 45], on: 5, needed: 60), [0, 45, 0, 30, 0, 60, 45])
+        // Enough already, or no limit: nothing to save.
+        XCTAssertNil(PlanSetup.minutes([75, 45, -1, 30, 0, 15, 45], on: 0, needed: 60))
+        XCTAssertNil(PlanSetup.minutes([75, 45, -1, 30, 0, 15, 45], on: 2, needed: 60))
+        XCTAssertTrue(PlanSetup.ownWeek(.object(["source": .string("week")])))
+        XCTAssertTrue(PlanSetup.ownWeek(.object(["source": .string("default"), "alternate": .string("2026-10-12")])))
+        XCTAssertFalse(PlanSetup.ownWeek(.object(["source": .string("default"), "alternate": .null])))
+        let room = try JSONDecoder().decode(PlanPreview.TestRoom.self, from: Data(#"{"day":4,"minutes":15,"needed":60,"room":true,"days":[{"day":0,"minutes":0,"plan":[0,1,3,5]},{"day":5,"minutes":45},{"day":6,"minutes":null}]}"#.utf8))
+        XCTAssertEqual(room.missing, 45)
+        XCTAssertEqual((0..<4).map(room.filled), [true, false, false, false])
+        XCTAssertNil(TestDaySheet.now(room.days[2]))
+    }
+
     func testAStartedPlanSetsTheGoalUnlessItGoesWithAnotherOne() {
         XCTAssertEqual(PlanSetup.goal(for: PlanPick(templateId: "gym-muscle"), sport: "gym", plans: nil), .strength)
         XCTAssertEqual(PlanSetup.goal(for: PlanPick(templateId: "ride-ftp"), sport: "ride", plans: nil), .fitness)

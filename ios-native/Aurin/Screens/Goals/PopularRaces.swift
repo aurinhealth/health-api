@@ -98,6 +98,20 @@ struct RaceDraft: Hashable {
         lengths = race.lengths
     }
 
+    /// Under 2 % apart (42.2 and 42.195 km) it is the same race.
+    static func sameLength(_ a: Double?, _ b: Double?) -> Bool {
+        guard let a, let b else { return a == b }
+        return abs(a - b) <= 0.02 * max(a, b)
+    }
+
+    /// A goal time over another length at the same pace: a plan prepares for its own closest one.
+    /// The same length keeps the same time.
+    static func target(_ seconds: Int?, from km: Double?, to other: Double) -> Int? {
+        guard let seconds else { return nil }
+        guard let km, km > 0, other > 0, !sameLength(km, other) else { return seconds }
+        return min(86_400, max(600, Int((Double(seconds) * other / km).rounded())))
+    }
+
     /// The length sent to the plan: the plan's own closest to the race's.
     static func planKm(_ km: Double?, options: [Double]?, usual: Double) -> Double {
         guard let km, let options, !options.isEmpty else { return usual }
@@ -115,6 +129,7 @@ struct RaceDraft: Hashable {
         next["eventDate"] = .string(date ?? "")
         next["eventSport"] = .string(sport == "triathlon" ? "tri" : sport)
         next["eventKm"] = .number(self.km ?? km)
+        next["eventTarget"] = sport == "run" ? target.map { .number(Double($0)) } ?? .null : .null
         // The race's sports join the athlete's week; without a list every sport counts already.
         if case .array(let list)? = next["sports"] {
             let had = list.compactMap(\.string), needed = sport == "triathlon" ? ["ride", "run", "swim"] : [sport]

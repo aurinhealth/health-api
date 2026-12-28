@@ -37,6 +37,8 @@ struct SetupFocus: Equatable {
             if let eventDate { next["eventDate"] = .string(Self.day(eventDate)) }
             if !eventSport.isEmpty { next["eventSport"] = .string(eventSport) }
             next["eventKm"] = .field(eventKm)
+            // Another race: no goal time of the one before.
+            if next["eventName"] != profile["eventName"] || next["eventDate"] != profile["eventDate"] { next["eventTarget"] = .null }
         }
         return next
     }
