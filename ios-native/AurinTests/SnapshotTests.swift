@@ -602,6 +602,10 @@ final class SnapshotTests: XCTestCase {
         try render("coach-chat-opening", window: true) {
             CoachView().environment(model).environment(\.locale, L10n.locale)
         }
+        // "Open" on Today's week card, while the week's chat is on its way.
+        try render("coach-chat-week-loading", window: true) {
+            CoachView(week: true).environment(model).environment(\.locale, L10n.locale)
+        }
         let json = #"{"status":"ok","answer":"x","chatId":12,"actions":[{"type":"move","eventId":"planned:9","date":"2026-10-11","reason":"Sunday is free in your plan and Saturday's gym stays where it is.","draftId":456,"sport":"ride","eventSnapshot":{"name":"Long endurance ride","date":"2026-10-10"}},{"type":"plan_around","memory":"knee hurts","part":"knee","label":"knee","sports":["run","ride"],"draftId":457,"reason":""},{"type":"status","status":"sick","reason":"Sore throat and a fever since yesterday.","draftId":458}]}"#
         let result = try JSONDecoder().decode(AssistantResult.self, from: Data(json.utf8))
         let actions = result.actions ?? []
@@ -843,6 +847,12 @@ final class SnapshotTests: XCTestCase {
         try render("activity-done", glow: Palette.Glow.training, height: 1900) {
             ActivityDetailContent(detail: ride).padding(24).environment(AppModel(demo: true))
         }
+        // A long set of intervals: the first five and the button that opens the rest.
+        let laps = (0..<42).map { i in #"{"seconds":\#(i % 2 == 0 ? 40 : 20),"watts":\#(i % 2 == 0 ? 312 : 115),"hr":\#(145 + i / 3)}"# }.joined(separator: ",")
+        let long = try JSONDecoder().decode(ActivityDetail.self, from: Data((#"{"activity":{"name":"Short intervals","type":"Ride","moving_time":2700},"intervals":["# + laps + "]}").utf8))
+        try render("activity-intervals", glow: Palette.Glow.training, height: 760) {
+            ActivityDetailContent(detail: long).padding(24).environment(AppModel(demo: true))
+        }
         XCTAssertEqual(ActivityDetailContent.split("42,6 km").1, "km")
         XCTAssertEqual(ZoneGrid.time(20), "20 s")
         XCTAssertEqual(GymDoneDetail.summary(done.exercises[0]).sets.hasPrefix("\(done.exercises[0].sets.filter { $0.work && $0.side != "P" }.count) × "), true)
@@ -982,7 +992,11 @@ final class SnapshotTests: XCTestCase {
         try render("plus-card", height: 560, window: true) { VStack { Spacer(); PlusCard(close: {}, openCoach: {}).padding(16) }.environment(AppModel(demo: true)) }
         try render("plus-card-edit", height: 760, window: true) { VStack { Spacer(); PlusCard(close: {}, openCoach: {}, editing: true).padding(16) }.environment(AppModel(demo: true)) }
         try render("plus-log-workout", height: 1000, window: true) { ManualWorkoutSheet().environment(AppModel(demo: true)) }
+        let rated = WeekSession(id: "gym:2026-11-02", kind: "gym", status: "done", date: "2026-11-02", time: nil, title: "Upper body", sport: "strength",
+                                minutes: 60, tss: nil, activityId: nil, eventId: nil)
+        try render("feedback-sheet", height: 760, window: true) { FeedbackSheet(session: rated).environment(AppModel(demo: true)) }
         try render("plus-log-weight", height: 420, window: true) { WeightEntrySheet().environment(AppModel(demo: true)) }
+        try render("plus-log-drink", height: 760, window: true) { DrinkSheet(ml: 375) { _, _ in } }
         try render("plus-log-period", height: 420, window: true) { PeriodLogSheet().environment(AppModel(demo: true)) }
         try render("body-map", height: 320) {
             BodyMap(load: ["chest": 1, "biceps": 0.6, "quads": 0.3], selected: ["chest"]).padding(20)

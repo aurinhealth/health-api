@@ -4,6 +4,8 @@ struct TodayView: View {
     @Environment(AppModel.self) private var model
     var openSettings: () -> Void = {}
     var openCoach: () -> Void = {}
+    /// The coach on the week's summary.
+    var openCoachWeek: () -> Void = {}
     /// Sdílet: the day, a workout or the day's food as an image.
     @State private var sharing = false
     /// The free week once after the setup (SetupProOffer), when Today has loaded.
@@ -29,7 +31,7 @@ struct TodayView: View {
             ScreenBackground(glow: Palette.Glow.today)
             if let today = model.today {
                 PageScroll {
-                    TodayContent(today: today, openSettings: openSettings, openCoach: openCoach, openShare: { sharing = true })
+                    TodayContent(today: today, openSettings: openSettings, openCoach: openCoach, openCoachWeek: openCoachWeek, openShare: { sharing = true })
                         .padding(.bottom, PageGrid.tabBottom)
                 }
                 .refreshable {
@@ -100,6 +102,8 @@ struct TodayContent: View {
     let today: TodaySnapshot
     var openSettings: () -> Void = {}
     var openCoach: () -> Void = {}
+    /// The coach on the week's summary.
+    var openCoachWeek: () -> Void = {}
     var openShare: () -> Void = {}
     /// The account's first letter on the settings button (GET /app/api/me).
 
@@ -348,7 +352,7 @@ struct TodayContent: View {
                 let (week, text) = shown, advice = L10n.tr("Otevři svůj týden a vyber si jeden cíl.")
                 CoachTextCard(screen: "today", fallbackText: text, fallbackAdvice: advice,
                               tip: AnyView(VStack(alignment: .leading, spacing: 0) {
-                                  SundayWeekRow(summary: week) { weekOpened = week.start; openCoach() }
+                                  SundayWeekRow(summary: week, open: openCoachWeek)
                                   if !TodayCoachAction.planned(today).isEmpty {
                                       Rectangle().fill(Palette.hairline).frame(height: 1).padding(.vertical, 14)
                                       TodayCoachAction(today: today)

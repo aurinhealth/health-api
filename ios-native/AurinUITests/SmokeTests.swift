@@ -119,6 +119,21 @@ final class SmokeTests: XCTestCase {
         XCTAssertTrue(app.buttons["plus.photo"].waitForExistence(timeout: 5), "+ did not open")
         shot("pridat")
 
+        // A drink's exact amount: a tap on the number, typed, then + on top of it.
+        launch("-demo", "-plusMenu.card", "photo,other")
+        XCTAssertTrue(add.waitForExistence(timeout: 20))
+        add.tap()
+        XCTAssertTrue(app.buttons["plus.other"].waitForExistence(timeout: 5), "+ has no other drink")
+        app.buttons["plus.other"].tap()
+        let amount = app.textFields["drink.amount"]
+        XCTAssertTrue(amount.waitForExistence(timeout: 5), "the drink sheet did not open")
+        amount.tap()
+        amount.typeText("375")
+        XCTAssertEqual(amount.value as? String, "375")
+        shot("piti-mnozstvi")
+        app.buttons["drink.more"].tap()
+        XCTAssertEqual(amount.value as? String, "425", "+ did not start from the typed amount")
+
         // The coach.
         launch("-demo")
         XCTAssertTrue(tab("Dnes").waitForExistence(timeout: 20))
