@@ -590,7 +590,7 @@ struct ActivityDetailContent: View {
     var swimPace: Double?
     /// The minute the finger is on, shared by the power and heart-rate charts.
     @State private var cursor: Double?
-    /// The intervals after the first five, opened in place by a tap.
+    /// The intervals after the first five, opened and closed in place by a tap.
     @State private var allLaps = false
     /// The charts' points, made once: dragging the cursor redraws the body every frame.
     private let watts: [StreamChart.Sample]
@@ -685,18 +685,27 @@ struct ActivityDetailContent: View {
                         .padding(.vertical, 10)
                         .overlay(alignment: .top) { Rectangle().fill(Palette.hairline).frame(height: 1) }
                     }
-                    if !allLaps, Self.lapsShown(of: laps.count) < laps.count {
-                        Button { withMotion(.snappy) { allLaps = true } } label: {
-                            HStack(spacing: 8) {
-                                Text(verbatim: Self.moreLapsText(sent: laps.count, count: detail.intervalCount)).multilineTextAlignment(.center)
-                                Image(systemName: "chevron.down").scaledFont(13, weight: .semibold).accessibilityHidden(true)
+                    if Self.lapsShown(of: laps.count) < laps.count {
+                        ScrollViewReader { proxy in
+                            Button {
+                                withMotion(.snappy) {
+                                    allLaps.toggle()
+                                    // Closed from its end, a long list would leave the reader far below it.
+                                    if !allLaps { proxy.scrollTo("laps.more", anchor: .center) }
+                                }
+                            } label: {
+                                HStack(spacing: 8) {
+                                    Text(verbatim: allLaps ? L10n.tr("Zobrazit méně") : Self.moreLapsText(sent: laps.count, count: detail.intervalCount)).multilineTextAlignment(.center)
+                                    Image(systemName: allLaps ? "chevron.up" : "chevron.down").scaledFont(13, weight: .semibold).accessibilityHidden(true)
+                                }
+                                .font(Typo.bodyStrong).foregroundStyle(Palette.amber)
+                                .frame(maxWidth: .infinity, minHeight: 48)
+                                .contentShape(Rectangle())
                             }
-                            .font(Typo.bodyStrong).foregroundStyle(Palette.amber)
-                            .frame(maxWidth: .infinity, minHeight: 48)
-                            .contentShape(Rectangle())
+                            .buttonStyle(.plain)
+                            .overlay(alignment: .top) { Rectangle().fill(Palette.hairline).frame(height: 1) }
+                            .id("laps.more")
                         }
-                        .buttonStyle(.plain)
-                        .overlay(alignment: .top) { Rectangle().fill(Palette.hairline).frame(height: 1) }
                     }
                 }
             }
