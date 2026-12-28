@@ -16,3 +16,17 @@ test('heart-rate zones carry their bpm range and time', () => {
   assert.deepEqual(counted.map(z => z.seconds), [10, 10, 10]);
   assert.deepEqual(heartRateZones({}), []);
 });
+
+test('the detail says how many intervals there are when it sends only the first 60', async () => {
+  const old = globalThis.fetch, answer = async count => {
+    const icu_intervals = [{ type: 'WORK' }, ...Array.from({ length: count }, () => ({ type: 'WORK', moving_time: 40 }))];
+    globalThis.fetch = async url => Response.json(String(url).includes('/streams') ? [] : { id: 'i1', type: 'Ride', icu_intervals });
+    return (await activityDetail(new Request('https://example.com'), { INTERVALS_API_KEY: 'test' }, 'i1', true)).json();
+  };
+  try {
+    // One without a length is no interval of the list, so it is not counted either.
+    const long = await answer(84), short = await answer(9);
+    assert.deepEqual([long.intervals.length, long.intervalCount], [60, 84]);
+    assert.deepEqual([short.intervals.length, short.intervalCount], [9, 9]);
+  } finally { globalThis.fetch = old; }
+});
