@@ -83,7 +83,7 @@ test("the first week of a plan not started yet: its own sessions, from its first
   });
   vm.runInContext(source.slice(from, to), context);
   const plan = { templateId: "ride-ftp", sport: "ride", startDate: monday, firstDay: "2027-01-13" };
-  const first = await context.planFirstWeek({}, {}, plan, { usual: { days: [] }, prefs: { days: [], location: "Praha" }, firstWeek: 2 });
+  const { first } = await context.planFirstWeek({}, {}, plan, { usual: { days: [] }, prefs: { days: [], location: "Praha" }, firstWeek: 2 });
   assert.deepEqual(JSON.parse(JSON.stringify(first)), [{ date: "2027-01-14", sport: "ride", label: "quality", minutes: 60, key: true }]);
   assert.equal(seen.start, "2027-01-11");
   assert.equal(seen.options.preview, plan);

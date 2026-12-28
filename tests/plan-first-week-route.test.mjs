@@ -6,6 +6,7 @@ import { createD1 } from "./helpers/d1.mjs";
 import { ensureTenancy, signInEmailUser } from "../src/tenancy.js";
 import { userSessionCookie } from "../src/dashboard-auth.js";
 import { getWeekPlan, saveWeekPlan } from "../src/week-planner.js";
+import { clearCalendarFree, saveCalendarFree } from "../src/calendar-free.js";
 import worker from "../src/entrypoint.js";
 import { localToday } from '../src/user-time.js';
 
@@ -65,6 +66,45 @@ for (const [name, { prefs = {}, week = null, query = rideQuery, start = ride }] 
   env.DB.sqlite.exec("DELETE FROM week_plan_overrides");
   await saveWeekPlan(db, usual);
   assert.deepEqual(before.map(x => [x.date, x.label, x.minutes]), made.sessions.map(x => [x.date, x.label, x.minutes]));
+});
+
+// The FTP test needs an hour: with none of the plan's days that long the week has no test, and the page offers where to put it.
+const minutesOn = list => ({ ...usual, availability: list.map(minutes => ({ minutes })) });
+const hasTest = p => p.first.some(x => /test/i.test(x.label));
+test("an FTP test with no hour free: the day, its minutes and the days it could go to, and each of them brings it", async () => {
+  await saveWeekPlan(db, minutesOn([0, 45, 0, 30, 75, 45, 45]));
+  const p = await preview(rideQuery), room = p.testRoom;
+  assert.ok(!hasTest(p));
+  assert.deepEqual([room.minutes, room.needed, room.room], [45, 60, true]);
+  assert.ok(room.days.length && room.days.every(x => x.day !== room.day));
+  assert.equal(room.days.find(x => x.day === 0)?.minutes, 0);
+  for (const { day, plan = [1, 3, 5, 6] } of [{ day: room.day }, ...room.days]) {
+    await saveWeekPlan(db, minutesOn([0, 45, 0, 30, 75, 45, 45].map((m, i) => i === day ? Math.max(60, m) : m)));
+    const next = await preview(`templateId=ride-ftp&startDate=${monday}&days=${plan}`);
+    assert.ok(hasTest(next) && !next.testRoom, `day ${day}`);
+  }
+  await saveWeekPlan(db, usual);
+});
+
+test("an FTP test: a full calendar on every day of the plan leaves only the other days", async () => {
+  await saveWeekPlan(db, minutesOn([60, 45, 60, 45, 60, 45, 45]));
+  // The phone sends two weeks of its calendar: next week.
+  const next = iso(monday, -7);
+  await saveCalendarFree(db, [1, 3, 5, 6].map(d => ({ date: iso(next, d), minutes: 40 })), today);
+  const { testRoom } = await preview(rideQuery.replace(monday, next));
+  assert.equal(testRoom.room, false);
+  assert.equal(testRoom.minutes, 40);
+  assert.ok(testRoom.days.length && testRoom.days.every(x => [0, 2, 4].includes(x.day) && x.plan.includes(x.day)));
+  await clearCalendarFree(db);
+  await saveWeekPlan(db, usual);
+});
+
+test("no FTP test card with an hour free, for a plan without a test or in an older app", async () => {
+  assert.ok(!("testRoom" in await preview(rideQuery)));
+  await saveWeekPlan(db, minutesOn(Array(7).fill(45)));
+  assert.ok(!("testRoom" in await preview(rideQuery.replace("ride-ftp", "ride-base"))));
+  assert.ok(!("testRoom" in await (await worker.fetch(new Request("https://staging.example/app/api/plans/preview?" + rideQuery, { headers }), env, { waitUntil() {} })).json()));
+  await saveWeekPlan(db, usual);
 });
 
 test("a race ahead of the running plan goes with it: the new plan's first week is not eased for it", async () => {

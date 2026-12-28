@@ -98,7 +98,7 @@ import { athleteThresholds, rideFtpFor } from "./intervals-athlete.js";
 import { grantedExtras } from "./google-scopes.js";
 import { renderForEnvironment, MAX_MINUTES } from "./workout-model.js";
 import { plannedEventWorkout } from "./planned-detail.js";
-import { getWeekPlan, saveWeekPlan, sanitizeWeekPlan, addWeekSport, addWeekEvent, resetWeekPlan, planWeekRoles, freeMinutes, roleTime, usualFor, rolesAfterRace, roleFor, ROLE_FOCUS, ROLE_LABELS, weekTargets, targetFor, weekLoadsBefore, hrvWeekTrendDown, hrvTrend, hrvSourceRows, weeklyRunCap, weeklyRideCap, capRideLength, noviceSports, hardLegSets, HARD_LEG_SETS, capRunVolume, committedRunMinutes, playedCheck } from "./week-planner.js";
+import { getWeekPlan, saveWeekPlan, sanitizeWeekPlan, testRoom, addWeekSport, addWeekEvent, resetWeekPlan, planWeekRoles, freeMinutes, roleTime, usualFor, rolesAfterRace, roleFor, ROLE_FOCUS, ROLE_LABELS, weekTargets, targetFor, weekLoadsBefore, hrvWeekTrendDown, hrvTrend, hrvSourceRows, weeklyRunCap, weeklyRideCap, capRideLength, noviceSports, hardLegSets, HARD_LEG_SETS, capRunVolume, committedRunMinutes, playedCheck } from "./week-planner.js";
 import { availabilityOn, longestFree, ownLength, trainingBudget, parseTimeWindow, validDay as validTrainingDay } from './training-availability.js';
 import { saveCalendarFree, clearCalendarFree, pruneCalendarFree } from './calendar-free.js';
 import { getCheckin, readinessCheckin, bedtimeSigns, saveCheckin, feelingOf, journalSickReturn } from './morning-checkin.js';
@@ -1631,6 +1631,8 @@ async function computeWeekTargets(env,ctx,start,prefs,{original=false,calendar=f
     if(changed)return computeWeekTargets(env,ctx,start,prefs,{original,calendar});
   }
   const targets=build(plan);
+  // Before the start: a ride plan's FTP test the week has no room for (the card on the plan's page).
+  if(preview?.sport==='ride'&&plan.pw&&!novice.ride)targets.testRoom=testRoom(prefs.days,{...plan.roles,...roleTime(prefs,start)},{sport:'ride',max:getTemplate(preview.templateId).days[1],calendar:(prefs.availability||[]).map(a=>a?.calendarMinutes)});
   return original&&plan.original?{...targets,original:build(plan.original).items}:targets;
 }
 // The first week of a ride, run, swim or multisport plan before it starts, session by
@@ -1639,8 +1641,9 @@ async function computeWeekTargets(env,ctx,start,prefs,{original=false,calendar=f
 async function planFirstWeek(env,ctx,plan,{usual,prefs,firstWeek=1}){
   const monday=shiftDate(plan.startDate,(firstWeek-1)*7);
   const targets=await computeWeekTargets(env,ctx,monday,await weekOnceStarted(env,prefs,usual,monday),{calendar:true,preview:plan}),sports=planSports(plan);
-  return (targets.items||[]).filter(x=>sports.includes(x.sport)&&(plan.sport==='triathlon'||(x.slot||0)===0)&&x.plan&&x.minutes>0&&(!plan.firstDay||x.date>=plan.firstDay))
+  const first=(targets.items||[]).filter(x=>sports.includes(x.sport)&&(plan.sport==='triathlon'||(x.slot||0)===0)&&x.plan&&x.minutes>0&&(!plan.firstDay||x.date>=plan.firstDay))
     .map(x=>({date:x.date,sport:x.sport,label:planName(x.label),minutes:Math.round(x.minutes),...(['quality','test','race'].includes(x.plan.kind)?{key:true}:{})}));
+  return {first,...(targets.testRoom?{testRoom:targets.testRoom}:{})};
 }
 // The week of `monday` once the start has saved `usual` (the usual week with the plan's days; `prefs` before it): week B's
 // time, the calendar and what the athlete changed in that week alone stay as they are.
@@ -3749,7 +3752,7 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
             const sets=gymPlanSets({templateId:template.id,startDate:when.startDate,perWeek},{usual,first,chipOn:date=>targetFor(targets,date,'gym'),from:[when.firstDay||when.startDate,today].sort().at(-1),setup,profile});
             if(!state.paused)preview.first=sets.first;
             preview.weeks.forEach((w,i)=>{w.sets=sets.weeks[i];});
-          }else preview.first=await planFirstWeek(env,ctx,mine,{usual,prefs,firstWeek:when.firstWeek||1});
+          }else Object.assign(preview,await planFirstWeek(env,ctx,mine,{usual,prefs,firstWeek:when.firstWeek||1}));
         }catch(error){console.error('Plan first week unavailable',error.message);}
       }
       return Response.json({status:'ok',...preview,firstWeek:when.firstWeek,raceDate:when.raceDate,...(race?{race}:{})},{headers:{'Cache-Control':'no-store'}});
