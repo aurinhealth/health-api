@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { createD1 } from "./helpers/d1.mjs";
 import { ensureTenancy, signInEmailUser } from "../src/tenancy.js";
 import { userSessionCookie } from "../src/dashboard-auth.js";
-import { getWeekPlan, saveWeekPlan } from "../src/week-planner.js";
+import { getWeekPlan, planWeekRoles, saveWeekPlan, testRoom } from "../src/week-planner.js";
 import { clearCalendarFree, saveCalendarFree } from "../src/calendar-free.js";
 import worker from "../src/entrypoint.js";
 import { localToday } from '../src/user-time.js';
@@ -97,6 +97,37 @@ test("an FTP test: a full calendar on every day of the plan leaves only the othe
   assert.ok(testRoom.days.length && testRoom.days.every(x => [0, 2, 4].includes(x.day) && x.plan.includes(x.day)));
   await clearCalendarFree(db);
   await saveWeekPlan(db, usual);
+});
+
+test("an FTP test is offered only where the week would really keep it", async () => {
+  const short = minutesOn(Array(7).fill(45)), days = async (query = rideQuery) => { const r = (await preview(query)).testRoom; return r ? [r.day, ...r.days.map(x => x.day)].sort() : null; };
+  // The week keeps its own days: no day outside them.
+  await saveWeekPlan(db, short);
+  await saveWeekPlan(db, { ...await getWeekPlan(db, monday, { calendar: false }), days: rides.map((d, i) => i === 6 ? [] : d) }, monday);
+  assert.deepEqual(await days(), [1, 3, 5]);
+  env.DB.sqlite.exec("DELETE FROM week_plan_overrides");
+  // A ride with its own shorter length would cut the test.
+  await saveWeekPlan(db, { ...short, sessions: { "1|ride|0": { minutes: 45 } } });
+  assert.ok(!(await days()).includes(1));
+  // The easy days after a race on the bike (150 km the day before: three).
+  await saveWeekPlan(db, short);
+  const profile = env.DB.sqlite.prepare("SELECT profile_json p FROM dashboard_profile WHERE user_id=?").get(user.id).p;
+  const save = p => env.DB.sqlite.prepare("UPDATE dashboard_profile SET profile_json=? WHERE user_id=?").run(p, user.id);
+  save(JSON.stringify({ ...JSON.parse(profile), eventName: "Fondo", eventSport: "ride", eventKm: 150, eventDate: iso(monday, -1) }));
+  const after = await days();
+  save(profile);
+  assert.ok(after.length && after.every(d => d >= 3), String(after));
+  // Six days is the plan's most: a seventh is not offered.
+  assert.ok(!(await days(`templateId=ride-ftp&startDate=${monday}&days=0,1,2,3,4,5`)).includes(6));
+  await saveWeekPlan(db, usual);
+});
+
+test("a day gone by is not offered, and a test on one is not a test", () => {
+  const test = { minutes: 60, from: 0 }, days = [0, 2, 4, 6].reduce((all, i) => { all[i] = ["ride"]; return all; }, Array.from({ length: 7 }, () => []));
+  const rolesOf = (list, minutes) => planWeekRoles(list, { quality: 2, prefer: "ride", mainSport: "ride", minutes, test });
+  const room = testRoom(days, Array(7).fill(45), 60, { rolesOf, sport: "ride", from: 1 });
+  assert.ok(room.day > 0 && room.days.every(x => x.day > 0));
+  assert.equal(testRoom(days, Array(7).fill(60), 60, { rolesOf, sport: "ride" }), null);
 });
 
 test("no FTP test card with an hour free, for a plan without a test or in an older app", async () => {

@@ -1632,7 +1632,12 @@ async function computeWeekTargets(env,ctx,start,prefs,{original=false,calendar=f
   }
   const targets=build(plan);
   // Before the start: a ride plan's FTP test the week has no room for (the card on the plan's page).
-  if(preview?.sport==='ride'&&plan.pw&&!novice.ride)targets.testRoom=testRoom(prefs.days,{...plan.roles,...roleTime(prefs,start)},{sport:'ride',max:getTemplate(preview.templateId).days[1],calendar:(prefs.availability||[]).map(a=>a?.calendarMinutes)});
+  if(preview?.sport==='ride'&&plan.roles.test&&!novice.ride){
+    const past=days.findIndex(d=>d.date>=today),from=past+(past>=0&&days[past].date===today&&days[past].done&&days[past].sports.includes('ride')?1:0);
+    targets.testRoom=testRoom(prefs.days,freeMinutes(prefs),plan.roles.test.minutes,{sport:'ride',max:getTemplate(preview.templateId).days[1],from:Math.max(from,plan.roles.test.from||0),fixedDays:prefs.ownDays===true,
+      rolesOf:(list,minutes)=>rolesAfterRace(planWeekRoles(list,{...plan.roles,...roleTime(prefs,start),minutes}),start,focus),calendar:(prefs.availability||[]).map(a=>a?.calendarMinutes),
+      open:i=>!(prefs.sessions?.[`${i}|ride|0`]?.minutes<plan.roles.test.minutes)});
+  }
   return original&&plan.original?{...targets,original:build(plan.original).items}:targets;
 }
 // The first week of a ride, run, swim or multisport plan before it starts, session by
@@ -1650,7 +1655,7 @@ async function planFirstWeek(env,ctx,plan,{usual,prefs,firstWeek=1}){
 async function weekOnceStarted(env,prefs,usual,monday){
   const week=await getWeekPlan(env.DB,monday),own=key=>JSON.stringify(week[key]??null)!==JSON.stringify(prefs[key]??null);
   const days=['days','sessions','bricks'].some(own)?week:usual;
-  return {...week,days:days.days,sessions:days.sessions,bricks:days.bricks,longDay:own('longDay')?week.longDay:usual.longDay};
+  return {...week,ownDays:days===week,days:days.days,sessions:days.sessions,bricks:days.bricks,longDay:own('longDay')?week.longDay:usual.longDay};
 }
 // Fitness now (CTL), for the plan's estimate and its result.
 async function currentCtl(env,ctx){
