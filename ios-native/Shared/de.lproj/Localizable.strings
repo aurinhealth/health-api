@@ -4331,7 +4331,7 @@
 "Plán od %@" = "Plan ab %@";
 "závod dnes" = "Heute Wettkampf";
 "do závodu" = "Tage bis zum Wettkampf";
-"%@ do závodu" = "Noch %@";
+"%@ do závodu" = "%@ übrig";
 "Zátěž a přehled jsou u dneška" = "Last und Übersicht findest du unter Heute";
 "Obvyklé od" = "Üblich ab";
 "Obvyklé do" = "Üblich bis";
