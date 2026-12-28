@@ -1572,7 +1572,8 @@ struct FeedbackSheet: View {
     let session: WeekSession
     /// The library workout of a planned session, when its plan names one.
     var workoutId: String? = nil
-    @State private var rpe = 6.0
+    /// The effort, once chosen: a note alone is saved without one.
+    @State private var rpe: Int?
     @State private var notes = ""
     @State private var link: ScheduledWorkout?
     @State private var reflection: CoachReflection?
@@ -1593,6 +1594,9 @@ struct FeedbackSheet: View {
         return nil
     }
 
+    /// Neither an effort, a note nor how the plan fitted: nothing to save.
+    private var nothing: Bool { rpe == nil && fit == nil && notes.nilIfBlank == nil }
+
     var body: some View {
         PageScroll {
             VStack(alignment: .leading, spacing: 16) {
@@ -1605,19 +1609,11 @@ struct FeedbackSheet: View {
                         Text("Náročnost").font(.body)
                         Spacer()
                         VStack(alignment: .trailing, spacing: 2) {
-                            Text("\(Int(rpe)) / 10").font(Typo.number(24))
-                            Text(Self.effortWord(Int(rpe))).font(Typo.small.weight(.medium)).foregroundStyle(Palette.amber)
+                            Text(verbatim: (rpe.map(String.init) ?? "–") + " / 10").font(Typo.number(24))
+                            Text(verbatim: Self.effortText(rpe)).font(Typo.small.weight(.medium)).foregroundStyle(rpe == nil ? Palette.muted : Palette.amber)
                         }
                     }
-                    VStack(spacing: 4) {
-                        Slider(value: $rpe, in: 1...10, step: 1).tint(Palette.ink).disabled(saved)
-                        HStack {
-                            Text(verbatim: L10n.isEnglish ? "Easy" : "Lehké")
-                            Spacer()
-                            Text(verbatim: L10n.isEnglish ? "Very hard" : "Velmi těžké")
-                        }
-                        .font(Typo.caption).foregroundStyle(Palette.muted)
-                    }
+                    EffortGrid(rpe: $rpe).disabled(saved)
                     TextField("Poznámka pro trenéra (nohy těžké, spal jsem málo…)", text: $notes, axis: .vertical)
                         .lineLimit(3...6)
                         .padding(12)
@@ -1638,7 +1634,7 @@ struct FeedbackSheet: View {
                         PrimaryButton(title: "Hotovo") { dismiss() }
                     } else {
                         PrimaryButton(title: saving ? "Ukládám…" : "Uložit", busy: saving) { Task { await save() } }
-                            .disabled(saving)
+                            .disabled(saving || nothing)
                     }
                     coachNote
                 }
@@ -1680,11 +1676,13 @@ struct FeedbackSheet: View {
             fit = own.rating
             fitText = own.text ?? ""
         }
-        link = ScheduledWorkout.link(for: session, in: allLinks)
+        // The day's other sessions: a rating is never taken from one of them.
+        await model.loadCalendar(from: date, to: date)
+        let day = model.calendar[date]
+        link = ScheduledWorkout.link(for: session, day: day, in: allLinks)
         known = reflections.count
-        let id = target?.id
-        reflection = reflections.first(where: { id != nil && $0.workoutId == id }) ?? reflections.first
-        if let r = link?.feedbackRpe ?? reflection?.rpe { rpe = min(10, max(1, r.rounded())) }
+        reflection = CoachReflection.own(for: session, workoutId: target?.id, day: day, in: reflections)
+        rpe = (link?.feedbackRpe ?? reflection?.rpe).map { min(10, max(1, Int($0.rounded()))) }
         if let n = reflection?.notes?.nilIfBlank { notes = n }
     }
 
@@ -1699,14 +1697,21 @@ struct FeedbackSheet: View {
                 try await model.api.rateWorkout(date: session.date, sessionId: session.id, sport: session.sport, rating: fit,
                                                 text: fitText.trimmingCharacters(in: .whitespacesAndNewlines))
             }
-            if let target, link?.rated != true {
+            // Only how the plan fitted: no rating and no note for the coach.
+            if rpe == nil, text.isEmpty {
+                saved = true
+                return
+            }
+            // The library workout is rated once: a note alone leaves that for the
+            // effort, unless it is what completes a session kept only in the app.
+            if let target, link?.rated != true, rpe != nil || link?.local == true {
                 do {
                     // A session kept only in the app has no activity: its planned length counts.
                     let minutes: Int? = link?.local == true ? (session.minutes ?? link?.durationMinutes.map { Int($0) }) : nil
-                    let result = try await model.api.workoutFeedback(workoutId: target.id, scheduledDate: target.date, rpe: Int(rpe), notes: text, minutes: minutes)
+                    let result = try await model.api.workoutFeedback(workoutId: target.id, scheduledDate: target.date, rpe: rpe, notes: text, minutes: minutes)
                     saved = true
                     status = Self.intervalsText(result.intervals)
-                    await AppleHealthExport.shared.saveEffort(Int(rpe), session: session)
+                    if let rpe { await AppleHealthExport.shared.saveEffort(rpe, session: session) }
                     await model.refreshTraining()
                     if result.reflection == "pending" { await awaitReflection(date: target.date) }
                     return
@@ -1714,9 +1719,9 @@ struct FeedbackSheet: View {
                     // The plan did not pair with this activity: the note still goes to the coach.
                 }
             }
-            if let note = try await model.api.coachReflection(date: session.date, rpe: Int(rpe), notes: text) { reflection = note }
+            if let note = try await model.api.coachReflection(date: session.date, sessionId: session.id, rpe: rpe, notes: text) { reflection = note }
             saved = true
-            await AppleHealthExport.shared.saveEffort(Int(rpe), session: session)
+            if let rpe { await AppleHealthExport.shared.saveEffort(rpe, session: session) }
             await model.refreshTraining()
         } catch {
             self.error = error.localizedDescription
@@ -1748,11 +1753,47 @@ struct FeedbackSheet: View {
         return words[min(10, max(1, rpe)) - 1]
     }
 
+    /// The word of the chosen effort, or that none was chosen.
+    static func effortText(_ rpe: Int?) -> String { rpe.map(effortWord) ?? L10n.tr("Bez hodnocení") }
+
     static func intervalsText(_ intervals: WorkoutFeedbackResult.Intervals?) -> String? {
         switch intervals?.status {
         case "ok": return L10n.tr("RPE je uložené i v Intervals.icu.")
         case "error": return L10n.f("RPE je uložené, zápis do Intervals.icu selhal: %@", intervals?.message ?? "")
         default: return nil
+        }
+    }
+}
+
+/// The effort from 1 to 10 as ten buttons, nothing chosen until a tap; a tap
+/// on the chosen one takes it back.
+struct EffortGrid: View {
+    @Binding var rpe: Int?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 5), spacing: 8) {
+                ForEach(1...10, id: \.self) { value in
+                    let on = rpe == value
+                    Button { rpe = on ? nil : value } label: {
+                        Text("\(value)").font(Typo.bodyStrong).monospacedDigit()
+                            .foregroundStyle(on ? Palette.onButton : Palette.ink)
+                            .frame(maxWidth: .infinity).frame(height: 44)
+                            .background(on ? Palette.button : Palette.track, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(Text(verbatim: "\(value), " + FeedbackSheet.effortWord(value).lowercased(with: L10n.locale)))
+                    .accessibilityAddTraits(on ? .isSelected : [])
+                }
+            }
+            // The ends of the scale, as WHOOP and Apple Fitness label them (D-PLUS-4).
+            HStack {
+                Text("1 Velmi lehké")
+                Spacer()
+                Text("10 Maximum")
+            }
+            .font(Typo.caption).foregroundStyle(Palette.muted)
+            .accessibilityHidden(true)
         }
     }
 }
@@ -1781,7 +1822,8 @@ struct ManualWorkoutSheet: View {
     private var heart: WindowHeartRate? { draft.result(for: window)?.heart }
     private var watch: WatchMatch? { draft.result(for: window)?.watch }
     @State private var pair = true
-    @State private var rpe = 6
+    /// The effort, once chosen: the workout is saved without one otherwise.
+    @State private var rpe: Int?
     @State private var saving = false
     @State private var error: String?
     @State private var minutesMoved = false
@@ -1995,29 +2037,8 @@ struct ManualWorkoutSheet: View {
             Text(verbatim: L10n.tr("Jak náročné to bylo").uppercased(with: Fmt.locale))
                 .font(.caption.weight(.semibold)).tracking(1.2).foregroundStyle(Palette.muted)
                 .accessibilityAddTraits(.isHeader)
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 5), spacing: 8) {
-                ForEach(1...10, id: \.self) { value in
-                    let on = rpe == value
-                    Button { rpe = value } label: {
-                        Text("\(value)").font(Typo.bodyStrong).monospacedDigit()
-                            .foregroundStyle(on ? Palette.onButton : Palette.ink)
-                            .frame(maxWidth: .infinity).frame(height: 44)
-                            .background(on ? Palette.button : Palette.track, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(Text(verbatim: "\(value), " + FeedbackSheet.effortWord(value).lowercased(with: L10n.locale)))
-                    .accessibilityAddTraits(on ? .isSelected : [])
-                }
-            }
-            // The ends of the scale, as WHOOP and Apple Fitness label them (D-PLUS-4).
-            HStack {
-                Text("1 Velmi lehké")
-                Spacer()
-                Text("10 Maximum")
-            }
-            .font(Typo.caption).foregroundStyle(Palette.muted)
-            .accessibilityHidden(true)
-            Text(verbatim: "\(rpe), " + FeedbackSheet.effortWord(rpe).lowercased(with: L10n.locale)).font(Typo.small).foregroundStyle(Palette.secondary)
+            EffortGrid(rpe: $rpe)
+            Text(verbatim: rpe.map { "\($0), " + FeedbackSheet.effortWord($0).lowercased(with: L10n.locale) } ?? FeedbackSheet.effortText(nil)).font(Typo.small).foregroundStyle(Palette.secondary)
         }
     }
 

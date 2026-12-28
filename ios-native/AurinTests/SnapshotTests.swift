@@ -959,6 +959,9 @@ final class SnapshotTests: XCTestCase {
         try render("plus-card", height: 560, window: true) { VStack { Spacer(); PlusCard(close: {}, openCoach: {}).padding(16) }.environment(AppModel(demo: true)) }
         try render("plus-card-edit", height: 760, window: true) { VStack { Spacer(); PlusCard(close: {}, openCoach: {}, editing: true).padding(16) }.environment(AppModel(demo: true)) }
         try render("plus-log-workout", height: 1000, window: true) { ManualWorkoutSheet().environment(AppModel(demo: true)) }
+        let rated = WeekSession(id: "gym:2026-11-02", kind: "gym", status: "done", date: "2026-11-02", time: nil, title: "Upper body", sport: "strength",
+                                minutes: 60, tss: nil, activityId: nil, eventId: nil)
+        try render("feedback-sheet", height: 760, window: true) { FeedbackSheet(session: rated).environment(AppModel(demo: true)) }
         try render("plus-log-weight", height: 420, window: true) { WeightEntrySheet().environment(AppModel(demo: true)) }
         try render("plus-log-period", height: 420, window: true) { PeriodLogSheet().environment(AppModel(demo: true)) }
         try render("body-map", height: 320) {
