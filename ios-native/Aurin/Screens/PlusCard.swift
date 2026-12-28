@@ -567,6 +567,8 @@ struct DrinkKind: Identifiable {
     let id: String
     let label: String
     let symbol: String
+    /// Our own drawing where the system has no fitting symbol; the symbol stays as a fallback for the watch.
+    var asset: String? = nil
     let factor: Double
 
     static let all: [DrinkKind] = [
@@ -574,7 +576,7 @@ struct DrinkKind: Identifiable {
         DrinkKind(id: "tea", label: "Čaj", symbol: "cup.and.saucer.fill", factor: 1),
         DrinkKind(id: "coffee", label: "Káva", symbol: "mug.fill", factor: 0.9),
         DrinkKind(id: "juice", label: "Džus", symbol: "takeoutbag.and.cup.and.straw.fill", factor: 1),
-        DrinkKind(id: "milk", label: "Mléko", symbol: "carton.fill", factor: 1.1),
+        DrinkKind(id: "milk", label: "Mléko", symbol: "waterbottle.fill", asset: "PlusMilk", factor: 1.1),
         DrinkKind(id: "sport", label: "Ionťák", symbol: "bolt.fill", factor: 1.1),
         DrinkKind(id: "soda", label: "Limonáda", symbol: "bubbles.and.sparkles.fill", factor: 0.9),
         // The preview only; the numbers come from the server (HYDRATION_FACTORS in src/fluids.js, beer 0 since NUT-2).
@@ -584,6 +586,23 @@ struct DrinkKind: Identifiable {
     ]
 
     static func find(_ id: String) -> DrinkKind? { all.first { $0.id == id } }
+}
+
+/// A drink's icon: its own drawing in the size of a system symbol, or the symbol.
+struct DrinkIcon: View {
+    let kind: DrinkKind?
+    let size: CGFloat
+    var cap: DynamicTypeSize = .screenCap
+
+    var body: some View {
+        if let asset = kind?.asset {
+            // The square symbol gives the size and grows with the text; the drawing has an empty margin around it.
+            Image(systemName: "square.fill").scaledFont(size, cap: cap).hidden()
+                .overlay { Image(decorative: asset).renderingMode(.template).resizable().scaledToFit().scaleEffect(1.5) }
+        } else {
+            Image(systemName: kind?.symbol ?? "drop.fill").scaledFont(size, cap: cap)
+        }
+    }
 }
 
 /// The number of the drink sheet as it is typed: whole ml, or whole fl oz in imperial units.
@@ -654,7 +673,7 @@ struct DrinkSheet: View {
                     ForEach(DrinkKind.all) { d in
                         Button { kind = d.id } label: {
                             VStack(spacing: 5) {
-                                Image(systemName: d.symbol).scaledFont(18)
+                                DrinkIcon(kind: d, size: 18)
                                 Text(verbatim: L10n.tr(d.label)).font(.caption2.weight(.medium)).lineLimit(1).minimumScaleFactor(0.7)
                             }
                             .foregroundStyle(kind == d.id ? Palette.onButton : Palette.ink)
@@ -676,6 +695,7 @@ struct DrinkSheet: View {
                         .multilineTextAlignment(.center)
                         .fixedSize()
                         .focused($typing)
+                        .tint(Palette.amber)
                         .accessibilityLabel(Text("Množství"))
                         .accessibilityIdentifier("drink.amount")
                     Text(verbatim: Units.volumeUnit).font(Typo.small).foregroundStyle(Palette.muted)
