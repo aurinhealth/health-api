@@ -82,6 +82,12 @@ test("a gym plan started mid-week has its strength test and its sessions on the 
     assert.equal(phases.findIndex(p => p?.test), tested, today);
     assert.equal(phases.filter(Boolean).length, sessions, today);
     assert.equal(planPreview(getTemplate("gym-strength"), { days: [0, 2, 4], firstDay: when.firstDay, startDate: when.startDate }).weeks[0].sessions, sessions, today);
+    // More gym days than sessions: the day off between them stays, with fewer sessions.
+    if (when.firstDay) for (const [gym, start, want] of [[[0, 1, 2, 3, 4], 2, [2, 4]], [[0, 1, 2, 3, 4, 5, 6], 4, [4, 6]], [[0, 2, 4, 5], 1, [2, 4]], [[4, 5], 5, [5]]]) {
+      const list = Array.from({ length: 7 }, (_, i) => gym.includes(i) ? ["gym"] : []);
+      assert.deepEqual(list.map((_, i) => i).filter(i => gymPhaseFor({ ...plan, firstDay: on(start) }, on(i), list)), want);
+      assert.equal(planPreview(getTemplate("gym-strength"), { days: gym, firstDay: on(start), startDate: when.startDate }).weeks[0].sessions, want.length);
+    }
     // The next week is a whole one.
     assert.equal(days.filter((_, i) => gymPhaseFor(plan, on(7 + i), days)).length, 3);
   }
