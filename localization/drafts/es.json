@@ -13345,5 +13345,10 @@
 "0e863625b82ce5adebcf":["Previsto: {0} ({1})", "reviewed"],
 "b57abbda30bfee21d41a":[", {0} ({1})", "reviewed"],
 "b93bc69b90901bd30fc7":["Los intervalos quedan lejos de: {1} ({0}).", "reviewed"],
-"806ae824430330085ea7":["{0}: más suave de lo propuesto, para mantener tu carga segura.", "reviewed"]
+"806ae824430330085ea7":["{0}: más suave de lo propuesto, para mantener tu carga segura.", "reviewed"],
+"14acb30995a65e72065b":["Tu preparación es baja hoy (zona roja), sería mejor descansar.", "reviewed"],
+"05912df37ed56ddd0a0f":["Esta es una versión más suave: menos series, menos peso y 3 rep. en reserva.", "reviewed"],
+"93caf5fa69c51733f73e":["; preparación baja: peso más ligero, 3 rep. en reserva", "reviewed"],
+"d7f02886d2909313ca29":["; preparación baja: 3 rep. en reserva", "reviewed"],
+"2ac641d40f6d42ae41d3":["Los ejercicios se mantienen.", "reviewed"]
 }

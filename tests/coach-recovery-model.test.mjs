@@ -122,3 +122,74 @@ test('a red morning or signs of illness leave the gym out today',()=>{
   assert.ok(breathing.adaptive.recovery.flags.includes('respiration_elevated'));
   assert.throws(()=>generateStrengthPlan(breathing,{maxExercises:6}),/nad tvým obvyklým rozmezím|above your usual range/);
 });
+
+// 2026-12-28: a red morning refused a workout the athlete asked for. A low readiness makes it lighter
+// and says so; signs of illness still stop it, and so does everything nobody asked for (test above).
+const kg=r=>Number(String(r[3]).replace(',','.')),work=plan=>plan.rows.filter(r=>r[0]==='WORK');
+const benched=[-3,-7].flatMap(o=>[1,2,3].map(set_no=>({workout_date:day(o),exercise:'Barbell Bench Press',set_no,type:'WORK',planned_kg:80,actual_kg:80,actual_reps:8,planned_reps:'6–10',rpe:8,completed:1})));
+const gymOn=(today,extra={})=>{const ctx={...context(today),strength:{recentCompletedSets:benched},...extra};ctx.adaptive=buildAdaptiveDecision(ctx);return ctx;};
+
+test('a workout the athlete asks for on a red morning is built lighter and says why',()=>{
+  const red=gymOn({hrv:40,restingHR:60}),options={focusMuscles:['chest','front_delts','side_delts','rear_delts','triceps'],durationMinutes:60};
+  assert.equal(red.adaptive.recovery.zone,'red');
+  const plan=generateStrengthPlan(red,{...options,askedOnRed:true}),usual=generateStrengthPlan(gymOn({hrv:74,restingHR:50}),options);
+  assert.match(plan.rationale,/^(Připravenost je dnes nízká|Readiness is low today)/);
+  assert.ok(work(plan).length>0&&work(plan).length<work(usual).length,work(plan).length+' / '+work(usual).length);
+  assert.ok(work(plan).every(r=>/(nízká připravenost|low readiness): .*3 (opakování v rezervě|reps in reserve)/.test(r[9])));
+  assert.ok(work(plan).every(r=>r[11]!=='TRUE'));
+  assert.match(plan.planName,/lehčí den|lighter day/);
+});
+
+test('signs of illness stop the workout even when the athlete asks for it',()=>{
+  const breathing=gymOn({hrv:40,restingHR:60,respiration:19});
+  breathing.wellnessSeries=breathing.wellnessSeries.map(r=>r.id===date?r:{...r,respiration:14+(Number(r.id.slice(-1))%2)*0.2});
+  breathing.adaptive=buildAdaptiveDecision(breathing);
+  assert.throws(()=>generateStrengthPlan(breathing,{askedOnRed:true}),/nad tvým obvyklým rozmezím|above your usual range/);
+  assert.throws(()=>generateStrengthPlan(gymOn({hrv:74,restingHR:50},{checkin:'sick'}),{askedOnRed:true}),/Nemoc|Sick/);
+  assert.throws(()=>generateStrengthPlan(gymOn({hrv:40,restingHR:60},{athleteState:{status:'sick'}}),{askedOnRed:true}));
+});
+
+test('a saved workout on a red morning keeps its exercises, lighter; its weight is no base for the next one',async()=>{
+  const { templateStrengthPlan }=await import('../src/strength-generator.js'),{ progressionDecision }=await import('../src/strength-intelligence.js');
+  const template={sport:'gym',name:'Push',minutes:60,exercises:[{name:'Barbell Bench Press',sets:4,reps:'6–10'}]},red=gymOn({hrv:40,restingHR:60});
+  assert.throws(()=>templateStrengthPlan(red,template),/červená zóna|red zone/);
+  const rows=work(templateStrengthPlan(red,template,{askedOnRed:true}));
+  assert.equal(rows.length,2);
+  assert.ok(kg(rows[0])>0&&kg(rows[0])<80,String(rows[0][3]));
+  const light=rows.map((r,i)=>({workout_date:date,exercise:r[1],set_no:i+1,type:'WORK',planned_kg:kg(r),actual_kg:kg(r),actual_reps:8,rpe:6,completed:1,note:r[9]}));
+  assert.equal(progressionDecision([...benched,...light],'Barbell Bench Press','6–10',1,day(3)).topKg,80);
+});
+
+test('a red morning in the first sessions after a break raises no weight',async()=>{
+  const { templateStrengthPlan }=await import('../src/strength-generator.js');
+  // Back after 40 days three days ago, easy: a usual day may step up, a red one holds.
+  const sets=[-3,-43].flatMap(o=>[1,2,3].map(set_no=>({workout_date:day(o),exercise:'Barbell Bench Press',set_no,type:'WORK',planned_kg:80,actual_kg:80,actual_reps:10,planned_reps:'6–10',rpe:7,completed:1})));
+  const template={sport:'gym',name:'Push',minutes:60,exercises:[{name:'Barbell Bench Press',sets:4,reps:'6–10'}]};
+  const top=today=>{const plan=templateStrengthPlan(gymOn(today,{strength:{recentCompletedSets:sets}}),template,{askedOnRed:true});assert.ok(plan.deload.gapReturn);return Math.max(...work(plan).map(kg));};
+  assert.ok(top({hrv:74,restingHR:50})>80);
+  assert.ok(top({hrv:40,restingHR:60})<=80);
+});
+
+test('the app gets the lighter workout on a red morning, the coach\'s own card and the automation do not',async t=>{
+  t.mock.method(console,'error',()=>{});
+  const { readFileSync }=await import('node:fs'),{ createD1 }=await import('./helpers/d1.mjs'),{ scopedDb }=await import('../src/tenancy.js'),{ internalHeaders }=await import('../src/internal-auth.js'),{ default:gateway }=await import('../src/strength-gateway.js'),{ localToday }=await import('../src/user-time.js');
+  const raw=createD1();raw.sqlite.exec(readFileSync(new URL('../staging/schema.sql',import.meta.url),'utf8'));
+  const now=localToday(),put=raw.sqlite.prepare("INSERT INTO health_datapoints(user_id,source_family,data_type,external_id,sample_time,value_numeric,payload_json) VALUES(1,'google-wearables',?,?,?,?,'{}')");
+  for(let o=-30;o<=0;o++){
+    const at=new Date(Date.parse(now+'T12:00:00Z')+o*86400000).toISOString().slice(0,10);
+    put.run('daily-heart-rate-variability','hrv'+at,at,o?70+(-o%4)*2:40);
+    put.run('daily-resting-heart-rate','rhr'+at,at,o?50+(-o%2):60);
+  }
+  const ask=async body=>{
+    const response=await gateway.fetch(new Request('https://x/strength/generate-plan',{method:'POST',headers:{...internalHeaders(),'Content-Type':'application/json'},body:JSON.stringify({date:now,durationMinutes:60,preview:true,...body})}),{DB:scopedDb(raw,1),USER_ID:1},{waitUntil(){}});
+    return { status:response.status, text:await response.text() };
+  };
+  const app=await ask({userInitiated:true});
+  assert.equal(app.status,200,app.text);
+  assert.match(app.text,/Připravenost je dnes nízká.*lehčí verze/);
+  for(const body of [{},{userInitiated:true,fromCoach:true}]){
+    const refused=await ask(body);
+    assert.notEqual(refused.status,200);
+    assert.match(refused.text,/Posilovnu dnes vynech/);
+  }
+});

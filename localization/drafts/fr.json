@@ -13345,5 +13345,10 @@
 "0e863625b82ce5adebcf":["Au programme : {0} ({1})", "reviewed"],
 "b57abbda30bfee21d41a":[", {0} ({1})", "reviewed"],
 "b93bc69b90901bd30fc7":["Les intervalles restent à distance de : {1} ({0}).", "reviewed"],
-"806ae824430330085ea7":["{0} : plus facile que proposé, pour garder une charge sûre.", "reviewed"]
+"806ae824430330085ea7":["{0} : plus facile que proposé, pour garder une charge sûre.", "reviewed"],
+"14acb30995a65e72065b":["Ta forme du jour est basse (zone rouge), du repos serait préférable.", "reviewed"],
+"05912df37ed56ddd0a0f":["Voici une version plus légère : moins de séries, des charges plus légères et 3 rép. en réserve.", "reviewed"],
+"93caf5fa69c51733f73e":["; forme du jour basse : charge plus légère, 3 rép. en réserve", "reviewed"],
+"d7f02886d2909313ca29":["; forme du jour basse : 3 rép. en réserve", "reviewed"],
+"2ac641d40f6d42ae41d3":["Les exercices restent les mêmes.", "reviewed"]
 }

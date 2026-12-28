@@ -6,7 +6,7 @@ import { relocalizeGymPlans, planNameIn, planLanguage } from "../src/gym-languag
 import { readGymPlan, writeStrengthPlanToDb, saveGymPlan } from "../src/gym-plan-store.js";
 import { L, withLang } from "../src/lang.js";
 import { gymSplitFocus } from "../src/week-recalc.js";
-import { DELOAD, HELD_NAME, HELD_NOTE } from "../src/gym-words.js";
+import { DELOAD, EASED, HELD_NAME, HELD_NOTE } from "../src/gym-words.js";
 import { gymNote } from "../src/week-ai.js";
 import { withoutProgression } from "../src/gym-adjust.js";
 import { localToday } from "../src/user-time.js";
@@ -79,10 +79,11 @@ test("plans written in German, French and Spanish are read by the same rules", (
     assert.equal(gymSplitFocus(legs), "lower");
     assert.ok(HELD_NAME.test(pull) && HELD_NAME.test(legs));
     // Every note a lighter week or a return writes is found again.
-    for (const [cs, en] of [["; po nemoci: stejná váha, 3 opakování v rezervě", "; after being ill: same weight, 3 reps in reserve"], ["; po pauze: 3 opakování v rezervě", "; after a break: 3 reps in reserve"], ["; odlehčený týden: 3 opakování v rezervě", "; deload week: 3 reps in reserve"]]) {
+    for (const [cs, en] of [["; po nemoci: stejná váha, 3 opakování v rezervě", "; after being ill: same weight, 3 reps in reserve"], ["; po pauze: 3 opakování v rezervě", "; after a break: 3 reps in reserve"], ["; odlehčený týden: 3 opakování v rezervě", "; deload week: 3 reps in reserve"], ["; nízká připravenost: lehčí váha, 3 opakování v rezervě", "; low readiness: lighter weight, 3 reps in reserve"]]) {
       const note = withLang(language, () => L(cs, en));
       assert.notEqual(note, en);
       assert.equal(("kg" + note).match(HELD_NOTE)?.[0], note);
+      if (cs.includes("připravenost")) assert.ok(EASED.test(note) && !DELOAD.test(note), language);
     }
   }
 });
