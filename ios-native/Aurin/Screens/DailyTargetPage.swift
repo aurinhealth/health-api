@@ -89,6 +89,20 @@ struct DailyTarget {
     }
 }
 
+/// Daily target as a route, so This week opened from it comes back to it.
+struct DailyTargetRoute: View {
+    @Environment(AppModel.self) private var model
+    let date: String
+
+    var body: some View {
+        if let food = [model.food, model.targetDay].compactMap({ $0 }).first(where: { $0.date == date }) {
+            DailyTargetPage(food: food)
+        } else {
+            LoadingScreen { await model.refreshFood() }
+        }
+    }
+}
+
 /// Food → the day's target (approved screen `daily-target`): today's plate with
 /// what was eaten of the target around it, the meals, and what the target is made of.
 struct DailyTargetPage: View {
@@ -166,7 +180,7 @@ struct DailyTargetContent: View {
         return LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 7), count: columns), spacing: 7) {
             ForEach(target.slots) { slot in
                 if slot.kcal != nil {
-                    NavigationLink { MealDetailView(type: slot.type) } label: { capsule(slot) }
+                    CardLink { MealDetailView(type: slot.type) } label: { capsule(slot) }
                         .buttonStyle(.plain)
                         .accessibilityElement(children: .ignore)
                         .accessibilityLabel(L10n.tr(MealSlot.labels[slot.type] ?? slot.type) + ", " + Fmt.int(slot.kcal) + " kcal")
@@ -236,10 +250,10 @@ struct DailyTargetContent: View {
                 if part.id > 0 { OpenedLine() }
                 switch part.kind {
                 case .base:
-                    NavigationLink { TargetSourcePage(food: food) } label: { row(part, link: true) }
+                    CardLink { TargetSourcePage(food: food) } label: { row(part, link: true) }
                         .buttonStyle(.plain)
                 case .week:
-                    NavigationLink(value: AppRoute.foodWeek) { row(part, link: true) }.buttonStyle(.plain)
+                    RouteButton(route: .foodWeek) { row(part, link: true) }.buttonStyle(.plain)
                 case .done, .planned:
                     row(part, link: false)
                 }
@@ -286,7 +300,7 @@ struct DailyTargetContent: View {
     private var nutrition: some View {
         let macros = food.macros
         let layout = large ? AnyLayout(VStackLayout(alignment: .leading, spacing: 18)) : AnyLayout(HStackLayout(alignment: .top, spacing: 18))
-        return NavigationLink { NutrientsView(date: food.date) } label: {
+        return CardLink { NutrientsView(date: food.date) } label: {
             OpenedCard {
                 linkTitle(L10n.pick("Výživa", "Nutrition"))
                 layout {
@@ -321,7 +335,7 @@ struct DailyTargetContent: View {
         if let goal = week.target, let page = WeekPage(week, live: [food.date: food], answers: answers, today: model.demo ? nil : AppModel.localDate(Date())) {
             let eaten = page.balance.days.reduce(0) { $0 + $1.eaten }, left = page.balance.leftThisWeek
             let over = left > 0 ? 0 : max(0, eaten - goal)
-            NavigationLink(value: AppRoute.foodWeek) {
+            RouteButton(route: .foodWeek) {
                 OpenedCard {
                     linkTitle(L10n.tr("Tento týden"))
                     big(Fmt.int(over > 0 ? over : left), "kcal " + (over > 0 ? L10n.pick("navíc", "over") : L10n.pick("zbývá", "left"))).padding(.top, 4)
@@ -363,7 +377,7 @@ struct DailyTargetContent: View {
 
     private var drinks: some View {
         let ml = food.water.ml ?? 0, goal = max(food.water.target ?? 2500, 1)
-        return NavigationLink { DrinkHistoryView() } label: {
+        return CardLink { DrinkHistoryView() } label: {
             OpenedCard {
                 linkTitle(L10n.tr("Pití"))
                 big(Fmt.litres(ml).number, L10n.f("z %@", DrinksCard.litres(goal))).padding(.top, 4)
@@ -387,7 +401,7 @@ struct DailyTargetContent: View {
 
     /// The days back to a year with the macros and the trend stay one tap away.
     private var history: some View {
-        NavigationLink { CaloriesDetailView(food: food) } label: {
+        CardLink { CaloriesDetailView(food: food) } label: {
             OpenedCard { linkTitle(L10n.pick("Kalorie po dnech", "Calories by day")) }
         }
         .buttonStyle(.plain)

@@ -291,6 +291,8 @@ struct CoachView: View {
                 .presentationDragIndicator(.visible)
             }
         }
+        // Cards here open in the chat, not on the tab underneath.
+        .environment(\.cardZoom, nil)
         .overlay {
             if showChats {
                 ChatsPanel(current: chatId, close: { withMotion(.easeOut(duration: 0.25)) { showChats = false } },
@@ -2674,6 +2676,7 @@ struct CoachSettingsSheet: View {
             .navigationDestination(isPresented: $showPacks) { CoachPacksView() }
             .onChange(of: showPacks) { _, open in if !open { Task { await loadUsage() } } }
         }
+        .environment(\.cardZoom, nil)
         .sheet(isPresented: $askingAI) {
             SheetFrame(title: "AI kouč") {
                 VStack(spacing: 10) {

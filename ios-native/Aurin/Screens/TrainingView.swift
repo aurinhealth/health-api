@@ -42,6 +42,7 @@ struct TrainingView: View {
             .appRoutes()
             .tabRoot(.training)
         }
+        .cardZoom(.training)
         .overlay(alignment: .bottom) {
             if let toast {
                 PlanToastView(toast: toast) { undo(toast) }
@@ -564,7 +565,7 @@ struct NextSession: View {
             } else if let lighter, session.date != today {
                 Group {
                     if !ProStore.shared.entitled, let route {
-                        NavigationLink(value: route) { lighterLine(lighter) }.buttonStyle(.plain)
+                        RouteButton(route: route) { lighterLine(lighter) }.buttonStyle(.plain)
                     } else {
                         Button { askLighter = true } label: { lighterLine(lighter) }.buttonStyle(.plain)
                     }
@@ -625,8 +626,8 @@ struct NextSession: View {
             choice("Odlehčit") { lighterAsk = L10n.tr("Udělej dnešní trénink lehčí, ráno je horší.") }
             choice("Změnit trénink") { lighterAsk = L10n.tr("Navrhni mi na dnešek jiný trénink, ráno je horší.") }
         } else if let route {
-            NavigationLink(value: route) { choiceLabel("Odlehčit", primary: false) }.buttonStyle(.plain)
-            NavigationLink(value: route) { choiceLabel("Změnit trénink", primary: false) }.buttonStyle(.plain)
+            RouteButton(route: route) { choiceLabel("Odlehčit", primary: false) }.buttonStyle(.plain)
+            RouteButton(route: route) { choiceLabel("Změnit trénink", primary: false) }.buttonStyle(.plain)
         }
     }
 

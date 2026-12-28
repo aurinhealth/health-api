@@ -116,6 +116,8 @@ struct WeekPlanSheet: View {
         NavigationStack {
             WeekPlanView(week: week).appRoutes()
         }
+        // Its links push here, not on the tab underneath.
+        .environment(\.cardZoom, nil)
         .presentationDragIndicator(.visible)
     }
 }
@@ -500,7 +502,7 @@ struct WeekPlanView: View {
     @ViewBuilder private func row(_ a: CalendarActivity, week: WeekPlanWeek) -> some View {
         if a.status == "done" || a.status == "missed" || !PlanSessionActions.upcoming(a.session) {
             if let route = CalendarDayList.route(a) {
-                NavigationLink(value: route) { WeekPlanRow(activity: a, open: nil, weather: weather(a)) }.buttonStyle(.plain)
+                RouteButton(route: route) { WeekPlanRow(activity: a, open: nil, weather: weather(a)) }.buttonStyle(.plain)
             } else {
                 WeekPlanRow(activity: a, open: nil, weather: weather(a))
             }
@@ -1085,7 +1087,7 @@ struct WeekPlanEditor: View {
     var body: some View {
         VStack(spacing: 8) {
             if let route = CalendarDayList.route(activity) {
-                NavigationLink(value: route) {
+                RouteButton(route: route) {
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(verbatim: L10n.tr("Detail tréninku")).font(Typo.bodyStrong).foregroundStyle(Palette.ink)

@@ -649,10 +649,12 @@ struct PanelWidget: View {
             if let value = data.health?.weight?.muscle { MuscleWidget(muscle: value, size: item.size) }
         case .musclesFigure:
             if item.size == .large && linked {
-                MusclesWidget(figure: true, size: item.size, linked: true)
-                    .contentShape(Rectangle())
-                    .onTapGesture { model.push(.muscles) }
-                    .accessibilityAddTraits(.isButton)
+                RouteCard(route: .muscles) { open in
+                    MusclesWidget(figure: true, size: item.size, linked: true)
+                        .contentShape(Rectangle())
+                        .onTapGesture(perform: open)
+                        .accessibilityAddTraits(.isButton)
+                }
             } else {
                 MusclesWidget(figure: true, size: item.size, linked: linked)
             }
