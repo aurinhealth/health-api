@@ -429,7 +429,7 @@ struct StepsContent: View {
     /// on foot, else the usual total by this hour.
     private func sentence(_ s: StepsSummary) -> String? {
         let onFoot = s.walks.compactMap(\.steps).reduce(0, +)
-        if onFoot > s.total / 2 { return L10n.pick("Většinu kroků máš z dnešního tréninku.", "Most of your steps came from your workout.") }
+        if onFoot > s.total / 2 { return L10n.pick("Většinu kroků máš z tréninku.", "Most of your steps came from your workout.") }
         return s.usualNow.map { L10n.f("Obvykle %@ kroků touhle dobou.", Fmt.int($0)) }
     }
 

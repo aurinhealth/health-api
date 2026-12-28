@@ -144,7 +144,7 @@ enum WatchAPI {
             WatchReport.failed("POST /app/api/assistant", status: status, message: object["message"] as? String)
             if status == 401 {
                 store(nil)
-                throw Failure(text: W.tr("Přihlášení vypršelo. Otevři Aurin v iPhonu.", "Your sign-in ran out. Open Aurin on your iPhone."))
+                throw Failure(text: W.tr("Přihlášení vypršelo. Otevři Aurin v iPhonu.", "Your sign-in expired. Open Aurin on your iPhone."))
             }
             throw Failure(text: object["message"] as? String ?? W.tr("Kouč teď neodpověděl.", "The coach didn't answer just now."))
         }

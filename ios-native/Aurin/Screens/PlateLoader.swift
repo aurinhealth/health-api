@@ -333,9 +333,13 @@ struct PlateLoaderSheet: View {
             HStack(spacing: 16) {
                 Text("Přidat kotouče").font(.subheadline)
                 Spacer(minLength: 8)
-                Button(L10n.pick("Vyčistit", "Clear")) { withMotion(.snappy) { typed = nil; plates = [] } }
+                Button { withMotion(.snappy) { typed = nil; plates = [] } } label: {
+                    Text(verbatim: L10n.pick("Vyčistit", "Clear")).frame(minHeight: 44).contentShape(Rectangle())
+                }
                 // The outer plate comes off first, as on the bar.
-                Button("Sundat vnější") { withMotion(.snappy) { typed = nil; _ = plates.popLast() } }
+                Button { withMotion(.snappy) { typed = nil; _ = plates.popLast() } } label: {
+                    Text("Sundat vnější").frame(minHeight: 44).contentShape(Rectangle())
+                }
             }
             .font(.footnote).foregroundStyle(WeightLook.muted).lineLimit(1).minimumScaleFactor(0.8)
             .frame(minHeight: 44)
@@ -389,7 +393,7 @@ struct PlateLoaderSheet: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(L10n.f("Sundat kotouč %@ %@", PlateLoad.text(plate), Units.weightUnit))
-                    .transition(.move(edge: .trailing).combined(with: .opacity))
+                    .motionTransition(.move(edge: .trailing).combined(with: .opacity))
                 }
             }
         }
@@ -452,7 +456,7 @@ struct PlateLoaderSheet: View {
         .buttonStyle(.plain)
         .sensoryFeedback(.impact(weight: .light), trigger: count)
         .accessibilityLabel(L10n.f("Přidat kotouč %@ %@", PlateLoad.text(plate), Units.weightUnit))
-        .accessibilityValue(count > 0 ? L10n.f("%@ na stranu", String(count)) : "")
+        .accessibilityValue(count > 0 ? (single(bar) ? "×\(count)" : L10n.f("%@ na stranu", String(count))) : "")
     }
 
     /// The bars there are, the machine for a plate-loaded one, and a bar of one's own.

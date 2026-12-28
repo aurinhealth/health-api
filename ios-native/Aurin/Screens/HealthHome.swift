@@ -109,6 +109,8 @@ struct AurinOrb: View {
     enum Mood { case younger, older, collecting, locked }
     var mood: Mood
     var size: CGFloat = 250
+    /// The way into Pro plays with Reduce Motion too (Petr 2026-12-11).
+    var alwaysMoves = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.tabShown) private var tabShown
@@ -126,7 +128,7 @@ struct AurinOrb: View {
     private var glow: Color { mood == .older ? Self.olderGlow : Self.youngerGlow }
 
     var body: some View {
-        let still = LowPower.shared.on
+        let still = LowPower.shared.on || (reduceMotion && !alwaysMoves)
         // Not on a hidden tab, a day drawn beside or scrolled away (as TwoLights).
         let paused = still || scenePhase != .active || !tabShown || drawnAsNeighbour != nil || !onScreen
         TimelineView(.animation(minimumInterval: 1 / 30, paused: paused)) { timeline in
@@ -285,7 +287,7 @@ struct AurinAgeHero: View {
     /// which opens the offer. No price on the screen.
     private var locked: some View {
         VStack(spacing: 14) {
-            AurinOrb(mood: .locked)
+            AurinOrb(mood: .locked, alwaysMoves: true)
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { orbFrame.rect = $0 }
                 // Its copy turns into the coach's lights in the offer (Pro concept v29).
                 .opacity(tapped && ProEntrySpots.shared.leaving ? 0 : 1)

@@ -92,7 +92,7 @@ struct DrinkGoalView: View {
         let shown = party.scene.words(t)
         return VStack(spacing: 0) {
             DrinkGoalWords.amount(party.ml, size: 69 * fit.scale)
-            Text("Pitný cíl splněn").font(.system(size: 21 * fit.scale, weight: .semibold))
+            Text("Cíl pití splněn").font(.system(size: 21 * fit.scale, weight: .semibold))
         }
         .foregroundStyle(Color(tint: scheme == .dark ? 0xf4fc_ffff : 0x1033_4dff))
         .lineLimit(1).minimumScaleFactor(0.5)
@@ -125,7 +125,7 @@ struct DrinkGoalView: View {
     @ViewBuilder private func lineWords(_ t: Double) -> some View {
         if let home = party.home {
             let dark = scheme == .dark
-            Text("Pitný cíl splněn").font(.system(size: 15, weight: .semibold))
+            Text("Cíl pití splněn").font(.system(size: 15, weight: .semibold))
                 .foregroundStyle(Color(tint: dark ? 0xdcf4_ffff : 0x183c_59ff))
                 .padding(.horizontal, 10)
                 .frame(height: 33)
@@ -154,7 +154,7 @@ enum DrinkGoalWords {
 
     /// Where the drinks card is not on the screen.
     static var pill: some View {
-        Text("Pitný cíl splněn").font(Typo.bodyStrong).foregroundStyle(Palette.ink)
+        Text("Cíl pití splněn").font(Typo.bodyStrong).foregroundStyle(Palette.ink)
             .padding(.horizontal, 18).padding(.vertical, 12)
             .background(Palette.card, in: Capsule())
             .chromeShadow(0.14, radius: 24, y: 10)
@@ -172,7 +172,7 @@ struct DrinkGoalCardWords: ViewModifier {
         content
             .opacity(shown ? 0 : 1)
             .overlay(alignment: .leading) {
-                Text("Pitný cíl splněn").font(.system(size: 17, weight: .semibold)).foregroundStyle(Palette.ink)
+                Text("Cíl pití splněn").font(.system(size: 17, weight: .semibold)).foregroundStyle(Palette.ink)
                     .lineLimit(2).minimumScaleFactor(0.7)
                     .opacity(shown ? 1 : 0)
                     .accessibilityHidden(true)

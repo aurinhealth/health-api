@@ -222,7 +222,7 @@ struct WeekPlanView: View {
             if let toast {
                 PlanToastView(toast: toast) { settle(toast, undo: true) }
                     .padding(.horizontal, 16).padding(.bottom, 16)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                    .motionTransition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
         .navBarVisibility(.hidden)
