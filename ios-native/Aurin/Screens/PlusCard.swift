@@ -586,6 +586,41 @@ struct DrinkKind: Identifiable {
     static func find(_ id: String) -> DrinkKind? { all.first { $0.id == id } }
 }
 
+/// The number of the drink sheet as it is typed: whole ml, or whole fl oz in imperial units.
+enum DrinkAmount {
+    /// What the server takes for one drink; in fl oz the last whole ounce under it.
+    static let most = PendingDrinks.range.upperBound, least = PendingDrinks.range.lowerBound
+
+    static func shown(_ ml: Int, imperial: Bool = Units.imperial) -> String {
+        imperial ? String(Int((Double(ml) / Units.mlPerFluidOunce).rounded())) : String(ml)
+    }
+
+    /// Only digits, and never over the most that can be logged.
+    static func limited(_ text: String, imperial: Bool = Units.imperial) -> String {
+        let digits = text.compactMap(\.wholeNumberValue).filter { (0...9).contains($0) }.map(String.init).joined()
+        guard !digits.isEmpty else { return "" }
+        let top = imperial ? Int(Double(most) / Units.mlPerFluidOunce) : most
+        return String(min(top, Int(digits) ?? top))
+    }
+
+    /// The amount to save; nil while the number is empty or too small.
+    static func ml(_ text: String, imperial: Bool = Units.imperial) -> Int? {
+        guard let value = Int(text) else { return nil }
+        let ml = imperial ? Units.roundedMl(fluidOunces: Double(value)) : value
+        return (least...most).contains(ml) ? ml : nil
+    }
+
+    /// −/+ by 50 ml down to 50, or by 1 fl oz; a smaller or larger typed amount never jumps the other way.
+    static func stepped(_ ml: Int, _ direction: Int, imperial: Bool = Units.imperial) -> Int {
+        if imperial {
+            let ounces = max(1, (Double(ml) / Units.mlPerFluidOunce).rounded() + Double(direction))
+            let next = Units.roundedMl(fluidOunces: ounces)
+            return next > most ? ml : next
+        }
+        return min(most, max(min(50, ml), ml + 50 * direction))
+    }
+}
+
 struct DrinkSheet: View {
     @Environment(\.dismiss) private var dismiss
     let save: (Int, String) async -> Void
@@ -594,12 +629,17 @@ struct DrinkSheet: View {
     @State private var kind = "water"
     @State private var ml = 250
     @State private var saving = false
+    /// The big number as it is typed; a tap empties it and the amount so far stays in grey.
+    @State private var text = ""
+    @State private var beforeTyping = 250
+    @FocusState private var typing: Bool
 
     init(kind: String = "water", ml: Int = 250, editing: Bool = false, save: @escaping (Int, String) async -> Void) {
         self.save = save
         self.editing = editing
         _kind = State(initialValue: kind)
         _ml = State(initialValue: ml)
+        _text = State(initialValue: DrinkAmount.shown(ml))
     }
     @AppStorage(DrinkPrefs.favoritesKey) private var favorites = DrinkPrefs.defaultFavorites
     @State private var presetSaved = false
@@ -630,14 +670,33 @@ struct DrinkSheet: View {
                     Button { step(-1) } label: { Image(systemName: "minus.circle").scaledFont(28) }
                         .accessibilityLabel("Méně")
                     Spacer()
-                    Text(Units.imperial ? Fmt.int(Units.volume(Double(ml))) : String(ml)).font(Typo.number(64)).foregroundStyle(Palette.ink)
+                    TextField(DrinkAmount.shown(ml), text: $text)
+                        .keyboardType(.numberPad)
+                        .font(Typo.number(64)).foregroundStyle(Palette.ink)
+                        .multilineTextAlignment(.center)
+                        .fixedSize()
+                        .focused($typing)
+                        .accessibilityLabel(Text("Množství"))
+                        .accessibilityIdentifier("drink.amount")
                     Text(verbatim: Units.volumeUnit).font(Typo.small).foregroundStyle(Palette.muted)
                     Spacer()
                     Button { step(1) } label: { Image(systemName: "plus.circle").scaledFont(28) }
                         .accessibilityLabel("Více")
+                        .accessibilityIdentifier("drink.more")
                 }
                 .foregroundStyle(Palette.ink)
-                ChipFlow(items: Array(Set(amounts + DrinkPrefs.amounts(kind))).sorted(), label: { Units.volumeText(Double($0)) }, isOn: { $0 == ml }, toggle: { ml = $0 })
+                .onChange(of: typing) { _, on in
+                    if on { beforeTyping = ml }
+                    text = on ? "" : DrinkAmount.shown(ml)
+                }
+                .onChange(of: text) { _, new in
+                    guard typing else { return }
+                    let kept = DrinkAmount.limited(new)
+                    if kept != new { text = kept }
+                    ml = DrinkAmount.ml(kept) ?? beforeTyping
+                }
+                .onChange(of: ml) { _, new in if !typing { text = DrinkAmount.shown(new) } }
+                ChipFlow(items: Array(Set(amounts + DrinkPrefs.amounts(kind))).sorted(), label: { Units.volumeText(Double($0)) }, isOn: { $0 == ml }, toggle: { typing = false; ml = $0 })
                 HStack(spacing: 16) {
                     Button {
                         var list = DrinkPrefs.list(favorites).filter { $0 != kind }
@@ -680,19 +739,15 @@ struct DrinkSheet: View {
                         dismiss()
                     }
                 }
-                .disabled(saving)
+                .disabled(saving || (typing && !text.isEmpty && DrinkAmount.ml(text) == nil))
             }
         }
         .glassSheetBackground()
     }
 
-    /// −/+ by 50 ml, or by 1 fl oz in imperial units; the amount stays in ml.
+    /// VoiceOver presses − and + without a touch, so the typing is ended here too: the number shows the new amount.
     private func step(_ direction: Int) {
-        if Units.imperial {
-            let ounces = max(1, Units.volume(Double(ml)).rounded() + Double(direction))
-            ml = min(2000, Units.roundedMl(fluidOunces: ounces))
-        } else {
-            ml = min(2000, max(50, ml + 50 * direction))
-        }
+        typing = false
+        ml = DrinkAmount.stepped(ml, direction)
     }
 }
