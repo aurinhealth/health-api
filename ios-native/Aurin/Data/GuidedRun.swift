@@ -31,6 +31,11 @@ final class GuidedRun {
         left = all.indices.contains(first) ? all[first].item.seconds : 0
     }
 
+    /// The run left when the workout was hidden, for the same movements: it goes on where it was,
+    /// skipped movements stay skipped (Grok 2026-12-25: back from the bar it began with the first one).
+    /// Other movements (after Edit) begin a new run.
+    func resumes(_ routine: GymStretching) -> Bool { !finished && items == routine.items && holds == routine.holds }
+
     var hold: GymStretching.Hold? { holds.indices.contains(index) ? holds[index] : nil }
     var next: GymStretching.Hold? { holds.indices.contains(index + 1) ? holds[index + 1] : nil }
     /// The movement's place in the list, 0 the first.

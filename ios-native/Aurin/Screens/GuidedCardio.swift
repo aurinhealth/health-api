@@ -176,7 +176,7 @@ struct GuidedCardio: View {
             }
             .accessibilityElement(children: .combine)
             if let range {
-                CardioRail(low: range.low, next: range.next, bpm: bpm, first: zone == 1).frame(maxWidth: 321).frame(height: 68)
+                CardioRail(low: range.low, next: range.next, bpm: bpm, first: zone == 1, side: side).frame(maxWidth: 321).frame(height: 68)
             }
             if kind == .steady, zoneLows.count > 1 { zoneMenu } else if range != nil {
                 Text(verbatim: L10n.pick("Cíl zóna 1", "Zone 1 target")).font(.title3.weight(.semibold)).frame(minHeight: 44)
@@ -311,6 +311,16 @@ private struct CardioRail: View {
     let bpm: Double
     /// Zone 1 has no lower bound to show.
     let first: Bool
+    let side: PaceAdvice.Side
+
+    /// The zone in the colour of the screen: green, amber too fast, blue too slow.
+    private var zone: Color {
+        switch side {
+        case .over: return Color(light: 0x643506, dark: 0xFFC876)
+        case .under: return Color(light: 0x124B73, dark: 0x9AD6FF)
+        case .within: return TrainingLook.green
+        }
+    }
 
     var body: some View {
         GeometryReader { geo in
@@ -318,7 +328,7 @@ private struct CardioRail: View {
             let at = min(0.99, max(0.01, 0.33 + (bpm - low) / span * 0.34))
             ZStack(alignment: .topLeading) {
                 Capsule().fill(TrainingLook.ink.opacity(0.17)).frame(height: 5).offset(y: 21)
-                Capsule().fill(TrainingLook.green).frame(width: w * 0.34, height: 12).offset(x: w * 0.33, y: 17.5)
+                Capsule().fill(zone).frame(width: w * 0.34, height: 12).offset(x: w * 0.33, y: 17.5)
                 Circle().fill(TrainingLook.ink).overlay { Circle().strokeBorder(.white, lineWidth: 4) }
                     .frame(width: 25, height: 25).shadow(color: .black.opacity(0.3), radius: 3, y: 1)
                     .offset(x: w * at - 12.5, y: 11).animation(.easeInOut(duration: 1), value: bpm)

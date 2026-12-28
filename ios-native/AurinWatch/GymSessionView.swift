@@ -209,7 +209,11 @@ struct GymSessionView: View {
         }
         // A set, a change or a pause here or on the iPhone: "Still working out?"
         // waits another 10 min (GymWorkout.worked).
-        .onChange(of: store.gym) { _, _ in workout.worked() }
+        .onChange(of: store.gym) { old, new in
+            workout.worked()
+            // Another set stands in the rated set's row now.
+            if old?.exercises.map(\.name) != new?.exercises.map(\.name) { rated = nil }
+        }
         // A set done (here or on the iPhone): the exercises waiting for Start gym have begun.
         .onChange(of: store.gym?.setsDone ?? 0) { before, after in if after > before { gymWaits = false } }
         .onChange(of: exercise) { _, _ in workout.worked() }

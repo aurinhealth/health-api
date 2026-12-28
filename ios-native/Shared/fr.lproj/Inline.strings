@@ -438,7 +438,7 @@
 "The exercises do not fit this length next to the other sections." = "Les exercices ne tiennent pas dans cette durée avec les autres sections.";
 "Shorten to %@ min" = "Raccourcir à %@ min";
 "Skip stretching" = "Passer les étirements";
-"Skip warm-up" = "Passer l'échauffement";
+"Skip warm-up" = "Passer l’échauffement";
 "Previous" = "Précédent";
 "Pause" = "Pause";
 "Skip side" = "Autre côté";
@@ -487,9 +487,9 @@
 "You can say a few words at a time." = "Tu peux dire quelques mots à la fois.";
 "No heart rate" = "Pas de fréquence cardiaque";
 "Brisk" = "Soutenu";
-"Change effort" = "Changer l'effort";
+"Change effort" = "Changer l’effort";
 "time left" = "restant";
-"time so far" = "jusqu'ici";
+"time so far" = "jusqu’ici";
 "End cardio" = "Terminer le cardio";
-"Skip interval" = "Passer l'intervalle";
+"Skip interval" = "Passer l’intervalle";
 "Interval %@ of %@" = "Intervalle %@ sur %@";

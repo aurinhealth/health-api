@@ -343,7 +343,7 @@ struct DailyTargetContent: View {
     }
 
     private func tube(_ day: FoodWeek.Day) -> some View {
-        let now = day.date == food.date, ahead = day.date > food.date
+        let now = day.date == food.date, ahead = day.date > (model.demo ? food.date : AppModel.localDate(Date()))
         let share = day.target.map { $0 > 0 ? min((day.eaten ?? 0) / $0, 1) : 0 } ?? 0
         return VStack(spacing: 7) {
             ZStack(alignment: .bottom) {

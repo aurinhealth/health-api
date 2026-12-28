@@ -32,6 +32,8 @@ struct SettingsSaveBar: ViewModifier {
     let enabled: Bool
     let dirty: Bool
     let saving: Bool
+    /// "Uložit" in the bar; off on a page with its own button at the bottom.
+    var bar = true
     let action: () -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var asking = false
@@ -48,7 +50,7 @@ struct SettingsSaveBar: ViewModifier {
                         .accessibilityLabel("Zpět")
                     }
                 }
-                SaveButton(enabled: enabled, saving: saving, action: action)
+                if bar { SaveButton(enabled: enabled, saving: saving, action: action) }
             }
             .confirmationDialog("Zahodit změny?", isPresented: $asking, titleVisibility: .visible) {
                 Button("Zahodit změny", role: .destructive) { dismiss() }
@@ -60,8 +62,8 @@ struct SettingsSaveBar: ViewModifier {
 }
 
 extension View {
-    func settingsSaveBar(enabled: Bool, dirty: Bool? = nil, saving: Bool, action: @escaping () -> Void) -> some View {
-        modifier(SettingsSaveBar(enabled: enabled, dirty: dirty ?? enabled, saving: saving, action: action))
+    func settingsSaveBar(enabled: Bool, dirty: Bool? = nil, saving: Bool, bar: Bool = true, action: @escaping () -> Void) -> some View {
+        modifier(SettingsSaveBar(enabled: enabled, dirty: dirty ?? enabled, saving: saving, bar: bar, action: action))
     }
 }
 

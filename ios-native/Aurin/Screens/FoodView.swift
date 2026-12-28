@@ -989,6 +989,7 @@ struct MacroBar: View {
 struct NextMealRow: View {
     let meal: FoodSnapshot.Meal
     let add: (FoodSnapshot.Meal) -> Void
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     private var detail: String {
         let kcal = ((meal.suggestion?.kcal ?? 0) / 10).rounded() * 10
@@ -996,10 +997,11 @@ struct NextMealRow: View {
     }
 
     var body: some View {
-        // Side by side; at the largest text sizes the button goes under the text.
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 10) { label; Spacer(minLength: 0); button }
+        // Side by side, a long time ("4:00 odp.") takes a second line; at the largest text sizes the button goes under the text.
+        if typeSize.isAccessibilitySize {
             VStack(alignment: .leading, spacing: 10) { label; button }
+        } else {
+            HStack(spacing: 10) { label.frame(maxWidth: .infinity, alignment: .leading); button }
         }
     }
 

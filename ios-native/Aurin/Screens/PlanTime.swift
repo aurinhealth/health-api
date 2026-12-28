@@ -450,7 +450,7 @@ struct PlanSportChips: View {
         HStack(spacing: 6) {
             ForEach(Self.order, id: \.self) { sport in
                 let on = selected.contains(sport)
-                let item = TrainingPlansSheet.sports.first { $0.id == sport }
+                let item = PlanSports.all.first { $0.id == sport }
                 Button { toggle?(sport) } label: {
                     HStack(spacing: 6) {
                         Image(systemName: item?.symbol ?? "circle").scaledFont(13, weight: .semibold, cap: .denseCap)

@@ -4,6 +4,14 @@ import Foundation
 /// (WatchAlarm) and the iPhone (its backup alarm, WatchAlarmBridge): tonight's
 /// own for the morning after tonight, else the work day or weekend one.
 extension WatchSnapshot.Alarm {
+    /// When the watch rings next: a snooze still ahead goes before the wake times.
+    /// Today's wake time is over by then, so without it new data from the iPhone or
+    /// a raised wrist would move the alarm to tomorrow and the snooze never rang.
+    static func next(_ alarm: WatchSnapshot.Alarm?, snoozed: Date?, after now: Date = Date()) -> Date? {
+        if let snoozed, snoozed > now { return snoozed }
+        return alarm?.nextWake(after: now)
+    }
+
     func nextWake(after now: Date = Date()) -> Date? {
         let calendar = Calendar.current
         for offset in 0...2 {

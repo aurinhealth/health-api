@@ -451,9 +451,9 @@ struct ShareEditView: View {
         .navBarVisibility(.hidden)
     }
 
-    /// A milestone as a tile with its sport's symbol and colour (as TrainingPlansSheet.sports).
+    /// A milestone as a tile with its sport's symbol and colour (as PlanSports.all).
     private func milestoneTile(_ key: String, title: String, on: Bool) -> some View {
-        let sport = TrainingPlansSheet.sports.first { $0.id == (key == "multisport" ? "triathlon" : key) }
+        let sport = PlanSports.all.first { $0.id == (key == "multisport" ? "triathlon" : key) }
         let color = sport?.color ?? Palette.amber
         return Button { options.milestone = key } label: {
             VStack(spacing: 5) {

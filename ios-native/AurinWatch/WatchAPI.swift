@@ -254,10 +254,20 @@ enum WatchAPI {
     }
 
     /// An exercise in GET /app/api/gym/alternatives' answer.
-    private struct Found: Decodable { let name: String; let kg: Double?; let sets: JSONValue?; let reps: JSONValue? }
+    private struct Found: Decodable {
+        let name: String; let kg: Double?; let sets: JSONValue?; let reps: JSONValue?
+        let note: String?; let isolation: Bool?; let warmup: Bool?
+    }
 
     private static func option(_ found: Found) -> WatchGym.Option {
-        option(found.name, kg: found.kg, sets: found.sets, reps: found.reps)
+        var out = option(found.name, kg: found.kg, sets: found.sets, reps: found.reps)
+        out.note = found.note
+        out.isolation = found.isolation
+        out.warmup = found.warmup
+        // Swaps from the plan (?exercises=) come without a note, and the rest is in it:
+        // without one the old exercise's stays, as before.
+        out.swap = found.note == nil ? nil : true
+        return out
     }
 
     /// GET /app/api/gym/alternatives with the day, the plan's exercises and `items`.

@@ -89,6 +89,16 @@ enum AppRoute: Hashable {
     case foodWeek
     /// The running plan, from "Otevřít plán" under a plan the coach started.
     case trainingPlan
+    /// Training → Choose a plan: the four goals (ChoosePlanView.swift).
+    case choosePlan
+    /// A race before its plan: its kind, day and goal time (RacePlanView.swift).
+    case racePlan(RaceDraft)
+    /// A plan before it starts (PlanSetupView.swift).
+    case planPreview(PlanPick)
+    case loseWeight
+    /// The sports of the week, the experience and the time (TrainingFocusView.swift).
+    case trainingFocus
+    case trainingTime
     /// Training → Load: "balance" (every workout) or "muscle" (gym sets only).
     case load(String)
 
@@ -265,6 +275,12 @@ struct RouteScreen: View {
         case .journalImpact: PatternsPage()
         case .journalItem(let key, let metric): JournalItemView(key: key, metric: metric)
         case .trainingPlan: TrainingPlanRouteView()
+        case .choosePlan: ChoosePlanView()
+        case .racePlan(let race): RacePlanView(race: race)
+        case .planPreview(let pick): PlanSetupView(pick: pick)
+        case .loseWeight: LoseWeightView()
+        case .trainingFocus: TrainingFocusView()
+        case .trainingTime: AvailabilityView { Task { await model.refreshTraining() } }
         case .load(let kind):
             if let training = model.training { LoadDetailView(kind: LoadKind(rawValue: kind) ?? .balance, training: training) } else { LoadingScreen { await model.refreshTraining() } }
         }
