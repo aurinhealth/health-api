@@ -97,9 +97,11 @@ struct CoachView: View {
     @State private var scrolled = false
     /// The open chat's name; a new one is called by its first question, as the server names it.
     @State private var chatTitle: String?
+    /// Reads an answer aloud with the iPhone's voice.
+    @State private var reader = CoachReader()
 
     init(view: String = "today", date: String? = nil, subject: CoachSubject? = nil, openChat: Int? = nil,
-         keepChat: @escaping (Int) -> Void = { _ in }, ask: String? = nil, week: Bool = false, preview: [Bubble] = [], previewUsedUp: Bool = false) {
+         keepChat: @escaping (Int) -> Void = { _ in }, ask: String? = nil, week: Bool = false, preview: [Bubble] = [], previewUsedUp: Bool = false, previewReading: UUID? = nil) {
         self.view = view
         self.date = date
         self.subject = subject
@@ -111,6 +113,7 @@ struct CoachView: View {
         // Snapshot tests draw a chat without asking the server.
         _messages = State(initialValue: preview)
         _usedUp = State(initialValue: previewUsedUp)
+        if let previewReading { _reader = State(initialValue: CoachReader(reading: previewReading)) }
     }
 
     struct Bubble: Identifiable, Equatable {
@@ -155,6 +158,8 @@ struct CoachView: View {
         var prompt: CoachTopicPrompt? = nil
         /// What the answer was made from, small under it (a live answer only).
         var sources: AssistantResult.Sources? = nil
+        /// The done workout or the nights against a year ago under it (a live answer only).
+        var cards: CoachAnswerCards? = nil
         /// The chips of the server's question under this message (ChatDetail.question): one tap answers.
         var chips: [String] = []
         /// 2–3 short follow-up questions the coach suggests under a live answer (followUps).
@@ -196,6 +201,7 @@ struct CoachView: View {
                         ForEach(messages) { bubble in
                             BubbleView(bubble: bubble,
                                        last: bubble.id == lastAnswer?.id && !sending,
+                                       writing: sending && bubble.id == messages.last?.id,
                                        rate: canRate(bubble) ? { rating in rateTapped(bubble.id, rating) } : nil,
                                        decide: { action, confirm in Task { await decide(action, confirm: confirm, in: bubble.id) } },
                                        confirmSports: { action, sports in Task { await decide(action, confirm: true, sports: sports, in: bubble.id) } },
@@ -215,7 +221,7 @@ struct CoachView: View {
                                        week: weekHooks(bubble),
                                        proDot: hasPro == false,
                                        openRoute: { route in dismiss(); model.open(route) },
-                                       training: model.training,
+                                       training: model.training, today: today,
                                        askWhy: sending || usedUp || bubble.id != messages.last?.id ? nil : { why in input = why; Task { await send() } },
                                        askFollowUp: sending || usedUp ? nil : { q in input = q; Task { await send() } })
                                 .id(bubble.id)
@@ -331,8 +337,18 @@ struct CoachView: View {
         // The message field sits right on the keyboard, without the keyboard-down bar.
         .onAppear { KeyboardDismiss.noHideBar = true }
         // Closing the coach leaves a temporary chat too.
-        .onDisappear { leaveGhost(); KeyboardDismiss.noHideBar = false }
+        .onDisappear { leaveGhost(); reader.stop(); KeyboardDismiss.noHideBar = false }
+        // Reading aloud ends with a new question and with another chat.
+        .onChange(of: sending) { _, now in if now { reader.stop() } }
+        .onChange(of: questions) { reader.stop() }
+        .onChange(of: readingHere) { _, here in if !here { reader.stop() } }
+        .environment(reader)
     }
+
+    /// How many messages the athlete wrote here.
+    private var questions: Int { messages.filter(\.mine).count }
+    /// The answer being read is still in the open chat.
+    private var readingHere: Bool { messages.contains { $0.id == reader.reading } }
 
     /// Pro, the message allowance and the packs on sale (GET /app/api/subscription).
     /// With unlock, an allowance no longer used up opens the field again.
@@ -408,10 +424,12 @@ struct CoachView: View {
         return chatTitle?.nilIfBlank ?? messages.first(where: \.mine)?.text.nilIfBlank ?? L10n.tr("Kouč")
     }
 
+    private var today: String { model.demo ? model.today?.date ?? AppModel.localDate(Date()) : AppModel.localDate(Date()) }
+
     private var dayWords: CoachDayWords {
         let now = Date()
         return CoachDayWords(displayName: UserDefaults.standard.string(forKey: AppModel.displayNameKey), sessions: todaySessions,
-                             headline: home?.morningSummary?.headline, date: model.demo ? model.today?.date ?? AppModel.localDate(now) : AppModel.localDate(now),
+                             headline: home?.morningSummary?.headline, date: today,
                              hour: Calendar.current.component(.hour, from: now))
     }
 
@@ -489,9 +507,15 @@ struct CoachView: View {
     private func leaveGhost() {
         guard ghost else { return }
         ghost = false
+        // An answer still coming would open the left chat again.
+        answering?.cancel()
         guard let id = chatId, !model.demo else { return }
         let api = model.api
-        Task { try? await api.deleteChat(id: id) }
+        Task {
+            let background = FinishInBackground("Temporary chat")
+            try? await api.deleteChat(id: id)
+            background.end()
+        }
     }
 
     // MARK: Parts
@@ -648,7 +672,7 @@ struct CoachView: View {
                     .padding(.vertical, 12)
             }
             .padding(.horizontal, 6)
-            Button { if stops { answering?.cancel() } else { Task { await send() } } } label: {
+            Button { if stops { stopTapped() } else { Task { await send() } } } label: {
                 Image(systemName: stops ? "stop.fill" : "arrow.up").scaledFont(stops ? 13 : 16, weight: .bold, cap: .denseCap)
                     .foregroundStyle(on ? CoachLook.onButton : CoachLook.muted)
                     .frame(width: 38, height: 38)
@@ -698,12 +722,18 @@ struct CoachView: View {
 
     // MARK: Actions
 
+    /// The second tap of a fast double tap on Send lands on Stop, which took its place: it stops nothing.
+    private func stopTapped() {
+        if let askedAt, Date().timeIntervalSince(askedAt) < 0.5 { return }
+        answering?.cancel()
+    }
+
     /// `replyTo`: the coach message whose question chip the text is (a free answer).
     /// `resend`: a question that got no answer goes out again with its own photo; the field stays as it is.
     private func send(replyTo: Int? = nil, resend: String? = nil, resendPhoto: UIImage? = nil) async {
         let task = Task { await deliver(replyTo: replyTo, resend: resend, resendPhoto: resendPhoto) }
         // A second tap while an answer is on its way does nothing: Stop keeps the first one.
-        if !sending { answering = task }
+        if !sending, answering == nil { answering = task }
         await task.value
         if answering == task { answering = nil }
     }
@@ -760,6 +790,8 @@ struct CoachView: View {
         defer { background.end() }
         // The chat the server saves the answer in (the "chat" event).
         var savedIn: Int?
+        // As asked: the chat may be left, and no longer temporary, before the answer ends.
+        let temporary = ghost
         // Made smaller first: the server takes one JPEG up to about 1.8 MB.
         var image: String?
         if let picture {
@@ -770,6 +802,8 @@ struct CoachView: View {
                 return
             }
             image = "data:image/jpeg;base64," + jpeg.base64EncodedString()
+            // Stopped while the photo was made smaller: nothing is sent.
+            if Task.isCancelled { stop(id, savedIn: nil); return }
         }
         // The answer streams in a few words at a time; the bubble shows it at
         // most ten times a second, so a long answer does not re-lay the chat
@@ -777,10 +811,13 @@ struct CoachView: View {
         var unshown: String?
         var shownAt = Date.distantPast
         do {
-            for try await event in model.api.askCoach(text, chatId: chatId, view: view, date: date, image: image, appContext: current?.appContext, ghost: ghost, reply: replyTo) {
+            for try await event in model.api.askCoach(text, chatId: chatId, view: view, date: date, image: image, appContext: current?.appContext, ghost: temporary, reply: replyTo) {
                 switch event {
                 case .progress(let p): progress = p
-                case .chat(let chat): savedIn = chat
+                case .chat(let chat):
+                    savedIn = chat
+                    // Leaving a temporary chat deletes it, so its id is needed at once.
+                    if temporary, ghost { chatId = chat } else if temporary { try? await model.api.deleteChat(id: chat) }
                 case .step(let step): edit(id) { $0.steps = CoachStep.merged($0.steps, step) }
                 case .answer(let a):
                     if Date().timeIntervalSince(shownAt) >= 0.1 {
@@ -800,6 +837,7 @@ struct CoachView: View {
                         $0.serverId = result.messageId
                         $0.at = Date()
                         $0.sources = result.sources
+                        $0.cards = result.cards
                         $0.actions = result.actions ?? []
                         $0.visuals = result.visuals ?? []
                         $0.followUps = Array((result.followUps ?? []).filter { s in !s.isEmpty }.prefix(3))
@@ -826,10 +864,10 @@ struct CoachView: View {
                     if let keys = result.removedWorkouts, !keys.isEmpty { Task { for key in keys { await AppleHealthExport.shared.removeWorkout(key: key) } } }
                     // A sport turned off: Training and Aktivita dne without it.
                     if result.sportChanges?.removed?.isEmpty == false { Task { await model.refreshTraining(); await model.reloadToday() } }
-                    if let chat = result.chatId {
+                    // A temporary chat is never opened again.
+                    if let chat = result.chatId, !temporary || ghost {
                         chatId = chat
-                        // A temporary chat is never opened again.
-                        if aboutSubject && !ghost { keepChat(chat) }
+                        if aboutSubject && !temporary { keepChat(chat) }
                     }
                     if let a = result.coachAllowance {
                         // No line at 75 %: the counter above the field says it from 4 left (AI-4).
@@ -841,7 +879,7 @@ struct CoachView: View {
             }
             if let last = unshown { edit(id) { $0.text = last } }
             // The stream ends without an error when Stop cancels it.
-            if Task.isCancelled { stop(id, savedIn: savedIn); return }
+            if Task.isCancelled { stop(id, savedIn: temporary ? nil : savedIn); return }
             messages.removeAll { $0.id == id && $0.text.isEmpty && $0.food == nil }
         } catch APIError.aiConsentRequired {
             messages.removeAll { $0.id == id }
@@ -862,14 +900,14 @@ struct CoachView: View {
             if let a { allowance = a }
             usedUp = true
         } catch where Task.isCancelled {
-            stop(id, savedIn: savedIn)
+            stop(id, savedIn: temporary ? nil : savedIn)
         } catch {
             let answered = !(messages.first { $0.id == id }?.text.isEmpty ?? true)
             if let savedIn, error is URLError || (error as? APIError) == .interrupted {
                 // The server finishes the answer and saves it in the chat: load it, don't ask (and count) again.
                 messages.removeAll { $0.id == id && $0.text.isEmpty }
                 chatId = savedIn
-                if aboutSubject && !ghost { keepChat(savedIn) }
+                if aboutSubject && !temporary { keepChat(savedIn) }
                 unfinished = (savedIn, newestStored)
                 self.error = L10n.tr("Spojení se přerušilo. Kouč odpověď dopíše a uloží ji do chatu.")
             } else if !answered {
@@ -893,13 +931,14 @@ struct CoachView: View {
     }
 
     /// Stop: the words that came stay, with "Stopped" under them; the chat goes on where the server keeps it.
+    /// `savedIn` nil: a temporary chat, whose id is set as soon as the server names it.
     private func stop(_ bubble: UUID, savedIn: Int?) {
         edit(bubble) { if $0.answeredIn == nil { $0.stopped = true } }
         // The server still finishes and counts the message.
         if !model.demo { Task { await loadAllowance() } }
         guard let savedIn else { return }
         chatId = savedIn
-        if aboutSubject && !ghost { keepChat(savedIn) }
+        if aboutSubject { keepChat(savedIn) }
     }
 
     /// A chip of the server's question: its text goes as the athlete's message, in this chat.
@@ -1325,8 +1364,14 @@ struct CoachView: View {
         sending = true
         // Used up: the answer gets the room, the topics come back under it.
         if usedUp { topic = nil }
-        let result = try? await model.api.dataAnswer(intent: intent, range: prompt.range, chatId: chatId, ghost: ghost)
+        let temporary = ghost
+        let result = try? await model.api.dataAnswer(intent: intent, range: prompt.range, chatId: chatId, ghost: temporary)
         sending = false
+        // The temporary chat was left meanwhile: what the server opened for it goes.
+        if temporary, !ghost {
+            if let id = result?.chatId { try? await model.api.deleteChat(id: id) }
+            return
+        }
         // The data did not load: said under the question with Try again, no AI instead.
         // Used up, or tried again: no answer at all says so too, never a message to the coach (AI) instead.
         if let failure = result?.failure ?? ((usedUp || again) && result?.card == nil ? L10n.tr("Odpověď z dat se teď nepodařilo načíst.") : nil) {
@@ -1434,6 +1479,7 @@ struct CoachView: View {
         usedUp = allowance?.usedUp == true && !runningChat
         // The proposals stay under the answer they came with, decided or still open.
         let actions = chat.actions ?? []
+        let read = messages.first { $0.id == reader.reading }?.serverId
         messages = chat.messages.map { m in
             guard m.role == "user" else {
                 var bubble = Bubble(mine: false, text: Self.withoutProposalNote(m.content), serverId: m.serverId,
@@ -1453,6 +1499,8 @@ struct CoachView: View {
             let photo = Self.withoutPhotoMark(m.content)
             return Bubble(mine: true, text: photo.text, photoMark: photo.marked)
         }
+        // The phone's copy replaced by the server's: the same answer goes on being read.
+        if let read, let same = messages.first(where: { $0.serverId == read }) { reader.moved(to: same.id) }
         if let draft = chat.weekDraft, let i = messages.lastIndex(where: { !$0.mine }) { messages[i].weekDraft = draft }
         // A proposal not saved yet: the server reads the athlete's state again before a later save.
         if chat.weekDraft?.status == "draft", !stateAsked, !model.demo {
@@ -1619,6 +1667,8 @@ struct BubbleView: View {
     let bubble: CoachView.Bubble
     /// The last answer: thumbs, copy and its time under it. Older answers have them on a long press.
     var last = false
+    /// The answer is still coming: not read aloud before it is whole.
+    var writing = false
     /// "up", "down" or nil (taken back); nil when the answer can't be rated.
     var rate: ((String?) -> Void)? = nil
     var decide: (CoachAction, Bool) -> Void
@@ -1671,6 +1721,8 @@ struct BubbleView: View {
     var openRoute: (AppRoute) -> Void = { _ in }
     /// Training's data: "What is my next workout?" shows Training's own card of it.
     var training: TrainingSnapshot? = nil
+    /// The phone's day, for "Yesterday" on a done workout's card.
+    var today: String? = nil
     /// The "why" under a data answer goes to the coach; nil while an answer is on its way.
     var askWhy: ((String) -> Void)? = nil
     /// A suggested follow-up under the last answer goes to the coach; nil while an answer is on its way.
@@ -1681,6 +1733,15 @@ struct BubbleView: View {
     /// screens' cap, the cards around them stay capped (audit 20.b1).
     @Environment(\.fullTypeSize) private var fullTypeSize
     @Environment(\.dynamicTypeSize) private var typeSize
+
+    /// Reads answers aloud in the open chat; nil elsewhere.
+    @Environment(CoachReader.self) private var reader: CoachReader?
+
+    private var reading: Bool { reader?.reading == bubble.id }
+    private var read: (() -> Void)? {
+        guard let reader, !writing else { return nil }
+        return { reader.toggle(bubble.id, text: bubble.text) }
+    }
 
     private var messageTypeSize: DynamicTypeSize { max(fullTypeSize ?? typeSize, typeSize) }
 
@@ -1720,7 +1781,7 @@ struct BubbleView: View {
                         .dynamicTypeSize(messageTypeSize)
                         .overlay { foundRing }
                         .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 12, style: .continuous))
-                        .contextMenu { AnswerActions.menu(text: bubble.text, rating: bubble.rating, rate: rate) }
+                        .contextMenu { AnswerActions.menu(text: bubble.text, rating: bubble.rating, rate: rate, read: read, reading: reading) }
                 }
             }
             if bubble.stopped {
@@ -1737,6 +1798,12 @@ struct BubbleView: View {
                 if let why = data.why, let askWhy {
                     CoachWhyChip(text: why, proDot: proDot) { askWhy(why) }
                 }
+            }
+            if let done = bubble.cards?.workoutDone {
+                CoachDoneWorkout(session: done, today: today ?? done.date)
+            }
+            if let year = bubble.cards?.sleepYear {
+                CoachSleepYearCard(card: year, open: openRoute)
             }
             if !bubble.mine, let sources = bubble.sources {
                 CoachSourceLines(sources: sources)
@@ -1802,7 +1869,9 @@ struct BubbleView: View {
             }
             // Under everything the answer brought (cards, memory lines), as at Bevel.
             if last, !bubble.mine, !bubble.text.isEmpty {
-                AnswerActions(text: bubble.text, rating: bubble.rating, at: bubble.at, rate: rate)
+                AnswerActions(text: bubble.text, rating: bubble.rating, at: bubble.at, rate: rate, read: read, reading: reading)
+            } else if reading, let read {
+                StopReadingButton(stop: read)
             }
             // Suggested follow-ups (Nastavení kouče → Navazující otázky), only under the latest answer.
             if last, followUpsOn, !bubble.mine, !bubble.followUps.isEmpty, let askFollowUp {

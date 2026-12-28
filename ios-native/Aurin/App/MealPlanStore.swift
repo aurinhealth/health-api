@@ -34,7 +34,7 @@ final class MealPlanStore {
     let people: HouseholdPeople
     private let defaults: UserDefaults
     /// The phone's date; the tests set their own.
-    private let today: () -> String
+    let today: () -> String
     @ObservationIgnored private var revision = -1
     /// Loads in the order they started and the newest that answered.
     @ObservationIgnored private var started = 0

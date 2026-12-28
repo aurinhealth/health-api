@@ -182,6 +182,26 @@ struct PlanPreview: Decodable, Equatable {
         var auto: Int? = nil
         let own: Bool
     }
+    /// The first week has no hour for the plan's FTP test: the day it would be on, its
+    /// minutes, whether the calendar leaves it more, and the other days it fits on.
+    struct TestRoom: Decodable, Equatable {
+        struct Day: Decodable, Equatable {
+            let day: Int
+            /// nil: no time set.
+            var minutes: Int? = nil
+            /// The plan's days with this one, when it is not one of them yet.
+            var plan: [Int]? = nil
+        }
+        let day: Int
+        let minutes: Int
+        let needed: Int
+        let room: Bool
+        let days: [Day]
+
+        var missing: Int { max(0, needed - minutes) }
+        /// The meter's four quarters: filled from where the time reaches into them.
+        func filled(_ quarter: Int) -> Bool { quarter * needed / 4 < minutes }
+    }
     /// The other running plan that shares the free time.
     struct Other: Decodable, Equatable {
         let name: String
@@ -213,6 +233,7 @@ struct PlanPreview: Decodable, Equatable {
     var added: [Int]? = nil
     var other: Other? = nil
     var long: Long? = nil
+    var testRoom: TestRoom? = nil
     /// A multisport plan without a race: the sports it plans for.
     var sports: [String]? = nil
 }

@@ -1,8 +1,8 @@
 import SwiftUI
 import UIKit
 
-/// Under the coach's last answer: copy, thumbs up and down, and the time it
-/// came (as at Bevel). Older answers have the same in the menu of a long press.
+/// Under the coach's last answer: copy, thumbs up and down, read aloud, and the
+/// time it came (as at Bevel). Older answers have the same in the menu of a long press.
 /// Only the answer's id, the thumb and a reason are stored (src/assistant-chats.js).
 struct AnswerActions: View {
     let text: String
@@ -10,6 +10,9 @@ struct AnswerActions: View {
     let at: Date?
     /// nil when the answer can't be rated (not stored).
     var rate: ((String?) -> Void)?
+    /// Starts or stops reading the answer aloud; nil where nothing reads.
+    var read: (() -> Void)? = nil
+    var reading = false
     @State private var copied = false
 
     var body: some View {
@@ -29,6 +32,9 @@ struct AnswerActions: View {
                 icon(rating == "down" ? "hand.thumbsdown.fill" : "hand.thumbsdown", tint: rating == "down" ? Palette.ink : Palette.muted, label: "Špatná odpověď", on: rating == "down") {
                     rate(rating == "down" ? nil : "down")
                 }
+            }
+            if let read {
+                icon(reading ? "stop.circle" : "speaker.wave.2", tint: reading ? Palette.green : Palette.muted, label: Self.readLabel(reading), action: read)
             }
             Spacer(minLength: 8)
             if copied {
@@ -54,13 +60,15 @@ struct AnswerActions: View {
         .accessibilityAddTraits(on ? .isSelected : [])
     }
 
+    static func readLabel(_ reading: Bool) -> String { reading ? "Zastavit čtení" : "Přečíst nahlas" }
+
     /// The answer as plain text, without the Markdown marks.
     static func copy(_ text: String) {
         UIPasteboard.general.string = CoachMarkdown.plainText(text)
     }
 
     /// The long-press menu of any answer.
-    @ViewBuilder static func menu(text: String, rating: String?, rate: ((String?) -> Void)?) -> some View {
+    @ViewBuilder static func menu(text: String, rating: String?, rate: ((String?) -> Void)?, read: (() -> Void)? = nil, reading: Bool = false) -> some View {
         Button { copy(text) } label: { Label(L10n.tr("Kopírovat"), systemImage: "doc.on.doc") }
         if let rate {
             Button { rate(rating == "up" ? nil : "up") } label: {
@@ -70,6 +78,25 @@ struct AnswerActions: View {
                 Label(L10n.tr("Špatná odpověď"), systemImage: rating == "down" ? "hand.thumbsdown.fill" : "hand.thumbsdown")
             }
         }
+        if let read {
+            Button(action: read) { Label(L10n.tr(readLabel(reading)), systemImage: reading ? "stop.circle" : "speaker.wave.2") }
+        }
+    }
+}
+
+/// Under an older answer while it is read aloud: it has no row of icons, and
+/// the way to stop must be in sight.
+struct StopReadingButton: View {
+    let stop: () -> Void
+
+    var body: some View {
+        Button(action: stop) {
+            Image(systemName: "stop.circle").scaledFont(15, weight: .regular, cap: .denseCap).foregroundStyle(Palette.green)
+                .frame(width: 44, height: 44).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(L10n.tr("Zastavit čtení"))
+        .padding(.leading, -12)
     }
 }
 

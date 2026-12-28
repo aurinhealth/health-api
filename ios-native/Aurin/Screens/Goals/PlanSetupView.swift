@@ -37,6 +37,7 @@ private struct PlanSetupPage: View {
     @State private var editingDays = false
     @State private var confirming = false
     @State private var addingGym = false
+    @State private var choosingTestDay = false
     @State private var saving = false
 
     var body: some View {
@@ -44,9 +45,9 @@ private struct PlanSetupPage: View {
             PlanSetupContent(setup: setup, gymPlan: model.trainingPlans?.activeGym,
                              editRace: { model.push(.racePlan(draft)) }, chooseRace: { model.choosingRace = true; model.paths[.training] = [.choosePlan] },
                              withoutRace: withoutRace, editDays: { editingDays = true }, addGym: { addingGym = true },
-                             editTime: { model.push(.trainingTime) }, equipment: { model.push(.equipment) }, retry: { await setup.load(model.api) })
+                             editTime: { model.push(.trainingTime) }, makeRoom: { day in Task { await makeRoom(day) } }, otherDay: { choosingTestDay = true }, equipment: { model.push(.equipment) }, retry: { await setup.load(model.api) })
                 // Started: only what was not saved is left, the plan itself is changed on its page.
-                .disabled(setup.busy || setup.started)
+                .disabled(setup.busy || setup.makingRoom || setup.started)
         }
         .pinnedButton {
             VStack(spacing: 10) {
@@ -65,9 +66,18 @@ private struct PlanSetupPage: View {
         .onAppear { if setup.preview != nil { setup.timeSaved += 1 } }
         .sheet(isPresented: $editingDays) { PlanDaysSheet(setup: setup) }
         .sheet(isPresented: $addingGym) { AddGymPlanSheet(sport: setup.template.sport, chosen: setup.gymPlan, choose: { setup.gymPlan = $0 }) }
+        .sheet(isPresented: $choosingTestDay) {
+            if let room = setup.preview?.testRoom { TestDaySheet(room: room) { day in Task { await makeRoom(day) } } }
+        }
         .sheet(isPresented: $confirming) {
             ChangeGoalSheet { Task { await start() } }
         }
+    }
+
+    private func makeRoom(_ day: PlanPreview.TestRoom.Day) async {
+        guard !model.demo else { return }
+        await setup.makeRoom(day, model.api)
+        await model.refreshTraining()
     }
 
     private var draft: RaceDraft {
@@ -84,7 +94,7 @@ private struct PlanSetupPage: View {
             ProPlanOffer()
         } else if setup.blocked == nil {
             PrimaryButton(title: L10n.tr("Začít plán"), busy: setup.busy) { Task { await decide() } }
-                .disabled(setup.busy || model.demo || !setup.started && (setup.preview == nil || setup.failed))
+                .disabled(setup.busy || setup.makingRoom || model.demo || !setup.started && (setup.preview == nil || setup.failed))
         }
     }
 
@@ -136,6 +146,8 @@ struct PlanSetupContent: View {
     var editDays: () -> Void = {}
     var addGym: () -> Void = {}
     var editTime: () -> Void = {}
+    var makeRoom: (PlanPreview.TestRoom.Day) -> Void = { _ in }
+    var otherDay: () -> Void = {}
     var equipment: () -> Void = {}
     var retry: () async -> Void = {}
     @State var week = 1
@@ -145,7 +157,7 @@ struct PlanSetupContent: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             PlanPhoto(picture: setup.pick.race?.picture ?? .plan(template.id), title: setup.title, subtitle: subtitle,
-                      top: setup.blocked == nil && !setup.waiting ? setup.preview.map { L10n.f("Začíná %@", startText($0)) } : nil, style: .hero)
+                      top: setup.blocked == nil && !setup.waiting && setup.preview?.testRoom == nil ? setup.preview.map { L10n.f("Začíná %@", startText($0)) } : nil, style: .hero)
                 .accessibilityAddTraits(.isHeader)
             if setup.waiting { waiting } else if let reason = setup.blocked { blocked(reason) } else { plan }
         }
@@ -195,7 +207,11 @@ struct PlanSetupContent: View {
     // MARK: The plan
 
     @ViewBuilder private var plan: some View {
-        if let preview = setup.preview {
+        if let room = setup.preview?.testRoom {
+            // First the hour for the test, then the rest of the plan.
+            if setup.failed { RetryRow(message: "Tréninky plánu se nepodařilo načíst.", retry: retry) }
+            TestRoomCard(room: room, busy: setup.makingRoom, addTime: { makeRoom(.init(day: room.day)) }, otherDay: otherDay)
+        } else if let preview = setup.preview {
             let weeks = PlanSetup.weeks(preview, withoutRace: template.race != nil && setup.pick.race == nil), skipped = max(0, (preview.firstWeek ?? 1) - 1)
             // The numbers below are from before the last change.
             if setup.failed { RetryRow(message: "Tréninky plánu se nepodařilo načíst.", retry: retry) }

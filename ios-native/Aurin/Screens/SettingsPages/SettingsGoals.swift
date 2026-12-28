@@ -24,6 +24,11 @@ struct GoalsSettingsView: View {
     @State private var eventKm = ""
     /// nil: the race has no day yet.
     @State private var eventDate: Date?
+    /// A running race's goal time in seconds.
+    @State private var eventTarget: Int?
+    @State private var pickingTime = false
+    /// The race's sport and length when its sheet opened.
+    @State private var raceBefore: (String, Double?)?
     @State private var weeklyHours = ""
     @State private var original: JSONObject = [:]
     @State private var filled = false
@@ -133,7 +138,11 @@ struct GoalsSettingsView: View {
             }
             .glassSheetBackground()
         }
-        .sheet(isPresented: $editingRace) {
+        .sheet(isPresented: $editingRace, onDismiss: {
+            // Another sport or length: the goal time was for the old one.
+            if let before = raceBefore, before.0 != eventSport || !RaceDraft.sameLength(before.1, raceKm) { eventTarget = nil }
+            raceBefore = nil
+        }) {
             SheetFrame(title: "Závod") {
                 VStack(spacing: 16) {
                     SettingsGroup {
@@ -149,6 +158,7 @@ struct GoalsSettingsView: View {
             .glassSheetBackground()
         }
         .sheet(isPresented: $pickingDate) { RaceDateSheet(date: eventDate.map { Self.isoDay.string(from: $0) }) { eventDate = Self.isoDay.date(from: $0) ?? eventDate } }
+        .sheet(isPresented: $pickingTime) { GoalTimeSheet(km: raceKm ?? 10, estimate: raceEstimate, weeks: weeksLeft, initial: eventTarget) { eventTarget = $0 } }
         .sheet(item: $editing) { goal in
             switch goal {
             case .kcal: CalorieGoalSheet(store: store, auto: model.settingsToday?.nutrition.autoTarget ?? model.todayGoals?.ownKcal)
@@ -191,7 +201,7 @@ struct GoalsSettingsView: View {
         case "race":
             PlanRow(title: eventName.isEmpty ? L10n.tr("Závod") : eventName,
                     subtitle: eventKm.isEmpty ? L10n.tr("Název, sport a vzdálenost") : nil,
-                    value: raceKm.map(raceDistance)) { editingRace = true }
+                    value: raceKm.map(raceDistance)) { raceBefore = (eventSport, raceKm); editingRace = true }
             label("Datum závodu")
             Button { pickingDate = true } label: {
                 HStack {
@@ -204,6 +214,19 @@ struct GoalsSettingsView: View {
             }
             .buttonStyle(.plain)
             if let weeksToRace { Text(verbatim: weeksToRace).font(Typo.body).foregroundStyle(Palette.muted) }
+            if eventSport == "run" {
+                label("Cílový čas, nepovinný")
+                Button { pickingTime = true } label: {
+                    HStack {
+                        Text(verbatim: eventTarget.map(raceTime) ?? "h:mm:ss").font(.body).foregroundStyle(eventTarget == nil ? Palette.muted : Palette.ink)
+                        Spacer(minLength: 8)
+                        Image(systemName: "chevron.right").scaledFont(13, weight: .semibold).foregroundStyle(Palette.faint)
+                    }
+                    .padding(.horizontal, 16).frame(minHeight: 50).cardSurface(cornerRadius: 20).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint(L10n.tr("Cílový čas, nepovinný"))
+            }
         case "muscle":
             gymDaysAndKit
             Text(verbatim: L10n.tr(FocusChoice.muscleNote)).font(Typo.body).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
@@ -298,7 +321,12 @@ struct GoalsSettingsView: View {
 
     private func loadFreeTime() async {
         guard !model.demo else { freeTime = [60, 0, 60, 45, 0, 120, 90]; return }
-        if model.trainingPlans == nil { model.trainingPlans = try? await model.api.trainingPlans() }
+        // As the plans are now: the goal time may have changed on the plan's page or another device.
+        let shown = eventTarget
+        if (try? await model.freshPlans()) != nil, changes["eventTarget"] == original["eventTarget"], eventTarget == shown {
+            eventTarget = Self.goalTime(store.profile, plan: model.trainingPlans?.active)
+            original["eventTarget"] = changes["eventTarget"]
+        }
         if let plan = try? await model.api.weekPlan(start: nil) {
             freeTime = WeekPlanPrefs.minutes(plan.prefs)
             let days = WeekPlanPrefs.days(plan.prefs), gym = days.indices.filter { days[$0].contains("gym") }
@@ -432,7 +460,41 @@ struct GoalsSettingsView: View {
         if goalType.isEmpty { goalType = goal.hasPrefix("lose_") ? "lose" : "fitness" }
         steps = Fmt.int(p["stepsGoal"]?.number ?? model.settingsToday.map { Double($0.steps.goal) } ?? 10_000)
         eventDate = date
+        eventTarget = Self.goalTime(p, plan: model.trainingPlans?.active)
         original = changes
+    }
+
+    /// The running plan that prepares for the profile's race: its day, and the length a plan for it would take.
+    static func plan(of profile: JSONObject, _ active: TrainingPlans.Active?) -> TrainingPlans.Active? {
+        guard let active, active.template.sport == "run", active.race != nil, let day = active.raceDate,
+              profile["eventSport"]?.string == "run", profile["eventDate"]?.string == day, let race = active.race else { return nil }
+        if let km = profile["eventKm"]?.number, !RaceDraft.sameLength(km, race.km) {
+            // Longer than any of the plan's lengths (170 km on a plan for 100): still its race.
+            guard let options = active.template.race?.options, let least = options.min(), km >= least, RaceDraft.planKm(km, options: options, usual: race.km) == race.km else { return nil }
+        }
+        return active
+    }
+
+    /// The race's goal time: its plan's (it can change there), else the one saved with the race.
+    static func goalTime(_ profile: JSONObject, plan active: TrainingPlans.Active?) -> Int? {
+        let saved = profile["eventTarget"]?.number.map { Int($0) }
+        guard let race = plan(of: profile, active)?.race else { return saved }
+        let km = profile["eventKm"]?.number ?? race.km
+        // Unchanged in the plan (the plan's length rounds it), or over a day at the plan's pace: as saved.
+        if let saved, RaceDraft.target(saved, from: km, to: race.km) == race.target { return saved }
+        guard let seconds = race.target else { return nil }
+        return Double(seconds) * km / race.km > 86_400 ? saved : RaceDraft.target(seconds, from: race.km, to: km)
+    }
+
+    /// The plan's estimate now, for the same length only.
+    private var raceEstimate: Int? {
+        guard let race = Self.plan(of: store.profile, model.trainingPlans?.active)?.race, RaceDraft.sameLength(raceKm, race.km) else { return nil }
+        return race.estimate
+    }
+
+    private var weeksLeft: Int {
+        guard let eventDate else { return 12 }
+        return max(1, (Calendar.current.dateComponents([.day], from: Date(), to: eventDate).day ?? 84) / 7)
     }
 
     static let stepsRange = 1000...100_000
@@ -457,6 +519,7 @@ struct GoalsSettingsView: View {
             "eventDate": .string(race ? day : ""),
             "eventSport": .string(race ? eventSport : ""),
             "eventKm": race ? km : .null,
+            "eventTarget": race && eventSport == "run" ? eventTarget.map { .number(Double($0)) } ?? .null : .null,
             // Auto: no hours, so the server counts the recorded training.
             "weeklyHours": trainingNow == "auto" ? .null : .field(weeklyHours)
         ]
@@ -487,6 +550,18 @@ struct GoalsSettingsView: View {
             } catch { self.error = error.localizedDescription; return }
         }
         guard changes != original else { return }
+        // The running plan of this race prepares for the new time too.
+        if changes["eventTarget"] != original["eventTarget"], goalType == "race", eventSport == "run", !model.demo {
+            savingDays = true
+            defer { savingDays = false }
+            do {
+                // Which plan runs is asked of the server now: another one may have started elsewhere.
+                if let race = Self.plan(of: changes, try await model.freshPlans().active)?.race {
+                    let seconds = RaceDraft.target(eventTarget, from: raceKm, to: race.km)
+                    model.trainingPlans = try await model.api.trainingPlanAction(["action": .string("target"), "targetSeconds": seconds.map { .number(Double($0)) } ?? .null])
+                }
+            } catch { self.error = error.localizedDescription; return }
+        }
         let before = original, saved = changes
         guard await store.saveProfile(saved) else { return }
         fill()
