@@ -4,6 +4,7 @@ import XCTest
 /// The coach's gym proposal card counts as the Training card does: the whole
 /// length asked, the exercises and their work sets (warm-ups, drops and the
 /// right side of a one-sided set don't count).
+@MainActor
 final class CoachGymCardTests: XCTestCase {
     private func row(_ type: String, _ name: String, side: String = "") -> [JSONValue] {
         var r: [JSONValue] = [.string(type), .string(name), .string("1"), .string("20"), .string("8-10")]
