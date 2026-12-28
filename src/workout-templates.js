@@ -332,7 +332,7 @@ export async function handleWorkoutTemplatesApi(request, env, url, session = {},
       try { context = await buildStrengthContext(env, date); }
       catch (error) { console.error("Strength context for a saved gym workout failed", error.message); throw new Error(L("Trénink se nepodařilo sestavit. Zkus to znovu.", "Couldn't build the workout. Try again.")); }
       if (context.status !== "ok") throw new Error(L("Data pro posilovnu nejsou připravená.", "The gym data isn't ready."));
-      const plan = templateStrengthPlan(context, template, { fromName: text(body.fromName, 40) });
+      const plan = templateStrengthPlan(context, template, { fromName: text(body.fromName, 40), askedOnRed: true });
       const minutes = template.minutes || plan.timing?.estimatedMinutes || 60;
       await ensureCoachInboxTable(env.DB);
       const draft = { kind: "gym_preview", plan, minutes, startTime: null };

@@ -102,6 +102,9 @@ async function generateStrengthPlanRoute(env, request, url, ctx) {
       // and the red-morning check; the app's previews (the gym builder, the
       // coach's card, the week) obey them (Revize 2026-10-16, S20).
       diagnosticPreview: body?.preview === true && body?.diagnostic === true,
+      // The athlete asked for this workout in the app: a red morning makes it lighter instead of
+      // refusing it. The coach's own cards and the automation still leave a red day out.
+      askedOnRed: body?.userInitiated === true && body?.fromCoach !== true,
       focus: body?.focus ? String(body.focus) : undefined,
       focusSource: body?.focusSource === "week" ? "week" : undefined,
       forceProtectLegs: body?.forceProtectLegs === true,

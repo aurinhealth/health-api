@@ -13345,5 +13345,10 @@
 "0e863625b82ce5adebcf":["Geplant: {0} am {1}", "reviewed"],
 "b57abbda30bfee21d41a":[", {0} am {1}", "reviewed"],
 "b93bc69b90901bd30fc7":["Intervalle bleiben mit Abstand zu {0}: {1}.", "reviewed"],
-"806ae824430330085ea7":["{0}: leichter als vorgeschlagen, damit deine Belastung sicher bleibt.", "reviewed"]
+"806ae824430330085ea7":["{0}: leichter als vorgeschlagen, damit deine Belastung sicher bleibt.", "reviewed"],
+"14acb30995a65e72065b":["Deine Tagesform ist heute niedrig (roter Bereich), eine Pause wäre besser.", "reviewed"],
+"05912df37ed56ddd0a0f":["Das hier ist eine leichtere Version: weniger Sätze, leichtere Gewichte und 3 Wdh. in Reserve.", "reviewed"],
+"93caf5fa69c51733f73e":["; niedrige Tagesform: leichteres Gewicht, 3 Wdh. in Reserve", "reviewed"],
+"d7f02886d2909313ca29":["; niedrige Tagesform: 3 Wdh. in Reserve", "reviewed"],
+"2ac641d40f6d42ae41d3":["Die Übungen bleiben gleich.", "reviewed"]
 }
