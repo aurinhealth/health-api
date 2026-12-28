@@ -34,7 +34,7 @@ import {applyEnergyBudget} from './energy-budget.js';
 import { hasWeekChange, withWeekChange, withWeekChanges } from './food-week-change.js';
 import {buildToday,todayUnavailable,todayWorkouts} from './app-today.js';
 import {withIdempotency,requestIdOf,keepAnswer} from './idempotency.js';
-import {buildTraining, daySessions, weekStart, eventPlan, proposalStrain} from './app-training.js';
+import {buildTraining, daySessions, withHeartRateLoad, withoutRunningGym, weekStart, eventPlan, proposalStrain} from './app-training.js';
 import {buildCalendar,walkWindows} from './app-calendar.js';
 import {buildYear,hasHistory,yearRange} from './app-year.js';
 import {buildFound} from './setup-found.js';
@@ -4108,11 +4108,14 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       const sources=answer.status==='ok'&&!answer.fallback&&check?.status!=='fallback'?sourceLines(steps.list,{used:answer.memory?.used,memories:coachCtx.preferenceMemory||[]}):null;
       delete answer.memory;
       // The done workout the question is about and the nights against a year ago, as cards under the answer
-      // (coach-answer-cards.js). Not on the workout's own screen: it is open already.
+      // (coach-answer-cards.js). Not on the workout's own screen, where it is open already, nor for a push reply, which draws no card.
       const answered=answer.status==='ok'&&!answer.fallback&&check?.status!=='fallback';
-      const workoutDone=answered&&selected&&selected.appContext?.subject?.kind!=='activity'?await doneWorkoutCard({message,date,days:selected.week?.days,
-        // The gym plan of the day decides "as planned" for a gym session (one day's plan, a few indexed rows).
-        sessionsOf:async day=>daySessions(day.date,date,day.daily.training,(await trainingGymPlans(env,day.date,day.date,{summary:true}))[day.date]||null).sessions
+      const workoutDone=answered&&selected&&!body.pushReply&&selected.appContext?.subject?.kind!=='activity'?await doneWorkoutCard({message,date,days:selected.week?.days,
+        sessionsOf:async(days,sport)=>{
+          // The gym plans decide how a gym session went; a run needs none. One read for all the days.
+          const plans=!sport||sport==='strength'?await trainingGymPlans(env,days.map(d=>d.date).sort()[0],days.map(d=>d.date).sort().at(-1),{summary:true}):{};
+          return days.flatMap(d=>daySessions(d.date,date,withHeartRateLoad(withoutRunningGym(d.daily.training||{},plans[d.date]),inputs.health?.wellness||[],inputs.profile,d.date),plans[d.date]).sessions);
+        }
       }).catch(error=>{console.error('Workout card failed',error.message);return null;}):null;
       const cards={...(workoutDone?{workoutDone}:{}),...(answered&&sleepYear?{sleepYear}:{})};
       // AI Act art. 50(2): the answer says it is AI-generated, next to its model.
