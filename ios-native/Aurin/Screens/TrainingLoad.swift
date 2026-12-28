@@ -465,6 +465,7 @@ struct LoadChart: View {
             }
         }
         .chartXSelection(value: $picked)
+        .dayTick(selected?.iso)
         .chartOverlay { proxy in
             GeometryReader { geo in
                 if let frame = proxy.plotFrame {
