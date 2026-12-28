@@ -1391,7 +1391,8 @@ export function planStart(template, { today, raceDate = null, startDate = null }
   }
   const weekday = (new Date(today + "T12:00:00Z").getUTCDay() + 6) % 7;
   const start = weekday <= 1 ? thisMonday : shift(thisMonday, 7);
-  return { startDate: start, firstWeek: 1, raceDate: template.race ? shift(start, template.weeks.length * 7 - 1) : null };
+  // On a Tuesday the week is one started mid-week: nothing of the plan, its test neither, on the Monday gone by.
+  return { startDate: start, firstWeek: 1, ...(weekday === 1 ? { firstDay: today } : {}), raceDate: template.race ? shift(start, template.weeks.length * 7 - 1) : null };
 }
 // Training days the plan needs: the athlete's days of the sport first; when
 // there are too few, the days with the most free time are added, spread out.

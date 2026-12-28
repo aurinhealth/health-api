@@ -1,5 +1,5 @@
 // GET /app/api/plans/preview?first=1 through the whole Worker: the first week of a plan not started yet.
-import test from "node:test";
+import test, { mock } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createD1 } from "./helpers/d1.mjs";
@@ -157,6 +157,24 @@ test("runs, swims and a multisport week have theirs too", async () => {
 test("a start in the middle of the week has nothing before it", async () => {
   const from = iso(monday, 3), p = await preview(`templateId=ride-ftp&startDate=${from}&days=1,3,5,6`);
   assert.ok(p.first.length > 0 && p.first.every(x => x.date >= from));
+});
+
+test("a plan offered on a Tuesday without a chosen day: neither its preview nor the started plan trains on the Monday gone by", async () => {
+  await saveWeekPlan(db, { ...usual, days: Array.from({ length: 7 }, (_, i) => [0, 2, 4].includes(i) ? ["ride"] : []) });
+  const tuesday = iso(monday, 1);
+  mock.timers.enable({ apis: ["Date"], now: new Date(tuesday + "T09:00:00Z") });
+  try {
+    const p = await preview("templateId=ride-ftp&days=0,2,4");
+    assert.deepEqual([p.startDate, p.firstDay], [monday, tuesday]);
+    assert.ok(p.first.some(x => /test/i.test(x.label)) && p.first.every(x => x.date > monday), JSON.stringify(p.first));
+    assert.equal((await post({ action: "start", templateId: "ride-ftp", days: [0, 2, 4] })).status, 200);
+    const plan = env.DB.sqlite.prepare("SELECT start_date, state_json FROM training_plans WHERE user_id=? AND template_id='ride-ftp' AND status='active'").get(user.id);
+    assert.deepEqual([plan.start_date, JSON.parse(plan.state_json).firstDay], [monday, tuesday]);
+  } finally {
+    await post({ action: "stop", sport: "ride" });
+    mock.timers.reset();
+    await saveWeekPlan(db, usual);
+  }
 });
 
 test("a race with less time: the week the plan really starts with", async () => {

@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { planTemplates, getTemplate, planWorkoutId, planStart, planDays, planWeek, planQuality, planLoad, applyPlan, raceWorkout, raceId, templateSummary, levelShift } from "../src/training-plans.js";
-import { planWeekRoles, weekTargets } from "../src/week-planner.js";
+import { planTemplates, getTemplate, planWorkoutId, planStart, planDays, planWeek, planQuality, planTest, planLoad, applyPlan, raceWorkout, raceId, templateSummary, levelShift } from "../src/training-plans.js";
+import { planWeekRoles, planRoleOptions, weekTargets } from "../src/week-planner.js";
 import { CYCLING_WORKOUTS, RUNNING_WORKOUTS, getWorkout } from "../src/workout-library.js";
 import { SWIMMING_WORKOUTS } from "../src/swimming-workouts.js";
 
@@ -55,6 +55,23 @@ test("a race plan ends on race day; a near race starts it later", () => {
   // Without a race: this Monday until Tuesday, then the next one.
   assert.equal(planStart(getTemplate("ride-ftp"), { today: "2026-10-13" }).startDate, "2026-10-12");
   assert.equal(planStart(getTemplate("ride-ftp"), { today: "2026-10-15" }).startDate, "2026-10-19");
+});
+
+test("a plan started on a Tuesday without a chosen day has nothing on the Monday gone by, its test neither", () => {
+  // Friday is the long day, so the week's first key day, Monday, takes the test.
+  const minutes = [60, 45, 60, 45, 120, 45, 45], days = Array.from({ length: 7 }, () => []);
+  for (const [id, sport] of [["ride-ftp", "ride"], ["swim-css", "swim"]]) {
+    const template = getTemplate(id), week = days.map((_, i) => [0, 2, 4].includes(i) ? [sport] : []);
+    const testOn = today => {
+      const plan = { templateId: id, sport, ...planStart(template, { today }) }, pw = planWeek(plan, "2026-10-12");
+      return planWeekRoles(week, { ...planRoleOptions(plan, planQuality(pw), null, planTest(pw, plan)), minutes }).findIndex(d => d.items.some(x => x.test?.on));
+    };
+    assert.equal(testOn("2026-10-12"), 0, id);
+    assert.equal(testOn("2026-10-13"), 2, id);
+  }
+  assert.equal(planStart(getTemplate("ride-ftp"), { today: "2026-10-12" }).firstDay, undefined);
+  assert.equal(planStart(getTemplate("ride-ftp"), { today: "2026-10-13" }).firstDay, "2026-10-13");
+  assert.equal(planStart(getTemplate("ride-ftp"), { today: "2026-10-15" }).firstDay, undefined);
 });
 
 test("too few days of the sport: the freest days are added, spread out", () => {
