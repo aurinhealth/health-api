@@ -7,6 +7,9 @@ struct ActivityRouteMap: View {
     let detail: ActivityDetail
     /// The route read on the iPhone (Apple Health): drawn instead of the detail's.
     var localRoute: [ActivityDetail.StreamPoint] = []
+    /// Shared with the strip under the map and the charts below. Only handed on
+    /// here: reading it would colour the whole route again on every move.
+    var cursor = WorkoutCursor()
     @State private var mode: Mode = .heart
 
     enum Mode: String, CaseIterable, Identifiable {
@@ -51,24 +54,19 @@ struct ActivityRouteMap: View {
         let route = points
         if route.count >= 2 {
             let shown = modes.contains(mode) ? mode : (modes.first ?? .speed)
-            let colored = segments(route, shown)
+            let read = reading(route, shown)
+            let samples = StreamChart.averaged(read.samples)
+            let colors = samples.map { color(read.bin($0.value), shown) }
             VStack(alignment: .leading, spacing: 10) {
                 if modes.count > 1 { modePicker(shown) }
-                Map(initialPosition: .rect(Self.rect(route.map(\.coordinate))), interactionModes: [.zoom]) {
-                    ForEach(colored.segments) { segment in
-                        MapPolyline(coordinates: segment.coordinates).stroke(segment.color, style: StrokeStyle(lineWidth: 4, lineCap: .round, lineJoin: .round))
-                    }
-                    Annotation("", coordinate: route[0].coordinate) {
-                        Circle().fill(Palette.background).frame(width: 12, height: 12).overlay { Circle().stroke(Palette.ink, lineWidth: 3) }
-                    }
-                    Annotation("", coordinate: route[route.count - 1].coordinate) {
-                        Circle().fill(Palette.ink).frame(width: 12, height: 12)
-                    }
+                RouteMapCanvas(segments: segments(route, read, shown), coordinates: route.map(\.coordinate), times: route.map(\.t),
+                               rect: Self.rect(route.map(\.coordinate)), minutes: samples.map(\.minute), colors: colors, cursor: cursor)
+                if samples.count > 10 {
+                    RouteStrip(title: shown.rawValue, samples: samples, colors: colors, floorZero: shown != .heart,
+                               average: average(shown) ?? samples.map(\.value).reduce(0, +) / Double(samples.count),
+                               text: { text($0, shown) }, cursor: cursor)
                 }
-                .mapStyle(.standard(elevation: .flat, emphasis: .muted, pointsOfInterest: .excludingAll))
-                .frame(height: 240)
-                .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-                legend(colored.legend)
+                legend(read.legend)
             }
             .padding(.top, 18)
         }
@@ -139,25 +137,63 @@ struct ActivityRouteMap: View {
         (detail.hrZones ?? []).compactMap(\.max)
     }
 
-    private func segments(_ route: [Point], _ mode: Mode) -> (segments: [Segment], legend: [(String, Color)]) {
-        var bins: [Int?]
-        var legend: [(String, Color)]
+    /// What the route is coloured by: the value at each of its points, the colour
+    /// step of a value, and every measured value for the strip under the map.
+    private struct Reading {
+        let values: [Double?]
+        let bin: (Double) -> Int?
+        let samples: [(t: Double, v: Double)]
+        let legend: [(String, Color)]
+    }
+
+    private func reading(_ route: [Point], _ mode: Mode) -> Reading {
         switch mode {
         case .heart:
             let hr = stream("heartrate"), highs = zoneHighs
-            bins = route.map { p -> Int? in
-                guard let v = Self.value(at: p.t, in: hr) else { return nil }
-                if highs.isEmpty { return nil }
-                return highs.firstIndex { v <= $0 } ?? min(highs.count, Self.zoneColors.count - 1)
-            }
-            legend = (0..<min(5, max(highs.count + 1, 0))).map { ("Z\($0 + 1)", Self.zoneColors[$0]) }
+            return Reading(values: route.map { Self.value(at: $0.t, in: hr) }, bin: { Self.zone($0, highs: highs) }, samples: hr,
+                           legend: (0..<min(5, max(highs.count + 1, 0))).map { ("Z\($0 + 1)", Self.zoneColors[$0]) })
         case .speed:
             let values = Self.speeds(route).map { $0.map { $0 * 3.6 } }
-            (bins, legend) = Self.scaled(values, unit: Units.imperial ? "mph" : "km/h", shown: { Units.distance($0) })
+            let (bin, legend) = Self.scaled(values, unit: Self.speedUnit, shown: { Units.distance($0) })
+            return Reading(values: values, bin: bin, samples: zip(route, values).compactMap { p, v in v.map { (t: p.t, v: $0) } }, legend: legend)
         case .power:
-            let watts = stream("watts")
-            (bins, legend) = Self.scaled(route.map { Self.value(at: $0.t, in: watts) }, unit: "W", shown: { $0 })
+            let watts = stream("watts"), values = route.map { Self.value(at: $0.t, in: watts) }
+            let (bin, legend) = Self.scaled(values, unit: "W", shown: { $0 })
+            return Reading(values: values, bin: bin, samples: watts, legend: legend)
         }
+    }
+
+    private static var speedUnit: String { Units.imperial ? "mph" : "km/h" }
+
+    /// The heart-rate zone from 0 (Z1), by the bpm shown; nil without zones.
+    static func zone(_ bpm: Double, highs: [Double]) -> Int? {
+        if highs.isEmpty { return nil }
+        return highs.firstIndex { bpm.rounded() <= $0 } ?? highs.count
+    }
+
+    /// The workout's own average, the one in its numbers below.
+    private func average(_ mode: Mode) -> Double? {
+        switch mode {
+        case .heart: return detail.activity.average_heartrate
+        case .speed: return detail.activity.average_speed.map { $0 * 3.6 }
+        case .power: return detail.activity.average_watts
+        }
+    }
+
+    /// "148" and "bpm, zone 2", "27.8" and "km/h", "196" and "W".
+    private func text(_ value: Double, _ mode: Mode) -> (value: String, unit: String) {
+        switch mode {
+        case .heart:
+            guard let zone = Self.zone(value, highs: zoneHighs) else { return (Fmt.int(value), "bpm") }
+            let last = max((detail.hrZones ?? []).count, 1)
+            return (Fmt.int(value), String(format: L10n.pick("%1$@, zóna %2$@", "%1$@, zone %2$@"), "bpm", String(min(zone + 1, last))))
+        case .speed: return (Fmt.decimal(Units.distance(value), digits: 1), Self.speedUnit)
+        case .power: return (Fmt.int(value), "W")
+        }
+    }
+
+    private func segments(_ route: [Point], _ reading: Reading, _ mode: Mode) -> [Segment] {
+        let bins = reading.values.map { $0.flatMap(reading.bin) }
         var out: [Segment] = []
         var current: [CLLocationCoordinate2D] = [route[0].coordinate]
         var bin = bins[0]
@@ -170,7 +206,7 @@ struct ActivityRouteMap: View {
                 bin = next
             }
         }
-        return (out, legend)
+        return out
     }
 
     private func color(_ bin: Int?, _ mode: Mode) -> Color {
@@ -180,17 +216,17 @@ struct ActivityRouteMap: View {
     }
 
     /// Five steps between the 5th and 95th percentile; the legend shows the ends and the middle.
-    private static func scaled(_ values: [Double?], unit: String, shown: @escaping (Double) -> Double) -> ([Int?], [(String, Color)]) {
+    private static func scaled(_ values: [Double?], unit: String, shown: @escaping (Double) -> Double) -> ((Double) -> Int?, [(String, Color)]) {
         let sorted = values.compactMap { $0 }.filter { $0 > 0 }.sorted()
-        guard sorted.count >= 2 else { return (values.map { _ in nil }, []) }
+        guard sorted.count >= 2 else { return ({ _ in nil }, []) }
         let lo = sorted[sorted.count / 20], hi = sorted[sorted.count * 19 / 20]
         let span = max(hi - lo, 0.001)
-        let bins: [Int?] = values.map { v in
-            guard let v, v > 0 else { return nil }
+        let bin: (Double) -> Int? = { v in
+            guard v > 0 else { return nil }
             return Int(((v - lo) / span * 5).rounded(.down)).clamped(0, 4)
         }
         func label(_ v: Double) -> String { Fmt.int(shown(v)) + " " + unit }
-        return (bins, [(label(lo), scale[0]), (label((lo + hi) / 2), scale[2]), (label(hi), scale[4])])
+        return (bin, [(label(lo), scale[0]), (label((lo + hi) / 2), scale[2]), (label(hi), scale[4])])
     }
 
     private static func rect(_ coordinates: [CLLocationCoordinate2D]) -> MKMapRect {
@@ -204,4 +240,46 @@ struct ActivityRouteMap: View {
 
 private extension Int {
     func clamped(_ lo: Int, _ hi: Int) -> Int { Swift.max(lo, Swift.min(hi, self)) }
+}
+
+/// The map itself: the coloured route, its ends and the dot of the picked minute.
+private struct RouteMapCanvas: View {
+    let segments: [ActivityRouteMap.Segment]
+    let coordinates: [CLLocationCoordinate2D]
+    let times: [Double]
+    let rect: MKMapRect
+    /// The strip's minutes and colours, for the dot's colour.
+    let minutes: [Double]
+    let colors: [Color]
+    let cursor: WorkoutCursor
+
+    private var dot: (coordinate: CLLocationCoordinate2D, color: Color)? {
+        guard let minute = cursor.minute, let i = WorkoutCursor.nearest(minute * 60, in: times) else { return nil }
+        return (coordinates[i], WorkoutCursor.nearest(minute, in: minutes).map { colors[$0] } ?? Palette.muted)
+    }
+
+    var body: some View {
+        let dot = self.dot
+        Map(initialPosition: .rect(rect), interactionModes: [.zoom]) {
+            ForEach(segments) { segment in
+                MapPolyline(coordinates: segment.coordinates).stroke(segment.color, style: StrokeStyle(lineWidth: 4, lineCap: .round, lineJoin: .round))
+            }
+            Annotation("", coordinate: coordinates[0]) {
+                Circle().fill(Palette.background).frame(width: 12, height: 12).overlay { Circle().stroke(Palette.ink, lineWidth: 3) }
+            }
+            Annotation("", coordinate: coordinates[coordinates.count - 1]) {
+                Circle().fill(Palette.ink).frame(width: 12, height: 12)
+            }
+            if let dot {
+                Annotation("", coordinate: dot.coordinate) {
+                    Circle().fill(dot.color).frame(width: 15, height: 15)
+                        .padding(3).background(Color.white, in: Circle())
+                        .padding(6).background(dot.color.opacity(0.28), in: Circle())
+                }
+            }
+        }
+        .mapStyle(.standard(elevation: .flat, emphasis: .muted, pointsOfInterest: .excludingAll))
+        .frame(height: 240)
+        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+    }
 }

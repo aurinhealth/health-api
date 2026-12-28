@@ -951,6 +951,32 @@ final class SnapshotTests: XCTestCase {
         try render("activity-intervals", glow: Palette.Glow.training, height: 760) {
             ActivityDetailContent(detail: long).padding(24).environment(AppModel(demo: true))
         }
+        // The strip under the route map: before a touch and with a minute picked, the dot on the route with it.
+        let track = (0..<120).map { i -> String in
+            let a = Double(i) / 119 * 2 * Double.pi
+            return #"{"t":\#(i * 46),"v":[\#(50.08 + 0.02 * sin(a)),\#(14.42 + 0.04 * cos(a) + 0.008 * sin(3 * a))]}"#
+        }.joined(separator: ",")
+        let routeJSON = rideJSON.replacingOccurrences(of: #""streams":["#, with: #""streams":[{"type":"latlng","points":["# + track + "]},")
+        let routed = try JSONDecoder().decode(ActivityDetail.self, from: Data(routeJSON.utf8))
+        for (name, minute) in [("activity-route", nil), ("activity-route-picked", 54.0)] as [(String, Double?)] {
+            try render(name, glow: Palette.Glow.training, height: 520, window: true) {
+                ActivityRouteMap(detail: routed, cursor: WorkoutCursor(minute: minute)).padding(20)
+            }
+        }
+        // One effort scale: nothing picked, a 7, and the largest text.
+        for (name, effort) in [("effort-scale", nil), ("effort-scale-7", 7)] as [(String, Int?)] {
+            try render(name, height: 220) { EffortScale(value: .constant(effort)) { SectionLabel(text: "Jak náročné to bylo") }.padding(24) }
+        }
+        try render("effort-scale-large-text", height: 320, typeSize: .accessibility3) {
+            EffortScale(value: .constant(7)) { SectionLabel(text: "Jak náročné to bylo") }.padding(24)
+        }
+        try render("effort-played-card", height: 520) {
+            PlayedCard(played: .init(date: "2026-12-27", type: "Soccer", name: "Football", kind: "match", minutes: 90)).padding(20).environment(AppModel(demo: true))
+        }
+        try render("section-length", height: 844, window: true) {
+            StepEditorSheet(step: EnduranceStep(label: "Threshold", seconds: 270, km: nil, low: 95, high: 105, cadence: nil), sport: "ride",
+                            athlete: AthleteThresholds(ftp: 260, runThresholdPace: nil), canDelete: true) { _ in }
+        }
         XCTAssertEqual(ActivityDetailContent.split("42,6 km").1, "km")
         XCTAssertEqual(ZoneGrid.time(20), "20 s")
         XCTAssertEqual(GymDoneDetail.summary(done.exercises[0]).sets.hasPrefix("\(done.exercises[0].sets.filter { $0.work && $0.side != "P" }.count) × "), true)

@@ -230,28 +230,7 @@ struct PlayedCard: View {
                             .font(Typo.caption).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
                     }
                 }
-                SectionLabel(text: "Jak náročné to bylo")
-                // The same scale as a workout's "How hard was it" (WorkoutDetailViews effortGrid).
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 5), spacing: 8) {
-                    ForEach(1...10, id: \.self) { value in
-                        let on = rpe == value
-                        Button { rpe = value } label: {
-                            Text(verbatim: String(value)).font(Typo.bodyStrong).monospacedDigit()
-                                .foregroundStyle(on ? Palette.onButton : Palette.ink)
-                                .frame(maxWidth: .infinity).frame(height: 44)
-                                .background(on ? Palette.button : Palette.track, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(Text(verbatim: "\(value), " + FeedbackSheet.effortWord(value).inSentence))
-                        .accessibilityAddTraits(on ? .isSelected : [])
-                    }
-                }
-                HStack {
-                    Text("1 Velmi lehké")
-                    Spacer()
-                    Text("10 Maximum")
-                }
-                .font(Typo.caption).foregroundStyle(Palette.muted)
+                EffortScale(value: $rpe) { SectionLabel(text: "Jak náročné to bylo") }
                 HStack(alignment: .firstTextBaseline) {
                     SectionLabel(text: "Délka")
                     Spacer()
