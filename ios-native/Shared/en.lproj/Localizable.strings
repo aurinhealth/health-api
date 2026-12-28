@@ -6116,3 +6116,4 @@
 "Trénink se nepodařilo vrátit. Smaž ho v plánu." = "Couldn't take the workout back. Remove it in the plan.";
 "Zobrazit všech %@ úseků" = "Show all %@ intervals";
 "Zobrazit %@ z %@" = "Show %1$@ of %2$@";
+"Zobrazit méně" = "Show fewer";

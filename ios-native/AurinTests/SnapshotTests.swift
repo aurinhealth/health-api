@@ -973,6 +973,7 @@ final class SnapshotTests: XCTestCase {
                                 minutes: 60, tss: nil, activityId: nil, eventId: nil)
         try render("feedback-sheet", height: 760, window: true) { FeedbackSheet(session: rated).environment(AppModel(demo: true)) }
         try render("plus-log-weight", height: 420, window: true) { WeightEntrySheet().environment(AppModel(demo: true)) }
+        try render("plus-log-drink", height: 760, window: true) { DrinkSheet(ml: 375) { _, _ in } }
         try render("plus-log-period", height: 420, window: true) { PeriodLogSheet().environment(AppModel(demo: true)) }
         try render("body-map", height: 320) {
             BodyMap(load: ["chest": 1, "biceps": 0.6, "quads": 0.3], selected: ["chest"]).padding(20)

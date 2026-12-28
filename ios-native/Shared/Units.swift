@@ -30,7 +30,7 @@ enum Units {
 
     private static let poundsPerKg = 2.2046226218
     private static let milesPerKm = 0.6213711922
-    private static let mlPerFluidOunce = 29.5735295625
+    static let mlPerFluidOunce = 29.5735295625
     private static let cmPerInch = 2.54
 
     // MARK: Weight (body weight, lifted weight, weekly goals)
