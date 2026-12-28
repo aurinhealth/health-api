@@ -6477,3 +6477,6 @@
 "Zobrazit všech %@ úseků" = "Show all %@ intervals";
 "Zobrazit %@ z %@" = "Show %1$@ of %2$@";
 "Zobrazit méně" = "Show fewer";
+"Odhad v letech" = "Estimate in years";
+"Je ti %@." = "You are %@.";
+"Co na to mělo vliv" = "See what contributed";

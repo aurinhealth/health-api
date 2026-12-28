@@ -547,7 +547,7 @@ struct NextSession: View {
     private var isGym: Bool { sport == "strength" }
 
     // Card A of the redesign (T): the sport's wash, the serif title, the numbers,
-    // the parts, Start workout as an ink pill.
+    // the parts, Start workout as a green pill.
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             if let route {
@@ -577,9 +577,9 @@ struct NextSession: View {
             }
             if isGym && session.date == today {
                 NavigationLink(value: AppRoute.trainingMode(session.date)) {
-                    Text(verbatim: L10n.tr("Začít trénink")).font(Typo.bodyStrong).foregroundStyle(Palette.onButton)
+                    Text(verbatim: L10n.tr("Začít trénink")).font(Typo.bodyStrong).foregroundStyle(Palette.onAccent)
                         .frame(maxWidth: .infinity).frame(height: 52)
-                        .background(Palette.button, in: Capsule())
+                        .background(Palette.green, in: Capsule())
                 }
                 .buttonStyle(.plain)
                 // Start workout: it opens with 3, 2, 1 and starts (concept 08).

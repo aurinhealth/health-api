@@ -214,10 +214,11 @@ struct DayTimeline: View {
         }
     }
 
-    private func startLabel(_ title: String) -> some View {
-        Text(L10n.tr(title)).font(.footnote.weight(.semibold)).foregroundStyle(Palette.onButton).lineLimit(1).fixedSize()
+    /// Green starts a workout; what only opens its detail stays ink (DESIGN.md).
+    private func startLabel(_ title: String, starts: Bool = true) -> some View {
+        Text(L10n.tr(title)).font(.footnote.weight(.semibold)).foregroundStyle(starts ? Palette.onAccent : Palette.onButton).lineLimit(1).fixedSize()
             .padding(.horizontal, 14).frame(minHeight: 30)
-            .background(Palette.button, in: Capsule())
+            .background(starts ? Palette.green : Palette.button, in: Capsule())
             .tapTarget(width: 44, height: 30)
     }
 
@@ -328,7 +329,7 @@ struct DayTimeline: View {
             Text("Nesplněno").font(Typo.caption.weight(.semibold)).foregroundStyle(Palette.rust)
         } else {
             // Only the gym starts here; a ride, run or swim opens its detail (WorkoutLink).
-            startLabel(item.sport == "strength" ? "Začít" : "Otevřít")
+            startLabel(item.sport == "strength" ? "Začít" : "Otevřít", starts: item.sport == "strength")
         }
     }
 

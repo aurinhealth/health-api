@@ -5,7 +5,7 @@ import SwiftUI
 // One card for every sport (Petr 2026-11-16, "takto ok"): the sport's wash, the
 // serif title and when, a centred number row (Time, the sport's middle numbers,
 // Strain est.), the parts as a row of lines with their names and minutes, and
-// Start workout as an ink pill. No icons. Endurance parts take their zone's
+// Start workout as a green pill. No icons. Endurance parts take their zone's
 // colour and the type word (Endurance, Tempo, Threshold…), never "Zone N"; the
 // target (W, pace, heart rate) only above the work part (level 2). Gym lines
 // stay neutral.

@@ -174,6 +174,8 @@ struct AurinOrb: View {
 /// (concepts 1 and 2).
 struct AurinAgeOrbFace: View {
     let age: HealthAurinAge
+    /// On Health the name stands over the orb and the line under it leads to what contributed.
+    var leads = false
 
     var body: some View {
         let words = AurinAgeText.versusAge(age)
@@ -185,7 +187,7 @@ struct AurinAgeOrbFace: View {
                     // Light on the orb's dark body in both modes (concept 1, light concept 1).
                     Text(verbatim: Fmt.decimal(age.value, digits: 1)).font(Typo.number(76)).foregroundStyle(Color(white: 0.96))
                         .lineLimit(1).minimumScaleFactor(0.6)
-                    Text(verbatim: L10n.tr("Odhad Aurin age").uppercased(with: Fmt.locale))
+                    Text(verbatim: L10n.tr(leads ? "Odhad v letech" : "Odhad Aurin age").uppercased(with: Fmt.locale))
                         .font(.caption2.weight(.medium)).tracking(1.4).foregroundStyle(Color(white: 0.72))
                         .lineLimit(1).minimumScaleFactor(0.7)
                     if let words {
@@ -196,7 +198,15 @@ struct AurinAgeOrbFace: View {
                 .padding(.horizontal, 74)
                 .offset(y: -12)
             }
-            if let real = Self.realAge(age) { Text(verbatim: real).font(Typo.caption).foregroundStyle(Palette.muted) }
+            if leads {
+                HStack(spacing: 4) {
+                    Text(verbatim: [age.age.map { L10n.f("Je ti %@.", Fmt.int($0)) }, L10n.tr("Co na to mělo vliv")].compactMap { $0 }.joined(separator: " "))
+                    Image(systemName: "chevron.right").scaledFont(10, weight: .semibold, cap: .denseCap)
+                }
+                .font(Typo.small).foregroundStyle(Palette.muted)
+            } else if let real = Self.realAge(age) {
+                Text(verbatim: real).font(Typo.caption).foregroundStyle(Palette.muted)
+            }
         }
         .frame(maxWidth: .infinity)
         // A tap counts only inside the face's own frame, not on the halo around it.
@@ -227,6 +237,8 @@ struct AurinAgeHero: View {
 
     var body: some View {
         VStack(spacing: 10) {
+            Text("Aurin Age").font(Typo.heading(34, relativeTo: .title)).foregroundStyle(Palette.ink)
+                .accessibilityAddTraits(.isHeader)
             if !pro {
                 locked
             } else if let age = health.aurinAge {
@@ -239,7 +251,21 @@ struct AurinAgeHero: View {
     }
 
     private func estimate(_ age: HealthAurinAge) -> some View {
-        AurinAgeOrbFace(age: age)
+        AurinAgeOrbFace(age: age, leads: true)
+            .background(alignment: .top) { rings }
+    }
+
+    /// Faint circles around the orb; they take no room and no tap.
+    private var rings: some View {
+        ZStack {
+            ForEach(0..<4, id: \.self) { i in
+                Circle().strokeBorder(Palette.indigo.opacity(0.16 - Double(i) * 0.035), lineWidth: 1)
+                    .frame(width: 262 + CGFloat(i) * 26, height: 262 + CGFloat(i) * 26)
+            }
+        }
+        .frame(width: 250, height: 250)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 
     /// Pro concept state 5: the orb with loose dots and one next step.

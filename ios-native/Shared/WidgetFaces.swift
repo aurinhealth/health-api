@@ -488,12 +488,12 @@ struct NextWorkoutLargeFace: View {
         return [weekday.prefix(1).uppercased() + weekday.dropFirst(), time].compactMap { $0 }.joined(separator: " ")
     }
 
-    /// Start workout in ink; outlined on a tinted or clear Home Screen.
+    /// Start workout in green, as in the app; outlined on a tinted or clear Home Screen.
     @ViewBuilder private var start: some View {
         let label = Text(verbatim: L10n.tr("Začít trénink")).font(.system(size: 15, weight: .semibold))
             .frame(maxWidth: .infinity).frame(height: 44)
         if renderingMode == .fullColor {
-            label.foregroundStyle(Palette.onButton).background(Palette.button, in: Capsule())
+            label.foregroundStyle(Palette.onAccent).background(Palette.green, in: Capsule())
         } else {
             label.foregroundStyle(Palette.ink).overlay(Capsule().stroke(Palette.ink, lineWidth: 1))
         }
@@ -724,13 +724,13 @@ struct CoachMediumFace: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
-    /// Start in ink; on a tinted or clear Home Screen an outline, so the word stays readable.
+    /// Start in green, as in the app; on a tinted or clear Home Screen an outline, so the word stays readable.
     @ViewBuilder private var start: some View {
         let label = Text(verbatim: L10n.tr("Začít")).font(.system(size: 13, weight: .semibold))
         if renderingMode == .fullColor {
-            label.foregroundStyle(Palette.onButton)
+            label.foregroundStyle(Palette.onAccent)
                 .padding(.horizontal, 14).frame(height: 30)
-                .background(Palette.button, in: Capsule())
+                .background(Palette.green, in: Capsule())
         } else {
             label.foregroundStyle(Palette.ink)
                 .padding(.horizontal, 14).frame(height: 30)

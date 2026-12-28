@@ -70,14 +70,14 @@ enum Palette {
 
     /// The soft tint at the top of a screen, one per section (redesign Z1,
     /// Petr 2026-11-13): Today green, Training amber (its main page only),
-    /// Food rose, Health indigo. Subpages and sheets take their tab's tint;
+    /// Food mint (rose until 1.2, `food-today`), Health indigo. Subpages and sheets take their tab's tint;
     /// live gym and the exercise swap take the Gym green (D-TMAVY-1). The dark
     /// tints are drawn weaker than the light ones.
     enum Glow {
         static let today = Color(light: 0xDCEBE2, dark: 0x24423A)
         static let health = Color(light: 0xE3E6F3, dark: 0x2A2E4A)
         static let training = Color(light: 0xF4DEBE, dark: 0x4A3216)
-        static let food = Color(light: 0xF6E1DF, dark: 0x4A2C30)
+        static let food = Color(light: 0xD6E9E1, dark: 0x1B3735)
         /// Live gym and the exercise swap: the Gym sport's green.
         static let gym = today
         /// The coach's temporary chat (Dočasný chat), set apart from a normal one.
