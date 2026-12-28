@@ -41,7 +41,7 @@ export const historyWanted = (message, conversation = []) => {
 
 // The night of each day: the longest main sleep (naps aside), as the chat's
 // sleep rows (coach-assistant.js sleepNights) count it.
-function nightMinutes(sessions) {
+export function nightMinutes(sessions) {
   const byDay = new Map();
   for (const s of sessions || []) {
     const day = String(s?.date || s?.endTime || "").slice(0, 10), minutes = num(s?.durationMin);

@@ -255,6 +255,9 @@ export function profileIncomplete(saved) {
   return !sport || !goal;
 }
 
+// The day's training without the activity of a gym workout still running.
+export const withoutRunningGym = (training, gymDay) => (gymDay?.running && training ? { ...training, completed: (training.completed || []).filter(a => !a?.payload?.aurinGym) } : training);
+
 // athleteStatus: training-status.js status (sick, injured, on_break hold the load advice's session).
 export function buildTraining({ date, days = [], health = {}, fitness = {}, insights = {}, coaches = {}, profile = {}, savedProfile, gym = {}, planRace = null, gymSets = null, gymSince = null, athleteStatus = "active" }) {
   const google = Array.isArray(health.wellness) ? health.wellness : [];
@@ -265,8 +268,7 @@ export function buildTraining({ date, days = [], health = {}, fitness = {}, insi
   // A gym workout still running today (trainingGymPlans): the activity the app
   // keeps for it while sets are saved is no finished session yet (667 check:
   // the day read done, "50 min, 0 sets", after the app was closed mid-workout).
-  const running = gym[date]?.running && byDate.get(date)?.training;
-  if (running) byDate.set(date, { ...byDate.get(date), training: { ...running, completed: (running.completed || []).filter(a => !a?.payload?.aurinGym) } });
+  if (gym[date]?.running && byDate.get(date)?.training) byDate.set(date, { ...byDate.get(date), training: withoutRunningGym(byDate.get(date).training, gym[date]) });
 
   // The week, Monday to Sunday: what was done (heart rate through the day) and
   // what is planned (the planned sessions' TSS).
