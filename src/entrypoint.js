@@ -34,7 +34,7 @@ import {applyEnergyBudget} from './energy-budget.js';
 import { hasWeekChange, withWeekChange, withWeekChanges } from './food-week-change.js';
 import {buildToday,todayUnavailable,todayWorkouts} from './app-today.js';
 import {withIdempotency,requestIdOf,keepAnswer} from './idempotency.js';
-import {buildTraining, weekStart, eventPlan, proposalStrain} from './app-training.js';
+import {buildTraining, daySessions, weekStart, eventPlan, proposalStrain} from './app-training.js';
 import {buildCalendar,walkWindows} from './app-calendar.js';
 import {buildYear,hasHistory,yearRange} from './app-year.js';
 import {buildFound} from './setup-found.js';
@@ -48,6 +48,7 @@ import {buildHealthSeries,SERIES_METRICS,SERIES_RANGES} from './health-series.js
 import {seriesRows} from './health-series-store.js';
 import {buildWeightSeries} from './weight-trend.js';
 import {historyFacts,historyWanted} from './coach-history.js';
+import {COMPARE_DAYS,asksSleepYearAgo,doneWorkoutCard,sleepYearCard,sleepYearFacts} from './coach-answer-cards.js';
 import {translateMemories} from './memory-translate.js';
 import {vo2maxView,aurinAgeView,estimatePoints,profileAge,withNorm,fitnessNormOf} from './health-estimates.js';
 import {buildDays,DAYS_MAX} from './app-days.js';
@@ -1915,18 +1916,20 @@ function coachSleep(env,ctx,internalAuth,date,days=30){
 // cache version). Reads: a year of nights (one row a night and source), HRV and
 // resting HR (one row a day and source each), steps from the hourly summary
 // and the weigh-ins; fitness through /app/api/fitness (Intervals.icu or the
-// watch's workouts).
+// watch's workouts). { facts, sleepYear }: the nights reach a month further, for
+// the last 30 against the same dates a year ago (coach-answer-cards.js).
 function coachHistory(env,ctx,internalAuth,date){
-  return cached(env,ctx,'coach-history:'+date,async()=>{
+  return cached(env,ctx,'coach-history-2:'+date,async()=>{
     const internal=path=>handleDashboardApi(new Request('https://internal'+path),env,ctx,new URL('https://internal'+path)).then(r=>r.json()).catch(()=>({}));
     // Only HRV and resting HR merge in the Intervals.icu rows: the rest starts without waiting for them.
     const fitnessLoading=cached(env,ctx,'fitness:366',()=>internal('/app/api/fitness?days=366')).catch(()=>({}));
     const series=(metric,intervals=[])=>seriesRows(env.DB,env.USER_ID,{metric,range:'1y',date,intervals}).catch(()=>[]);
     const merged=metric=>fitnessLoading.then(f=>series(metric,f?.source==='aurin'?[]:f?.wellness||[]));
-    const [fitness,sleep,hrv,restingHR,steps,stored]=await Promise.all([fitnessLoading,coachSleep(env,ctx,internalAuth,date,365),merged('hrv'),merged('restingHR'),series('steps'),storedWeights(env.DB,env.USER_ID,shiftDate(date,-365)).catch(()=>null)]);
+    const [fitness,sleep,hrv,restingHR,steps,stored]=await Promise.all([fitnessLoading,coachSleep(env,ctx,internalAuth,date,COMPARE_DAYS),merged('hrv'),merged('restingHR'),series('steps'),storedWeights(env.DB,env.USER_ID,shiftDate(date,-365)).catch(()=>null)]);
     const wellness=[...hrv.map(r=>({id:r.id,hrv:r.hrv})),...restingHR.map(r=>({id:r.id,restingHR:r.restingHR})),...steps.map(r=>({id:r.id,steps:r.steps}))];
     const weights={...(stored?.intervals||{}),...(stored?.google||{}),...(stored?.manual||{})};
-    return historyFacts({date,sessions:sleep?.sessions||[],wellness,fitness:fitness?.wellness||[],weights});
+    const sessions=sleep?.sessions||[];
+    return {facts:historyFacts({date,sessions,wellness,fitness:fitness?.wellness||[],weights}),sleepYear:sleepYearCard({date,sessions})};
   });
 }
 // `training`: trainingSetup(env.DB) already started alongside the other reads (loadCoachInputsFresh).
@@ -3906,7 +3909,7 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
     let madeInChat=[];
     const madeInChatText=()=>L('Hotovo: ','Done: ')+madeInChat.filter(c=>c.done).map(c=>c.proposal).join('; ')+L('. Na zbytek zprávy teď neumím odpovědět, zkus to prosím znovu.','. I couldn\'t answer the rest of your message now, please try again.');
     const answerMessage=async (onAnswer,onProgress=()=>{},onStep=()=>{})=>{
-      let inputs={},coachCtx={date,now:localNow()},selected=null,focus=null;
+      let inputs={},coachCtx={date,now:localNow()},selected=null,focus=null,sleepYear=null;
       // The thinking steps with the athlete's numbers (coach-steps.js); the app shows them as they come.
       // A follow-up shows only what this answer adds; the same inputs stay out of the list (REPEATED_STEPS).
       const followUp=conversation.some(t=>t.role==='assistant');
@@ -3932,7 +3935,7 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       if(task!=='simple'){
         ctx.waitUntil(reconcileWorkoutLibraryCompletions(env,ctx,internalAuth).catch(error=>console.error('Assistant reconciliation failed',error.message)));
         // Started alongside the other reads, awaited where its step shows.
-        const historyLoading=historyWanted(message,conversation)?coachHistory(env,ctx,internalAuth,date).catch(error=>{console.error('Coach history failed',error.message);return null;}):null;
+        const sleepYearAsked=asksSleepYearAgo(message),historyLoading=sleepYearAsked||historyWanted(message,conversation)?coachHistory(env,ctx,internalAuth,date).catch(error=>{console.error('Coach history failed',error.message);return null;}):null;
         const [loaded,athleteFeedback,notes,prefs,blockHistory,thresholds,earlierProposals]=await Promise.all([
           loadCoachInputs(env,ctx,internalAuth,date,{performance:true}),recentWorkoutFeedback(env.DB,shiftDate(date,-28)),listReflections(env.DB,{limit:5}).catch(()=>[]),
           getWeekPlan(env.DB,date).then(async prefs=>({...prefs,weather:task==='adjustment'?null:await weekForecast(env,ctx,prefs.location,mondayOfDate(date))})),
@@ -3955,11 +3958,13 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
         const openWeekWeather=task!=='adjustment'&&selected.appContext.weekStart!==thisWeek?await weekForecast(env,ctx,prefs.location,selected.appContext.weekStart).catch(()=>({})):{};
         const coachNotes=notes.map(r=>({date:r.date,text:r.text}));
         // "Za poslední rok?": averages over 30 days, 90 days and a year (coach-history.js), read only for such a question.
-        const history=await historyLoading;
+        const stretch=await historyLoading,history=stretch?.facts;
+        // Only for that question; the coach gets the card's own numbers, so the text and the card agree.
+        if(sleepYearAsked)sleepYear=stretch?.sleepYear||null;
         step(historyStep(history));
         for(const s of bodySteps({date,inputs}))step(s);
         coachCtx=coachContext({...inputs,availabilityMinutes,manualReadiness,goal,preferences,capabilities,experience,experienceLevels,athleteFeedback,coachNotes,athleteState,workoutRatings:await recentWorkoutRatings(env.DB,{since:shiftDate(date,-28),limit:12}),thresholds,profile:inputs.profile,focus,sport:chatSport,appContext:selected.appContext,message,dayMinutes:availabilityOn(prefs,date).minutes??null,now:localNow(),availabilityByDate:safety.availabilityByDate});
-        if(history)coachCtx.history=history;
+        if(history)coachCtx.history=sleepYear?{...history,sleepCardUnderAnswer:sleepYearFacts(sleepYear)}:history;
         // The athlete's other sports and their practices and matches ahead (Plan settings);
         // only an app that shows the card (API level 4) gets one to add.
         const ownSports=(inputs.profile?.otherSports||[]).filter(isOtherSport);
@@ -4102,8 +4107,16 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       // "From …" and "From memory: …" under the answer, from the steps and the memory the server sent (coach-steps.js sourceLines, AI-5).
       const sources=answer.status==='ok'&&!answer.fallback&&check?.status!=='fallback'?sourceLines(steps.list,{used:answer.memory?.used,memories:coachCtx.preferenceMemory||[]}):null;
       delete answer.memory;
+      // The done workout the question is about and the nights against a year ago, as cards under the answer
+      // (coach-answer-cards.js). Not on the workout's own screen: it is open already.
+      const answered=answer.status==='ok'&&!answer.fallback&&check?.status!=='fallback';
+      const workoutDone=answered&&selected&&selected.appContext?.subject?.kind!=='activity'?await doneWorkoutCard({message,date,days:selected.week?.days,
+        // The gym plan of the day decides "as planned" for a gym session (one day's plan, a few indexed rows).
+        sessionsOf:async day=>daySessions(day.date,date,day.daily.training,(await trainingGymPlans(env,day.date,day.date,{summary:true}))[day.date]||null).sessions
+      }).catch(error=>{console.error('Workout card failed',error.message);return null;}):null;
+      const cards={...(workoutDone?{workoutDone}:{}),...(answered&&sleepYear?{sleepYear}:{})};
       // AI Act art. 50(2): the answer says it is AI-generated, next to its model.
-      return {...answer,aiGenerated:true,chatId,messageId,actions:proposals,...(sources?{sources}:{}),...(undoneInChat?.activityKeys?{removedWorkouts:undoneInChat.activityKeys}:{}),...(undoneInChat?.settings?{undoneSettings:undoneInChat.settings}:{}),...(confirmedInChat.some(c=>c.done)?{confirmedInChat:confirmedInChat.filter(c=>c.done).map(c=>({...c.action,draftId:c.draftId}))}:{}),coachAllowance,memorySaved:memory||saves[0]?.text||null,memoryChanges:{saved:memory||saves[0]?.text||null,saves:memory?[{text:memory,group:null}]:saves,forgotten:[],updated:[]},memoryProposals:changes,...(sportChanges?{sportChanges}:{}),...(check?{check}:{}),...(steps.list.length?{steps:steps.list}:{}),costUsd:usageCost(answer.model,answer.usage),timings:{contextMs,modelMs:answer.ms,totalMs:Date.now()-started}};
+      return {...answer,aiGenerated:true,...(Object.keys(cards).length?{cards}:{}),chatId,messageId,actions:proposals,...(sources?{sources}:{}),...(undoneInChat?.activityKeys?{removedWorkouts:undoneInChat.activityKeys}:{}),...(undoneInChat?.settings?{undoneSettings:undoneInChat.settings}:{}),...(confirmedInChat.some(c=>c.done)?{confirmedInChat:confirmedInChat.filter(c=>c.done).map(c=>({...c.action,draftId:c.draftId}))}:{}),coachAllowance,memorySaved:memory||saves[0]?.text||null,memoryChanges:{saved:memory||saves[0]?.text||null,saves:memory?[{text:memory,group:null}]:saves,forgotten:[],updated:[]},memoryProposals:changes,...(sportChanges?{sportChanges}:{}),...(check?{check}:{}),...(steps.list.length?{steps:steps.list}:{}),costUsd:usageCost(answer.model,answer.usage),timings:{contextMs,modelMs:answer.ms,totalMs:Date.now()-started}};
     };
     // A message whose answer failed goes back to the allowance, unless part of
     // the answer already reached the chat.
