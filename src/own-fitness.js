@@ -21,7 +21,7 @@ export async function ownFitness(env,from,to){
     // The logged sets give each gym session its length, RPE and volume (training-load.js gymSessions).
     rowsOf(env.DB.prepare('SELECT workout_date,type,exercise,set_no,actual_kg,actual_reps,rpe FROM strength_sets WHERE user_id=? AND workout_date>=? AND workout_date<=?').bind(env.USER_ID,start,to).all()),
     // The athlete's RPE of the day's session (Po tréninku), for a gym session without set RPE.
-    rowsOf(env.DB.prepare('SELECT date,rpe FROM coach_reflections WHERE user_id=? AND date>=? AND date<=? AND workout_id IS NULL AND rpe IS NOT NULL ORDER BY id').bind(env.USER_ID,start,to).all()),
+    rowsOf(env.DB.prepare("SELECT date,rpe FROM coach_reflections WHERE user_id=? AND date>=? AND date<=? AND (workout_id IS NULL OR workout_id LIKE 'session:%') AND rpe IS NOT NULL ORDER BY id").bind(env.USER_ID,start,to).all()),
     loadAthlete(env,to)
   ]);
   const byActivity=new Map(),activities=[];
