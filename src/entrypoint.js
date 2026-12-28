@@ -1459,13 +1459,13 @@ const planDaysAhead=today=>Array.from({length:14},(_,i)=>shiftDate(today,i));
 async function relaid(env,ctx,plan,today){
   const monday=mondayOfDate(today),tomorrow=shiftDate(today,1),before=leftOf(plan,monday),first=before?.from||(plan.firstDay>monday?plan.firstDay:monday);
   if(plan.startDate>today||first>tomorrow)return null;
-  const from=day=>[day,first].sort().at(-1);
+  const from=day=>[day,first].sort().at(-1),since=before?.start?{start:before.start}:{};
   if(plan.sport==='gym'){
     const rows=await env.DB.prepare("SELECT DISTINCT substr(workout_date,1,10) AS d FROM strength_sets WHERE user_id=? AND completed=1 AND workout_date>=? AND workout_date<?").bind(env.USER_ID,first,tomorrow).all().then(r=>r.results||[]);
     const done=rows.map(r=>r.d),start=from(done.includes(today)?tomorrow:today);
     if(start===monday)return null;
     const prefs=await getWeekPlan(env.DB,today);
-    return {[monday]:{from:start,gym:(before?.gym||0)+done.length,...(before?.tested||done.some(d=>gymPhaseFor(plan,d,prefs.days)?.test)?{tested:true}:{})}};
+    return {[monday]:{from:start,...since,gym:(before?.gym||0)+done.length,...(before?.tested||done.some(d=>gymPhaseFor(plan,d,prefs.days)?.test)?{tested:true}:{})}};
   }
   const sports=planSports(plan),done=new Set((await Promise.all(sports.map(async sport=>(await planSportDates(env,{sport},monday,tomorrow,{completedOnly:true})).map(d=>sport+d)))).flat());
   const trained=sports.some(s=>done.has(s+today));
@@ -1475,8 +1475,8 @@ async function relaid(env,ctx,plan,today){
   const week=[...(targets.past||[]),...(targets.items||[])].filter(x=>x.plan&&sports.includes(x.sport)),isDone=x=>done.has(x.sport+x.date);
   const start=from(trained&&week.every(x=>x.date!==today||isDone(x))?tomorrow:today);
   if(start===monday)return null;
-  const kept=week.filter(x=>['quality','test','long'].includes(x.plan.kind)&&(isDone(x)||skipped.has(x.date))).map(x=>({kind:x.plan.kind,sport:x.sport,family:x.plan.family??null,level:x.plan.level??null}));
-  return {[monday]:{from:start,done:[...(before?.done||[]),...kept]}};
+  const kept=week.filter(x=>['quality','test','long'].includes(x.plan.kind)&&(isDone(x)||skipped.has(x.date))).map(x=>({date:x.date,kind:x.plan.kind,sport:x.sport,family:x.plan.family??null,level:x.plan.level??null,...(isDone(x)?{}:{skipped:true})}));
+  return {[monday]:{from:start,...since,done:[...(before?.done||[]),...kept]}};
 }
 async function planSessionsOn(env,ctx,dates){
   const weeks=[...new Set(dates.map(mondayOfDate))];

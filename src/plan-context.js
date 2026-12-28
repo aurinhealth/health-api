@@ -127,8 +127,8 @@ export async function planTrendCheck(env,plan,monday,{hrvDown=false,hrv=null,thr
       env.DB.prepare("SELECT rpe,sport,scheduled_date FROM workout_feedback WHERE user_id=? AND survey<>'auto_completed' AND rpe IS NOT NULL AND scheduled_date>=? AND scheduled_date<?").bind(env.USER_ID,from,monday).all().then(r=>r.results||[]).catch(()=>[])
     ]);
     const all=keys.flat(),sports=planDoneSports(plan);
-    // A week laid out again after its key sessions were done has none left.
-    keysDone=keys.every((k,i)=>k.length>0||leftOf(plan,shiftDate(monday,-7*(i+1)))?.done?.length)&&all.every(d=>done.includes(d));
+    // A week laid out again after its key sessions were done has none left; a skipped one was not done.
+    keysDone=keys.every((k,i)=>{const behind=leftOf(plan,shiftDate(monday,-7*(i+1)))?.done||[];return (k.length>0||behind.length>0)&&!behind.some(d=>d.skipped);})&&all.every(d=>done.includes(d));
     // Only the plan's own key sessions say how hard the plan felt: easy days
     // rated 3 no longer hide key sessions rated 9.
     rpe=rows.filter(r=>all.includes(r.scheduled_date)&&sports.includes(r.sport)).map(r=>Number(r.rpe));

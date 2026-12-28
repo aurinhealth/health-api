@@ -135,7 +135,8 @@ export async function applyRaceMove(env, a, meta, today, layOut = null) {
     const state = JSON.parse(row.state_json || '{}');
     for (const k of Object.keys(FRESH)) delete state[k];
     const left = when.startDate <= today ? await layOut?.(plan) || leftAtStart(when, today) : null;
-    if (left) state.left = left;
+    // The same start: the weeks behind stay as they were laid out.
+    if (left || when.startDate === row.start_date) state.left = { ...(when.startDate === row.start_date ? plan.left : {}), ...left };
     await env.DB.prepare('UPDATE training_plans SET start_date = ?, race_date = ?, state_json = ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ? AND id = ?').bind(when.startDate, a.date, JSON.stringify(state), env.USER_ID, row.id).run();
   }
   const before = profile.eventDate;

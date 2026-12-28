@@ -119,10 +119,20 @@ test("a week laid out again: a long session done is not placed again, a missed o
   assert.deepEqual(roles({ from: 2, longDone: true }), []);
 });
 
+test("a week laid out again: no hard session on the day after a hard one done, that day is a recovery one", () => {
+  const list = Array.from({ length: 7 }, (_, i) => [0, 2, 3, 5].includes(i) ? ["ride"] : []), roles = done => planWeekRoles(list, { quality: 1, prefer: "ride", mainSport: "ride", minutes: Array(7).fill(90), from: 3, done }).map(d => d.items[0]?.role ?? null);
+  assert.equal(roles([])[3], "quality");
+  assert.equal(roles([2])[3], "recovery");
+});
+
 test("a later change keeps the first week's own completion, and a session skipped before it is not counted twice", () => {
   const plan = { templateId: "run-10k", sport: "run", startDate: "2026-10-12", raceDate: "2026-12-20", raceKm: 10, left: { "2026-10-12": { from: "2026-10-15" } } }, days = [0, 2, 4, 6], doneDates = ["2026-10-16", "2026-10-18"];
   const later = withLeft(plan, { "2026-10-26": { from: "2026-10-28", done: [] } });
   assert.equal(planCompletion(later, { days, doneDates, today: "2026-10-27" })[1], 100);
+  // The plan's chart too: two sessions in the week it started in, also when that week's days change again.
+  const sessions = left => planPreview(getTemplate("run-10k"), { days, startDate: plan.startDate, left }).weeks[0].sessions;
+  assert.equal(sessions(leftAtStart({ startDate: plan.startDate }, "2026-10-15")), 2);
+  assert.equal(sessions({ "2026-10-12": { from: "2026-10-16", start: "2026-10-15", done: [] } }), 2);
   const skipped = { ...plan, left: { "2026-10-12": { from: "2026-10-14", done: [] } }, edits: { "2026-10-12": { skip: true } } };
   assert.equal(planCompletion(skipped, { days, doneDates, today: "2026-10-19" })[1], 67);});
 

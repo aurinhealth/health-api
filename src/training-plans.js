@@ -791,7 +791,8 @@ function rideRaceWorkout(id, kind, km, minutes, leg = false) {
 // ---- the plan in a given week -------------------------------------------------
 // An active plan: { templateId, startDate (a Monday), raceDate, raceKm }.
 // A week laid out from a day in it on: a plan started mid-week, or its days or week changed then (state `left`).
-// left: { [the week's monday]: { from, done, gym, tested } }, a week each, so a later change keeps the first week's.
+// left: { [the week's monday]: { from, start, done, gym, tested } }, a week each, so a later change keeps the first week's.
+// start: the day the plan itself started on that week, kept when the week is laid out again.
 // The weekday (1 = Tuesday, 7 = nothing of the week left) its sessions start on, 0 in any other week.
 // firstDay alone, without `left`: a plan started before this rule keeps the week it has.
 export function leftFrom(plan, monday) {
@@ -799,17 +800,18 @@ export function leftFrom(plan, monday) {
   return n > 0 && n <= 7 ? n : 0;
 }
 export const leftOf = (plan, monday) => leftFrom(plan, monday) ? plan.left[monday] : null;
-// That week for the roles (planRoleOptions): the weekday it starts on and whether its long session is behind.
-export const leftRoles = (plan, monday) => { const l = leftOf(plan, monday); return l && { from: leftFrom(plan, monday), longDone: Boolean(l.done?.some(d => d.kind === "long")) }; };
+// That week for the roles (planRoleOptions): the weekday it starts on, whether its long session is behind and the
+// weekdays of the hard ones done.
+export const leftRoles = (plan, monday) => { const l = leftOf(plan, monday); return l && { from: leftFrom(plan, monday), longDone: Boolean(l.done?.some(d => d.kind === "long")), done: (l.done || []).filter(d => d.date && !d.skipped).map(d => weekdayOf(d.date)) }; };
 // `left` of a plan as it starts: from its first day, or from today in a race plan whose week is already running.
 export function leftAtStart({ startDate, firstDay = null }, today) {
   const from = firstDay || (startDate <= today && today > mondayOf(today) ? today : null);
-  return from ? { [mondayOf(from)]: { from } } : null;
+  return from ? { [mondayOf(from)]: { from, start: from } } : null;
 }
 // The plan with this week laid out anew: a missed session moved ahead before is placed again by it, not by its move.
 // null: nothing of the week is behind, so the plan stays as it is.
 export const withLeft = (plan, left) => left ? { ...plan, left: { ...plan.left, ...left }, ...(plan.moves ? { moves: plan.moves.filter(m => !(m.to && left[mondayOf(m.from)] && m.from < left[mondayOf(m.from)].from)) } : {}) } : plan;
-// done: { kind, sport, family, level } of the week's key sessions. The same session goes; after a repeated week, where
+// done: { date, kind, sport, family, level, skipped } of the week's key sessions. The same session goes; after a repeated week, where
 // it was another one, a quality session still takes the place of one (never of the test).
 function withoutDone(spec, done) {
   const cut = (list, sport = null) => {
@@ -1874,8 +1876,8 @@ export function planPreview(template, { ctl = null, days = [], firstDay = null, 
   const shifts = Boolean(alternate && availabilityB);
   const listFor = i => shifts && isWeekBOf(shift(startDate, i * 7), alternate) ? availabilityB : availability;
   // The week that starts on a day in it: the first one, or the one a race plan joins.
-  // A week laid out again later (`done`, `gym`) counts whole.
-  const from = Object.values(left || {}).find(l => !l.done && l.gym == null)?.from || firstDay, firstFrom = from ? weekdayOf(from) : 0, firstAt = from ? Math.max(0, Math.round(daysBetween(startDate, mondayOf(from)) / 7)) : 0;
+  // A week only laid out again later counts whole.
+  const from = Object.values(left || {}).find(l => l.start)?.start || firstDay, firstFrom = from ? weekdayOf(from) : 0, firstAt = from ? Math.max(0, Math.round(daysBetween(startDate, mondayOf(from)) / 7)) : 0;
   const picked = planSports({ template, sports }), summary = templateSummary(template, template.choose ? picked : null);
   // A gym plan: its days (the first gym days of the week, two apart up to three
   // sessions), the part of the body each trains and the day's time up to 90 minutes.
