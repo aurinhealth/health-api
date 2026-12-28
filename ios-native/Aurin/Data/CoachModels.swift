@@ -42,6 +42,8 @@ struct AssistantResult: Decodable, Equatable {
     /// "From last night's sleep and this morning's HRV" and "From memory: …"
     /// under the answer (src/coach-steps.js sourceLines); the live answer only.
     var sources: Sources? = nil
+    /// The athlete's own data the question is about, drawn under the answer (src/coach-answer-cards.js).
+    var cards: CoachAnswerCards? = nil
 
     struct Sources: Decodable, Equatable {
         let from: String?

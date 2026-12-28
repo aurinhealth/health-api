@@ -155,6 +155,8 @@ struct CoachView: View {
         var prompt: CoachTopicPrompt? = nil
         /// What the answer was made from, small under it (a live answer only).
         var sources: AssistantResult.Sources? = nil
+        /// The done workout or the nights against a year ago under it (a live answer only).
+        var cards: CoachAnswerCards? = nil
         /// The chips of the server's question under this message (ChatDetail.question): one tap answers.
         var chips: [String] = []
         /// 2–3 short follow-up questions the coach suggests under a live answer (followUps).
@@ -214,7 +216,7 @@ struct CoachView: View {
                                        week: weekHooks(bubble),
                                        proDot: hasPro == false,
                                        openRoute: { route in dismiss(); model.open(route) },
-                                       training: model.training,
+                                       training: model.training, today: today,
                                        askWhy: sending || usedUp || bubble.id != messages.last?.id ? nil : { why in input = why; Task { await send() } },
                                        askFollowUp: sending || usedUp ? nil : { q in input = q; Task { await send() } })
                                 .id(bubble.id)
@@ -411,10 +413,12 @@ struct CoachView: View {
         return chatTitle?.nilIfBlank ?? messages.first(where: \.mine)?.text.nilIfBlank ?? L10n.tr("Kouč")
     }
 
+    private var today: String { model.demo ? model.today?.date ?? AppModel.localDate(Date()) : AppModel.localDate(Date()) }
+
     private var dayWords: CoachDayWords {
         let now = Date()
         return CoachDayWords(displayName: UserDefaults.standard.string(forKey: AppModel.displayNameKey), sessions: todaySessions,
-                             headline: home?.morningSummary?.headline, date: model.demo ? model.today?.date ?? AppModel.localDate(now) : AppModel.localDate(now),
+                             headline: home?.morningSummary?.headline, date: today,
                              hour: Calendar.current.component(.hour, from: now))
     }
 
@@ -475,7 +479,11 @@ struct CoachView: View {
         answering?.cancel()
         guard let id = chatId, !model.demo else { return }
         let api = model.api
-        Task { try? await api.deleteChat(id: id) }
+        Task {
+            let background = FinishInBackground("Temporary chat")
+            try? await api.deleteChat(id: id)
+            background.end()
+        }
     }
 
     // MARK: Parts
@@ -632,7 +640,7 @@ struct CoachView: View {
                     .padding(.vertical, 12)
             }
             .padding(.horizontal, 6)
-            Button { if stops { answering?.cancel() } else { Task { await send() } } } label: {
+            Button { if stops { stopTapped() } else { Task { await send() } } } label: {
                 Image(systemName: stops ? "stop.fill" : "arrow.up").scaledFont(stops ? 13 : 16, weight: .bold, cap: .denseCap)
                     .foregroundStyle(on ? CoachLook.onButton : CoachLook.muted)
                     .frame(width: 38, height: 38)
@@ -681,6 +689,12 @@ struct CoachView: View {
     }
 
     // MARK: Actions
+
+    /// The second tap of a fast double tap on Send lands on Stop, which took its place: it stops nothing.
+    private func stopTapped() {
+        if let askedAt, Date().timeIntervalSince(askedAt) < 0.5 { return }
+        answering?.cancel()
+    }
 
     /// `replyTo`: the coach message whose question chip the text is (a free answer).
     /// `resend`: a question that got no answer goes out again with its own photo; the field stays as it is.
@@ -756,6 +770,8 @@ struct CoachView: View {
                 return
             }
             image = "data:image/jpeg;base64," + jpeg.base64EncodedString()
+            // Stopped while the photo was made smaller: nothing is sent.
+            if Task.isCancelled { stop(id, savedIn: nil); return }
         }
         // The answer streams in a few words at a time; the bubble shows it at
         // most ten times a second, so a long answer does not re-lay the chat
@@ -763,13 +779,13 @@ struct CoachView: View {
         var unshown: String?
         var shownAt = Date.distantPast
         do {
-            for try await event in model.api.askCoach(text, chatId: chatId, view: view, date: date, image: image, appContext: current?.appContext, ghost: ghost, reply: replyTo) {
+            for try await event in model.api.askCoach(text, chatId: chatId, view: view, date: date, image: image, appContext: current?.appContext, ghost: temporary, reply: replyTo) {
                 switch event {
                 case .progress(let p): progress = p
                 case .chat(let chat):
                     savedIn = chat
                     // Leaving a temporary chat deletes it, so its id is needed at once.
-                    if temporary, ghost { chatId = chat }
+                    if temporary, ghost { chatId = chat } else if temporary { try? await model.api.deleteChat(id: chat) }
                 case .step(let step): edit(id) { $0.steps = CoachStep.merged($0.steps, step) }
                 case .answer(let a):
                     if Date().timeIntervalSince(shownAt) >= 0.1 {
@@ -789,6 +805,7 @@ struct CoachView: View {
                         $0.serverId = result.messageId
                         $0.at = Date()
                         $0.sources = result.sources
+                        $0.cards = result.cards
                         $0.actions = result.actions ?? []
                         $0.visuals = result.visuals ?? []
                         $0.followUps = Array((result.followUps ?? []).filter { s in !s.isEmpty }.prefix(3))
@@ -1672,6 +1689,8 @@ struct BubbleView: View {
     var openRoute: (AppRoute) -> Void = { _ in }
     /// Training's data: "What is my next workout?" shows Training's own card of it.
     var training: TrainingSnapshot? = nil
+    /// The phone's day, for "Yesterday" on a done workout's card.
+    var today: String? = nil
     /// The "why" under a data answer goes to the coach; nil while an answer is on its way.
     var askWhy: ((String) -> Void)? = nil
     /// A suggested follow-up under the last answer goes to the coach; nil while an answer is on its way.
@@ -1747,6 +1766,12 @@ struct BubbleView: View {
                 if let why = data.why, let askWhy {
                     CoachWhyChip(text: why, proDot: proDot) { askWhy(why) }
                 }
+            }
+            if let done = bubble.cards?.workoutDone {
+                CoachDoneWorkout(session: done, today: today ?? done.date)
+            }
+            if let year = bubble.cards?.sleepYear {
+                CoachSleepYearCard(card: year, open: openRoute)
             }
             if !bubble.mine, let sources = bubble.sources {
                 CoachSourceLines(sources: sources)

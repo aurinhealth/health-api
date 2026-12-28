@@ -173,6 +173,8 @@ final class APIClient: @unchecked Sendable {
                         for try await byte in bytes { data.append(byte) }
                         try check(response, data)
                         let result = try decoder.decode(AssistantResult.self, from: data)
+                        // A food sentence names its chat only here: stopped before it, the temporary chat goes now.
+                        if ghost, chatId == nil, let id = result.chatId, stopped.named() { try? await deleteChat(id: id); return }
                         FirstDays.mark(FirstDays.coachKey)
                         continuation.yield(.done(result))
                         continuation.finish()
@@ -198,6 +200,7 @@ final class APIClient: @unchecked Sendable {
                         case "done":
                             let data = try JSONSerialization.data(withJSONObject: object["result"] ?? [:])
                             let result = try decoder.decode(AssistantResult.self, from: data)
+                            if ghost, chatId == nil, let id = result.chatId, stopped.named() { try? await deleteChat(id: id); return }
                             FirstDays.mark(FirstDays.coachKey)
                             continuation.yield(.done(result))
                             finished = true
@@ -213,7 +216,15 @@ final class APIClient: @unchecked Sendable {
             }
             continuation.onTermination = { _ in
                 // A new temporary chat without its id yet: listen on until the id comes and it can be deleted.
-                if ghost, chatId == nil, stopped.waits() { return }
+                // The phone may be locked right after Stop, so the wait has its own time in the background.
+                if ghost, chatId == nil, stopped.waits() {
+                    Task { @MainActor in
+                        let background = FinishInBackground("Temporary chat")
+                        await task.value
+                        background.end()
+                    }
+                    return
+                }
                 task.cancel()
             }
         }

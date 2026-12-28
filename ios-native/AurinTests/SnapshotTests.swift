@@ -758,6 +758,32 @@ final class SnapshotTests: XCTestCase {
                 CoachView(preview: [older, question, answer], previewReading: id).environment(model).environment(\.locale, L10n.locale)
             }
         }
+        // The approved chat's finished run and the sleep against a year ago.
+        let run = try JSONDecoder().decode(WeekSession.self, from: Data(#"{"id":"i77","kind":"activity","status":"done","date":"\#(model.training?.date ?? "2026-10-08")","time":"07:10","title":"Morning run","sport":"run","type":"Run","minutes":42,"tss":45,"activityId":"i77","distanceKm":8.2,"adherence":"offplan"}"#.utf8))
+        var ran = CoachView.Bubble(mine: false, text: "**Faster than last time on the same loop.** You averaged 5:07/km, 7 seconds a kilometre quicker than on September 24, with a heart rate 1 beat lower.")
+        ran.serverId = 2
+        ran.at = answer.at
+        ran.cards = CoachAnswerCards(workoutDone: run)
+        ran.followUps = ["What is my next workout?", "I only have 50 minutes today. What can I fit in?"]
+        let askedRun = CoachView.Bubble(mine: true, text: "How was my run this morning?")
+        try chat("coach-v2-run", [askedRun, ran])
+        try chat("coach-v2-run-large", [askedRun, ran], typeSize: .accessibility2)
+        let nightsNow: [Int?] = [475, 445, 416, 414, 436, 415, 397, 443, 452, 445, 424, 469, 436, 412, 402, 440, 418, 409, 445, 463, 446, 419, 460, 430, 411, 396, 445, 425, 421, 445]
+        let nightsBefore: [Int?] = [400, 414, 425, 410, 370, 382, 416, 388, 400, 417, 448, 396, 405, 409, 412, 364, 387, 415, 402, 402, 417, 455, 394, 398, 399, 406, 362, 390, 422, 419]
+        var slept = CoachView.Bubble(mine: false, text: "**Yes, 28 minutes more a night** than on the same dates last year. You are still about 48 minutes short of your 8 h need.")
+        slept.serverId = 3
+        slept.at = answer.at
+        slept.cards = CoachAnswerCards(sleepYear: .init(now: .init(from: "2026-09-09", to: "2026-10-08", averageMinutes: 432, nights: 30, minutes: nightsNow),
+                                                        yearAgo: .init(from: "2025-09-09", to: "2025-10-08", averageMinutes: 404, nights: 30, minutes: nightsBefore)))
+        slept.followUps = ["Which nights are the shortest?", "What time should I go to bed tonight?"]
+        let askedSleep = CoachView.Bubble(mine: true, text: "Am I sleeping more than a year ago?")
+        try chat("coach-v2-year", [askedSleep, slept])
+        try chat("coach-v2-year-large", [askedSleep, slept], typeSize: .accessibility2)
+        // Nights without a measurement leave a gap in the line.
+        let gaps: [Int?] = nightsNow.enumerated().map { i, v in (5...8).contains(i) || i == 15 || i == 17 ? nil : v }
+        slept.cards = CoachAnswerCards(sleepYear: .init(now: .init(from: "2026-09-09", to: "2026-10-08", averageMinutes: 434, nights: 24, minutes: gaps),
+                                                        yearAgo: .init(from: "2025-09-09", to: "2025-10-08", averageMinutes: 404, nights: 30, minutes: nightsBefore)))
+        try chat("coach-v2-year-gaps", [askedSleep, slept])
         var confirmed = answer
         confirmed.states = [9: .confirmed]
         confirmed.decided = [9: "Done."]
