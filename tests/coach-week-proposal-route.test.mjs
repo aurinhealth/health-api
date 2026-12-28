@@ -269,3 +269,33 @@ test('a plan\'s session cut to the week\'s load is saved at the length the propo
     assert.ok(Math.abs(minutes - x.minutes) <= 2, `${x.label}: shows ${x.minutes} min, saves ${minutes}`);
   }
 });
+
+test('the week opens again when the chat was closed before it showed', async () => {
+  at('2027-01-17T19:30:00Z');
+  const a = await athlete(), ask = body => a.call('coach/week-summary', body).then(r => r.posted?.chatId ?? null);
+  const first = await ask({});
+  assert.ok(first);
+  assert.equal(await ask({}), first, 'closed at once and opened again');
+  const chats = () => env.DB.sqlite.prepare('SELECT COUNT(*) n FROM assistant_chats WHERE user_id=?').get(a.user.id).n;
+  assert.equal(chats(), 1, 'never a second chat');
+  env.DB.sqlite.prepare("UPDATE assistant_chats SET created_at=datetime('now','-10 minutes') WHERE id=?").run(first);
+  assert.equal(await ask({}), null, 'later the coach opens as every day');
+  assert.equal(await ask({ open: true }), first, '"Open" on the card always leads to the week');
+  env.DB.sqlite.prepare('UPDATE assistant_chats SET created_at=CURRENT_TIMESTAMP WHERE id=?').run(first);
+  env.DB.sqlite.prepare("INSERT INTO assistant_messages(chat_id,user_id,role,content) VALUES(?,?,'user','Hi')").run(first, a.user.id);
+  assert.equal(await ask({}), null, 'the athlete wrote in it: it was seen');
+  env.DB.sqlite.prepare('DELETE FROM assistant_chats WHERE id=?').run(first);
+  assert.equal(await ask({ open: true }), null, 'a deleted chat stays deleted');
+});
+
+test('a summary cut before its chat was made can be opened a minute later', async () => {
+  at('2027-01-17T19:30:00Z');
+  const a = await athlete();
+  await a.call('coach/check-in');
+  const claim = sent => env.DB.sqlite.prepare(`INSERT INTO push_log(user_id,kind,local_date,sent_at) VALUES(?,'coach-week-post',?,${sent}) ON CONFLICT(user_id,kind,local_date) DO UPDATE SET sent_at=excluded.sent_at`).run(a.user.id, MONDAY);
+  claim("datetime('now')");
+  const busy = await a.call('coach/week-summary', { open: true });
+  assert.deepEqual([busy.posted, busy.pending], [null, true]);
+  claim("datetime('now','-2 minutes')");
+  assert.ok((await a.call('coach/week-summary', { open: true })).posted.chatId);
+});
