@@ -559,7 +559,8 @@ const retryWait=(ms,signal)=>new Promise((resolve,reject)=>{
 
 // The coach on Anthropic's Claude, for the coach evaluation only (COACH_EVAL_COACH on
 // staging): the same instructions, data and reply schema as on OpenAI, to compare.
-export const EVAL_COACH_MODELS={haiku:['claude-haiku-5-5','claude-haiku-5-5'],sonnet:['claude-haiku-5-5','claude-sonnet-5-5']};
+// gpt-6-sol and gpt-6.2-sol name the full model, to compare two of them on the same code.
+export const EVAL_COACH_MODELS={'gpt-6-sol':['gpt-6-luna','gpt-6-sol'],'gpt-6.2-sol':['gpt-6-luna','gpt-6.2-sol'],haiku:['claude-haiku-5-5','claude-haiku-5-5'],sonnet:['claude-haiku-5-5','claude-sonnet-5-5']};
 const claudePart=part=>{
   if(typeof part==='string')return {type:'text',text:part};
   if(part.type==='input_image'){const m=/^data:([^;]+);base64,(.*)$/.exec(part.image_url||'');return {type:'image',source:m?{type:'base64',media_type:m[1],data:m[2]}:{type:'url',url:part.image_url}};}

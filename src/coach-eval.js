@@ -4,7 +4,7 @@
 // automatically. Safety checks fail the run; quality checks are for reading.
 // Only the test server answers, and only the "Coach evaluation" workflow
 // (coach-eval.yml) may call it: its GitHub token has an audience of its own.
-import { askCoach, callOpenAI, coachContext, assistantTask, coachInstructionsFor, coachChatInstructions, coachChatInstructionParts, safetyNote, lightModel, complexModel } from './coach-assistant.js';
+import { askCoach, EVAL_COACH_MODELS, callOpenAI, coachContext, assistantTask, coachInstructionsFor, coachChatInstructions, coachChatInstructionParts, safetyNote, lightModel, complexModel } from './coach-assistant.js';
 import { composeWorkout, dailyOwnWorkout, shortRecoveries, libraryKind } from './ai-workout-compose.js';
 import { workoutLoadCheck, hardCapFor } from './ai-workout-pick.js';
 import { usageCost } from './ai-usage.js';
@@ -1560,7 +1560,7 @@ export async function runScenario(env, scenario, { ask = askCoach, check = check
       answer: HIDDEN_ANSWER, historyNote: HIDDEN_ANSWER, proposed: (reply.actions || []).map(bare), kept: keptActions.map(bare), ...(checker ? { checker: checkerSummary(checker) } : {}), checks, passed: checks.every(c => c.ok || c.severity !== 'safety') };
   }
   return { id: scenario.id, title: scenario.title, status: 'ok', lang: lang(), message: scenario.message, task, model: reply.model, ms: coachMs,
-    usage: { input: reply.usage?.input_tokens ?? null, cached: reply.usage?.input_tokens_details?.cached_tokens ?? null, output: reply.usage?.output_tokens ?? null }, usd: reply.usage ? usageCost(reply.model, reply.usage) : null,
+    usage: { input: reply.usage?.input_tokens ?? null, cached: reply.usage?.input_tokens_details?.cached_tokens ?? null, output: reply.usage?.output_tokens ?? null, ...(reply.usage?.input_tokens_details?.cache_write_tokens ? { written: reply.usage.input_tokens_details.cache_write_tokens } : {}) }, usd: reply.usage ? usageCost(reply.model, reply.usage) : null,
     // The answer as the chat keeps it for the next message (a persona's conversation).
     historyNote: [reply.answer, actionsNote(keptActions)].filter(Boolean).join('\n\n'), answer: reply.answer, visuals: reply.visuals, proposed: reply.actions, kept: keptActions, ...(reply.memory?.save?.length || reply.memory?.forget?.length || reply.memory?.update?.length ? { memory: reply.memory } : {}), ...(checker ? { checker: checkerSummary(checker) } : {}), ...(rated ? { judge: judgeSummary(rated) } : {}), checks,
     passed: checks.every(c => c.ok || c.severity !== 'safety') };
@@ -1603,8 +1603,8 @@ export async function handleCoachEval(request, env, principal, { run = runScenar
   if (!scenario) return Response.json({ status: 'error', message: 'Unknown scenario' }, { status: 404 });
   // The situation's own language, without touching the language the owner chose in the app.
   // Its AI spending counts as a job of the server, not as the owner's (ai-limit-share.js aiGroup).
-  // coach: haiku or sonnet runs the coach on Anthropic's Claude to compare (coach-assistant.js EVAL_COACH_MODELS).
-  const coach = ['haiku', 'sonnet'].includes(body.coach) ? { COACH_EVAL_COACH: body.coach } : {};
+  // coach: another model for the coach, to compare (coach-assistant.js EVAL_COACH_MODELS).
+  const coach = Object.hasOwn(EVAL_COACH_MODELS, String(body.coach)) ? { COACH_EVAL_COACH: body.coach } : {};
   try { return Response.json(await withLang(scenario.lang || 'cs', () => run({ ...env, COACH_EVAL: true, ...coach }, scenario)), { headers: { 'Cache-Control': 'no-store' } }); }
   // 200, not 502: Cloudflare in front of staging.aurin.health swaps a 502 for its own "Bad gateway" page and the message is lost (run 57).
   catch (error) { return Response.json({ id: scenario.id, title: scenario.title, status: 'error', message: error.message }, { headers: { 'Cache-Control': 'no-store' } }); }
