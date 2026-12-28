@@ -90,6 +90,7 @@ import { aiWorkoutPick } from "./ai-workout-pick.js";
 import { composeWorkout, editWorkout, dailyOwnWorkout, fewMatches, composeKey, libraryKind, COMPOSE_VARIANTS } from "./ai-workout-compose.js";
 import { rankOptions, lateOptions, pickEvening, markEvening, eveningPhase, saunaSigns, dayChoice, recentKinds, sportReturns, pickState, savePick, undoSkip, lessKinds, setLess, pickSignature, storedDetails, storeDetails, claimDetails, finishDetails, AI_RETRY_MS, AI_BUDGET_MS, workoutLines, gymLines } from "./coach-pick.js";
 import { activityKindOf } from "./activity-match.js";
+import { countCoachStart, warmPopularCoaches } from "./coach-warm.js";
 import { getWorkout, searchWorkoutLibrary, parseWorkoutSearchFilters, getCapabilities, capabilitiesWithLevel, trainingLevels, levelRise, getScheduledWorkouts, recordWorkoutFeedback, scheduleWorkoutInIntervals, generateWorkout, scheduledLink, stepRows } from "./workout-library.js";
 import { buildCyclingCoachV2 } from "./cycling-coach-v2.js";
 import { athleteThresholds, rideFtpFor } from "./intervals-athlete.js";
@@ -612,6 +613,8 @@ const worker = {
     // Yesterday's failed syncs, broken connections and server errors, to the owner (ops-report.js);
     // only from the live server.
     if (!isStaging(env) && (controller.cron === "* * * * *" && new Date().getUTCHours() === 6 && new Date().getUTCMinutes() % 10 === 0)) await sendDailyOpsReport(env).catch(error => console.error("Daily ops report failed", error.message));
+    // The coach's instructions of the sports that chat a lot stay in OpenAI's cache (coach-warm.js); only the live server.
+    if (!isStaging(env) && controller.cron === "* * * * *") ctx.waitUntil(warmPopularCoaches(env, { now: new Date(controller.scheduledTime || Date.now()) }).catch(error => console.error("Coach cache job failed", error.message)));
     // Every user's jobs due this minute (USER_JOBS), each user in its own invocation.
     await fanOutUserJobs(env, ctx, controller);
   },
@@ -4008,6 +4011,8 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       // A quick question reads no data: no steps, the one waiting row as before.
       const shows=steps.list.length>0;
       if(shows)step(writingStep());
+      // How many chats start, by sport and language: decides whose instructions stay in OpenAI's cache.
+      if(task!=='simple'&&task!=='quick'&&!conversation.length)ctx.waitUntil(countCoachStart(env,focus));
       const contextMs=Date.now()-started,checking=coachCheckOn(env)&&!image;
       // Changes confirmed in the text stay made when the answer fails: the chat says so.
       const madeOnly=()=>({status:'ok',answer:madeInChatText(),actions:[],visuals:[],fallback:true});
