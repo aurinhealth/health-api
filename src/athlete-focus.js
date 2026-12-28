@@ -152,6 +152,8 @@ export function normalizeFocus(p = {}) {
     weeklyHours: Number.isFinite(hours) && hours >= 1 && hours <= 40 ? Math.round(hours * 2) / 2 : null,
     // The race's sport and distance, only with a race; a distance no race has (a 500 km run) is dropped.
     ...((p.eventName || p.eventDate) && Object.hasOwn(RACES, p.eventSport) && Number(p.eventKm) >= RACE_MIN_KM[p.eventSport] && raceClass(p.eventSport, Number(p.eventKm)) ? { eventSport: p.eventSport, eventKm: Math.round(Number(p.eventKm) * 10) / 10 } : {}),
+    // A running race's goal time in seconds, the same limits as a plan's (plans action `target`).
+    ...((p.eventName || p.eventDate) && p.eventSport === "run" && Number(p.eventTarget) >= 600 && Number(p.eventTarget) <= 86400 ? { eventTarget: Math.round(Number(p.eventTarget)) } : {}),
     // "Uplaveš 100 m bez zastavení?" (Focus sheet): false holds the swims to the pool and short lengths.
     ...(typeof p.swims100 === "boolean" ? { swims100: p.swims100 } : {})
   };

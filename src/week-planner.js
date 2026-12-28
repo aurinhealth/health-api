@@ -363,6 +363,31 @@ export function planWeekRoles(days = [], { readiness = "green", quality = null, 
   });
 }
 
+// A first week whose days are all too short for the plan's threshold test (planWeekRoles leaves it out then): the day to
+// add time on, `minutes` it has now, and the other days the test could go to. Null when the test is there or nothing helps.
+// `room`: false when the calendar leaves that day too little. A day the plan does not have yet comes with the plan's days
+// then (`plan`), up to `max` of them. Every offer is tried with `rolesOf` (days, minutes), the roles the week really gets,
+// so taking it brings the test. `from`: the first day still to train on; `fixedDays`: the week keeps its own days;
+// `open`: false for a day whose session has its own, shorter length.
+export function testRoom(days, minutes, needed, { rolesOf, sport, max = 7, calendar = [], from = 0, fixedDays = false, open = () => true }) {
+  const time = Array.from({ length: 7 }, (_, i) => minutes?.[i] ?? null), week = [0, 1, 2, 3, 4, 5, 6];
+  const lands = (list, free) => rolesOf(list, free).some((d, i) => i >= from && d.items.some(x => x.test?.on));
+  if (lands(days, time)) return null;
+  const longer = i => time.map((m, j) => j === i && m != null ? Math.max(needed, m) : m);
+  const fits = i => !(calendar[i] < needed), can = i => i >= from && open(i), on = week.filter(i => (days[i] || []).includes(sport));
+  const short = on.filter(i => can(i) && time[i] != null && time[i] < needed).sort((a, b) => time[b] - time[a] || a - b);
+  const day = short.find(i => fits(i) && lands(days, longer(i))) ?? short.find(i => !fits(i));
+  if (day == null) return null;
+  const others = week.filter(i => i !== day && can(i) && fits(i)).flatMap(i => {
+    if (on.includes(i)) return lands(days, longer(i)) ? [{ day: i, minutes: time[i] }] : [];
+    if (fixedDays || on.length >= max) return [];
+    const plan = [...on, i].sort((a, b) => a - b);
+    return lands(week.map(d => d === i ? [...(days[d] || []), sport] : days[d] || []), longer(i)) ? [{ day: i, minutes: time[i], plan }] : [];
+  });
+  const room = fits(day);
+  return room || others.length ? { day, minutes: time[day], needed, room, days: others } : null;
+}
+
 // The free time per weekday (Monday first) for planWeekRoles.
 export const freeMinutes = prefs => (prefs?.availability || []).map(a => a?.minutes ?? null);
 // What planWeekRoles takes from the week plan: the free time, the own long day and the other sports.

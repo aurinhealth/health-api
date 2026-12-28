@@ -33,6 +33,13 @@ test("a distance no race has is not saved", () => {
     assert.equal(normalizeFocus({ eventName: "Závod", ...p }).eventSport, undefined, JSON.stringify(p));
 });
 
+test("a goal time is kept only for a running race, within a plan's limits", () => {
+  const race = { eventName: "Marathon", eventSport: "run", eventKm: 42.2 };
+  assert.equal(normalizeFocus({ ...race, eventTarget: 13500 }).eventTarget, 13500);
+  for (const p of [{ ...race, eventTarget: 599 }, { ...race, eventTarget: 86401 }, { ...race, eventTarget: null }, { ...race, eventSport: "ride", eventTarget: 13500 }, { eventSport: "run", eventTarget: 13500 }])
+    assert.equal("eventTarget" in normalizeFocus(p), false, JSON.stringify(p));
+});
+
 test("without a distance the phases stay 11 weeks of build and the final week taper", () => {
   assert.deepEqual([0, 1, 7, 8, 84, 85, -1, null].map(d => racePhase(d)), ["race", "taper", "taper", "build", "build", "base", null, null]);
   const marathon = { buildDays: 84, taperDays: 14 };
