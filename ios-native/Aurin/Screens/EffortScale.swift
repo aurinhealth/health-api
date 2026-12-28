@@ -29,7 +29,7 @@ struct EffortScale<Title: View>: View {
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(verbatim: L10n.tr("Náročnost")))
-        .accessibilityValue(Text(verbatim: value.map { "\($0), " + FeedbackSheet.effortWord($0).inSentence } ?? L10n.pick("Bez hodnocení", "Not rated")))
+        .accessibilityValue(Text(verbatim: value.map { "\($0), " + FeedbackSheet.effortWord($0).inSentence } ?? FeedbackSheet.effortText(nil)))
         .accessibilityAdjustableAction { value = EffortSteps.moved(value, up: $0 == .increment) }
         .sensoryFeedback(.selection, trigger: value)
     }
@@ -37,7 +37,7 @@ struct EffortScale<Title: View>: View {
     @ViewBuilder private var reading: some View {
         if let value {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(verbatim: FeedbackSheet.effortWord(value)).font(Typo.small.weight(.medium)).foregroundStyle(Palette.amber)
+                Text(verbatim: FeedbackSheet.effortText(value)).font(Typo.small.weight(.medium)).foregroundStyle(Palette.amber)
                 Text(verbatim: String(value)).font(Typo.number(26)).foregroundStyle(Palette.ink)
             }
         } else {
