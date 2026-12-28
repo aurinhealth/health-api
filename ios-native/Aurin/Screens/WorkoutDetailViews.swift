@@ -360,6 +360,8 @@ struct ActivityDetailView: View {
     @State private var localRoute: [ActivityDetail.StreamPoint] = []
     /// A pool swim's sets from Apple Health, read on the iPhone (b36).
     @State private var swimSets: SwimSets?
+    /// The minute picked under the map or in a chart. Never read in this body.
+    @State private var cursor = WorkoutCursor()
     @State private var sharing = false
     @Environment(\.dismiss) private var dismiss
 
@@ -376,13 +378,13 @@ struct ActivityDetailView: View {
                 }
                 .padding(.top, 24)
                 if let detail {
-                    ActivityRouteMap(detail: detail, localRoute: localRoute)
+                    ActivityRouteMap(detail: detail, localRoute: localRoute, cursor: cursor)
                     ActivityDetailContent(detail: detail, kcal: countedKcal, kcalNote: kcalNote,
                                           compliance: session.plannedId == nil ? nil : AnyView(ActivityComplianceSection(session: session)),
                                           rating: model.demo ? nil : AnyView(FeedbackRow(session: session, reload: feedbackClosed) { feedback = true }),
                                           comparison: comparisonSection,
                                           swimSets: swimSets.map { sets in AnyView(SwimSetsSection(sets: sets) { await loadSwimSets() }) },
-                                          swimPace: swimSets.map(\.secondsPer100))
+                                          swimPace: swimSets.map(\.secondsPer100), cursor: cursor)
                     // Device calories that look like a measurement error (src/activity-energy-check.js).
                     if !model.demo { KcalCheck(session: model.liveSession(session), date: session.date) }
                 } else if basicOnly {
@@ -592,8 +594,10 @@ struct ActivityDetailContent: View {
     var swimSets: AnyView?
     /// Its pace without the rests, seconds per 100 m, for the numbers on top.
     var swimPace: Double?
-    /// The minute the finger is on, shared by the power and heart-rate charts.
-    @State private var cursor: Double?
+    /// The minute picked, shared by the charts and the strip under the route map.
+    private let cursor: WorkoutCursor
+    /// Lifting the finger keeps the minute, so it is still there after scrolling to the map or the other chart.
+    private var picked: Binding<Double?> { Binding(get: { cursor.minute }, set: { if let minute = $0 { cursor.minute = minute } }) }
     /// The charts' points, made once: dragging the cursor redraws the body every frame.
     private let watts: [StreamChart.Sample]
     private let hr: [StreamChart.Sample]
@@ -601,7 +605,8 @@ struct ActivityDetailContent: View {
     private let hrRange: (min: Double, max: Double)?
 
     init(detail: ActivityDetail, kcal: Double? = nil, kcalNote: String? = nil, compliance: AnyView? = nil, rating: AnyView? = nil, comparison: AnyView? = nil,
-         swimSets: AnyView? = nil, swimPace: Double? = nil) {
+         swimSets: AnyView? = nil, swimPace: Double? = nil, cursor: WorkoutCursor = WorkoutCursor()) {
+        self.cursor = cursor
         self.swimSets = swimSets
         self.swimPace = swimPace
         self.detail = detail
@@ -634,7 +639,7 @@ struct ActivityDetailContent: View {
             if a.average_heartrate != nil || hr.count > 10 {
                 SectionLabel(text: "Srdce").padding(.top, 28)
                 if hr.count > 10 {
-                    StreamChart(title: "Tep", unit: "bpm", color: Palette.rust, samples: hr, span: span, floorZero: false, cursor: $cursor,
+                    StreamChart(title: "Tep", unit: "bpm", color: Palette.rust, samples: hr, span: span, floorZero: false, cursor: picked,
                                 average: a.average_heartrate, bands: heartBands, top: AnyView(heartNumbers))
                         .padding(.top, 10)
                 } else {
@@ -647,7 +652,7 @@ struct ActivityDetailContent: View {
             }
             if watts.count > 10 {
                 SectionLabel(text: "Výkon").padding(.top, 28)
-                StreamChart(title: "Výkon", unit: "W", color: Palette.amberBar, samples: watts, span: span, floorZero: true, cursor: $cursor)
+                StreamChart(title: "Výkon", unit: "W", color: Palette.amberBar, samples: watts, span: span, floorZero: true, cursor: picked)
                     .padding(.top, 10)
             }
             if let zones = detail.analysis?.zones, zones.contains(where: { ($0.seconds ?? 0) >= 30 }) {
@@ -829,13 +834,7 @@ struct ActivityDetailContent: View {
 
     /// About 240 averaged points with their minute, enough for a phone-wide line.
     private static func samples(_ type: String, in detail: ActivityDetail) -> [StreamChart.Sample] {
-        let points = (detail.streams?.first { $0.type == type }?.points ?? []).filter { $0.v != nil }
-        let step = max(1, points.count / 240)
-        return stride(from: 0, to: points.count, by: step).map { i in
-            let slice = points[i..<min(points.count, i + step)]
-            let sum = slice.reduce(0.0) { $0 + ($1.v ?? 0) }
-            return StreamChart.Sample(id: i, minute: slice.first!.t / 60, value: sum / Double(slice.count))
-        }
+        StreamChart.averaged((detail.streams?.first { $0.type == type }?.points ?? []).compactMap { p in p.v.map { (t: p.t, v: $0) } })
     }
 
     /// 600 → "10:00", 3725 → "1:02:05".
@@ -936,6 +935,15 @@ struct StreamChart: View {
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(verbatim: L10n.tr(title) + ", " + L10n.f("prům. %@ %@", Fmt.int(average), unit)))
+    }
+
+    /// About 240 averaged points with their minute.
+    static func averaged(_ points: [(t: Double, v: Double)]) -> [Sample] {
+        let step = max(1, points.count / 240)
+        return stride(from: 0, to: points.count, by: step).map { i in
+            let slice = points[i..<min(points.count, i + step)]
+            return Sample(id: i, minute: points[i].t / 60, value: slice.reduce(0.0) { $0 + $1.v } / Double(slice.count))
+        }
     }
 
     /// The time axis as the concept writes it: 30 → "0:30", 92 → "1:32".

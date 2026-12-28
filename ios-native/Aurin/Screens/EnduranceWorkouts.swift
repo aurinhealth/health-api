@@ -353,10 +353,7 @@ struct StepEditorSheet: View {
                                 Stepper(L10n.f("o 0,1 %@", Units.distanceUnit), value: distance, in: 0.1...30, step: 0.1)
                                 Stepper(L10n.f("o 1 %@", Units.distanceUnit), value: distance, in: 0.1...30, step: 1)
                             } else {
-                                Text("\(seconds.wrappedValue / 60):" + String(format: "%02d", seconds.wrappedValue % 60))
-                                    .font(Typo.number(48)).foregroundStyle(Palette.ink).frame(maxWidth: .infinity)
-                                Stepper("Minuty", value: Binding(get: { seconds.wrappedValue / 60 }, set: { seconds.wrappedValue = max(10, $0 * 60 + seconds.wrappedValue % 60) }), in: 0...300)
-                                Stepper("Sekundy", value: Binding(get: { seconds.wrappedValue % 60 }, set: { seconds.wrappedValue = max(10, seconds.wrappedValue / 60 * 60 + $0) }), in: 0...55, step: 5)
+                                LengthWheel(seconds: seconds)
                             }
                         }
                         .padding(16)
@@ -504,5 +501,52 @@ struct PlannedTemplateButtons: View {
             guard template == nil, !model.demo else { return }
             template = try? await model.api.templateFromPlanned(eventId: eventId)
         }
+    }
+}
+
+/// The length of a section on the system wheels, minutes and seconds by five,
+/// as the iPhone's timer (approved 28 Dec 2026). At least 10 seconds.
+struct LengthWheel: View {
+    @Binding var seconds: Int
+    /// Seconds of a section saved in another app that five does not divide: offered as long as the sheet is open.
+    @State private var odd: Int
+
+    init(seconds: Binding<Int>) {
+        _seconds = seconds
+        _odd = State(initialValue: seconds.wrappedValue % 60)
+    }
+
+    var body: some View {
+        HStack(spacing: 0) {
+            wheel("Minuty", "min", Self.minuteChoices(seconds),
+                  Binding(get: { seconds / 60 }, set: { seconds = Self.total(minutes: $0, seconds: seconds % 60) }))
+            wheel("Sekundy", "s", Self.secondChoices(minutes: seconds / 60, odd: odd),
+                  Binding(get: { seconds % 60 }, set: { seconds = Self.total(minutes: seconds / 60, seconds: $0) }))
+        }
+        .frame(height: 160)
+    }
+
+    private func wheel(_ title: LocalizedStringKey, _ unit: String, _ choices: [Int], _ value: Binding<Int>) -> some View {
+        Picker(title, selection: value) {
+            ForEach(choices, id: \.self) { n in Text(verbatim: String(n)).font(Typo.number(24)).foregroundStyle(Palette.ink).tag(n) }
+        }
+        .pickerStyle(.wheel).labelsHidden()
+        .frame(maxWidth: .infinity)
+        .clipped()
+        .overlay {
+            Text(verbatim: unit).font(.body).foregroundStyle(Palette.muted).offset(x: 42)
+                .allowsHitTesting(false).accessibilityHidden(true)
+        }
+        // A wheel's row does not grow with the text.
+        .dynamicTypeSize(...DynamicTypeSize.xLarge)
+    }
+
+    static func total(minutes: Int, seconds: Int) -> Int { max(10, minutes * 60 + seconds) }
+
+    static func minuteChoices(_ total: Int) -> [Int] { Array(0...max(300, total / 60)) }
+
+    /// Under a minute the wheel starts at 10 s, so it never stands on a length that is not saved.
+    static func secondChoices(minutes: Int, odd: Int) -> [Int] {
+        Set(stride(from: 0, to: 60, by: 5)).union([odd]).filter { minutes > 0 || $0 >= 10 }.sorted()
     }
 }

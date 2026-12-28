@@ -100,7 +100,7 @@ struct WeekDraftCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             // After saving, the latest reply holds only Open Training and Undo: the week is above it.
-            if !(live && listAbove && draft.status == "confirmed") { list }
+            if !(live && listAbove && draft.saved) { list }
             if live, draft.status == "draft" {
                 let days = L10n.tr("Dny, kdy nemůžu")
                 CoachChips(chips: [days] + (draft.chips ?? []).map(\.label), selected: picked == nil ? nil : days) { label in
@@ -117,7 +117,7 @@ struct WeekDraftCard: View {
                 } else {
                     wide("Uložit do Tréninku", action: save).disabled(busy)
                 }
-            } else if live, draft.status == "confirmed" {
+            } else if live, draft.saved {
                 HStack(spacing: 8) {
                     pill("Otevřít Trénink", action: openTraining)
                     pill("Vrátit", action: undo).disabled(busy)
