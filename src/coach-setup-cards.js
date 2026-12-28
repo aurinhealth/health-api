@@ -120,7 +120,7 @@ async function rawProfile(env) {
 }
 const saveProfile = (env, p) => env.DB.prepare('INSERT INTO dashboard_profile(user_id,id,profile_json) VALUES(?,1,?) ON CONFLICT(user_id,id) DO UPDATE SET profile_json=excluded.profile_json').bind(env.USER_ID, JSON.stringify(p)).run();
 // A plan counted again from a new start: as Plány → reschedule, its own changes go.
-const FRESH = { edits: null, weekDays: null, moves: null, lightWeeks: null, shiftedWeeks: null, proposal: null, undo: null, reviewed: null, firstDay: null };
+const FRESH = { edits: null, weekDays: null, moves: null, lightWeeks: null, shiftedWeeks: null, proposal: null, undo: null, reviewed: null, firstDay: null, left: null };
 
 export async function applyRaceMove(env, a, meta, today) {
   const profile = await rawProfile(env);

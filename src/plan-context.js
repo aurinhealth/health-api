@@ -14,7 +14,7 @@ import { availabilityOn } from "./training-availability.js";
 import { getAthleteState } from "./athlete-state.js";
 import { loadProfiles } from "./profile-suggestions.js";
 import { sportKinds } from "./athlete-focus.js";
-import { reviewPlan, planWeek, planQuality, planTest, planLoad, applyPlan, activePlan, planSports, planDoneSports, planOriginal, planTrend, savePlanState, getTemplate, fromFirstDay } from "./training-plans.js";
+import { reviewPlan, planWeek, planQuality, planTest, planLoad, applyPlan, activePlan, planSports, planDoneSports, planOriginal, planTrend, savePlanState, getTemplate, fromFirstDay, leftFrom } from "./training-plans.js";
 import { runRaceSeconds } from "./race-estimate.js";
 import { weekWeather, dayHours } from "./adaptive-week.js";
 import { weatherKitConfigured, weatherKitDetail } from "./weatherkit.js";
@@ -57,7 +57,7 @@ export async function planForWeek(env,ctx,start,{preview=null,look=false}={}){
   // The same week of the plan as it was made, for what changed and why (planChanges).
   const base=planOriginal(plan),opw=planWeek(base,start);
   return {beginner,plan,pw,thresholdPace:options.thresholdPace||null,ftp:options.ftp,weight:options.weight,roles:await weekRoleOptions(env,ctx,plan,pw),load:planLoad(pw),apply:(t,extra)=>applyPlan(t,plan,start,{...options,...extra}),
-    original:opw?{roles:planRoleOptions(base,planQuality(opw),planSports(base),planTest(opw,base)),load:planLoad(opw),apply:(t,extra)=>applyPlan(t,base,start,{...options,...extra})}:null};
+    original:opw?{roles:planRoleOptions(base,planQuality(opw),planSports(base),planTest(opw,base),leftFrom(base,opw.monday)),load:planLoad(opw),apply:(t,extra)=>applyPlan(t,base,start,{...options,...extra})}:null};
 }
 // The options planWeekRoles takes for a week (week-planner.js), the same for
 // every caller: a plan's week sets its quality days and its sport as the main
@@ -66,7 +66,7 @@ export async function planForWeek(env,ctx,start,{preview=null,look=false}={}){
 // endurance sport: a gym-heavy history does not turn every ride and run into
 // support. The profile is read only without a plan, once per data version.
 export async function weekRoleOptions(env,ctx,plan,pw){
-  if(plan&&pw)return planRoleOptions(plan,planQuality(pw),planSports(plan),planTest(pw,plan));
+  if(plan&&pw)return planRoleOptions(plan,planQuality(pw),planSports(plan),planTest(pw,plan),leftFrom(plan,pw.monday));
   const mainSport=await cached(env,ctx,'main-sport',()=>profileMainSport(env)).catch(()=>null);
   return mainSport?{mainSport}:{};
 }
@@ -142,9 +142,10 @@ export async function planKeyDates(env,plan,monday){
   if(!prefs?.days)return [];
   const roles=planWeekRoles(prefs.days,{...await weekRoleOptions(env,null,plan,pw),...roleTime(prefs,monday)});
   let items=roles.flatMap((d,i)=>d.items.filter(x=>planSports(plan).includes(x.sport)).map(x=>({...x,date:shiftDate(monday,i)})));
-  if(plan.firstDay)items=plan.sport==='triathlon'?items.filter(x=>x.date>=plan.firstDay):fromFirstDay(items,plan.firstDay,plan.sport);
+  const left=leftFrom(plan,monday)?plan.left:null,from=left?.from||plan.firstDay;
+  if(from)items=plan.sport==='triathlon'?items.filter(x=>x.date>=from):fromFirstDay(items,from,plan.sport,left?.done?.some(d=>d.kind==='long'));
   // Three runs or fewer left in the first week: one key session, as applyPlan keeps it.
-  if(plan.sport==='run'&&plan.firstDay>monday&&items.length<=3){const key=items.find(x=>x.role==='quality');items=items.filter(x=>x.role!=='quality'||x===key);}
+  if(plan.sport==='run'&&from>monday&&items.length<=3){const key=items.find(x=>x.role==='quality');items=items.filter(x=>x.role!=='quality'||x===key);}
   return [...new Set(items.filter(x=>['quality','long'].includes(x.role)).map(x=>x.date))];
 }
 

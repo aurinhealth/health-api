@@ -188,6 +188,93 @@ test("a plan offered on a Tuesday without a chosen day: neither its preview nor 
   }
 });
 
+const at = async (date, run) => {
+  mock.timers.enable({ apis: ["Date"], now: new Date(date + "T09:00:00Z") });
+  try { return await run(); } finally { mock.timers.reset(); }
+};
+const weekNow = async (n = 1) => (await (await worker.fetch(new Request("https://staging.example/app/api/plans/week?week=" + n, { headers }), env, { waitUntil() {} })).json());
+const active = () => JSON.parse(env.DB.sqlite.prepare("SELECT state_json s FROM training_plans WHERE user_id=? AND status='active'").get(user.id).s);
+const addPlan = (id, sport, start, state = {}, race = {}) => env.DB.sqlite.prepare("INSERT INTO training_plans(user_id,template_id,sport,start_date,race_date,race_km,status,state_json) VALUES(?,?,?,?,?,?,'active',?)").run(user.id, id, sport, start, race.date ?? null, race.km ?? null, JSON.stringify(state));
+const rode = date => env.DB.sqlite.prepare("INSERT INTO health_datapoints(user_id,source_family,data_type,external_id,start_time,end_time,payload_json) VALUES(?,?,?,?,?,?,?)")
+  .run(user.id, "intervals", "activity", "done" + date, date + "T07:00:00", date + "T08:00:00", JSON.stringify({ name: "Ride", type: "Ride", start_date_local: date + "T07:00:00", moving_time: 3600, icu_training_load: 60, average_watts: 200 }));
+const clean = async () => { env.DB.sqlite.exec("DELETE FROM training_plans; DELETE FROM week_plan_overrides; DELETE FROM health_datapoints WHERE external_id LIKE 'done%'"); await saveWeekPlan(db, usual); };
+const on = (sport, ...list) => Array.from({ length: 7 }, (_, i) => list.includes(i) ? [sport] : []);
+
+test("a race plan made on a Thursday has nothing before it, and starts as its preview said", async () => {
+  const thursday = iso(monday, 3);
+  await saveWeekPlan(db, { ...usual, days: on("run", 0, 2, 4, 6) });
+  try {
+    await at(thursday, async () => {
+      for (const weeks of [10, 7]) {
+        const race = `${iso(monday, 7 * weeks - 1)}`, p = await preview(`templateId=run-10k&days=0,2,4,6&raceDate=${race}`);
+        assert.ok(p.first.length && p.first.every(x => x.date >= thursday), JSON.stringify(p.first));
+        assert.equal((await post({ action: "start", templateId: "run-10k", days: [0, 2, 4, 6], raceDate: race })).status, 200);
+        assert.equal(active().left.from, thursday);
+        const plan = { ...active(), templateId: "run-10k", sport: "run", startDate: env.DB.sqlite.prepare("SELECT start_date d FROM training_plans").get().d, raceDate: race, raceKm: 10 };
+        assert.ok((await planKeyDates({ ...env, DB: db }, plan, monday)).every(d => d >= thursday));
+        assert.deepEqual((await weekNow(p.firstWeek || 1)).sessions.map(x => [x.date, x.label, x.minutes]), p.first.map(x => [x.date, x.label, x.minutes]));
+        env.DB.sqlite.exec("DELETE FROM training_plans");
+      }
+    });
+  } finally { await clean(); }
+});
+
+test("days changed on a Wednesday: a missed test goes to a day ahead, a done one is not asked for again", async () => {
+  const wednesday = iso(monday, 2);
+  try {
+    for (const done of [false, true]) {
+      await saveWeekPlan(db, { ...usual, days: on("ride", 0, 2, 4) });
+      addPlan("ride-ftp", "ride", monday);
+      if (done) rode(monday);
+      await at(wednesday, async () => {
+        assert.equal((await post({ action: "days", days: [0, 3, 5] })).status, 200);
+        const { left } = active();
+        assert.equal(left.from, wednesday);
+        assert.equal(left.done.some(d => d.kind === "test"), done, JSON.stringify(left));
+        const ahead = (await weekNow()).sessions.filter(x => x.date >= wednesday);
+        assert.deepEqual(ahead.map(x => x.date), [iso(monday, 3), iso(monday, 5)]);
+        assert.equal(ahead.filter(x => /test/i.test(x.label)).length, done ? 0 : 1, JSON.stringify(ahead));
+      });
+      await clean();
+    }
+  } finally { await clean(); }
+});
+
+test("the same days saved again, or new ones from next week, leave the running week alone", async () => {
+  try {
+    await saveWeekPlan(db, { ...usual, days: on("ride", 0, 2, 4) });
+    addPlan("ride-ftp", "ride", monday);
+    await at(iso(monday, 2), async () => {
+      const before = (await weekNow()).sessions;
+      for (const body of [{ days: [0, 2, 4] }, { days: [1, 3, 5], from: "next" }]) {
+        assert.equal((await post({ action: "days", ...body })).status, 200);
+        assert.equal(active().left, undefined);
+        assert.deepEqual((await weekNow()).sessions, before);
+      }
+    });
+  } finally { await clean(); }
+});
+
+test("a week repeated on a Thursday starts from that day, and Undo brings the plan back", async () => {
+  const thursday = iso(monday, 3);
+  try {
+    await saveWeekPlan(db, { ...usual, days: on("ride", 0, 2, 4, 6) });
+    const start = iso(monday, -7), missed = [monday, iso(monday, 2)].map(d => iso(d, -7));
+    addPlan("ride-ftp", "ride", start, { reviewed: monday, proposal: { type: "week", weekStart: monday, options: ["repeat", "continue"], missed, count: 2 } });
+    await at(thursday, async () => {
+      const r = await post({ action: "proposal", type: "week", choice: "repeat" }), body = await r.json();
+      assert.equal(r.status, 200, JSON.stringify(body));
+      assert.equal(active().left.from, thursday);
+      const ahead = (await weekNow()).sessions;
+      assert.ok(ahead.some(x => x.date >= thursday && /test/i.test(x.label)), JSON.stringify(ahead));
+      assert.ok(!ahead.some(x => x.date < thursday && /test/i.test(x.label)));
+      assert.equal((await post({ action: "undo" })).status, 200);
+      assert.equal(active().left, undefined);
+      assert.equal(env.DB.sqlite.prepare("SELECT start_date d FROM training_plans").get().d, start);
+    });
+  } finally { await clean(); }
+});
+
 test("a race with less time: the week the plan really starts with", async () => {
   const thisMonday = iso(monday, -14), p = await preview(`templateId=run-marathon&days=1,3,5,6&raceDate=${iso(thisMonday, 7 * 12 + 6)}`);
   assert.ok(p.firstWeek > 1);

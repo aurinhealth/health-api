@@ -34,8 +34,8 @@ function weekSessions(plan, monday, { days, lengthOn, setup, profile }) {
 // `chipOn(date)`: the week planner's gym session of a day of the first week ({ minutes, role }), if it made one.
 // Returns the sets of every week and the first week's sessions from `from` on. Later weeks are close, not exact:
 // weeks of the same phase are built once, and what is trained until then is not known.
-export function gymPlanSets({ templateId, startDate, firstDay = null, perWeek = null }, { usual, first, chipOn = () => null, from, setup, profile }) {
-  const plan = { templateId, startDate, firstDay, perWeek }, known = new Map(), monday = startDate;
+export function gymPlanSets({ templateId, startDate, left = null, perWeek = null }, { usual, first, chipOn = () => null, from, setup, profile }) {
+  const plan = { templateId, startDate, left, perWeek }, known = new Map(), monday = startDate;
   const free = day => ({ minutes: Math.min(LONGEST, freeOn(day) ?? 60) });
   const chips = Array.from({ length: 7 }, (_, i) => chipOn(shift(monday, i))), usualLength = Math.max(0, ...chips.map(c => c?.minutes || 0)) || LONGEST;
   const start = weekSessions(plan, monday, { days: first.days, lengthOn: i => chips[i] || free(first.availability?.[i]), setup, profile });
