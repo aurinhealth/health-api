@@ -593,6 +593,29 @@ async function claudeResponse(env,{fullInstructions,input,maxOutputTokens,format
   return {text,model:data.model||model,usage,citations:[],incomplete,incompleteReason:incomplete?'max_output_tokens':null};
 }
 
+// The request to OpenAI. One place, as warmCoachCache must send the same start as a chat message to keep it cached.
+const openAiBody=({model,reasoningEffort,fullInstructions,input,maxOutputTokens,tools,format,stream,cacheBreakpoints})=>JSON.stringify({
+  model,
+  reasoning:{effort:reasoningEffort},
+  store:false,
+  ...(stream?{stream:true}:{}),
+  ...(cacheBreakpoints
+    ?{prompt_cache_options:{mode:'explicit'},input:[{role:'developer',content:[cachedText(fullInstructions)]},...input]}
+    :{instructions:fullInstructions,input}),
+  max_output_tokens:maxOutputTokens,
+  ...(tools ? {tools} : {}),
+  ...(format ? {text:{format}} : {})
+});
+// Reads the coach's shared instructions (coachChatInstructionParts) from OpenAI's
+// cache, or writes them there, so the next first message of a chat finds them.
+// No athlete's data goes along. The answer is thrown away; returns the usage.
+export async function warmCoachCache(env,{sport=null}={}){
+  const fullInstructions=coachChatInstructionParts(sport?{sport}:null,true).shared+aiLanguageNote(COACH_CHAT_FEATURE)+safetyNote(COACH_CHAT_FEATURE);
+  const response=await fetchOpenAI(env,{signal:AbortSignal.timeout(20000),body:openAiBody({model:complexModel(env),reasoningEffort:complexEffort(env),fullInstructions,input:[{role:'user',content:'OK'}],maxOutputTokens:16,format:COACH_ACTION_FORMAT,cacheBreakpoints:true})});
+  if(!response.ok){await response.body?.cancel().catch(()=>{});throw new Error('OpenAI '+response.status);}
+  const data=await response.json();
+  return {model:data.model||complexModel(env),usage:data.usage||null};
+}
 async function openAIResponse(env, { instructions, input, maxOutputTokens, tools, format, model, reasoningEffort, onText, feature, timeoutMs, slotId, hold, cacheBreakpoints=false }) {
   const chosenModel=model || complexModel(env);
   if(chosenModel.startsWith('claude-'))return claudeResponse(env,{fullInstructions:instructions+aiLanguageNote(feature)+safetyNote(feature),input,maxOutputTokens,format,model:chosenModel,reasoningEffort,feature,timeoutMs,slotId,hold});
@@ -601,18 +624,7 @@ async function openAIResponse(env, { instructions, input, maxOutputTokens, tools
   const broken=async error=>{await keepAiReservation(env,slotId,{feature,model:chosenModel,hold});throw error;};
   const response = await fetchOpenAI(env, {
     signal:AbortSignal.timeout(timeoutMs||timeoutFor(maxOutputTokens)),
-    body:JSON.stringify({
-      model:chosenModel,
-      reasoning:{effort:reasoningEffort},
-      store:false,
-      ...(onText?{stream:true}:{}),
-      ...(cacheBreakpoints
-        ?{prompt_cache_options:{mode:'explicit'},input:[{role:'developer',content:[cachedText(fullInstructions)]},...input]}
-        :{instructions:fullInstructions,input}),
-      max_output_tokens:maxOutputTokens,
-      ...(tools ? {tools} : {}),
-      ...(format ? {text:{format}} : {})
-    })
+    body:openAiBody({model:chosenModel,reasoningEffort,fullInstructions,input,maxOutputTokens,tools,format,stream:Boolean(onText),cacheBreakpoints})
   }).catch(broken);
   // OpenAI's own text (organisation id, limits) stays in the log; the athlete gets a plain reason.
   if(!response.ok){const error=await response.json().catch(()=>({}));console.error('OpenAI '+response.status,error.error?.code||'',String(error.error?.message||'').slice(0,300));const failure=new Error(aiFailureText(response.status));failure.ai=true;failure.status=response.status;throw failure;}
