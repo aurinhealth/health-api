@@ -2668,7 +2668,7 @@ final class SnapshotTests: XCTestCase {
         let week = try decoder.decode(MealWeek.self, from: Data(#"{"start":"2026-10-05","household":1,"cooking":{"days":[3,6],"moves":{}},"days":[\#(days)]}"#.utf8))
         let people = HouseholdPeople(defaults: defaults)
         people.put(HouseholdPerson(name: "Marie", avoid: ["fish"]))
-        let store = MealPlanStore(people: people, defaults: defaults)
+        let store = MealPlanStore(people: people, defaults: defaults, today: { today })
         store.show(week, marks: RecipeMarks(saved: ["chicken"], hidden: ["a", "b"]))
         let shopping = ShoppingStore(defaults: defaults)
         let answer = ShoppingAnswer(sections: [
