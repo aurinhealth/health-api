@@ -214,8 +214,8 @@ struct DayTimeline: View {
         }
     }
 
-    /// Green starts a workout; what only opens its detail stays ink (DESIGN.md).
-    private func startLabel(_ title: String, starts: Bool = true) -> some View {
+    /// Green starts a workout; a warm-up or stretching and what only opens a detail stay ink (DESIGN.md).
+    private func startLabel(_ title: String, starts: Bool = false) -> some View {
         Text(L10n.tr(title)).font(.footnote.weight(.semibold)).foregroundStyle(starts ? Palette.onAccent : Palette.onButton).lineLimit(1).fixedSize()
             .padding(.horizontal, 14).frame(minHeight: 30)
             .background(starts ? Palette.green : Palette.button, in: Capsule())

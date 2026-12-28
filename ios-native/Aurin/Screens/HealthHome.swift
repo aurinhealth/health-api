@@ -212,7 +212,7 @@ struct AurinAgeOrbFace: View {
         // A tap counts only inside the face's own frame, not on the halo around it.
         .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel([L10n.f("Aurin age, odhad %@", Fmt.decimal(age.value, digits: 1)), words, AurinAgeText.change(age), Self.realAge(age)].compactMap { $0 }.joined(separator: ", "))
+        .accessibilityLabel([L10n.f("Aurin age, odhad %@", Fmt.decimal(age.value, digits: 1)), words, AurinAgeText.change(age), Self.realAge(age), leads ? L10n.tr("Co na to mělo vliv") : nil].compactMap { $0 }.joined(separator: ", "))
     }
 
     /// "Your age 38." under the orb; no "Updated …" (design rule).

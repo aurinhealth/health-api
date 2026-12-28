@@ -144,16 +144,16 @@ struct RecoveryTipRows: View {
         .contentShape(Rectangle())
     }
 
-    /// Stretching starts like a workout: Today's one green Start (602 point 16).
+    /// Stretching starts like a workout: Today's one ink Start (602 point 16).
     @ViewBuilder
     private func startOrCheck(_ item: RecoveryToday.Item) -> some View {
         if item.isDone {
             Image(systemName: "checkmark").font(.footnote.weight(.bold)).foregroundStyle(Palette.green)
                 .accessibilityLabel("Hotovo")
         } else {
-            Text("Začít").font(.footnote.weight(.semibold)).foregroundStyle(Palette.onAccent).lineLimit(1).fixedSize()
+            Text("Začít").font(.footnote.weight(.semibold)).foregroundStyle(Palette.onButton).lineLimit(1).fixedSize()
                 .padding(.horizontal, 14).frame(height: 30)
-                .background(Palette.green, in: Capsule())
+                .background(Palette.button, in: Capsule())
         }
     }
 
