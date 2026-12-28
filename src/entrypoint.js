@@ -1074,7 +1074,8 @@ async function sundayNextWeekProposal(env, ctx, internalAuth, nextStart) {
     inputs.focus?.sport === 'triathlon' ? triathlonHistory(env) : null,
     swimOpenWater(env, inputs.focus, plan.plan)
   ]);
-  const proposal = weekProposal({
+  // A session cut to the week's free time or load gets the plan's workout of that length.
+  const proposal = planWorkoutsFit(weekProposal({
     triathlon,
     openWater,
     prefs,
@@ -1089,7 +1090,7 @@ async function sundayNextWeekProposal(env, ctx, internalAuth, nextStart) {
     history,
     plan,
     strain
-  });
+  }));
   const items = (proposal.items || []).map(x => ({
     date: x.date,
     sport: x.sport === 'strength' ? 'gym' : x.sport,
