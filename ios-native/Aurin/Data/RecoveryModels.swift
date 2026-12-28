@@ -165,7 +165,7 @@ struct RecoveryTime: Decodable, Equatable {
         if ahead < 2 || now.map({ date <= $0 }) == true { return part(date, today: today, now: now) }
         let weekday = Calendar.current.component(.weekday, from: d) - 1
         let name = L10n.isEnglish ? format(d, "EEEE") : ["v neděli", "v pondělí", "v úterý", "ve středu", "ve čtvrtek", "v pátek", "v sobotu"][weekday]
-        return partOfDay ? name + " " + L10n.tr(["dopoledne", "odpoledne", "večer"][slot(d)]) : name
+        return partOfDay ? L10n.dayPart(name, ["dopoledne", "odpoledne", "večer"][slot(d)]) : name
     }
 
     /// A past session's day that can't be read as one ahead: "dnes", "včera",

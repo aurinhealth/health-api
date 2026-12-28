@@ -327,7 +327,8 @@ struct WeekDayContent: View {
             }
             .buttonStyle(.plain)
             .accessibilityElement(children: .combine)
-            .accessibilityAddTraits(open ? [.isButton, .isSelected] : .isButton)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityValue(L10n.tr(open ? "Rozbaleno" : "Sbaleno"))
             if open {
                 HStack(spacing: 8) {
                     action("Upravit", WeekLook.ink) { edit(entry) }

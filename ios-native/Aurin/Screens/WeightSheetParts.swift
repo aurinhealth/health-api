@@ -59,10 +59,11 @@ struct WeightSheetHead: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Button("Zrušit") { cancel?() }.font(.callout).foregroundStyle(WeightLook.muted)
-                .frame(minHeight: 44).opacity(cancel == nil ? 0 : 1).disabled(cancel == nil).accessibilityHidden(cancel == nil)
+            Button { cancel?() } label: { Text("Zrušit").frame(minHeight: 44).contentShape(Rectangle()) }
+                .font(.callout).foregroundStyle(WeightLook.muted).opacity(cancel == nil ? 0 : 1).disabled(cancel == nil).accessibilityHidden(cancel == nil)
             Text(verbatim: title).font(.subheadline).foregroundStyle(WeightLook.muted).lineLimit(1).frame(maxWidth: .infinity)
-            Button("Hotovo", action: done).font(.callout.weight(.semibold)).foregroundStyle(WeightLook.accent).frame(minHeight: 44)
+            Button(action: done) { Text("Hotovo").frame(minHeight: 44).contentShape(Rectangle()) }
+                .font(.callout.weight(.semibold)).foregroundStyle(WeightLook.accent)
         }
         .padding(.top, 14)
     }
@@ -74,14 +75,17 @@ struct WeightReadout: View {
     let unit: String
     let line: String
     let typing: Bool
+    /// The weight stack's pin says its own value; a digit typed there is said here.
+    var announces = true
     let tap: () -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         VStack(spacing: 2) {
             Button(action: tap) {
                 HStack(alignment: .firstTextBaseline, spacing: 7) {
                     Text(verbatim: text.isEmpty ? "–" : text).font(Typo.number(84)).foregroundStyle(WeightLook.ink)
-                        .contentTransition(.numericText())
+                        .contentTransition(reduceMotion ? .identity : .numericText())
                     Text(verbatim: unit).font(.title3).foregroundStyle(WeightLook.ink.opacity(0.88))
                 }
                 .lineLimit(1).minimumScaleFactor(0.5)
@@ -95,7 +99,11 @@ struct WeightReadout: View {
             .accessibilityLabel(L10n.tr("Váha"))
             .accessibilityValue(text + " " + unit)
             .accessibilityHint(L10n.tr("Zadat váhu číslem"))
-            .animation(.snappy, value: text)
+            .animation(reduceMotion ? nil : .snappy, value: text)
+            // A plate, the pin or a typed digit changes it from elsewhere on the sheet.
+            .onChange(of: text) { _, now in
+                if announces, !now.isEmpty { AccessibilityNotification.Announcement(now + " " + unit).post() }
+            }
             Text(verbatim: line).font(.subheadline).foregroundStyle(WeightLook.muted)
                 .multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.8)
                 .frame(minHeight: 27)
@@ -278,7 +286,7 @@ struct HandWeightSheet: View {
     var body: some View {
         VStack(spacing: 0) {
             WeightSheetHead(title: title) { finish() }
-            WeightReadout(text: typing ?? weight.map(PlateLoad.text) ?? "", unit: Units.weightUnit, line: hand == .dumbbell ? L10n.pick("Na ruku", "Per hand") : hand.name, typing: typing != nil) {
+            WeightReadout(text: typing ?? weight.map(PlateLoad.text) ?? "", unit: Units.weightUnit, line: hand == .dumbbell ? L10n.pick("Na ruku", "Per hand") : hand.name, typing: typing != nil, announces: typing != nil) {
                 if typing == nil { typing = weight.map(PlateLoad.text) ?? "" }
             }
             if let text = typing {

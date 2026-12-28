@@ -242,6 +242,7 @@ struct RangePicker: View {
                         .padding(.horizontal, 14)
                         .frame(height: 30)
                         .background(on ? Palette.ink : Palette.track, in: Capsule())
+                        .tapTarget(width: 44, height: 30)
                 }
                 .buttonStyle(.plain)
                 .accessibilityAddTraits(on ? .isSelected : [])

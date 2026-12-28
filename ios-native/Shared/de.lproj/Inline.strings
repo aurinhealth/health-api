@@ -55,7 +55,7 @@
 "Next seven days" = "Nächste sieben Tage";
 "No equipment needed. Preview each move for instructions and a demo. Stop if a movement hurts." = "Ohne Geräte. In der Vorschau findest du zu jeder Übung eine Anleitung und eine Demo. Hör auf, wenn eine Bewegung wehtut.";
 "No rest now" = "Gerade keine Pause";
-"On selected days, Aurin builds a session from your training that morning. Manual plans take priority. Gym warm-ups and stretches have separate settings." = "An den gewählten Tagen stellt Aurin morgens eine Einheit passend zu deiner Belastung zusammen. Manuelle Pläne haben Vorrang. Aufwärmen und Dehnen im Gym stellst du separat ein.";
+"On selected days, Aurin builds a session from your training that morning. Manual plans take priority. Gym warm-ups and stretches have separate settings." = "An den gewählten Tagen stellt Aurin morgens eine Einheit passend zu deiner Belastung zusammen. Manuelle Pläne haben Vorrang. Aufwärmen und Dehnen beim Krafttraining stellst du separat ein.";
 "Overwhelmed" = "Überfordert";
 "P" = "E";
 "Pace" = "Tempo";
@@ -90,6 +90,9 @@
 "Very unpleasant" = "Sehr unangenehm";
 "W" = "W";
 "Wednesday" = "Mittwoch";
+"Water" = "Wasser";
+"last reading" = "letzter Wert";
+"Pill planned" = "Pille geplant";
 "Windy" = "Windig";
 "exercise %1$@ of %2$@" = "Übung %1$@ von %2$@";
 "last Friday" = "letzten Freitag";
@@ -127,7 +130,7 @@
 "Sleep 7 h 12 min, a little under your need. HRV is above your usual range for the third day." = "7 h 12 min Schlaf, etwas unter deinem Bedarf. Die HRV liegt den dritten Tag über deinem üblichen Bereich.";
 "Go all in on the upper body, keep the squat short." = "Gib beim Oberkörper alles, halte die Kniebeugen kurz.";
 "Sleep 7 h 38 min, a little under your need. HRV is below your usual range and resting heart rate above it." = "7 h 38 min Schlaf, etwas unter deinem Bedarf. Die HRV liegt unter deinem üblichen Bereich, der Ruhepuls darüber.";
-"Swap today's tempo for an easy ride while your body catches up." = "Tausch das Tempotraining heute gegen eine lockere Fahrt, bis dein Körper aufgeholt hat.";
+"Swap today's tempo for an easy ride while your body catches up." = "Tausch das Tempotraining heute gegen eine lockere Ausfahrt, bis dein Körper aufgeholt hat.";
 "Strength training" = "Krafttraining";
 "45 min, full body" = "45 min, Ganzkörper";
 "Bedtime" = "Schlafenszeit";
@@ -215,7 +218,7 @@
 "All of them on target." = "Alle nach Plan.";
 "Logged" = "Gespeichert";
 "Workout score %@ of 100" = "Trainingsbewertung %@ von 100";
-"Muscle load" = "Muskelbelastung";
+"Muscle load" = "Muskellast";
 "Part done" = "Teilweise fertig";
 "%@ rep short" = "%@ Wdh. zu wenig";
 "%@ reps short" = "%@ Wdh. zu wenig";
@@ -339,7 +342,7 @@
 "Body, goal and usual movement" = "Körper, Ziel und Alltagsbewegung";
 "%@ burned" = "%@ verbrannt";
 "Snack" = "Snack";
-"Late meal" = "Spätes Essen";
+"Late meal" = "Spätsnack";
 "eaten" = "gegessen";
 "over your %@" = "über deinen %@";
 "left of %@" = "übrig von %@";
@@ -374,13 +377,13 @@
 "groups fresh" = "Gruppen frisch";
 "The line is your sleep need." = "Die Linie ist dein Schlafbedarf.";
 "Your cycle didn’t load." = "Dein Zyklus wurde nicht geladen.";
-"We compare mornings after days with and without each habit. Each group needs at least 5 days." = "Wir vergleichen Morgen nach Tagen mit und ohne jede Gewohnheit. Jede Gruppe braucht mindestens 5 Tage.";
+"We compare mornings after days with and without each habit. Each group needs at least 5 days." = "Wir vergleichen die Morgen nach Tagen mit und ohne die jeweilige Gewohnheit. Jede Gruppe braucht mindestens 5 Tage.";
 "%@ eaten so far" = "Bisher %@ gegessen";
 "%@ of %@ counted" = "%@ von %@ angerechnet";
 "Outside your usual range: %@" = "Außerhalb deines üblichen Bereichs: %@";
 "Pick how it felt so the note is saved." = "Wähle noch, wie es war, damit die Notiz gespeichert wird.";
 "Lighter than plan" = "Leichter als geplant";
-"Kind of set" = "Art des Satzes";
+"Set type" = "Art des Satzes";
 "1 more rep" = "1 Wiederholung mehr";
 "2 more reps" = "2 Wiederholungen mehr";
 "3 more reps" = "3 Wiederholungen mehr";

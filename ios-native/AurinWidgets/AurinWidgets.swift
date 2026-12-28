@@ -347,6 +347,9 @@ struct AurinAgeWidgetView: View {
                         WidgetOrb(locked: true, size: 40)
                     }
                 }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(Text(verbatim: h?.aurinAge.map { L10n.f("Aurin age, odhad %@", WidgetStyle.decimal($0)) }
+                    ?? L10n.tr("Aurin Age") + ", " + L10n.tr(h.map { !$0.pro } == true ? "Odemknout s Pro" : "Zatím málo dat")))
             default:
                 AurinAgeSmallFace(h: h)
             }

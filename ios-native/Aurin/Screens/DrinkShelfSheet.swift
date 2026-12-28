@@ -83,7 +83,7 @@ struct DrinkShelfSheet: View {
                     .background(WeekLook.paper, in: Self.card)
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("Přidat na poličku")
+            .accessibilityLabel("Přidat nápoj")
         }
     }
 

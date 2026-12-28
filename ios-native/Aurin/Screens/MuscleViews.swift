@@ -420,7 +420,7 @@ struct MuscleFigureSpinner: View {
                     bubble(muscle)
                         .fixedSize()
                         .position(x: min(max(point.x, 115), geo.size.width - 115), y: max(32, point.y - 58))
-                        .transition(.scale(scale: 0.85).combined(with: .opacity))
+                        .motionTransition(.scale(scale: 0.85).combined(with: .opacity))
                 }
             }
         }

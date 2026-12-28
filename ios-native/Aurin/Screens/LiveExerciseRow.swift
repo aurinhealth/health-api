@@ -68,6 +68,7 @@ struct LiveExerciseRow<Choices: View>: View {
                             .buttonStyle(.plain)
                             .accessibilityLabel(item.name)
                             .accessibilityValue(spoken(item))
+                            .accessibilityAddTraits(item.id == open ? .isSelected : [])
                             .id(item.id)
                     }
                 }
@@ -124,7 +125,7 @@ struct LiveExerciseRow<Choices: View>: View {
     }
 
     private func spoken(_ item: Item) -> String {
-        let sets = L10n.plural("%lld sérií", item.sets)
+        let sets = L10n.plural("%lld sérií", item.sets) + (item.superset.map { ", " + L10n.f("Supersérie %@", $0) } ?? "")
         switch item.phase {
         case .done: return sets + ", " + L10n.pick("hotovo", "done")
         case .now: return sets + ", " + L10n.pick("právě teď", "now")
