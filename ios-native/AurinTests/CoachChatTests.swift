@@ -12,6 +12,16 @@ final class CoachChatTests: XCTestCase {
         UserDefaults.standard.removeObject(forKey: "AppleLanguages")
     }
 
+    /// Stop in a new temporary chat before the server named it: the chat is deleted once its id comes, not kept until the night.
+    func testStopBeforeATemporaryChatHasItsId() {
+        let early = TemporaryChatStop()
+        XCTAssertTrue(early.waits(), "the request goes on until the id comes")
+        XCTAssertTrue(early.named(), "and then the chat is deleted")
+        let late = TemporaryChatStop()
+        XCTAssertFalse(late.named())
+        XCTAssertFalse(late.waits(), "the id is known: leaving the chat deletes it")
+    }
+
     private func session(_ sport: String, _ status: String, time: String? = nil, title: String = "Full body") -> WeekSession {
         WeekSession(id: sport + status, kind: status == "done" ? "activity" : "gym", status: status, date: "2026-10-08", time: time, title: title,
                     sport: sport, minutes: 45, tss: nil, activityId: nil, eventId: nil)

@@ -3911,6 +3911,8 @@
 "Zkopírováno" = "Copiado";
 "Dobrá odpověď" = "Buena respuesta";
 "Špatná odpověď" = "Mala respuesta";
+"Přečíst nahlas" = "Leer en voz alta";
+"Zastavit čtení" = "Detener la lectura";
 "Co v odpovědi nesedělo?" = "¿Qué ha fallado?";
 "Uloží se jen důvod, ne text chatu." = "Solo se guarda el motivo, no el texto del chat.";
 "Čísla nesedí" = "Los números no cuadran";
@@ -6498,6 +6500,8 @@
 "Nemůžu %@" = "No puedo: %@";
 "Můžu každý den" = "Puedo entrenar todos los días";
 "Vrátit tyhle tréninky z Tréninku zase odebere." = "Deshacer quita estas sesiones de Entrenamiento.";
+"Posledních 30 nocí" = "Últimas 30 noches";
+"O rok dřív" = "Hace un año";
 "Zobrazit všech %@ úseků" = "Mostrar los %@ intervalos";
 "Zobrazit %@ z %@" = "Mostrar %1$@ de %2$@";
 "Zobrazit méně" = "Mostrar menos";

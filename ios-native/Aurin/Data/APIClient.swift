@@ -1,4 +1,5 @@
 import Foundation
+import os
 
 enum APIError: LocalizedError, Equatable {
     case unauthorized
@@ -149,6 +150,7 @@ final class APIClient: @unchecked Sendable {
     /// question chip `message` is (src/coach-questions.js), a free answer.
     func askCoach(_ message: String, chatId: Int?, view: String, date: String? = nil, image: String? = nil, appContext: JSONObject? = nil, ghost: Bool = false, reply: Int? = nil) -> AsyncThrowingStream<AssistantEvent, Error> {
         AsyncThrowingStream { continuation in
+            let stopped = TemporaryChatStop()
             let task = Task {
                 do {
                     var request = makeRequest("/app/api/assistant", method: "POST")
@@ -171,6 +173,8 @@ final class APIClient: @unchecked Sendable {
                         for try await byte in bytes { data.append(byte) }
                         try check(response, data)
                         let result = try decoder.decode(AssistantResult.self, from: data)
+                        // A food sentence names its chat only here: stopped before it, the temporary chat goes now.
+                        if ghost, chatId == nil, let id = result.chatId, stopped.named() { try? await deleteChat(id: id); return }
                         FirstDays.mark(FirstDays.coachKey)
                         continuation.yield(.done(result))
                         continuation.finish()
@@ -183,7 +187,12 @@ final class APIClient: @unchecked Sendable {
                         switch object["type"] as? String {
                         case "progress": continuation.yield(.progress(object["message"] as? String ?? ""))
                         case "answer": continuation.yield(.answer(object["answer"] as? String ?? ""))
-                        case "chat": if let id = object["chatId"] as? Int { continuation.yield(.chat(id)) }
+                        case "chat":
+                            if let id = object["chatId"] as? Int {
+                                // Stopped before the server named it: nobody will leave this temporary chat, so it goes now.
+                                if ghost, stopped.named() { try? await deleteChat(id: id); return }
+                                continuation.yield(.chat(id))
+                            }
                         case "step":
                             if let step = object["step"], let data = try? JSONSerialization.data(withJSONObject: step),
                                let decoded = try? decoder.decode(CoachStep.self, from: data) { continuation.yield(.step(decoded)) }
@@ -191,6 +200,7 @@ final class APIClient: @unchecked Sendable {
                         case "done":
                             let data = try JSONSerialization.data(withJSONObject: object["result"] ?? [:])
                             let result = try decoder.decode(AssistantResult.self, from: data)
+                            if ghost, chatId == nil, let id = result.chatId, stopped.named() { try? await deleteChat(id: id); return }
                             FirstDays.mark(FirstDays.coachKey)
                             continuation.yield(.done(result))
                             finished = true
@@ -204,7 +214,19 @@ final class APIClient: @unchecked Sendable {
                     continuation.finish(throwing: Self.readable(error))
                 }
             }
-            continuation.onTermination = { _ in task.cancel() }
+            continuation.onTermination = { _ in
+                // A new temporary chat without its id yet: listen on until the id comes and it can be deleted.
+                // The phone may be locked right after Stop, so the wait has its own time in the background.
+                if ghost, chatId == nil, stopped.waits() {
+                    Task { @MainActor in
+                        let background = FinishInBackground("Temporary chat")
+                        await task.value
+                        background.end()
+                    }
+                    return
+                }
+                task.cancel()
+            }
         }
     }
 
@@ -1160,5 +1182,30 @@ struct GymNext: Decodable, Equatable {
         if let warning, !warning.isEmpty { out.line = warning }
         if pain(name) { out.line = L10n.tr("Tenhle cvik zatěžuje místo, které tě bolí. Když to bolí, vynech ho.") }
         return out
+    }
+}
+
+/// Stop in a new temporary chat can come before the server says which chat it
+/// opened. The two meet here: whichever is second knows about the first.
+final class TemporaryChatStop: Sendable {
+    private enum State { case open, named, stopped }
+    private let state = OSAllocatedUnfairLock(initialState: State.open)
+
+    /// The server named the chat; true when the athlete had stopped already.
+    func named() -> Bool {
+        state.withLock { state in
+            if state == .stopped { return true }
+            state = .named
+            return false
+        }
+    }
+
+    /// The athlete stopped or left; true while the chat has no name yet.
+    func waits() -> Bool {
+        state.withLock { state in
+            if state == .named { return false }
+            state = .stopped
+            return true
+        }
     }
 }
