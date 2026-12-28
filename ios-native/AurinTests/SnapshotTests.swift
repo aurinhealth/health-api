@@ -2749,6 +2749,8 @@ final class SnapshotTests: XCTestCase {
         try render("household-week-large-text", glow: Palette.Glow.food, height: 2200, typeSize: .accessibility3) {
             MealsWeekContent(store: store, date: .constant(today), today: today, shopping: shopping, session: now).padding(.horizontal, PageGrid.margin).environment(model).environment(\.locale, L10n.locale)
         }
+    }
+
     /// The coach's own proposal for next week (approved 2026-12-27): Today's card and the chat.
     func testCoachWeekProposal() throws {
         defer { L10n.setLanguage("cs") }
