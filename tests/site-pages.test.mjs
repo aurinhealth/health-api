@@ -107,7 +107,7 @@ test('the coach’s card in the hero is the sample morning the app shows',async(
   assert.match(html,new RegExp('readiness '+today.readiness.score+'\\b'));
 });
 
-test('both launch states keep plan details out of the hero and show the coach before the phone',async()=>{
+test('both hosts keep plan details out of the hero and show the coach before the phone',async()=>{
   for(const host of ['aurin.health','staging.aurin.health']){
     const html=await formerPage(new Request('https://'+host+'/')).text();
     const hero=html.match(/<section class="hero">([\s\S]*?)<\/section>/)[1];
@@ -151,6 +151,12 @@ test('Czech homepage keeps local links, sample values and launch state on both h
     assert.match(hero,/Stáhnout v App Storu/);
     assert.doesNotMatch(html,/Brzy v App Storu/);
   }
+});
+
+test('shared workouts and household invites get the same App Store address as the website',()=>{
+  const config=readFileSync(new URL('../wrangler.jsonc',import.meta.url),'utf8'),ids=[...config.matchAll(/"APP_STORE_ID": "(\d+)"/g)].map(m=>m[1]);
+  assert.equal(ids.length,2,'production and staging');
+  for(const id of ids)assert.ok(APP_STORE_URL.endsWith('/id'+id));
 });
 
 test('every page on both hosts leads to the App Store, including shared navigation and 404',async()=>{

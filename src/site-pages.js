@@ -597,7 +597,7 @@ export const googleDisclosure = () => `<details class="disclosure" lang="en"><su
 <p style="margin:12px 0 0">Aurin’s use and transfer to any other app of information received from Google APIs will adhere to the <a href="${API_POLICY}">Google API Services User Data Policy</a>, including the Limited Use requirements.</p>
 <p style="margin:12px 0 0">The use of information received from Google Health API and/or Developer Tools will adhere to the <a href="${HEALTH_POLICY}">Google Health API Developer and User Data Policy</a>, including the Limited Use requirements.</p></div></details>`;
 
-// `newHome` false: today's overview also on staging, where it shows its launch state (tests).
+// `newHome` false: the overview aurin.health had before 1.1.1 (tests).
 export function overviewPage(request, {newHome = pageLang(request).newHome} = {}) {
   const {lang, origin, store} = pageLang(request, true);
   const cs = lang === 'cs', copy = overviewCopy[lang];

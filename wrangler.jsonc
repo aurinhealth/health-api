@@ -99,6 +99,8 @@
     "USER_DATA_ROUTING": "true",
     "FOOD_CATALOG_ROUTING": "true",
     "USER_DATA_SHARD_COUNT": "60",
+    // The app's Apple ID: shared workouts (/t/…) and household invites (/h/…) lead to the App Store.
+    "APP_STORE_ID": "6827125354",
     // OWNER_EMAIL (the owner's sign-in address, src/tenancy.js) is not here: the deploy
     // passes it from the GitHub environment's secret OWNER_EMAIL (deploy-worker.yml),
     // and wrangler dev reads it from .dev.vars. Problem reports go to CONTACT_EMAIL,
@@ -236,6 +238,7 @@
       "vars": {
         "ENVIRONMENT": "staging",
         "APP_ORIGIN": "https://staging.aurin.health",
+        "APP_STORE_ID": "6827125354",
         // No Cloudflare Access on the test account: the owner page here needs only the owner's session.
         "ACCESS_TEAM_DOMAIN": "",
         "ACCESS_AUD": "",

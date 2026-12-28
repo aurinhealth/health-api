@@ -47,7 +47,7 @@ ${['run', 'gym'].map(s => `<div class="card ${s}">${icon(s)}<div><h3>${t.week[s]
     `<i data-x="${(x / 912).toFixed(4)}" data-to="${(all[k + 1] / 912).toFixed(4)}" style="left:${(x / 9.12).toFixed(2)}%;width:${((all[k + 1] - x) / 9.12).toFixed(2)}%"></i>`).join('')}</div><b>${time}</b></div>`;
   const faq = shared.faq.map(([q, a], n) => [q, n ? a : t.watch]);
 
-  // Apple's badge has no Czech artwork here, so the Czech page has a button, as today's overview does.
+  // Apple's badge has no Czech artwork here, so the Czech page has a button, as the former overview did.
   return `<!doctype html>
 <html lang="${lang}">
 <head>
