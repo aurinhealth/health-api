@@ -567,7 +567,7 @@ struct DrinkKind: Identifiable {
     let id: String
     let label: String
     let symbol: String
-    /// Our own drawing where the system has no fitting symbol; the watch shows the symbol.
+    /// Our own drawing where the system has no fitting symbol; the symbol stays as a fallback for the watch.
     var asset: String? = nil
     let factor: Double
 
@@ -598,7 +598,7 @@ struct DrinkIcon: View {
         if let asset = kind?.asset {
             // The square symbol gives the size and grows with the text; the drawing has an empty margin around it.
             Image(systemName: "square.fill").scaledFont(size, cap: cap).hidden()
-                .overlay { Image(asset).renderingMode(.template).resizable().scaledToFit().scaleEffect(1.5) }
+                .overlay { Image(decorative: asset).renderingMode(.template).resizable().scaledToFit().scaleEffect(1.5) }
         } else {
             Image(systemName: kind?.symbol ?? "drop.fill").scaledFont(size, cap: cap)
         }
