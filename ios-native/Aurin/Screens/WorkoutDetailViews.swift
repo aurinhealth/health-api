@@ -590,6 +590,8 @@ struct ActivityDetailContent: View {
     var swimPace: Double?
     /// The minute the finger is on, shared by the power and heart-rate charts.
     @State private var cursor: Double?
+    /// The intervals after the first five, opened in place by a tap.
+    @State private var allLaps = false
     /// The charts' points, made once: dragging the cursor redraws the body every frame.
     private let watts: [StreamChart.Sample]
     private let hr: [StreamChart.Sample]
@@ -670,7 +672,7 @@ struct ActivityDetailContent: View {
                 .font(.caption.weight(.medium)).tracking(1.2).textCase(.uppercase).foregroundStyle(Palette.muted)
                 .padding(.top, 28).padding(.bottom, 8)
                 VStack(spacing: 0) {
-                    ForEach(Array(laps.prefix(30).enumerated()), id: \.offset) { i, lap in
+                    ForEach(Array(laps.prefix(allLaps ? laps.count : Self.lapsShown(of: laps.count)).enumerated()), id: \.offset) { i, lap in
                         HStack(spacing: 0) {
                             Text(verbatim: lap.label ?? "\(i + 1)").font(.subheadline).foregroundStyle(Palette.ink).lineLimit(1)
                                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -681,6 +683,19 @@ struct ActivityDetailContent: View {
                             if hasHr { Text(verbatim: lap.hr.map { Fmt.int($0) } ?? "").font(Typo.number(17)).foregroundStyle(Palette.rust).frame(width: 48, alignment: .trailing) }
                         }
                         .padding(.vertical, 10)
+                        .overlay(alignment: .top) { Rectangle().fill(Palette.hairline).frame(height: 1) }
+                    }
+                    if !allLaps, Self.lapsShown(of: laps.count) < laps.count {
+                        Button { withMotion(.snappy) { allLaps = true } } label: {
+                            HStack(spacing: 8) {
+                                Text(verbatim: Self.moreLapsText(sent: laps.count, count: detail.intervalCount)).multilineTextAlignment(.center)
+                                Image(systemName: "chevron.down").scaledFont(13, weight: .semibold).accessibilityHidden(true)
+                            }
+                            .font(Typo.bodyStrong).foregroundStyle(Palette.amber)
+                            .frame(maxWidth: .infinity, minHeight: 48)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
                         .overlay(alignment: .top) { Rectangle().fill(Palette.hairline).frame(height: 1) }
                     }
                 }
@@ -713,6 +728,15 @@ struct ActivityDetailContent: View {
                 }
             }
         }
+    }
+
+    /// How many intervals show before a tap: up to eight all of them, else the first five.
+    static func lapsShown(of count: Int) -> Int { count <= 8 ? count : 5 }
+
+    /// "Show all 42 intervals", or "Show 60 of 84" when the server sent only the first of them.
+    static func moreLapsText(sent: Int, count: Int?) -> String {
+        if let count, count > sent { return L10n.f("Zobrazit %@ z %@", String(sent), String(count)) }
+        return L10n.f("Zobrazit všech %@ úseků", String(sent))
     }
 
     /// Duration, distance, speed or pace, heart rate, power and energy, as the concept's six.

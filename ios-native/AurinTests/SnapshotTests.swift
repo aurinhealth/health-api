@@ -820,6 +820,12 @@ final class SnapshotTests: XCTestCase {
         try render("activity-done", glow: Palette.Glow.training, height: 1900) {
             ActivityDetailContent(detail: ride).padding(24).environment(AppModel(demo: true))
         }
+        // A long set of intervals: the first five and the button that opens the rest.
+        let laps = (0..<42).map { i in #"{"seconds":\#(i % 2 == 0 ? 40 : 20),"watts":\#(i % 2 == 0 ? 312 : 115),"hr":\#(145 + i / 3)}"# }.joined(separator: ",")
+        let long = try JSONDecoder().decode(ActivityDetail.self, from: Data((#"{"activity":{"name":"Short intervals","type":"Ride","moving_time":2700},"intervals":["# + laps + "]}").utf8))
+        try render("activity-intervals", glow: Palette.Glow.training, height: 760) {
+            ActivityDetailContent(detail: long).padding(24).environment(AppModel(demo: true))
+        }
         XCTAssertEqual(ActivityDetailContent.split("42,6 km").1, "km")
         XCTAssertEqual(ZoneGrid.time(20), "20 s")
         XCTAssertEqual(GymDoneDetail.summary(done.exercises[0]).sets.hasPrefix("\(done.exercises[0].sets.filter { $0.work && $0.side != "P" }.count) × "), true)

@@ -259,6 +259,8 @@ struct ActivityDetail: Decodable, Equatable {
     let analysis: Analysis?
     var streams: [Stream]?
     let intervals: [Lap]?
+    /// How many there are: the server sends the first 60. nil from an older server.
+    var intervalCount: Int? = nil
     let hrr: HeartRateRecovery?
     /// Heart-rate zones with their bpm range; power zones are in `analysis`.
     var hrZones: [Zone]? = nil
