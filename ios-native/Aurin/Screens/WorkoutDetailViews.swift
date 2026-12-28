@@ -1646,15 +1646,7 @@ struct FeedbackSheet: View {
                 if loading {
                     ProgressView().frame(maxWidth: .infinity).padding(.vertical, 30)
                 } else {
-                    HStack(alignment: .firstTextBaseline) {
-                        Text("Náročnost").font(.body)
-                        Spacer()
-                        VStack(alignment: .trailing, spacing: 2) {
-                            Text(verbatim: (rpe.map(String.init) ?? "–") + " / 10").font(Typo.number(24))
-                            Text(verbatim: Self.effortText(rpe)).font(Typo.small.weight(.medium)).foregroundStyle(rpe == nil ? Palette.muted : Palette.amber)
-                        }
-                    }
-                    EffortGrid(rpe: $rpe).disabled(saved)
+                    EffortScale(value: $rpe) { Text("Náročnost").font(.body) }.disabled(saved)
                     TextField("Poznámka pro kouče (nohy těžké, spal jsem málo…)", text: $notes, axis: .vertical)
                         .lineLimit(3...6)
                         .padding(12)
@@ -1806,39 +1798,6 @@ struct FeedbackSheet: View {
     }
 }
 
-/// The effort from 1 to 10 as ten buttons, nothing chosen until a tap; a tap
-/// on the chosen one takes it back.
-struct EffortGrid: View {
-    @Binding var rpe: Int?
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 5), spacing: 8) {
-                ForEach(1...10, id: \.self) { value in
-                    let on = rpe == value
-                    Button { rpe = on ? nil : value } label: {
-                        Text("\(value)").font(Typo.bodyStrong).monospacedDigit()
-                            .foregroundStyle(on ? Palette.onButton : Palette.ink)
-                            .frame(maxWidth: .infinity).frame(height: 44)
-                            .background(on ? Palette.button : Palette.track, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(Text(verbatim: "\(value), " + FeedbackSheet.effortWord(value).inSentence))
-                    .accessibilityAddTraits(on ? .isSelected : [])
-                }
-            }
-            // The ends of the scale, as WHOOP and Apple Fitness label them (D-PLUS-4).
-            HStack {
-                Text("1 Velmi lehké")
-                Spacer()
-                Text("10 Maximum")
-            }
-            .font(Typo.caption).foregroundStyle(Palette.muted)
-            .accessibilityHidden(true)
-        }
-    }
-}
-
 /// "+" → Log workout (concept 14-plus): a workout already done. Ride, Run,
 /// Swim, Gym or any type under More; the day, the start (ending now unless
 /// moved) and the length on a slider; the heart rate and calories of that
@@ -1863,7 +1822,7 @@ struct ManualWorkoutSheet: View {
     private var heart: WindowHeartRate? { draft.result(for: window)?.heart }
     private var watch: WatchMatch? { draft.result(for: window)?.watch }
     @State private var pair = true
-    /// The effort, once chosen: the workout is saved without one otherwise.
+    /// The effort, once chosen. Without a heart rate the workout is not saved until it is.
     @State private var rpe: Int?
     @State private var saving = false
     @State private var error: String?
@@ -2069,17 +2028,8 @@ struct ManualWorkoutSheet: View {
             .cardSurface(cornerRadius: 18)
         } else {
             // No watch on: how hard it felt stands in for the heart rate.
-            effortGrid
-        }
-    }
-
-    private var effortGrid: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text(verbatim: L10n.tr("Jak náročné to bylo").uppercased(with: Fmt.locale))
-                .font(.caption.weight(.semibold)).tracking(1.2).foregroundStyle(Palette.muted)
-                .accessibilityAddTraits(.isHeader)
-            EffortGrid(rpe: $rpe)
-            Text(verbatim: rpe.map { "\($0), " + FeedbackSheet.effortWord($0).inSentence } ?? FeedbackSheet.effortText(nil)).font(Typo.small).foregroundStyle(Palette.secondary)
+            EffortScale(value: $rpe) { SectionLabel(text: "Jak náročné to bylo") }
+                .onChange(of: rpe) { error = nil }
         }
     }
 
@@ -2102,6 +2052,9 @@ struct ManualWorkoutSheet: View {
 
     // MARK: Save
 
+    /// The effort stands in for the heart rate, so one of the two has to be there (approved 28 Dec 2026).
+    nonisolated static func needsEffort(avgHr: Int?, rpe: Int?) -> Bool { avgHr == nil && rpe == nil }
+
     private func save() async {
         if model.demo { dismiss(); return }
         guard !saving else { return }
@@ -2111,6 +2064,10 @@ struct ManualWorkoutSheet: View {
         let requested = window
         if draft.result(for: requested) == nil { await loadHeart(for: requested) }
         guard let current = draft.result(for: window) else { return }
+        if Self.needsEffort(avgHr: current.heart?.avgHr, rpe: rpe) {
+            error = L10n.pick("Klepni na sloupec, jak náročné to bylo.", "Tap a bar to say how hard it was.")
+            return
+        }
         let type = sport == "other" ? other?.type : nil
         let title = sport == "other" ? (other?.name ?? L10n.tr("Trénink")) : L10n.tr(["ride": "Jízda", "run": "Běh", "swim": "Plavání"][sport] ?? "Posilovna")
         let start = startAt, date = AppModel.localDate(start)
