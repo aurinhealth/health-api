@@ -298,13 +298,14 @@ struct FeedbackRow: View {
         async let links = try? api.scheduledWorkouts()
         async let notesOfDay = try? api.coachReflections(date: date)
         async let ratingsOfDay = try? api.workoutRatings(date: date)
-        let link = ScheduledWorkout.link(for: session, in: (await links) ?? [])
+        // The day's other sessions: a rating is never taken from one of them.
+        await model.loadCalendar(from: date, to: date)
+        let day = model.calendar[date]
+        let link = ScheduledWorkout.link(for: session, day: day, in: (await links) ?? [])
         let reflections: [CoachReflection] = (await notesOfDay) ?? []
         let own = ((await ratingsOfDay) ?? []).first { $0.sessionId == session.id }
         let id = link.flatMap { $0.workoutId.isEmpty ? nil : $0.workoutId } ?? workoutId
-        // Only this session's note: the library workout's, else the day's note kept without one.
-        let reflection: CoachReflection?
-        if let id { reflection = reflections.first { $0.workoutId == id } } else { reflection = reflections.first { $0.workoutId == nil } }
+        let reflection = CoachReflection.own(for: session, workoutId: id, day: day, in: reflections)
         rpe = (link?.feedbackRpe ?? reflection?.rpe).map { Int($0.rounded()) }
         fit = own?.rating
         note = reflection?.notes?.nilIfBlank ?? own?.text?.nilIfBlank
