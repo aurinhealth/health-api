@@ -66,4 +66,11 @@ final class WorkoutScalesTests: XCTestCase {
         XCTAssertEqual(LengthWheel.minuteChoices(270).last, 300)
         XCTAssertEqual(LengthWheel.minuteChoices(320 * 60).last, 320)
     }
+
+    /// Log workout: without a heart rate the effort has to be chosen.
+    func testLogWorkoutNeedsAHeartRateOrAnEffort() {
+        XCTAssertTrue(ManualWorkoutSheet.needsEffort(avgHr: nil, rpe: nil))
+        XCTAssertFalse(ManualWorkoutSheet.needsEffort(avgHr: nil, rpe: 3))
+        XCTAssertFalse(ManualWorkoutSheet.needsEffort(avgHr: 128, rpe: nil))
+    }
 }
