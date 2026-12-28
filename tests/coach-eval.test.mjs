@@ -1073,3 +1073,17 @@ test('run 2026-12-10: "fuel tomorrow\'s ride" is no training tonight (S120)', as
   const ride = await withLang('en', () => runScreenScenario({}, scenarioById('S120'), { ask: async () => ({ text: JSON.stringify({ text: 'Your long ride is tomorrow.', advice: 'Have dinner, then an easy ride tonight.' }), model: 'stub' }) }));
   assert.equal(ride.checks.find(c => c.name === 'dnes už žádný trénink').ok, false);
 });
+
+test('the evaluation can name the coach\'s full model, the light answers stay on Luna and an unknown name changes nothing', async () => {
+  const { askCoach } = await import('../src/coach-assistant.js');
+  const post = body => new Request('https://staging.aurin.health/automation/coach-eval', { method: 'POST', body: JSON.stringify(body) }), staging = { ENVIRONMENT: 'staging' };
+  const original = globalThis.fetch, seen = [], envs = [];
+  globalThis.fetch = async (_, init) => { const b = JSON.parse(init.body); seen.push(b.model); return Response.json({ model: b.model, output: [{ content: [{ type: 'output_text', text: 'ok' }] }] }); };
+  try {
+    for (const coach of ['gpt-6-sol', 'gpt-6.2-sol', 'gpt-6-astra', 'constructor'])
+      await handleCoachEval(post({ id: 'S04', coach }), { ...staging, OPENAI_API_KEY: 'test' }, { kind: 'coach-eval' }, { run: async env => { envs.push(env); return { status: 'ok' }; } });
+    for (const env of envs) await askCoach(env, 'Naplánuj zítřejší posilovnu', { date: '2026-10-05' }, { task: 'planning' });
+    await askCoach(envs[0], 'Díky!', {}, { task: 'simple' });
+    assert.deepEqual(seen, ['gpt-6-sol', 'gpt-6.2-sol', 'gpt-6.2-sol', 'gpt-6.2-sol', 'gpt-6-luna']);
+  } finally { globalThis.fetch = original; }
+});

@@ -14,13 +14,16 @@ import { bilingual, L } from "./lang.js";
 import { groupOfType, typeName, watchType, mark } from "./activity-type.js";
 import { mergeProposal, mergedSpan, sourcesOf } from "./workout-merge.js";
 import { intervalsOrigin } from "./activity-origin.js";
+import { isHardSession } from "./session-intensity.js";
+import { gymParts } from "./missed-workout.js";
 
 const num = v => (v === null || v === undefined || v === "" || !Number.isFinite(Number(v)) ? null : Number(v));
 const round = (v, d = 0) => (v == null ? null : Math.round(v * 10 ** d) / 10 ** d);
 const parse = json => { if (json && typeof json === "object") return json; try { return JSON.parse(json || "{}"); } catch { return {}; } };
 const shift = (date, days) => new Date(Date.parse(date + "T12:00:00Z") + days * 86400000).toISOString().slice(0, 10);
 
-const SPORTS = [[/virtualride|ride|cycl|bik|kolo/i, "ride"], [/run|běh/i, "run"], [/weight|strength|gym|posil|síl/i, "strength"], [/swim|plav/i, "swim"], [/walk|hike|chůze|procház/i, "walk"]];
+// "Easy run with strides" is no ride.
+const SPORTS = [[/(?<!st)ride|cycl|bik|kolo/i, "ride"], [/run|běh/i, "run"], [/weight|strength|gym|posil|síl/i, "strength"], [/swim|plav/i, "swim"], [/walk|hike|chůze|procház/i, "walk"]];
 export function sportOf(text) {
   return (SPORTS.find(([re]) => re.test(String(text || ""))) || [null, "other"])[1];
 }
@@ -192,7 +195,7 @@ export function buildCalendar({ start, end, today, activities = [], google = [],
   for (const a of kept) if (walkKcal.has(a.id)) a.kcal = walkKcal.get(a.id);
   const plans = planned.map(plannedWorkout).filter(w => !w.weekly && w.date);
 
-  const days = new Map(), merges = new Map();
+  const days = new Map(), merges = new Map(), stubs = new Set();
   for (let d = start; d <= end; d = shift(d, 1)) days.set(d, []);
   for (const [date, items] of days) {
     const dayDone = kept.filter(a => a.date === date), dayPlans = plans.filter(w => w.date === date);
@@ -208,6 +211,7 @@ export function buildCalendar({ start, end, today, activities = [], google = [],
       if ((a.minutes || 0) < 5 && !paired.has(a.pair.id)) continue;
       const { row, pair, ...rest } = a;
       const s = byId.get(pair.id);
+      if ((rest.sport === "ride" || rest.sport === "run") && isHardSession(pair, rest.sport)) rest.hard = true;
       rest.adherence = s?.adherence || "offplan";
       if (s?.adherenceReason) rest.adherenceReason = s.adherenceReason;
       if (s?.compliance != null) rest.compliance = s.compliance;
@@ -225,9 +229,10 @@ export function buildCalendar({ start, end, today, activities = [], google = [],
       const s = byId.get(w.id);
       if (!s || s.status === "done") continue;
       const { weekly, tss, pair, ...rest } = w;
-      items.push({ ...rest, status: s.status });
+      items.push({ ...rest, ...(pair.race ? { race: true } : {}), status: s.status });
     }
     // Two devices recorded one workout: the proposal to merge them (workout-merge.js).
+    if (dayDone.some(a => a.sport === "other" && !a.minutes && !paired.has(a.pair.id))) stubs.add(date);
     const proposal = mergeProposal(dayDone.filter(a => a.summary).map(a => a.row));
     if (proposal) merges.set(date, proposal);
     // A gym plan saved in the app; its sets logged there make it done.
@@ -238,6 +243,9 @@ export function buildCalendar({ start, end, today, activities = [], google = [],
         ...(gymSession.adherence ? { adherence: gymSession.adherence } : {}), ...(gymSession.adherenceReason ? { adherenceReason: gymSession.adherenceReason } : {}), ...(gymSession.compliance != null ? { compliance: gymSession.compliance } : {})
       });
     }
+    // What the day's gym plan trains, for a missed session's card (missed-workout.js).
+    const parts = gymPlan ? gymParts(gymPlan.exercises) : null;
+    if (gymPlan) for (const a of items) if (a.sport === "strength" && !a.unpaired) Object.assign(a, parts ? { parts } : {}, gymPlan.begun ? { begun: true } : {});
   }
 
   return {
@@ -258,6 +266,8 @@ export function buildCalendar({ start, end, today, activities = [], google = [],
         // planned or offplan; null for a day without sessions.
         plan: dayPlanState(sorted),
         activities: sorted,
+        // Something was done that no source names (a Strava stub).
+        ...(stubs.has(date) ? { stub: true } : {}),
         ...(merges.has(date) ? { merge: merges.get(date) } : {})
       };
     })

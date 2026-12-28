@@ -13335,5 +13335,15 @@
 "6aaa268799ebd838c3fc":["{0} : ton plan d’entraînement n’en prévoit pas ce jour-là.", "reviewed"],
 "ccca981efc7a2d4ccdd0":["{0} : pas de place dans le plan ce jour-là.", "reviewed"],
 "5d0748ad55ea79f43f96":["Cette séance dure environ {0} min au lieu de {1} ; choisis moins de groupes musculaires pour une séance plus courte. ", "reviewed"],
-"073035704ccf7a686779":["Cette séance dure environ {0} min au lieu de {1} : c’est suffisant aujourd’hui pour les groupes musculaires choisis. ", "reviewed"]
+"073035704ccf7a686779":["Cette séance dure environ {0} min au lieu de {1} : c’est suffisant aujourd’hui pour les groupes musculaires choisis. ", "reviewed"],
+"0e07c5029712fca99700":["Déjà libre : {0}.", "reviewed"],
+"84a41f4f35b69e93767e":["Déplacé : {0}.", "reviewed"],
+"7094291e6942488109fd":["Supprimé : {0}.", "reviewed"],
+"ff566cf29ad899c28428":["C'est fait, tes jours de repos : {0}.", "reviewed"],
+"7df6b167ede9a1fc3ecf":["Match prévu : {0}. Dis-moi un autre jour.", "reviewed"],
+"64b63797c6b2983c0b2f":["Je ne peux pas : {0}", "reviewed"],
+"0e863625b82ce5adebcf":["Au programme : {0} ({1})", "reviewed"],
+"b57abbda30bfee21d41a":[", {0} ({1})", "reviewed"],
+"b93bc69b90901bd30fc7":["Les intervalles restent à distance de : {1} ({0}).", "reviewed"],
+"806ae824430330085ea7":["{0} : plus facile que proposé, pour garder une charge sûre.", "reviewed"]
 }

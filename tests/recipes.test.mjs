@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { localToday } from '../src/user-time.js';
 import assert from 'node:assert/strict';
 import { build, coverage, untrackedKey, MIN_PER_CELL } from '../scripts/build-recipes.mjs';
 import { handleRecipesApi, recipeIndex, filterRecipes, fitsDiet } from '../src/recipes.js';
@@ -178,17 +179,18 @@ test('saved and hidden recipes: set, replace, remove, refuse unknown, origin', a
 test('Swap puts a dish on the meal for its cooking period; bad input and other origins are refused', async () => {
   const { createD1 } = await import('./helpers/d1.mjs');
   const { mealPlan } = await import('../src/recipes.js');
+  const DAY = localToday();
   const e = { ...env(), DB: createD1(), USER_ID: 7 };
   const put = (body, origin = 'https://x.test') => withLang('en', () => handleRecipesApi(new Request('https://x.test/app/api/recipes/plan', { method: 'PUT', headers: { Origin: origin, 'Content-Type': 'application/json' }, body: JSON.stringify(body) }), e, new URL('https://x.test/app/api/recipes/plan'), { signedIn: true }));
-  assert.equal((await put({ start: '2026-12-03', meal: 'lunch', id: 'a1' })).status, 200);
-  assert.deepEqual(await mealPlan(e.DB, 7, '2026-12-03'), { lunch: 'a1' });
-  assert.deepEqual(await mealPlan(e.DB, 8, '2026-12-03'), {});
-  assert.equal((await put({ start: '2026-12-03', meal: 'lunch', id: null })).status, 200);
-  assert.deepEqual(await mealPlan(e.DB, 7, '2026-12-03'), {});
+  assert.equal((await put({ start: DAY, meal: 'lunch', id: 'a1' })).status, 200);
+  assert.deepEqual(await mealPlan(e.DB, 7, DAY), { lunch: 'a1' });
+  assert.deepEqual(await mealPlan(e.DB, 8, DAY), {});
+  assert.equal((await put({ start: DAY, meal: 'lunch', id: null })).status, 200);
+  assert.deepEqual(await mealPlan(e.DB, 7, DAY), {});
   assert.equal((await put({ start: 'x', meal: 'lunch', id: 'a1' })).status, 400);
-  assert.equal((await put({ start: '2026-12-03', meal: 'brunch', id: 'a1' })).status, 400);
-  assert.equal((await put({ start: '2026-12-03', meal: 'lunch', id: 'nope' })).status, 400);
-  assert.equal((await put({ start: '2026-12-03', meal: 'lunch', id: 'a1' }, 'https://evil.test')).status, 403);
+  assert.equal((await put({ start: DAY, meal: 'brunch', id: 'a1' })).status, 400);
+  assert.equal((await put({ start: DAY, meal: 'lunch', id: 'nope' })).status, 400);
+  assert.equal((await put({ start: DAY, meal: 'lunch', id: 'a1' }, 'https://evil.test')).status, 403);
   assert.equal((await call(e, '/app/api/recipes/plan')).status, 404);
 });
 
@@ -306,6 +308,42 @@ test('ensureMarks/ensurePlans run DDL once per DB and saveMealPlan skips identic
   await saveMealPlan(db, 7, '2026-12-03', { lunch: 'a1' });
   const row2 = await db.prepare('SELECT created_at FROM meal_plans WHERE user_id=7 AND start=? AND meal=?').bind('2026-12-03', 'lunch').first();
   assert.equal(row1.created_at, row2.created_at);
+});
+
+test('shopping list includes piece metadata for eggs and garlic and structured tin info', async () => {
+  const { build } = await import('../scripts/build-recipes.mjs');
+  const { pieceInfo } = await import('../src/shopping.js');
+  assert.deepEqual(pieceInfo('Egg, whole, raw', 165), { count: 3, unitKey: 'egg', gramPerUnit: 55 });
+  assert.deepEqual(pieceInfo('Garlic, raw', 20), { count: 4, unitKey: 'clove', gramPerUnit: 5 });
+  assert.equal(pieceInfo('Eggplant, raw', 200), null);
+  assert.equal(pieceInfo('Garlic powder', 10), null);
+  const b = build([
+    recipe('p1', {
+      components: [{
+        role: 'protein',
+        items: [
+          { k: 'usda_sr_legacy:171287', grams: 110, display: { cs: '2 vejce', en: '2 eggs' } },
+          { k: 'usda_sr_legacy:169230', grams: 15, display: { cs: '3 stroužky česneku', en: '3 cloves garlic' } },
+          { k: 'usda_sr_legacy:173801', grams: 240, display: { cs: 'cizrna (okapaná, z plechovky 400 g)', en: 'chickpeas' } }
+        ]
+      }]
+    })
+  ], {
+    extra: [
+      { k: 'usda_sr_legacy:171287', cs: 'vejce', en: 'Egg, whole, raw' },
+      { k: 'usda_sr_legacy:169230', cs: 'česnek', en: 'Garlic, raw' },
+      { k: 'usda_sr_legacy:173801', cs: 'cizrna', en: 'Chickpeas, canned' }
+    ]
+  });
+  const e = { RECIPES_ENABLED: 'true', FOOD_CATALOG_R2: bucketOf({ 'recipes/current.json': JSON.stringify({ format: 1, version: b.version }), [`recipes/${b.version}/index.json`]: JSON.stringify(b.index), [`recipes/${b.version}/details.txt`]: b.details }) };
+  const list = await (await call(e, '/app/api/recipes/shopping?items=p1:2', { lang: 'cs' })).json();
+  const all = list.sections.flatMap(s => s.items);
+  const eggs = all.find(i => i.k === 'usda_sr_legacy:171287');
+  assert.deepEqual({ count: eggs.count, unitKey: eggs.unitKey, gramPerUnit: eggs.gramPerUnit }, { count: 4, unitKey: 'egg', gramPerUnit: 55 });
+  const garlic = all.find(i => i.k === 'usda_sr_legacy:169230');
+  assert.deepEqual({ count: garlic.count, unitKey: garlic.unitKey, gramPerUnit: garlic.gramPerUnit }, { count: 6, unitKey: 'clove', gramPerUnit: 5 });
+  const chickpeas = all.find(i => i.k === 'usda_sr_legacy:173801');
+  assert.deepEqual(chickpeas.tin, { size: 400, unit: 'g', drained: true });
 });
 
 test('an allergen a recipe only may contain (check_label) keeps it out, for each of the 14', async () => {

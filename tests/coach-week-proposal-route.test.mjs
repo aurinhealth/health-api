@@ -1,0 +1,271 @@
+// The coach's own proposal on Sunday evening through the whole Worker (approved 2026-12-27):
+// made once, the same on Today's card and in the chat, Pro only, and checked before saving.
+import test, { mock } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { createD1 } from './helpers/d1.mjs';
+import { ensureTenancy, signInEmailUser } from '../src/tenancy.js';
+import { userSessionCookie } from '../src/dashboard-auth.js';
+import worker from '../src/entrypoint.js';
+import { beforeSaving } from '../src/coach-week-proposal.js';
+import { shiftDate } from '../src/dashboard-shared.js';
+import { draftWorkoutId, easierText } from '../src/coach-sunday-week.js';
+import { RUNNING_WORKOUTS } from '../src/running-workouts.js';
+import { withLang } from '../src/lang.js';
+import { getWorkout } from '../src/workout-library.js';
+
+const MONDAY = '2027-01-11', NEXT = '2027-01-18';
+const at = iso => mock.timers.setTime(Date.parse(iso));
+mock.timers.enable({ apis: ['Date'], now: Date.parse('2027-01-17T19:30:00Z') });
+globalThis.fetch = async () => new Response('{}', { status: 503 });
+const USUAL = { 0: ['WeightTraining', 3600], 1: ['Run', 2700], 3: ['WeightTraining', 3600], 5: ['Ride', 7200] };
+
+const env = { DB: createD1(), OWNER_EMAIL: 'owner@example.com', SESSION_SECRET: 's'.repeat(40), CONNECTION_KEY: 'k'.repeat(40) };
+await ensureTenancy(env.DB, env);
+env.DB.sqlite.exec(readFileSync(new URL('../staging/schema.sql', import.meta.url), 'utf8'));
+for (const file of ['0022_push_tokens', '0040_strength_sets_cable_ratio']) env.DB.sqlite.exec(readFileSync(new URL(`../migrations/${file}.sql`, import.meta.url), 'utf8'));
+env.DB.sqlite.exec('CREATE TABLE IF NOT EXISTS user_setup (user_id INTEGER PRIMARY KEY,completed_at TEXT,training_json TEXT NOT NULL)');
+let people = 0;
+
+async function athlete({ weeks = 8 } = {}) {
+  const user = people++ ? { id: 100 + people } : await signInEmailUser(env.DB, env, 'owner@example.com');
+  if (user.id > 100) env.DB.sqlite.prepare("INSERT INTO users (id, email, role) VALUES (?, ?, 'user')").run(user.id, `athlete${people}@example.com`);
+  env.DB.sqlite.prepare("INSERT INTO user_setup(user_id,completed_at,training_json) VALUES(?,CURRENT_TIMESTAMP,'{}')").run(user.id);
+  for (let i = 1; i <= weeks * 7; i++) {
+    const date = shiftDate(NEXT, -i), usual = USUAL[(new Date(date + 'T12:00:00Z').getUTCDay() + 6) % 7];
+    if (usual) env.DB.sqlite.prepare('INSERT INTO health_datapoints(user_id,source_family,data_type,external_id,start_time,end_time,payload_json) VALUES(?,?,?,?,?,?,?)')
+      .run(user.id, 'intervals', 'activity', 'a' + i, date + 'T09:00:00', date + 'T10:00:00', JSON.stringify({ name: usual[0], type: usual[0], start_date_local: date + 'T09:00:00', moving_time: usual[1], icu_training_load: 50 }));
+  }
+  const cookie = (await userSessionCookie(env.DB, user.id, env.SESSION_SECRET)).split(';')[0];
+  const call = async (path, body) => {
+    const r = await worker.fetch(new Request('https://staging.example/app/api/' + path, { method: body ? 'POST' : 'GET', headers: { Cookie: cookie, 'X-App-Build': '9999', 'X-Interface-Language': 'en', 'Content-Type': 'application/json', Origin: 'https://staging.example' }, ...(body ? { body: JSON.stringify(body) } : {}) }), env, { waitUntil() {} });
+    const data = await r.json();
+    assert.equal(r.status, 200, path + ' ' + JSON.stringify(data));
+    return data;
+  };
+  const drafts = () => { try { return env.DB.sqlite.prepare('SELECT COUNT(*) n FROM coach_week_drafts WHERE user_id=?').get(user.id).n; } catch { return 0; } };
+  const plan = (date, id = 'planned:local-x1') => env.DB.sqlite.prepare("INSERT INTO health_datapoints(user_id,source_family,data_type,external_id,start_time,end_time,payload_json) VALUES(?,'local','planned-workout',?,?,?,?)")
+    .run(user.id, id, date + 'T09:00:00', date + 'T10:00:00', JSON.stringify({ name: 'Easy run', type: 'Run', start_date_local: date + 'T09:00:00', moving_time: 1800 }));
+  return { user, call, drafts, plan };
+}
+const card = a => a.call('coach/week-summary/proposal', {});
+
+test('the card and the chat show one proposal, made once', async () => {
+  at('2027-01-17T19:30:00Z');
+  const a = await athlete(), first = await card(a);
+  assert.equal(first.week.weekStart, NEXT);
+  assert.equal(first.chatId, null);
+  assert.deepEqual(first.week.days.map(d => d.sport), ['gym', 'run', null, 'gym', null, 'ride', null]);
+  assert.deepEqual(first.week.days[1].sports, ['run']);
+  assert.equal((await card(a)).week.draftId, first.week.draftId);
+  const { posted } = await a.call('coach/week-summary', {});
+  const { chat } = await a.call('assistant/chats/' + posted.chatId);
+  assert.equal(chat.weekDraft.draftId, first.week.draftId);
+  const words = chat.messages.filter(m => m.role === 'assistant');
+  assert.equal(words.length, 2, 'the summary, then the proposal');
+  assert.match(words[1].content, /on the days you usually train\. Your run is on Tuesday, the (long )?ride on Saturday\. Nothing is saved yet\./);
+  assert.equal((await card(a)).chatId, posted.chatId, 'the card stays after the chat was closed');
+  assert.equal(a.drafts(), 1);
+  const tapped = await a.call('coach/week-summary/next-week', { chatId: posted.chatId, weekStart: MONDAY, decision: 'swap', swap: { fromWeekday: 1, toWeekday: 2 } });
+  assert.equal(tapped.draftId, first.week.draftId, 'the question about a missed day changes the same proposal');
+  const twice = await a.call('coach/week-summary/next-week', { chatId: posted.chatId, weekStart: MONDAY, decision: 'swap', swap: { fromWeekday: 1, toWeekday: 2 } });
+  assert.deepEqual(twice.week.days, tapped.week.days, 'sent twice, moved once');
+  assert.deepEqual([tapped.week.days[1].sport, tapped.week.days[2].sport], [null, 'run']);
+});
+
+test('the card has it from Sunday 19:00 to Monday noon and only once the history is there', async () => {
+  const a = await athlete();
+  at('2027-01-17T12:00:00Z'); assert.equal((await card(a)).week, null);
+  at('2027-01-18T18:00:00Z'); assert.equal((await card(a)).week, null);
+  assert.equal(a.drafts(), 0);
+  at('2027-01-17T19:30:00Z');
+  assert.equal((await card(await athlete({ weeks: 2 }))).week, null);
+});
+
+test('no proposal without Pro, with an illness or with a week that has a workout already', async () => {
+  at('2027-01-17T19:30:00Z');
+  const free = await athlete();
+  env.AI_PAYWALL_ENABLED = 'true';
+  assert.equal((await card(free)).week, null);
+  assert.ok((await free.call('coach/week-summary', {})).posted, 'the summary stays free');
+  assert.equal(free.drafts(), 0);
+  delete env.AI_PAYWALL_ENABLED;
+  const sick = await athlete();
+  await sick.call('athlete-state', { status: 'sick' });
+  assert.equal((await card(sick)).week, null);
+  const planned = await athlete();
+  planned.plan(shiftDate(NEXT, 2));
+  assert.equal((await card(planned)).week, null);
+});
+
+test('opened from the push first, the proposal joins the summary in the chat', async () => {
+  at('2027-01-17T19:30:00Z');
+  const a = await athlete(), { posted } = await a.call('coach/week-summary', {});
+  assert.equal(a.drafts(), 0);
+  const made = await card(a);
+  assert.equal(made.chatId, posted.chatId);
+  const { chat } = await a.call('assistant/chats/' + posted.chatId);
+  assert.equal(chat.messages.length, 2);
+  assert.equal(chat.weekDraft.draftId, made.week.draftId);
+});
+
+test('"Days I can\'t" is kept, a workout added since is said before it is replaced', async () => {
+  at('2027-01-17T19:30:00Z');
+  const a = await athlete(), first = await card(a);
+  const { posted } = await a.call('coach/week-summary', {});
+  const base = { draftId: first.week.draftId, chatId: posted.chatId };
+  const one = await a.call('coach/week-summary/adjust', { ...base, cantDays: [1, 3] });
+  assert.deepEqual(one.week.cantDays, [1, 3]);
+  assert.ok(one.week.days[1].rest && one.week.days[3].rest);
+  const back = await a.call('coach/week-summary/adjust', { ...base, cantDays: [] });
+  assert.deepEqual(back.week.days.map(d => d.sport), first.week.days.map(d => d.sport), 'a day taken back brings its session back');
+  await a.call('coach/week-summary/adjust', { ...base, cantDays: [1, 3] });
+  const lighter = await a.call('coach/week-summary/adjust', { ...base, chip: 'lighter' });
+  assert.deepEqual(lighter.week.cantDays, [1, 3]);
+  const all = await a.call('coach/week-summary/adjust', { ...base, cantDays: [0, 1, 2, 3, 4, 5, 6] });
+  assert.match(all.reply, /at least one day/);
+  assert.deepEqual(all.week.days.map(d => d.sport), lighter.week.days.map(d => d.sport));
+  a.plan(shiftDate(NEXT, 2));
+  assert.equal((await card(a)).week, null);
+  const asked = await a.call('coach/week-summary/confirm', { ...base, userText: 'Save to Training' });
+  assert.equal(asked.week.status, 'draft');
+  assert.match(asked.reply, /was added/);
+  assert.equal((await card(a)).week, null, 'the card stays away from a week with a workout');
+  const saved = await a.call('coach/week-summary/confirm', base);
+  assert.equal(saved.week.status, 'confirmed');
+  assert.equal((await card(a)).week, null);
+});
+
+test('two requests at once make one proposal and the second one waits', async () => {
+  at('2027-01-17T19:30:00Z');
+  const a = await athlete(), both = await Promise.all([card(a), card(a)]);
+  assert.equal(a.drafts(), 1);
+  assert.equal(both.filter(r => r.week).length + both.filter(r => r.pending).length, 2);
+});
+
+test('a note in the calendar is no workout, and a proposal used from another chat belongs to it', async () => {
+  at('2027-01-17T19:30:00Z');
+  const a = await athlete();
+  env.DB.sqlite.prepare("INSERT INTO health_datapoints(user_id,source_family,data_type,external_id,start_time,end_time,payload_json) VALUES(?,'intervals','planned-workout','planned:n1',?,?,?)")
+    .run(a.user.id, NEXT + 'T00:00:00', NEXT + 'T00:00:00', JSON.stringify({ name: 'Dentist', category: 'NOTE', start_date_local: NEXT + 'T00:00:00' }));
+  const made = await card(a);
+  assert.ok(made.week);
+  env.DB.sqlite.prepare("INSERT INTO health_datapoints(user_id,source_family,data_type,external_id,start_time,end_time,payload_json) VALUES(?,'intervals','planned-workout','planned:t1',?,?,?)")
+    .run(a.user.id, NEXT + 'T00:00:00', NEXT + 'T00:00:00', JSON.stringify({ name: 'Week', category: 'TARGET', type: 'Ride', load_target: 300, start_date_local: NEXT + 'T00:00:00' }));
+  assert.ok((await card(a)).week, 'a week target is none either');
+  const chatId = Number(env.DB.sqlite.prepare("INSERT INTO assistant_chats(user_id,title) VALUES(?,'Your week')").run(a.user.id).lastInsertRowid);
+  const used = await a.call('coach/week-summary/next-week', { chatId, weekStart: MONDAY });
+  assert.equal(used.draftId, made.week.draftId);
+  await a.call('coach/week-summary/adjust', { draftId: used.draftId, chatId, cantDays: [1] });
+});
+
+test('before saving the coach says once what changed since', () => {
+  const made = { planned: ['planned:1'], strain: 0, strainNow: 2 };
+  const say = beforeSaving(made, ['planned:1', 'planned:2']);
+  assert.match(say.reply, /./);
+  assert.equal(beforeSaving(say.made, ['planned:1', 'planned:2']), null);
+  assert.equal(beforeSaving({ planned: [], strain: null, strainNow: 2 }, []), null, 'an unknown state is not compared');
+});
+
+test('any sport added is said before saving, and the chat asked meanwhile shares the proposal', async () => {
+  at('2027-01-17T19:30:00Z');
+  const a = await athlete();
+  const chatId = Number(env.DB.sqlite.prepare("INSERT INTO assistant_chats(user_id,title) VALUES(?,'Your week')").run(a.user.id).lastInsertRowid);
+  const [, asked] = await Promise.all([card(a), a.call('coach/week-summary/next-week', { chatId, weekStart: MONDAY })]);
+  assert.equal(a.drafts(), 1);
+  const swap = await a.call('coach/week-summary/next-week', { chatId, weekStart: MONDAY, decision: 'swap', swap: { fromWeekday: 1, toWeekday: 2 } });
+  assert.equal(swap.week.days[2].sport, 'run');
+  assert.equal((await a.call('coach/week-summary/next-week', { chatId, weekStart: MONDAY, decision: 'keep' })).week.days[1].sport, 'run');
+  await a.call('coach/week-summary/adjust', { draftId: asked.draftId, chatId, cantDays: [0, 1, 2, 3, 4] });
+  await a.call('coach/week-summary/adjust', { draftId: asked.draftId, chatId, chip: 'lighter' });
+  const back = await a.call('coach/week-summary/adjust', { draftId: asked.draftId, chatId, cantDays: [] });
+  assert.equal(back.week.days.filter(d => !d.rest).length, 4);
+  env.DB.sqlite.prepare("INSERT INTO health_datapoints(user_id,source_family,data_type,external_id,start_time,end_time,payload_json) VALUES(?,'local','planned-workout','planned:local-bb',?,?,?)")
+    .run(a.user.id, NEXT + 'T18:00:00', NEXT + 'T19:00:00', JSON.stringify({ name: 'Basketball', type: 'Basketball', start_date_local: NEXT + 'T18:00:00' }));
+  assert.match((await a.call('coach/week-summary/confirm', { draftId: asked.draftId, chatId })).reply, /was added/);
+  at('2027-01-18T13:00:00Z');
+  await a.call('coach/week-summary/proposal', { chat: true });
+});
+
+test('written in the chat: only "I can\'t on ..." changes the week, the rest is left to the coach', async () => {
+  at('2027-01-17T19:30:00Z');
+  const a = await athlete(), first = await card(a), draftId = first.week.draftId;
+  for (const text of ['Why is Wednesday a rest day', "Why can't I run on Tuesday?", 'Rest day on Tuesday', 'Lighter week', 'How did I sleep']) {
+    const r = await a.call('coach/week-summary/adjust', { draftId, text, only: 'cannot' });
+    assert.equal(r.understood, false, text);
+  }
+  assert.deepEqual((await card(a)).week.days, first.week.days);
+  for (const text of ["I can't on Tuesday and Thursday", 'v úterý a ve čtvrtek nemůžu']) {
+    const r = await a.call('coach/week-summary/adjust', { draftId, text, only: 'cannot' });
+    assert.deepEqual([r.week.days[1].sport, r.week.days[3].sport], [null, null], text);
+  }
+  const back = await a.call('coach/week-summary/adjust', { draftId, cantDays: [] });
+  assert.deepEqual(back.week.days.map(d => d.sport), first.week.days.map(d => d.sport), 'the days taken back bring their sessions back');
+});
+
+test('the week names its sessions by the sport, as on the approved screen', async () => {
+  at('2027-01-17T19:30:00Z');
+  const { week } = await card(await athlete());
+  for (const day of week.days.filter(d => d.sport)) assert.match(day.title, { gym: /strength|gym/i, run: /run|intervals/i, ride: /ride|bike/i, swim: /swim/i }[day.sport]);
+});
+
+test('the training plan\'s own workout is saved as proposed, a changed one is picked again', () => {
+  const item = { date: '2027-01-20', sport: 'ride', role: 'quality', minutes: 60, plan: { workoutId: 'test-ftp', family: null, role: 'quality', minutes: 60 } };
+  assert.equal(draftWorkoutId(item), 'test-ftp');
+  assert.equal(draftWorkoutId({ ...item, date: '2027-01-22' }), 'test-ftp', 'moved to another day');
+  assert.equal(draftWorkoutId({ ...item, role: 'endurance', minutes: 50 }), null, 'softened by "Lighter week"');
+  const family = RUNNING_WORKOUTS.find(w => w.level != null).family;
+  assert.match(draftWorkoutId({ ...item, sport: 'run', minutes: 35, plan: { ...item.plan, workoutId: 'x', family } }), /./, 'shorter: the same family at the new length');
+  assert.equal(draftWorkoutId({ ...item, plan: undefined }), null);
+  assert.equal(easierText([]), '');
+  withLang('en', () => assert.equal(easierText([item, { ...item, date: '2027-01-23', role: 'long' }]), ' Wednesday and Saturday came out easier than proposed, to keep your load safe.'));
+});
+
+test('days in words and days picked hold together, and a refused change keeps the week to count from', async () => {
+  at('2027-01-17T19:30:00Z');
+  const a = await athlete(), first = await card(a), draftId = first.week.draftId, sports = r => r.week.days.map(d => d.sport);
+  const say = text => a.call('coach/week-summary/adjust', { draftId, text, only: 'cannot' }), pick = cantDays => a.call('coach/week-summary/adjust', { draftId, cantDays });
+  await say("I can't run on Tuesday");
+  const both = await pick([3]);
+  assert.notEqual(both.week.days[1].sport, 'run', 'the run stays off Tuesday');
+  assert.ok(sports(both).includes('run'));
+  assert.equal(both.week.days[3].sport, null);
+  await pick([0, 1, 2, 3]);
+  const none = await say("I can't on Friday, Saturday and Sunday");
+  assert.match(none.reply, /at least one day/);
+  assert.ok(sports(none).some(Boolean));
+  const weekend = await say("I can't on the weekend");
+  assert.match(weekend.reply, /at least one day|Moved|Left out/);
+});
+
+test('a race day ruled out in words is refused and the days taken back still bring the sessions back', async () => {
+  at('2027-01-17T19:30:00Z');
+  const a = await athlete(), first = await card(a), draftId = first.week.draftId;
+  const row = env.DB.sqlite.prepare('SELECT items_json FROM coach_week_drafts WHERE id=?').get(draftId);
+  env.DB.sqlite.prepare('UPDATE coach_week_drafts SET items_json=? WHERE id=?').run(JSON.stringify(JSON.parse(row.items_json).map(x => x.sport === 'ride' ? { ...x, role: 'race' } : x)), draftId);
+  await a.call('coach/week-summary/adjust', { draftId, cantDays: [0, 1, 2, 3] });
+  assert.match((await a.call('coach/week-summary/adjust', { draftId, text: "I can't on Saturday", only: 'cannot' })).reply, /race stays/);
+  const back = await a.call('coach/week-summary/adjust', { draftId, cantDays: [] });
+  assert.deepEqual(back.week.days.map(d => d.sport), first.week.days.map(d => d.sport));
+});
+
+test('the gym with lighter legs is named and saved as such', async () => {
+  at('2027-01-17T19:30:00Z');
+  const a = await athlete(), { week } = await card(a), day = week.days.find(d => d.role === 'gym_upper');
+  assert.match(day.title, /with reserve/i);
+  assert.equal((await a.call('coach/week-summary/confirm', { draftId: week.draftId })).week.status, 'confirmed');
+  assert.match(JSON.stringify((await a.call('gym?date=' + day.date)).values), /Full Body with reserve/);
+});
+
+test('a plan\'s session cut to the week\'s load is saved at the length the proposal shows', async () => {
+  at('2027-01-17T19:30:00Z');
+  const a = await athlete();
+  await a.call('plans', { action: 'start', templateId: 'ride-ftp', startDate: NEXT });
+  const { week } = await card(a);
+  const items = JSON.parse(env.DB.sqlite.prepare('SELECT items_json FROM coach_week_drafts WHERE id=?').get(week.draftId).items_json).filter(x => x.plan?.family && x.sport !== 'swim');
+  assert.ok(items.length);
+  for (const x of items) {
+    const { duration_minutes: minutes } = await getWorkout(env.DB, draftWorkoutId(x));
+    assert.ok(Math.abs(minutes - x.minutes) <= 2, `${x.label}: shows ${x.minutes} min, saves ${minutes}`);
+  }
+});

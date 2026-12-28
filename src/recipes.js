@@ -16,7 +16,12 @@
 // often don't eat ("I don't eat": pork, mushrooms, ...), comma separated.
 import { L, lang } from './lang.js';
 import { cleanAvoid } from './diet.js';
-import { parseItems, shoppingList, PANTRY } from './shopping.js';
+import { MAX_SERVINGS, parseItems, shoppingList, shoppingBody, PANTRY } from './shopping.js';
+import { dashboardProfile, shiftDate } from './dashboard-shared.js';
+import { localToday } from './user-time.js';
+import { cleanCookDays, cleanCookMoves, knownDish, moveCookDay, unfitDish } from './cook-plan.js';
+import { cookGuide } from './cook-guide.js';
+import { recipesOn, avoidOf, checkAvoidFirst, isDate, combinedHouseholdDiet, getUserHouseholdContext, saveHouseholdMealPlan } from './household.js';
 import { waited } from './request-timing.js';
 
 export const RECIPES_FORMAT = 1;
@@ -29,12 +34,7 @@ export const PAGE = 30;
 export const MAX_PAGE = 50;
 const TTL_MS = 10 * 60 * 1000;
 
-export const recipesOn = env => {
-  const value = String(env?.RECIPES_ENABLED || '').trim();
-  if (value === 'true') return true;
-  return value.split(/[,\s]+/).some(item => (item === 'owner' && env?.USER_IS_OWNER === true)
-    || (/^\d+$/.test(item) && Number(item) === Number(env?.USER_ID)));
-};
+export { recipesOn };
 const fold = s => String(s || '').normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
 // The index stays in the isolate's memory for 10 minutes (about 1.2 MB).
@@ -94,6 +94,14 @@ const pick = value => value && typeof value === 'object' && !Array.isArray(value
   : Array.isArray(value) ? value.map(pick)
     : value && typeof value === 'object' ? Object.fromEntries(Object.entries(value).map(([k, v]) => [k, pick(v)])) : value;
 // What a row of the list shows.
+// The names of the foods on the plate: the app composes the dish's picture from them.
+export function plateOf(index, id) {
+  const plate = index.byId.get(id)?.plate;
+  if (!plate?.length) return {};
+  index.names ??= new Map(index.ingredients.map(i => [i.k, i]));
+  const names = plate.map(k => index.names.get(k)).filter(Boolean).map(i => lang() === 'en' ? i.en : i.cs);
+  return names.length ? { plate: names } : {};
+}
 const row = r => ({ id: r.id, title: pick(r.title), slot: r.slot, region: r.region, diet: r.diet, cuisine: r.cuisine, minutes: r.minutes,
   difficulty: r.difficulty, allergens: r.allergens, kcal: r.kcal, protein: r.protein, carbs: r.carbs, fat: r.fat });
 
@@ -147,6 +155,11 @@ export async function planningProfile(db, userId, profile) {
 }
 
 export async function recipeDetail(bucket, index, id) {
+  const recipe = await recipeText(bucket, index, id);
+  return recipe && pick(recipe);
+}
+// The recipe as it is stored, in both languages.
+async function recipeText(bucket, index, id) {
   const r = index.byId.get(String(id));
   if (!r) return null;
   const [offset, length] = r.at, key = `recipes/${index.version}/details.txt`;
@@ -158,7 +171,7 @@ export async function recipeDetail(bucket, index, id) {
     text = await o.text();
     await store?.put(url, new Response(text, { headers: { 'Cache-Control': 'max-age=86400' } })).catch(() => {});
   }
-  return pick(JSON.parse(text));
+  return JSON.parse(text);
 }
 
 // Saved ("Save recipe") and hidden ("Don't suggest again") recipes, one row
@@ -225,26 +238,51 @@ export async function saveMealPlan(db, userId, start, picks) {
   ]);
 }
 
+const decodeId = text => { try { return decodeURIComponent(text); } catch { return null; } };
 const json = (body, status = 200, headers = {}) => Response.json(body, { status, headers: { 'Cache-Control': 'no-store', ...headers } });
 export async function handleRecipesApi(request, env, url, session = {}) {
   const path = url.pathname;
   if (path !== '/app/api/recipes' && !path.startsWith('/app/api/recipes/')) return undefined;
-  const marks = path === '/app/api/recipes/marks', plan = path === '/app/api/recipes/plan';
+  const marks = path === '/app/api/recipes/marks', plan = path === '/app/api/recipes/plan', cookDay = path === '/app/api/recipes/cook-day';
   const shopping = path === '/app/api/recipes/shopping';
-  if (!recipesOn(env) || !(request.method === 'GET' ? !plan : (marks || plan) && request.method === 'PUT')) return json({ message: L('Nenalezeno.', 'Not found.') }, 404);
+  if (!recipesOn(env) || !(request.method === 'GET' ? !plan && !cookDay : request.method === 'PUT' ? marks || plan || cookDay : shopping && request.method === 'POST')) return json({ message: L('Nenalezeno.', 'Not found.') }, 404);
   if (!session.signedIn) return json({ message: L('Přihlas se do aplikace.', 'Sign in to the app.') }, 401);
   if (marks && request.method === 'GET') return json({ status: 'ok', ...await recipeMarks(env.DB, env.USER_ID) });
   const bucket = env.FOOD_CATALOG_R2, index = bucket ? await recipeIndex(bucket).catch(() => null) : null;
   const unavailable = () => json({ message: L('Recepty teď nejdou načíst.', "Recipes can't be loaded right now.") }, 503);
   if (!index) return unavailable();
+  // The list was deleted with paused health data: the app asks about it before anything is picked or swapped.
+  const noEater = error => error?.code === 'check_avoid' ? checkAvoidFirst() : unavailable();
+  // This week only: { from, to } cooks that batch on another day.
+  if (cookDay) {
+    if (request.headers.get('Origin') !== url.origin) return json({ message: L('Neplatný původ požadavku.', 'Invalid request origin.') }, 403);
+    const moved = await moveCookDay(env, await request.json().catch(() => ({})));
+    return moved ? json({ status: 'ok', ...moved }) : json({ message: L('Na ten den vaření přesunout nejde.', "The cooking can't move to that day.") }, 400);
+  }
   // Swap: { start, meal, id } puts that dish on the meal for the period (null
   // gives the period a new pick).
   if (plan) {
     if (request.headers.get('Origin') !== url.origin) return json({ message: L('Neplatný původ požadavku.', 'Invalid request origin.') }, 403);
     const body = await request.json().catch(() => ({}));
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(body.start)) || !PLAN_MEALS.includes(body.meal) || (body.id != null && !index.byId.has(String(body.id))))
+    // Older saved dishes go as new ones come, so a day far ahead would delete the plan.
+    if (!isDate(body.start) || body.start < shiftDate(localToday(), -7) || body.start > shiftDate(localToday(), 21) || !PLAN_MEALS.includes(body.meal) || (body.id != null && !knownDish(index, String(body.id))))
       return json({ message: L('Neplatný požadavek.', 'Invalid request.') }, 400);
-    await saveMealPlan(env.DB, env.USER_ID, body.start, { [body.meal]: body.id ?? null });
+    const hh = await getUserHouseholdContext(env.RAW_DB || env.DB, env.USER_ID).catch(() => undefined);
+    if (hh === undefined) return json({ message: L('Domácnost teď nejde načíst. Zkus to za chvíli.', "Your household can't be loaded right now. Try again in a moment.") }, 503);
+    const mine = await dashboardProfile(env).catch(() => null), days = hh?.cookDays || cleanCookDays(mine?.cookDays);
+    if (days && body.id != null) {
+      let eater;
+      try { eater = await planningProfile(env.DB, env.USER_ID, mine); } catch (error) { return noEater(error); }
+      const { hidden } = await recipeMarks(env.DB, env.USER_ID);
+      const why = unfitDish(index, String(body.id), { date: body.start, meal: body.meal, days, moves: cleanCookMoves(hh ? hh.cookMoves : mine?.cookMoves), meals: mine?.recipeMeals ?? null,
+        lunch: !mine?.meals?.length || mine.meals.includes('lunch'), hidden, ...combinedHouseholdDiet(hh, eater, avoidOf(request)), keto: eater?.dietStyle === 'keto', lowerCarb: eater?.dietStyle === 'lower_carb' });
+      if (why) return json({ message: why }, 400);
+    }
+    if (hh) {
+      await saveHouseholdMealPlan(env.RAW_DB || env.DB, hh.id, body.start, { [body.meal]: body.id ?? null }, { overwrite: true });
+    } else {
+      await saveMealPlan(env.DB, env.USER_ID, body.start, { [body.meal]: body.id ?? null });
+    }
     return json({ status: 'ok' });
   }
   if (marks) {
@@ -255,6 +293,12 @@ export async function handleRecipesApi(request, env, url, session = {}) {
     } catch (error) { if (error.status) return json({ message: error.message }, error.status); throw error; }
   }
   // The shopping list of the chosen dishes (shopping.js).
+  if (shopping && request.method === 'POST') {
+    if (request.headers.get('Origin') !== url.origin) return json({ message: L('Neplatný původ požadavku.', 'Invalid request origin.') }, 403);
+    const wanted = shoppingBody(await request.json().catch(() => null));
+    if (!wanted) return json({ message: L('Neplatný požadavek.', 'Invalid request.') }, 400);
+    return json({ status: 'ok', ...await shoppingList(bucket, index, wanted.dishes, wanted.foods) });
+  }
   if (shopping) {
     const items = parseItems(url.searchParams.get('items'));
     if (!items) return json({ message: L('Neplatný požadavek.', 'Invalid request.') }, 400);
@@ -275,14 +319,31 @@ export async function handleRecipesApi(request, env, url, session = {}) {
     try {
       found = filterRecipes(index, { slot, diet: p.get('diet'), exclude: p.get('exclude'), q: p.get('q'), keto: p.get('keto') === 'true', lowerCarb: p.get('lowerCarb') === 'true', region: p.get('region') });
     } catch (error) { if (error.status === 400) return json({ message: error.message }, 400); throw error; }
+    // My recipes: these ones only, in the order asked.
+    const ids = p.get('ids') == null ? null : p.get('ids').split(',').slice(0, MAX_PAGE);
+    if (ids) found = ids.map(id => index.byId.get(id)).filter(Boolean);
     const page = found.slice(from, from + limit), eater = await dietAvoid(env.DB, env.USER_ID).catch(() => null);
     if (!eater) return unavailable();
     // A recipe with something from "I don't eat" says so (it is never suggested, but the library shows it).
-    const shown = r => { const hits = avoidHits(index, r, eater.avoid); return { ...row(r), ...(hits.length ? { avoid: hits } : {}) }; };
+    const shown = r => { const hits = avoidHits(index, r, eater.avoid); return { ...row(r), ...plateOf(index, r.id), ...(r.carbSide && !r.onePot ? { freshSide: true } : {}), ...(hits.length ? { avoid: hits } : {}) }; };
     return json({ status: 'ok', version: index.version, total: found.length, ...eater.notice, recipes: page.map(shown), next: from + limit < found.length ? String(from + limit) : null });
   }
-  let id;
-  try { id = decodeURIComponent(path.slice('/app/api/recipes/'.length)); } catch { id = null; }
+  // The steps for cooking this many servings (cook-guide.js).
+  if (path.endsWith('/cook')) {
+    const guided = await recipeText(bucket, index, decodeId(path.slice('/app/api/recipes/'.length, -'/cook'.length)));
+    if (!guided) return json({ message: L('Recept nebyl nalezen.', "The recipe wasn't found.") }, 404);
+    const number = key => { const n = Number(url.searchParams.get(key)); return n > 0 && n <= MAX_SERVINGS ? n : null; };
+    const servings = number('servings') || 1;
+    const [profile, household] = await Promise.all([dashboardProfile(env).then(p => planningProfile(env.DB, env.USER_ID, p)).catch(error => ({ error })), getUserHouseholdContext(env.RAW_DB || env.DB, env.USER_ID).catch(() => undefined)]);
+    // Without everyone's lists the swaps could offer what someone at the table can't eat.
+    if (profile?.error) return noEater(profile.error);
+    if (household === undefined) return json({ message: L('Domácnost teď nejde načíst. Zkus to za chvíli.', "Your household can't be loaded right now. Try again in a moment.") }, 503);
+    const { diet, exclude } = combinedHouseholdDiet(household, profile, avoidOf(request));
+    // Groups ("pork") as the ingredient keys they stand for.
+    const all = excluded(index, exclude), no = [...all.allergens, ...all.keys].join(',');
+    return json({ status: 'ok', version: index.version, guide: cookGuide(guided, index, { servings, carb: number('carb') ?? servings, diet, exclude: no }) });
+  }
+  const id = decodeId(path.slice('/app/api/recipes/'.length));
   const recipe = id ? await recipeDetail(bucket, index, id) : null;
   if (!recipe) return json({ message: L('Recept nebyl nalezen.', "The recipe wasn't found.") }, 404);
   // Each item's plain name (the app writes "rýže 120 g" for today's portion).

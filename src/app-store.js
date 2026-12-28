@@ -217,7 +217,9 @@ export function proTester(env) {
 // with TestFlight for AI limits (saveAppInstall). App Review uses the same Sandbox: the review account is left
 // out, a reviewer's own new account is not (Review Notes ask for the review account;
 // switch it off if Apple says the paywall is missing). Petr, 10 Nov 2026.
-const testflightPro = (env, row) => env?.PRO_TESTFLIGHT === 'true' && Number(row?.testflight) === 1 && Boolean(row?.install_hash) && !isReviewAccount(env);
+const testflightPro = (env, row) => env?.PRO_TESTFLIGHT === 'true' && testflightInstall(row) && !isReviewAccount(env);
+// Last seen on a TestFlight build whose appTransactionId this account holds.
+const testflightInstall = row => Number(row?.testflight) === 1 && Boolean(row?.install_hash);
 
 // Pro: a listed tester, a TestFlight account with PRO_TESTFLIGHT, or a purchase that counts.
 export function proActive(env, row, now = Date.now()) {
@@ -226,12 +228,16 @@ export function proActive(env, row, now = Date.now()) {
 
 // Pro bought and not expired; alone, it is what Settings shows (storePurchase).
 // A Sandbox purchase (TestFlight, sandbox testers) costs nothing, so on the live
-// server it gives Pro only to the owner (testing the paid app) and the App Review
-// account (Apple reviews with Sandbox purchases); on the test server to everyone,
-// like a Sandbox coach pack (coach-packs.js counts). Petr, 7 Nov 2026.
+// server it counts for the owner (testing the paid app), the App Review account and
+// the one account of a TestFlight install (saveAppInstall): the app told such a tester
+// "Aurin Pro is active" while the server refused the coach (a tester, 26 Dec 2026).
+// Nobody gets Pro before buying, so App Review still meets the paywall, also with an
+// account of its own (PRO_TESTFLIGHT did not, rejected 30 Nov 2026). The AI limits stay
+// those of the group "testflight" (ai-limit-share.js). On the test server it counts for
+// everyone; a Sandbox coach pack still only there (coach-packs.js counts).
 function purchaseActive(env, row, now = Date.now()) {
   if (!(row?.plan === 'ai' && row.valid_until && Date.parse(row.valid_until) > now)) return false;
-  return row.store_environment !== 'Sandbox' || isStaging(env) || env?.USER_IS_OWNER === true || isReviewAccount(env);
+  return row.store_environment !== 'Sandbox' || isStaging(env) || env?.USER_IS_OWNER === true || isReviewAccount(env) || testflightInstall(row);
 }
 
 // The account's plan row as proActive reads it; null without one.
@@ -243,7 +249,7 @@ export async function subscriptionRow(env) {
 // What the App Store says about the account's purchase, for /app/api/subscription.
 export async function storePurchase(env) {
   if (!env?.DB || !(Number(env.USER_ID) > 0)) return null;
-  const row = await withColumns(env.DB, () => env.DB.prepare('SELECT plan,valid_until,product_id,store_environment,auto_renew,original_transaction_id FROM subscriptions WHERE user_id=?').bind(env.USER_ID).first());
+  const row = await withColumns(env.DB, () => env.DB.prepare('SELECT plan,valid_until,product_id,store_environment,auto_renew,original_transaction_id,testflight,install_hash FROM subscriptions WHERE user_id=?').bind(env.USER_ID).first());
   if (!row?.original_transaction_id) return null;
   const active = purchaseActive(env, row);
   return { active, productId: row.product_id, expiresAt: row.valid_until, environment: row.store_environment, autoRenew: row.auto_renew == null ? null : row.auto_renew === 1 };
@@ -379,7 +385,9 @@ export async function saveAppInstall(env, body, options = {}) {
   if (app.bundleId !== bundleId(env)) throw refuse(L('Doklad patří jiné aplikaci.', 'The record belongs to another app.'));
   if (!ENVIRONMENTS.has(app.receiptType)) throw refuse(L('Doklad z neznámého prostředí.', 'Record from an unknown environment.'));
   let testflight = app.receiptType === 'Sandbox' ? 1 : 0;
-  const hash = testflight && app.appTransactionId ? hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(app.appTransactionId)))) : null;
+  // The App Review account's purchase counts without it (purchaseActive), so it never
+  // keeps the install from an account the reviewer makes on the same phone.
+  const hash = testflight && app.appTransactionId && !isReviewAccount(env) ? hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(app.appTransactionId)))) : null;
   // Sandbox records always carry 2013-08-01, so only an App Store download has a date.
   const downloaded = app.receiptType === 'Production' && Number(app.originalPurchaseDate) > 0 ? new Date(Number(app.originalPurchaseDate)).toISOString().slice(0, 10) : null;
   const save = (flag, install) => withColumns(env.DB, () => env.DB.prepare("INSERT INTO subscriptions(user_id,plan,testflight,install_hash,first_download_at) VALUES(?,'free',?,?,?) ON CONFLICT(user_id) DO UPDATE SET testflight=excluded.testflight,install_hash=excluded.install_hash,first_download_at=COALESCE(excluded.first_download_at,subscriptions.first_download_at) WHERE subscriptions.testflight IS NOT excluded.testflight OR subscriptions.install_hash IS NOT excluded.install_hash OR (excluded.first_download_at IS NOT NULL AND subscriptions.first_download_at IS NOT excluded.first_download_at)").bind(env.USER_ID, flag, install, downloaded).run());

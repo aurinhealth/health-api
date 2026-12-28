@@ -559,7 +559,8 @@ const retryWait=(ms,signal)=>new Promise((resolve,reject)=>{
 
 // The coach on Anthropic's Claude, for the coach evaluation only (COACH_EVAL_COACH on
 // staging): the same instructions, data and reply schema as on OpenAI, to compare.
-export const EVAL_COACH_MODELS={haiku:['claude-haiku-5-5','claude-haiku-5-5'],sonnet:['claude-haiku-5-5','claude-sonnet-5-5']};
+// gpt-6-sol and gpt-6.2-sol name the full model, to compare two of them on the same code.
+export const EVAL_COACH_MODELS={'gpt-6-sol':['gpt-6-luna','gpt-6-sol'],'gpt-6.2-sol':['gpt-6-luna','gpt-6.2-sol'],haiku:['claude-haiku-5-5','claude-haiku-5-5'],sonnet:['claude-haiku-5-5','claude-sonnet-5-5']};
 const claudePart=part=>{
   if(typeof part==='string')return {type:'text',text:part};
   if(part.type==='input_image'){const m=/^data:([^;]+);base64,(.*)$/.exec(part.image_url||'');return {type:'image',source:m?{type:'base64',media_type:m[1],data:m[2]}:{type:'url',url:part.image_url}};}
@@ -592,6 +593,29 @@ async function claudeResponse(env,{fullInstructions,input,maxOutputTokens,format
   return {text,model:data.model||model,usage,citations:[],incomplete,incompleteReason:incomplete?'max_output_tokens':null};
 }
 
+// The request to OpenAI. One place, as warmCoachCache must send the same start as a chat message to keep it cached.
+const openAiBody=({model,reasoningEffort,fullInstructions,input,maxOutputTokens,tools,format,stream,cacheBreakpoints})=>JSON.stringify({
+  model,
+  reasoning:{effort:reasoningEffort},
+  store:false,
+  ...(stream?{stream:true}:{}),
+  ...(cacheBreakpoints
+    ?{prompt_cache_options:{mode:'explicit'},input:[{role:'developer',content:[cachedText(fullInstructions)]},...input]}
+    :{instructions:fullInstructions,input}),
+  max_output_tokens:maxOutputTokens,
+  ...(tools ? {tools} : {}),
+  ...(format ? {text:{format}} : {})
+});
+// Reads the coach's shared instructions (coachChatInstructionParts) from OpenAI's
+// cache, or writes them there, so the next first message of a chat finds them.
+// No athlete's data goes along. The answer is thrown away; returns the usage.
+export async function warmCoachCache(env,{sport=null}={}){
+  const fullInstructions=coachChatInstructionParts(sport?{sport}:null,true).shared+aiLanguageNote(COACH_CHAT_FEATURE)+safetyNote(COACH_CHAT_FEATURE);
+  const response=await fetchOpenAI(env,{signal:AbortSignal.timeout(20000),body:openAiBody({model:complexModel(env),reasoningEffort:complexEffort(env),fullInstructions,input:[{role:'user',content:'OK'}],maxOutputTokens:16,format:COACH_ACTION_FORMAT,cacheBreakpoints:true})});
+  if(!response.ok){await response.body?.cancel().catch(()=>{});throw new Error('OpenAI '+response.status);}
+  const data=await response.json();
+  return {model:data.model||complexModel(env),usage:data.usage||null};
+}
 async function openAIResponse(env, { instructions, input, maxOutputTokens, tools, format, model, reasoningEffort, onText, feature, timeoutMs, slotId, hold, cacheBreakpoints=false }) {
   const chosenModel=model || complexModel(env);
   if(chosenModel.startsWith('claude-'))return claudeResponse(env,{fullInstructions:instructions+aiLanguageNote(feature)+safetyNote(feature),input,maxOutputTokens,format,model:chosenModel,reasoningEffort,feature,timeoutMs,slotId,hold});
@@ -600,18 +624,7 @@ async function openAIResponse(env, { instructions, input, maxOutputTokens, tools
   const broken=async error=>{await keepAiReservation(env,slotId,{feature,model:chosenModel,hold});throw error;};
   const response = await fetchOpenAI(env, {
     signal:AbortSignal.timeout(timeoutMs||timeoutFor(maxOutputTokens)),
-    body:JSON.stringify({
-      model:chosenModel,
-      reasoning:{effort:reasoningEffort},
-      store:false,
-      ...(onText?{stream:true}:{}),
-      ...(cacheBreakpoints
-        ?{prompt_cache_options:{mode:'explicit'},input:[{role:'developer',content:[cachedText(fullInstructions)]},...input]}
-        :{instructions:fullInstructions,input}),
-      max_output_tokens:maxOutputTokens,
-      ...(tools ? {tools} : {}),
-      ...(format ? {text:{format}} : {})
-    })
+    body:openAiBody({model:chosenModel,reasoningEffort,fullInstructions,input,maxOutputTokens,tools,format,stream:Boolean(onText),cacheBreakpoints})
   }).catch(broken);
   // OpenAI's own text (organisation id, limits) stays in the log; the athlete gets a plain reason.
   if(!response.ok){const error=await response.json().catch(()=>({}));console.error('OpenAI '+response.status,error.error?.code||'',String(error.error?.message||'').slice(0,300));const failure=new Error(aiFailureText(response.status));failure.ai=true;failure.status=response.status;throw failure;}
@@ -664,6 +677,12 @@ export const COACH_MOMENT_KEYS=['now','history','userInitiated','appContext','se
 // today's numbers or in what the message asks about does not rewrite it.
 export const COACH_STABLE_KEYS=['date','weekday','athleteState','statusNote','statusUntil','pausedSports','weekFocus','rhythm','thresholds','athlete','raceWeek','cycle','returnAfterIllness','journal','sleep','sleepNeed','health','trends','performance','gym','strengthProgress','strengthCoverage','outOfOrder','experience','athleteFeedback','howWorkoutsFitted','coachNotes','methodology','planTemplates','trainingPlan','availability','weeklyActivities','triathlonSplit','otherEventCards','pillCards','journalItems','lastWeight','foodCards','activityLog','dayCards','weekSports','offSports','bodyCards','sleepCards','setupCards','settingsCards','chatV1','oldAppCards','cannotSwim100m'];
 export const COACH_MEMORY_KEYS=['chatSoFar','recentChats','earlierToday','pastMemory','healthMemorySince','preferenceMemory','coachProposals','askIfBetter','cancelledSessions','gymDay','sport','gymStations','sportsToSuggestChange'];
+// The data that follows the words of the message or the kind of task: the engine
+// and the capabilities of the sport it names, the exercises for a muscle it asks
+// about, the forecast and the block's history. After the rest of the data with a
+// breakpoint of its own, so "a run instead?" does not write the week, the food
+// and the fitness to the cache again.
+export const COACH_ASKED_KEYS=['cyclingCoachV2','capabilities','todayGym','equipmentStations','weather','blockHistory','blockFitness','historyPeriod'];
 export async function askCoach(env, message, context, {model = null, focus = null, task = assistantTask(message), actions = false,concise=false,onAnswer=null,image=null} = {}) {
   if (!env.OPENAI_API_KEY) return {status: 'unavailable', message: L('AI teď není dostupná. Zkus to později.', 'AI isn\'t available right now. Try again later.')};
   const started = Date.now();
@@ -678,7 +697,7 @@ export async function askCoach(env, message, context, {model = null, focus = nul
   // from one message to the next: OpenAI caches them up to the breakpoint at
   // the end of the data and bills them as cached input on the next message.
   const take=keys=>{const part=Object.fromEntries(keys.filter(key=>key in data).map(key=>[key,data[key]]));for(const key of Object.keys(part))delete data[key];return part;};
-  const moment=take(COACH_MOMENT_KEYS),remembered=take(COACH_MEMORY_KEYS),stable=take(COACH_STABLE_KEYS);
+  const moment=take(COACH_MOMENT_KEYS),remembered=take(COACH_MEMORY_KEYS),stable=take(COACH_STABLE_KEYS),asked=light?{}:take(COACH_ASKED_KEYS);
   // Today's health row and gym sets change while the athlete chats (a sync, a logged set): they go with the rest.
   if(Array.isArray(stable.health)&&stable.health.at(-1)?.date===context.date){data.healthToday=stable.health.at(-1);stable.health=stable.health.slice(0,-1);}
   if(Array.isArray(stable.gym)&&stable.gym.some(r=>r?.date===context.date)){data.gymToday=stable.gym.filter(r=>r?.date===context.date);stable.gym=stable.gym.filter(r=>r?.date!==context.date);}
@@ -687,11 +706,12 @@ export async function askCoach(env, message, context, {model = null, focus = nul
   // The biggest parts of the data by length, to see what the coach's input is made of (sizes only).
   // With a short fingerprint of each part, two messages in a row show which part changed (and was written to the cache again).
   const sized=part=>{const text=JSON.stringify(part);return [text.length,textHash(text)];};
-  console.log('Coach input sizes',JSON.stringify({task,stable:sized(stable),data:sized(data),memory:sized(remembered),moment:JSON.stringify(moment).length,top:Object.entries({...stable,...data}).map(([k,v])=>[k,...sized(v??null)]).sort((a,b)=>b[1]-a[1]).slice(0,14)}));
+  console.log('Coach input sizes',JSON.stringify({task,stable:sized(stable),data:sized(data),asked:sized(asked),memory:sized(remembered),moment:JSON.stringify(moment).length,top:Object.entries({...stable,...data,...asked}).map(([k,v])=>[k,...sized(v??null)]).sort((a,b)=>b[1]-a[1]).slice(0,14)}));
   // Only Sol gets the breakpoints: a light answer on Luna is cheap and keeps the default cache.
-  // Sol: the shared instructions, the athlete's focus, the day's stable data and the rest of the data, each prefix cached.
-  const cache=!light,parts=cache?coachChatInstructionParts(focus,actions,{context,message,image}):null,dataText=dataNote+JSON.stringify(cache?data:{...stable,...data});
-  const input=[...(parts?.athlete?[{role:'developer',content:parts.athlete}]:[]),...(cache&&Object.keys(stable).length?[{role:'user',content:[cachedText(dataNote+JSON.stringify(stable))]}]:[]),{role:'user',content:cache?[cachedText(dataText)]:dataText},...(parts?.late?[{role:'developer',content:[cachedText(parts.late)]}]:[]),...(Object.keys(remembered).length?[{role:'user',content:dataNote+JSON.stringify(remembered)}]:[]),...turns,...(Object.keys(moment).length?[{role:'user',content:dataNote+JSON.stringify(moment)}]:[]),...(brief?[{role:'developer',content:L('Tento požadavek vyřiď stručně: answer nejvýše 90 slov, důvod každé akce jedna věta. Neopisuj celý kalendář.','Handle this request briefly: answer at most 90 words, one sentence of reason per action. Do not recite the whole calendar.')}]:[]),{role:'user',content:image?[{type:'input_text',text:L('Požadavek (s fotkou): ','Request (with a photo): ')+message},{type:'input_image',image_url:image,detail:'high'}]:L('Požadavek: ','Request: ')+message}];
+  // Sol: the shared instructions, the athlete's focus, the day's stable data, the rest of the data and what follows the message, each prefix cached
+  // (OpenAI takes four breakpoints: the short lines this message brings, which change with every "why", go as plain input after them).
+  const cache=!light,parts=cache?coachChatInstructionParts(focus,actions,{context,message,image}):null,dataText=dataNote+JSON.stringify(cache?data:{...stable,...data}),askedText=Object.keys(asked).length?dataNote+JSON.stringify(asked):null;
+  const input=[...(parts?.athlete?[{role:'developer',content:parts.athlete}]:[]),...(cache&&Object.keys(stable).length?[{role:'user',content:[cachedText(dataNote+JSON.stringify(stable))]}]:[]),{role:'user',content:cache?[cachedText(dataText)]:dataText},...(askedText?[{role:'user',content:[cachedText(askedText)]}]:[]),...(parts?.late?[{role:'developer',content:askedText?parts.late:[cachedText(parts.late)]}]:[]),...(Object.keys(remembered).length?[{role:'user',content:dataNote+JSON.stringify(remembered)}]:[]),...turns,...(Object.keys(moment).length?[{role:'user',content:dataNote+JSON.stringify(moment)}]:[]),...(brief?[{role:'developer',content:L('Tento požadavek vyřiď stručně: answer nejvýše 90 slov, důvod každé akce jedna věta. Neopisuj celý kalendář.','Handle this request briefly: answer at most 90 words, one sentence of reason per action. Do not recite the whole calendar.')}]:[]),{role:'user',content:image?[{type:'input_text',text:L('Požadavek (s fotkou): ','Request (with a photo): ')+message},{type:'input_image',image_url:image,detail:'high'}]:L('Požadavek: ','Request: ')+message}];
   let streamed='',lastAnswer='';
   const onText=onAnswer?delta=>{streamed+=delta;const answer=actions?partialCoachAnswer(streamed):streamed;if(answer!==lastAnswer){lastAnswer=answer;onAnswer(answer);}}:null;
   const r = await callOpenAI(env, {feature:COACH_CHAT_FEATURE,instructions:parts?parts.shared:coachChatInstructions(focus, actions), input,cacheBreakpoints:cache, model:chosen, reasoningEffort:light ? 'low' : complexEffort(env), maxOutputTokens:TASK_LIMITS[task]||TASK_LIMITS.planning,timeoutMs:TASK_TIMEOUTS[task]||TASK_TIMEOUTS.planning,format:actions?COACH_ACTION_FORMAT:null,onText});
