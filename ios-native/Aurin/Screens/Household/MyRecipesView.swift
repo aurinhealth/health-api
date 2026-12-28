@@ -114,7 +114,7 @@ struct MyRecipesView: View {
         VStack(spacing: 0) {
             ForEach(Array(list.enumerated()), id: \.element.id) { i, dish in
                 if i > 0 { Rectangle().fill(Palette.hairline).frame(height: 1) }
-                Button { model.push(.dishPreview(preview(dish))) } label: {
+                RouteButton(route: .dishPreview(preview(dish))) {
                     HStack(spacing: 10) {
                         FoodCluster(names: dish.plate ?? [dish.title], size: 44)
                         Text(verbatim: dish.title).scaledFont(16, weight: .semibold).foregroundStyle(Palette.ink)
@@ -192,7 +192,7 @@ struct MealsWeekRow: View {
     }
 
     var body: some View {
-        Button { model.push(food.cooking?.days == nil ? .mealPlanSetup : .mealWeek) } label: {
+        RouteButton(route: food.cooking?.days == nil ? .mealPlanSetup : .mealWeek) {
             HStack(spacing: 14) {
                 FoodCluster(names: dinner.map(MealLook.foods) ?? [], size: 48)
                 VStack(alignment: .leading, spacing: 3) {

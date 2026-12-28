@@ -307,6 +307,8 @@ struct CoachView: View {
                 .presentationDragIndicator(.visible)
             }
         }
+        // Cards here open in the chat, not on the tab underneath.
+        .environment(\.cardZoom, nil)
         .overlay {
             if showChats {
                 ChatsPanel(current: chatId, close: { withMotion(.easeOut(duration: 0.25)) { showChats = false } },

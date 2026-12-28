@@ -424,7 +424,7 @@ struct CoachPickCard: View {
                 Task { await take(best, pick) }
             }
             if !pick.others.isEmpty {
-                NavigationLink(value: AppRoute.coachPick(false)) {
+                RouteButton(route: .coachPick(false)) {
                     Text("Další možnosti").font(Typo.bodyStrong).foregroundStyle(Palette.ink)
                         .frame(maxWidth: .infinity).frame(height: 50)
                         .overlay { Capsule().stroke(Palette.ink.opacity(0.18), lineWidth: 1) }

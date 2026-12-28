@@ -547,21 +547,21 @@ struct TrainingPlanCard: View {
         // never runs, so the plans never loaded and the card stayed hidden.
         VStack(spacing: 12) {
             if let plans, let active = plans.active {
-                NavigationLink { ActivePlanView(plans: plans) } label: { ActivePlanSummary(active: active) }
+                CardLink { ActivePlanView(plans: plans) } label: { ActivePlanSummary(active: active) }
                     .buttonStyle(.plain)
             } else if let result = plans?.finished {
-                NavigationLink { PlanResultView(result: result, plans: plans) } label: { finishedCard(result) }
+                CardLink { PlanResultView(result: result, plans: plans) } label: { finishedCard(result) }
                     .buttonStyle(.plain)
             }
             if let plans, let gym = plans.activeGym {
-                NavigationLink { PlanDetailView(template: gym.template, active: gym) } label: { ActivePlanSummary(active: gym) }
+                CardLink { PlanDetailView(template: gym.template, active: gym) } label: { ActivePlanSummary(active: gym) }
                     .buttonStyle(.plain)
             } else if let result = plans?.finishedGym {
-                NavigationLink { PlanResultView(result: result, plans: plans) } label: { finishedCard(result) }
+                CardLink { PlanResultView(result: result, plans: plans) } label: { finishedCard(result) }
                     .buttonStyle(.plain)
             }
             if tried && plans?.active == nil && plans?.activeGym == nil && plans?.finished == nil && plans?.finishedGym == nil {
-                Button { model.trainingPlans = plans ?? model.trainingPlans; model.push(.choosePlan) } label: { choose }.buttonStyle(.plain)
+                RouteButton(route: .choosePlan, before: keep) { choose }.buttonStyle(.plain)
             }
         }
         .task {
@@ -593,6 +593,9 @@ struct TrainingPlanCard: View {
         }
     }
 
+    /// Choose a plan opens with the plans already loaded here.
+    private func keep() { model.trainingPlans = plans ?? model.trainingPlans }
+
     private func load() async {
         if let fresh = try? await model.api.trainingPlans() { plans = fresh }
         tried = true
@@ -614,10 +617,10 @@ struct TrainingPlanTile: View {
     var body: some View {
         Group {
             if let plans, plans.active != nil || plans.activeGym != nil || plans.finished != nil || plans.finishedGym != nil {
-                NavigationLink { destination(plans) } label: { tile }
+                CardLink { destination(plans) } label: { tile }
                     .buttonStyle(PressableCardStyle())
             } else {
-                Button { model.trainingPlans = plans ?? model.trainingPlans; model.push(.choosePlan) } label: { tile }
+                RouteButton(route: .choosePlan, before: keep) { tile }
                     .buttonStyle(PressableCardStyle())
             }
         }
@@ -650,6 +653,9 @@ struct TrainingPlanTile: View {
             }
         }
     }
+
+    /// Choose a plan opens with the plans already loaded here.
+    private func keep() { model.trainingPlans = plans ?? model.trainingPlans }
 
     private func load() async {
         if let fresh = try? await model.api.trainingPlans() { plans = fresh }

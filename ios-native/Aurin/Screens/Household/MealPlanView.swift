@@ -104,10 +104,10 @@ struct PeopleSection: View {
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
                 card(store.myName, note: L10n.tr("Podle tvého cíle"), size: 104, opens: false)
                 ForEach(store.household?.partners ?? []) { partner in
-                    NavigationLink { PersonView(store: store, partner: partner) } label: { card(partner.name, note: L10n.tr("Podle vlastního cíle"), size: 100) }.buttonStyle(.plain)
+                    CardLink { PersonView(store: store, partner: partner) } label: { card(partner.name, note: L10n.tr("Podle vlastního cíle"), size: 100) }.buttonStyle(.plain)
                 }
                 ForEach(store.people.people) { person in
-                    NavigationLink { PersonView(store: store, person: person) } label: {
+                    CardLink { PersonView(store: store, person: person) } label: {
                         card(person.name, note: [person.sizeLabel, AvoidFood.summary(person.avoid)].compactMap { $0 }.joined(separator: ", "), size: 70 + 34 * min(1, person.factor))
                     }
                     .buttonStyle(.plain)

@@ -90,7 +90,7 @@ struct FoodWeekWidget: View {
         let week = loadedFor == monday ? self.week : nil
         VStack(alignment: .leading, spacing: 10) {
             if let week, let shown = shown(week) {
-                NavigationLink(value: AppRoute.foodWeek) { FoodWeekCard(sum: FoodWeekSum(shown), title: title(week)) }
+                RouteButton(route: .foodWeek) { FoodWeekCard(sum: FoodWeekSum(shown), title: title(week)) }
                     .buttonStyle(.plain)
                     .accessibilityHint(L10n.tr("Otevře týden po dnech"))
                     .accessibilityIdentifier("food.week")

@@ -240,7 +240,7 @@ enum TabLink {
 extension View {
     /// The destinations of every route, for each tab's navigation stack.
     func appRoutes() -> some View {
-        navigationDestination(for: AppRoute.self) { RouteScreen(route: $0) }
+        modifier(AppRoutes())
     }
 }
 
@@ -381,12 +381,15 @@ struct LoadingScreen: View {
 }
 
 /// A card that opens a route: the whole card is the button, with a chevron hint.
+/// The page grows from it (Design/CardZoom.swift).
 struct RouteLink<Label: View>: View {
     let route: AppRoute
+    /// What the page needs set before it opens.
+    var before: (() -> Void)?
     @ViewBuilder var label: Label
 
     var body: some View {
-        NavigationLink(value: route) { label }
+        RouteButton(route: route, before: before) { label }
             .buttonStyle(PressableCardStyle())
             // The smoke test (AurinUITests) finds a card by its route: "open.readiness".
             .accessibilityIdentifier("open.\(route)")

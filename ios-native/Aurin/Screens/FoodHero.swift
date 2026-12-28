@@ -66,7 +66,7 @@ struct FoodHero: View {
     @ViewBuilder private func link(@ViewBuilder _ content: () -> some View) -> some View {
         let label = content().frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
         if linked {
-            NavigationLink { DailyTargetPage(food: food) } label: { label }.buttonStyle(.plain)
+            CardLink { DailyTargetPage(food: food) } label: { label }.buttonStyle(.plain)
         } else {
             label
         }

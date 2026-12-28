@@ -268,7 +268,7 @@ struct MealsWeekContent: View {
                         .scaledFont(14).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true).padding(.top, 6)
                 }
                 Rectangle().fill(Palette.hairline).frame(height: 1).padding(.top, 14)
-                Button { model.push(.shoppingList) } label: {
+                RouteButton(route: .shoppingList) {
                     HStack(spacing: 8) {
                         Text("Nákupní seznam").scaledFont(16).foregroundStyle(Palette.ink)
                         Spacer(minLength: 8)
@@ -371,7 +371,7 @@ struct MealCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Button(action: open) {
+            RouteButton(route: .plannedMeal(date, meal.type)) {
                 VStack(alignment: .leading, spacing: 10) {
                     HStack(spacing: 8) {
                         Text(verbatim: heading).scaledFont(16, weight: .semibold).foregroundStyle(Palette.ink)

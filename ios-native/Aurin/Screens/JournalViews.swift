@@ -95,15 +95,15 @@ struct JournalHealthCard: View {
             // Nothing until the first answer, so the card doesn't jump from
             // "Log today" to "Yesterday is waiting".
             if loaded, data?.enabled != false {
-                JournalWidgetFace(open: data?.card?.open ?? 0, day: day, fill: open)
-                    .onTapGesture(perform: open)
-                    .accessibilityAction(.default, open)
+                RouteCard(route: .journal(data?.card?.date ?? AppModel.localDate(Date()))) { open in
+                    JournalWidgetFace(open: data?.card?.open ?? 0, day: day, fill: open)
+                        .onTapGesture(perform: open)
+                        .accessibilityAction(.default, open)
+                }
             }
         }
         .task { await load() }
     }
-
-    private func open() { model.push(.journal(data?.card?.date ?? AppModel.localDate(Date()))) }
 
     /// "13 questions, about 3 minutes": about 12 seconds an answer.
     static func questions(_ count: Int) -> String {

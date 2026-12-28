@@ -27,6 +27,7 @@ struct HealthView: View {
             .appRoutes()
             .tabRoot(.health)
         }
+        .cardZoom(.health)
         .task { await model.refreshIfStale(.health) }
     }
 }

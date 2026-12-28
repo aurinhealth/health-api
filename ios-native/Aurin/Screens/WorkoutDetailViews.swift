@@ -22,16 +22,20 @@ struct WeekSessionsList: View {
     /// A joined pair's second leg right under its first.
     private var shown: [WeekSession] { PlanLinks.joined(sessions.filter { !hidden.contains($0.id) }) }
 
+    @ViewBuilder private func link(_ session: WeekSession) -> some View {
+        let after = session.after.flatMap { a in sessions.first { $0.eventId == a }?.sport }
+        if let route = Self.destination(session) {
+            RouteButton(route: route) { SessionRow(session: session, today: today, afterSport: after) }.buttonStyle(.plain)
+        } else {
+            SessionRow(session: session, today: today, afterSport: after)
+        }
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             ForEach(Array(shown.enumerated()), id: \.element.id) { index, session in
                 HStack(spacing: 0) {
-                    NavigationLink(value: Self.destination(session)) {
-                        SessionRow(session: session, today: today,
-                                   afterSport: session.after.flatMap { a in sessions.first { $0.eventId == a }?.sport })
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(Self.destination(session) == nil)
+                    link(session)
                     let upcoming = PlanSessionActions.upcoming(session)
                     let missed = PlanSessionActions.missed(session)
                     let changeable = GymPlanActions.changeable(session) && !upcoming

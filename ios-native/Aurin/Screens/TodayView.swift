@@ -24,6 +24,7 @@ struct TodayView: View {
                 .appRoutes()
                 .tabRoot(.today)
         }
+        .cardZoom(.today)
         .journalMorningPrompt()
     }
 
