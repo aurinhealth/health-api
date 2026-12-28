@@ -22,7 +22,8 @@ struct EffortScale<Title: View>: View {
                 HStack(alignment: .bottom, spacing: 6) {
                     ForEach(1...10, id: \.self) { step in bar(step) }
                 }
-                .horizontalScrub { value = EffortSteps.step(at: $0, width: box.size.width) }
+                .horizontalScrub({ value = EffortSteps.step(at: $0, width: box.size.width) },
+                                 tap: { value = EffortSteps.tapped(value, on: EffortSteps.step(at: $0, width: box.size.width)) })
             }
             .frame(height: EffortSteps.height(10) + 24)
         }
@@ -69,6 +70,9 @@ enum EffortSteps {
         guard width > 0 else { return 1 }
         return max(1, min(10, Int((x / width * 10).rounded(.down)) + 1))
     }
+
+    /// A tap on the picked step takes the rating back.
+    static func tapped(_ value: Int?, on step: Int) -> Int? { value == step ? nil : step }
 
     /// VoiceOver's swipe: the first one up picks 1, the first one down does nothing.
     static func moved(_ value: Int?, up: Bool) -> Int? {

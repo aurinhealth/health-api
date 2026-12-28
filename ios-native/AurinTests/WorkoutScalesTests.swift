@@ -19,6 +19,12 @@ final class WorkoutScalesTests: XCTestCase {
         XCTAssertEqual(EffortSteps.moved(1, up: false), 1)
     }
 
+    func testASecondTapTakesTheRatingBack() {
+        XCTAssertEqual(EffortSteps.tapped(nil, on: 7), 7)
+        XCTAssertEqual(EffortSteps.tapped(6, on: 7), 7)
+        XCTAssertNil(EffortSteps.tapped(7, on: 7))
+    }
+
     func testTheCursorFindsTheNearestMinute() {
         XCTAssertNil(WorkoutCursor.nearest(5, in: []))
         XCTAssertEqual(WorkoutCursor.nearest(-5, in: [0, 10, 20]), 0)
