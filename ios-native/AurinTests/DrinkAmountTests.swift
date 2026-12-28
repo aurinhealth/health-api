@@ -37,6 +37,14 @@ final class DrinkAmountTests: XCTestCase {
         XCTAssertEqual(DrinkAmount.shown(1250, imperial: false), "1250")
     }
 
+    /// A symbol the system does not have draws nothing (milk had none).
+    func testEveryDrinkHasAnIcon() {
+        for kind in DrinkKind.all {
+            XCTAssertNotNil(UIImage(systemName: kind.symbol), kind.id)
+            if let asset = kind.asset { XCTAssertNotNil(UIImage(named: asset), kind.id) }
+        }
+    }
+
     /// Minus never adds and plus never takes away, whatever was typed.
     func testMinusAndPlusGoTheirWay() {
         XCTAssertEqual(DrinkAmount.stepped(375, 1, imperial: false), 425)
