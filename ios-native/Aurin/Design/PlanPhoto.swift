@@ -197,6 +197,16 @@ private struct TerrainShape: Shape {
 }
 
 extension View {
+    /// A page whose own first row holds its buttons (Close, Skip): the system's
+    /// soft top edge would blur them.
+    @ViewBuilder func crispTop() -> some View {
+        #if compiler(>=6.2)
+        if #available(iOS 26, *) { scrollEdgeEffectHidden(true, for: .top) } else { self }
+        #else
+        self
+        #endif
+    }
+
     /// A page's one main button, always in reach at the bottom: the rows fade out under it.
     func pinnedButton<B: View>(@ViewBuilder _ button: () -> B) -> some View {
         let button = button()

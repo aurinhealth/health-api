@@ -123,7 +123,7 @@ struct ZoomedRoute: View {
 
 /// Opens a route from the place tapped, with no look of its own.
 struct RouteButton<Label: View>: View {
-    @Environment(AppModel.self) private var model
+    @Environment(AppModel.self) private var model: AppModel?
     @Environment(\.cardZoom) private var zoom
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let route: AppRoute
@@ -140,14 +140,14 @@ struct RouteButton<Label: View>: View {
     }
 
     var body: some View {
-        if let zoom {
+        if let zoom, let model {
             Button {
                 before?()
                 zoom.open(route, from: card, reduceMotion: reduceMotion, in: model)
             } label: { label }
                 .zoomSource(card, in: zoom.namespace)
         } else if let before {
-            Button { before(); model.push(route) } label: { label }
+            Button { before(); model?.push(route) } label: { label }
         } else {
             NavigationLink(value: route) { label }
         }
@@ -157,7 +157,7 @@ struct RouteButton<Label: View>: View {
 /// A card with buttons of its own: it gets the action that opens the route and
 /// the page grows from the whole card.
 struct RouteCard<Content: View>: View {
-    @Environment(AppModel.self) private var model
+    @Environment(AppModel.self) private var model: AppModel?
     @Environment(\.cardZoom) private var zoom
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let route: AppRoute
@@ -166,7 +166,7 @@ struct RouteCard<Content: View>: View {
 
     var body: some View {
         content {
-            if let zoom { zoom.open(route, from: card, reduceMotion: reduceMotion, in: model) } else { model.push(route) }
+            if let zoom, let model { zoom.open(route, from: card, reduceMotion: reduceMotion, in: model) } else { model?.push(route) }
         }
         .zoomSource(card, in: zoom?.namespace)
     }

@@ -2599,8 +2599,8 @@ final class SnapshotTests: XCTestCase {
         try screen("goals-plan-no-date") { PlanSetupContent(setup: PlanSetup(pick: PlanPick(templateId: "run-marathon", race: race), template: run)) }
         let gymPreview = try decoder.decode(PlanPreview.self, from: Data(#"{"startDate":"\#(raceStart)","endDate":"\#(ISODay.shift(raceStart, 55))","days":[0,2,5],"weeks":[\#(gymWeeks)],"totals":{"sessions":24,"minutes":1440,"tss":0},"firstWeek":1,"gym":{"perWeek":3,"usual":3,"range":[2,7],"split":"Full body","days":[{"day":0,"part":null,"label":"full body","minutes":60},{"day":2,"part":null,"label":"full body","minutes":60},{"day":5,"part":null,"label":"full body","minutes":60}]},"first":[{"date":"\#(raceStart)","sport":"gym","label":"full body","minutes":60,"sets":18},{"date":"\#(ISODay.shift(raceStart, 2))","sport":"gym","label":"full body","minutes":60,"sets":18},{"date":"\#(ISODay.shift(raceStart, 5))","sport":"gym","label":"full body","minutes":60,"sets":18}]}"#.utf8))
         try screen("goals-plan-gym", height: 1650) { PlanSetupContent(setup: PlanSetup(pick: PlanPick(templateId: "gym-muscle"), template: gym, preview: gymPreview)) }
-        try screen("goals-lose-weight") { LoseWeightFields(weight: 81.4, target: .constant("78"), pace: .constant(0.5), explains: true) }
-        try screen("goals-lose-weight-100") { LoseWeightFields(weight: 100, target: .constant("95"), pace: .constant(1)) }
+        try screen("goals-lose-weight", window: true) { LoseWeightFields(weight: 81.4, target: .constant("78"), pace: .constant(0.5), explains: true) }
+        try screen("goals-lose-weight-100", window: true) { LoseWeightFields(weight: 100, target: .constant("95"), pace: .constant(1)) }
         // Time for training with its sliders (UIKit), and Training focus for a race and for the gym.
         try screen("training-time", window: true) { TimeForTrainingContent(minutes: .constant([45, 0, 90, 0, 0, 30, 225])) }
         try screen("training-time-calendar", height: 1000, window: true) { TimeForTrainingContent(minutes: .constant([60, 60, 60, 60, 0, 90, 120]), free: [nil, 45, nil, nil, nil, nil, nil]) }

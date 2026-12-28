@@ -146,7 +146,7 @@ struct MealsWeekContent: View {
     private func dayCell(_ day: String, on: Bool, cooks: Bool, pot: Bool, first: Bool, last: Bool) -> some View {
         let quiet = pot ? MealLook.onMint : Palette.muted, plain = cooks ? MealLook.onMint : Palette.ink
         return VStack(spacing: 3) {
-            Text(verbatim: Fmt.weekdayShort(day)).scaledFont(13, cap: .denseCap)
+            Text(verbatim: Fmt.weekdayBrief(day)).scaledFont(13, cap: .denseCap)
                 .foregroundStyle(on ? Palette.onButton : quiet)
             Text(verbatim: Fmt.dayNumber(day)).font(Typo.number(23)).dynamicTypeSize(...DynamicTypeSize.denseCap)
                 .foregroundStyle(on ? Palette.onButton : plain)
@@ -172,8 +172,8 @@ struct MealsWeekContent: View {
             MealHeading(L10n.tr("Mimo domov"))
         } else if cooksToday, let through = store.batchDays(date).last {
             let done = store.isDinnerCooked(date) || day?.meals.first { $0.type == "dinner" }.map(logged) == true
-            let name = done ? L10n.tr("Večeře uvařená") : date == today ? L10n.tr("Dnes vaříš") : L10n.f("Vaření %@", Fmt.weekdayShort(date))
-            if through == date { MealHeading(name) } else { MealHeading(name, L10n.f("Vystačí do oběda %@", Fmt.weekdayShort(through))) }
+            let name = done ? L10n.tr("Večeře uvařená") : date == today ? L10n.tr("Dnes vaříš") : L10n.f("Vaření %@", Fmt.weekdayBrief(date))
+            if through == date { MealHeading(name) } else { MealHeading(name, L10n.f("Vystačí do oběda %@", Fmt.weekdayBrief(through))) }
         } else if let target = day?.target {
             MealHeading(Fmt.weekdayDayMonthShort(date), Fmt.int(target) + " kcal")
         } else {
@@ -224,7 +224,7 @@ struct MealsWeekContent: View {
                             }
                     }
                     .lineLimit(1).minimumScaleFactor(0.6)
-                    .padding(.horizontal, 3).padding(.top, 13).padding(.bottom, 13)
+                    .padding(.horizontal, 7).padding(.top, 13).padding(.bottom, 13)
                     .frame(maxWidth: .infinity).frame(height: 118)
                     .background(up ? MealLook.mint : Palette.card, in: Capsule())
                     .overlay { if on { Capsule().strokeBorder(Color(light: 0x1A5A45, dark: 0x97EFD0), lineWidth: 2) } }
@@ -357,7 +357,7 @@ struct MealCard: View {
         if done { return meal.entries.map { [$0.name, $0.amount].compactMap { $0 }.joined(separator: " ") }.joined(separator: ", ") }
         if let dish {
             if let batch = dish.batch, batch.leftover == true {
-                let from = L10n.f("Uvařené %@", Fmt.weekdayShort(batch.cook))
+                let from = L10n.f("Uvařené %@", Fmt.weekdayBrief(batch.cook))
                 return dish.freshSide == true ? from + ", " + L10n.tr("čerstvá příloha") : from
             }
             let servings = L10n.plural("%lld porcí", store.batch(dish, date: date, meal: meal.type).plates)

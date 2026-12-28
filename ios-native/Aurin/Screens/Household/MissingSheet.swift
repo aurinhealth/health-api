@@ -181,7 +181,7 @@ struct MissingSheet: View {
 
     private func row(_ name: String, note: String, picture: String, @ViewBuilder trailing: () -> some View) -> some View {
         HStack(spacing: 12) {
-            FoodThumb(name: picture)
+            FoodThumb(raw: picture)
             VStack(alignment: .leading, spacing: 2) {
                 Text(verbatim: name).scaledFont(16, weight: .semibold).foregroundStyle(Palette.ink)
                 Text(verbatim: note).scaledFont(14).foregroundStyle(Palette.muted)
@@ -454,7 +454,7 @@ struct OutcomeCard: View {
     private func column(_ meal: CookMeal, now: CookMeal?, first: Bool) -> some View {
         let name = L10n.tr(MealSlot.labels[meal.meal] ?? "Jídlo")
         return VStack(spacing: 3) {
-            Text(verbatim: first ? name : Fmt.weekdayShort(meal.date) + " " + name.lowercased(with: Fmt.locale)).scaledFont(14, weight: .semibold).foregroundStyle(Palette.ink)
+            Text(verbatim: first ? name : Fmt.weekdayBrief(meal.date) + " " + name.lowercased(with: Fmt.locale)).scaledFont(14, weight: .semibold).foregroundStyle(Palette.ink)
             Text(verbatim: L10n.tr(now == nil ? "Nevystačí" : first ? "Na stůl" : "Do krabičky")).scaledFont(13).foregroundStyle(Palette.muted)
             if let now {
                 FlowLayout(spacing: 3, centered: true) {

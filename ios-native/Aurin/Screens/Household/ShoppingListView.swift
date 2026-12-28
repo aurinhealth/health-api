@@ -113,7 +113,7 @@ struct ShoppingListView: View {
         let today = AppModel.localDate(Date())
         let range = today == last ? Fmt.weekdayDayMonthShort(today) : Fmt.weekdayDayMonthShort(today) + " – " + Fmt.weekdayDayMonthShort(last)
         let people = L10n.plural("%lld osob", plan.table.count)
-        let mine = plan.alone ? "" : " " + L10n.f("Snídaně a svačiny jsou jen pro: %@.", plan.myName)
+        let mine = plan.alone ? "" : " " + (plan.hasMyName ? L10n.f("Snídaně a svačiny jsou jen pro: %@.", plan.myName) : L10n.tr("Snídaně a svačiny jsou jen pro tebe."))
         return range + ", " + people + "." + mine + " " + L10n.tr("Počítá se všechno, co v těch dnech uvaříš.")
     }
 
@@ -137,7 +137,7 @@ struct ShoppingListView: View {
                     Button { tick(line, bought: bought) } label: {
                         HStack(spacing: 12) {
                             CheckRing(on: bought)
-                            FoodThumb(name: line.name.split(separator: ",").first.map(String.init) ?? line.name)
+                            FoodThumb(raw: line.name.split(separator: ",").first.map(String.init) ?? line.name)
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(verbatim: line.name).scaledFont(16).foregroundStyle(bought ? Palette.muted : Palette.ink)
                                 if let note = note(line), !bought { Text(verbatim: note).scaledFont(14).foregroundStyle(Palette.muted) }

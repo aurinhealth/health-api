@@ -5,10 +5,11 @@ import SwiftUI
 struct FoodThumb: View {
     let name: String
     var own = false
+    private var isRaw = false
 
     var body: some View {
         Group {
-            if let image = Self.image(FoodPicture.shared?.id(name, own: own) ?? FoodPicture.plate) {
+            if let image = Self.image((isRaw ? FoodPicture.shared?.raw(name) : FoodPicture.shared?.id(name, own: own)) ?? FoodPicture.plate) {
                 Image(uiImage: image).resizable().scaledToFit()
             } else {
                 Color.clear
@@ -21,6 +22,12 @@ struct FoodThumb: View {
     init(name: String, own: Bool = false) {
         self.name = name
         self.own = own
+    }
+
+    /// A recipe's ingredient or a line of the shopping list.
+    init(raw name: String) {
+        self.init(name: name)
+        isRaw = true
     }
 
     init(product: FoodProduct) {

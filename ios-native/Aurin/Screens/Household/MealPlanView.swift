@@ -254,7 +254,7 @@ struct CookDaysSection: View {
         if daily { return L10n.tr("Vaříš každý den, bez krabiček na další dny.") }
         let batch = L10n.tr("Jedno vaření vystačí nejvýš na 3 dny včetně dne vaření.")
         let quick = MealPlanSettings.uncovered(plan.days)
-        return quick.isEmpty ? batch : batch + " " + L10n.f("Rychlý recept: %@.", quick.map { Fmt.weekdaysFromMonday[$0] }.joined(separator: ", "))
+        return quick.isEmpty ? batch : batch + " " + L10n.f("Rychlý recept: %@.", quick.map { Fmt.weekdayBrief(ISODay.shift("2026-10-05", $0)) }.joined(separator: ", "))
     }
 
     private func pick(_ title: String, on: Bool, action: @escaping () -> Void) -> some View {
@@ -596,7 +596,7 @@ struct MoveCookDaySheet: View {
         .onAppear { if from == nil { from = days.last(where: canFrom) } }
     }
 
-    private func name(_ day: String) -> String { Fmt.weekdayShort(day) + " " + Fmt.dayNumber(day) }
+    private func name(_ day: String) -> String { Fmt.weekdayBrief(day) + " " + Fmt.dayNumber(day) }
 
     private func strip(_ chosen: String?, can: @escaping (String) -> Bool, pick: @escaping (String) -> Void) -> some View {
         HStack(spacing: 4) {
@@ -643,6 +643,7 @@ struct MealPlanSetupView: View {
                 .padding(.horizontal, PageGrid.margin).padding(.top, 8).padding(.bottom, 24)
             }
             .id(step)
+            .crispTop()
         }
         .pinnedButton {
             PrimaryButton(title: L10n.tr(step == 1 ? "Pokračovat" : "Ukázat můj týden"), busy: busy) {

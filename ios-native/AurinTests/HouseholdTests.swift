@@ -27,7 +27,7 @@ final class HouseholdTests: XCTestCase {
     }
 
     private func store(_ week: MealWeek) -> MealPlanStore {
-        let store = MealPlanStore(people: HouseholdPeople(defaults: defaults), defaults: defaults)
+        let store = MealPlanStore(people: HouseholdPeople(defaults: defaults), defaults: defaults) { "2026-10-08" }
         store.show(week)
         return store
     }

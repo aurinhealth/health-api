@@ -314,7 +314,7 @@ struct PlannedMealView: View {
 
     /// "Thu dinner".
     private func place(_ date: String, _ meal: String) -> String {
-        Fmt.weekdayShort(date) + " " + L10n.tr(MealSlot.labels[meal] ?? "Jídlo").lowercased(with: Fmt.locale)
+        Fmt.weekdayBrief(date) + " " + L10n.tr(MealSlot.labels[meal] ?? "Jídlo").lowercased(with: Fmt.locale)
     }
 
     private func use() {
@@ -365,7 +365,7 @@ struct IngredientRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            FoodThumb(name: item.name)
+            FoodThumb(raw: item.name)
             Text(verbatim: item.name + (note.map { ", " + $0 } ?? "")).scaledFont(16).foregroundStyle(Palette.ink)
                 .fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
             Text(verbatim: FoodAmountText.needed(item, grams: grams)).scaledFont(15, weight: .semibold).foregroundStyle(Palette.ink).multilineTextAlignment(.trailing)

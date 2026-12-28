@@ -194,6 +194,7 @@ struct CookingPages: View {
             }
             .padding(.horizontal, PageGrid.margin).padding(.top, 8).padding(.bottom, 20)
         }
+        .crispTop()
         .pinnedButton { PrimaryButton(title: L10n.tr("Začít vařit")) { withMotion(.snappy) { now.go(0) } } }
     }
 
@@ -228,6 +229,7 @@ struct CookingPages: View {
             .padding(.horizontal, PageGrid.margin).padding(.top, 8).padding(.bottom, 20)
         }
         .id(session.step)
+        .crispTop()
         .pinnedButton { bottom }
     }
 
@@ -264,7 +266,7 @@ struct CookingPages: View {
         return FlowLayout(spacing: 6) {
             ForEach(foods) { food in
                 HStack(spacing: 10) {
-                    FoodThumb(name: food.name)
+                    FoodThumb(raw: food.name)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(verbatim: food.name).scaledFont(14).foregroundStyle(Palette.muted)
                         Text(verbatim: FoodAmountText.needed(food)).scaledFont(17, weight: .semibold).foregroundStyle(Palette.ink)
@@ -585,6 +587,7 @@ struct CookedPage: View {
             }
             .padding(.horizontal, PageGrid.margin).padding(.top, 8).padding(.bottom, 20)
         }
+        .crispTop()
         .pinnedButton {
             VStack(spacing: 4) {
                 if iEat, !logged { PrimaryButton(title: L10n.tr("Zapsat moji porci"), action: log).disabled(model.demo) }
