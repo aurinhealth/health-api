@@ -375,3 +375,13 @@ export async function postWeekSummary(db, summary, state) {
   await updateAthleteState(db, { posted: { kind: 'week', key: summary.start, chatId: chat.id, messageId: message.id } });
   return { chatId: chat.id, messageId: message.id, text, start: summary.start };
 }
+
+// The chat posted before, for an athlete who has not seen it: asked for by "Open" on Today's
+// card (`open`), or opened again within five minutes with nothing written in it, because the
+// chat was closed before the summary showed. Null once the chat was deleted.
+export async function weekPostAgain(db, week, open = false) {
+  const chat = await db.prepare(`SELECT id, created_at>datetime('now','-5 minutes') AND NOT EXISTS
+    (SELECT 1 FROM assistant_messages m WHERE m.user_id=assistant_chats.user_id AND m.chat_id=assistant_chats.id AND m.role='user') AS unseen
+    FROM assistant_chats WHERE user_id=? AND id=?`).bind(db.userId, Number(week.chatId) || 0).first();
+  return chat && (open || chat.unseen) ? { chatId: chat.id, messageId: week.messageId ?? null, start: week.key } : null;
+}

@@ -212,7 +212,7 @@ import { recentWorkoutFeedback, reconcileWorkoutLibraryCompletions, matchSchedul
 import { planningHistory, triathlonHistory, planForWeek, planTrendCheck, syncedPlans, planSportDates, planSportMinutes, todayPlace, weekForecast, trainingGymPlans, gymSheetLogged, weightKg, gymPlanMinutes } from "./plan-context.js";
 import { rideReviewsForCoach, rideDetailsFor, isRideType } from "./coach-ride-reviews.js";
 import { gapCheckin, postGapCheckin, welcomeBack, welcomeAnswer, easierWeek, injuryTrial, trialQuestion } from "./coach-gap-checkin.js";
-import { weekSummary, summaryWeek, summaryDue, postWeekSummary, SUMMARY_FROM_HOUR } from "./coach-week-summary.js";
+import { weekSummary, summaryWeek, summaryDue, postWeekSummary, weekPostAgain, SUMMARY_FROM_HOUR } from "./coach-week-summary.js";
 import { saveWeekDraft, readLatestWeekDraft, readWeekDraft, appendSundayTurn, formatWeekDraftResponse, adjustWeekByChip, adjustWeekByTextRules, swapDates, claimWeekDraft, openWeekDays, clearDraftWeek, undoDraftWeek, weekDraftOf, attachWeekDraft, adjustWeekByDays, cantDaysText, saysCannot, draftWorkoutId, easierText } from "./coach-sunday-week.js";
 import { proposalCardDue, proposalPossible, usualSessions, proposalText, plannedIds, addedSince, beforeSaving } from "./coach-week-proposal.js";
 import { raceWeek, postRaceWeek, RACE_WEEK_DAYS, RACE_WEEK_SPORTS } from "./coach-race-week.js";
@@ -2431,26 +2431,36 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
   if(url.pathname==='/app/api/coach/week-summary'&&request.method==='POST'){
     if(!session.signedIn)return Response.json({message:L('Přihlas se do dashboardu.', 'Sign in to the app.')},{status:401});
     if(request.headers.get('Origin')!==url.origin)return Response.json({message:L('Neplatný původ požadavku.', 'Invalid request origin.')},{status:403});
-    let claimedStart=null;
     try{
       const today=localToday();
       if(!summaryDue(today,localHour()))return Response.json({status:'ok',posted:null},{headers:{'Cache-Control':'no-store'}});
+      // `open`: "Open" on Today's card asks for the week itself, so the chat posted before opens again.
+      const open=(await request.json().catch(()=>null))?.open===true;
       const state=await getAthleteState(env.DB),start=summaryWeek(today,mondayOfDate(today));
-      if(state.posted?.week?.key===start)return Response.json({status:'ok',posted:null},{headers:{'Cache-Control':'no-store'}});
+      if(state.posted?.week?.key===start)return Response.json({status:'ok',posted:await weekPostAgain(env.DB,state.posted.week,open)},{headers:{'Cache-Control':'no-store'}});
       // Once a week even when the chat opens twice at once: the claim is one atomic row (push_log).
-      const claimed=await env.DB.prepare("INSERT INTO push_log(user_id,kind,local_date) VALUES(?,'coach-week-post',?) ON CONFLICT(user_id,kind,local_date) DO NOTHING").bind(env.DB.userId??env.USER_ID,start).run().then(r=>Boolean(Number(r?.meta?.changes)));
-      if(!claimed)return Response.json({status:'ok',posted:null},{headers:{'Cache-Control':'no-store'}});
-      claimedStart=start;
-      const summary=await weekSummaryFor(env,ctx,internalAuth,start,today);
-      const posted=summary.workouts.done||summary.workouts.planned?await postWeekSummary(env.DB,summary,state):null;
-      // Today's card made the proposal already (the route below): it goes under the summary.
-      const draft=posted?await weekDraftOf(env.DB,shiftDate(start,7)).catch(()=>null):null;
-      if(draft?.status==='draft')await attachWeekDraft(env.DB,draft,posted.chatId,weekDraftWords(draft)).catch(error=>console.error('Week proposal not in the chat',error.message));
-      return Response.json({status:'ok',posted},{headers:{'Cache-Control':'no-store'}});
+      // One left without its chat (a cut request) is free again for `open` after a minute.
+      const claimed=await env.DB.prepare("INSERT INTO push_log(user_id,kind,local_date) VALUES(?,'coach-week-post',?) ON CONFLICT(user_id,kind,local_date) "+(open?"DO UPDATE SET sent_at=CURRENT_TIMESTAMP WHERE sent_at<datetime('now','-1 minutes')":'DO NOTHING')).bind(env.DB.userId??env.USER_ID,start).run().then(r=>Boolean(Number(r?.meta?.changes)));
+      if(!claimed)return Response.json({status:'ok',posted:null,...(open?{pending:true}:{})},{headers:{'Cache-Control':'no-store'}});
+      const working=(async()=>{
+        try{
+          const summary=await weekSummaryFor(env,ctx,internalAuth,start,today);
+          const posted=summary.workouts.done||summary.workouts.planned?await postWeekSummary(env.DB,summary,state):null;
+          // Today's card made the proposal already (the route below): it goes under the summary.
+          const draft=posted?await weekDraftOf(env.DB,shiftDate(start,7)).catch(()=>null):null;
+          if(draft?.status==='draft')await attachWeekDraft(env.DB,draft,posted.chatId,weekDraftWords(draft)).catch(error=>console.error('Week proposal not in the chat',error.message));
+          return posted;
+        }catch(error){
+          // A failed post is tried again at the next opening, not lost for the week (code review #1585).
+          await env.DB.prepare("DELETE FROM push_log WHERE user_id=? AND kind='coach-week-post' AND local_date=?").bind(env.DB.userId??env.USER_ID,start).run().catch(()=>{});
+          throw error;
+        }
+      })();
+      // Finished also when the athlete closes the chat meanwhile.
+      ctx.waitUntil?.(working.catch(()=>null));
+      return Response.json({status:'ok',posted:await working},{headers:{'Cache-Control':'no-store'}});
     }catch(error){
       console.error('Week summary message failed',error.message);
-      // A failed post is tried again at the next opening, not lost for the week (code review #1585).
-      if(claimedStart)await env.DB.prepare("DELETE FROM push_log WHERE user_id=? AND kind='coach-week-post' AND local_date=?").bind(env.DB.userId??env.USER_ID,claimedStart).run().catch(()=>{});
       return Response.json({message:error.message},{status:500});
     }
   }
