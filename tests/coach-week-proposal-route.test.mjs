@@ -12,6 +12,7 @@ import { shiftDate } from '../src/dashboard-shared.js';
 import { draftWorkoutId, easierText } from '../src/coach-sunday-week.js';
 import { RUNNING_WORKOUTS } from '../src/running-workouts.js';
 import { withLang } from '../src/lang.js';
+import { getWorkout } from '../src/workout-library.js';
 
 const MONDAY = '2027-01-11', NEXT = '2027-01-18';
 const at = iso => mock.timers.setTime(Date.parse(iso));
@@ -254,4 +255,17 @@ test('the gym with lighter legs is named and saved as such', async () => {
   assert.match(day.title, /with reserve/i);
   assert.equal((await a.call('coach/week-summary/confirm', { draftId: week.draftId })).week.status, 'confirmed');
   assert.match(JSON.stringify((await a.call('gym?date=' + day.date)).values), /Full Body with reserve/);
+});
+
+test('a plan\'s session cut to the week\'s load is saved at the length the proposal shows', async () => {
+  at('2027-01-17T19:30:00Z');
+  const a = await athlete();
+  await a.call('plans', { action: 'start', templateId: 'ride-ftp', startDate: NEXT });
+  const { week } = await card(a);
+  const items = JSON.parse(env.DB.sqlite.prepare('SELECT items_json FROM coach_week_drafts WHERE id=?').get(week.draftId).items_json).filter(x => x.plan?.family && x.sport !== 'swim');
+  assert.ok(items.length);
+  for (const x of items) {
+    const { duration_minutes: minutes } = await getWorkout(env.DB, draftWorkoutId(x));
+    assert.ok(Math.abs(minutes - x.minutes) <= 2, `${x.label}: shows ${x.minutes} min, saves ${minutes}`);
+  }
 });
