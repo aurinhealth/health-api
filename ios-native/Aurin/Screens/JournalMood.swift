@@ -118,13 +118,14 @@ struct JournalMoodSheet: View {
 /// The mood as a soft shape in its colour: blue when unpleasant, warm when pleasant.
 struct MoodShape: View {
     let level: Int
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let color = JournalMoodSheet.colors[min(4, max(0, level - 1))]
         UnevenRoundedRectangle(topLeadingRadius: 52, bottomLeadingRadius: 60, bottomTrailingRadius: 46, topTrailingRadius: 64, style: .continuous)
             .fill(color.gradient)
             .rotationEffect(.degrees(Double(level) * 18))
-            .animation(.snappy, value: level)
+            .animation(reduceMotion ? nil : .snappy, value: level)
             .accessibilityHidden(true)
     }
 }
@@ -132,6 +133,7 @@ struct MoodShape: View {
 /// Very unpleasant … very pleasant: five stops on one bar, dragged or tapped.
 struct MoodScale: View {
     @Binding var level: Int
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         VStack(spacing: 6) {
@@ -143,7 +145,7 @@ struct MoodScale: View {
                     Circle().fill(Color.white).frame(width: 28, height: 28)
                         .shadow(color: .black.opacity(0.18), radius: 4, y: 2)
                         .offset(x: width * CGFloat(level - 1) / 4)
-                        .animation(.snappy, value: level)
+                        .animation(reduceMotion ? nil : .snappy, value: level)
                 }
                 .frame(maxHeight: .infinity)
                 .contentShape(Rectangle())

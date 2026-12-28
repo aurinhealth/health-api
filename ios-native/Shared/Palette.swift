@@ -23,15 +23,15 @@ enum Palette {
     /// Secondary text. At least 4.5:1 (WCAG AA for small text) on every
     /// surface in both modes, the section tints at the top of a screen
     /// included (DesignTokenTests). Text in it is never smaller than 11 pt.
-    static let muted = Color(light: 0x5F5B54, dark: 0xB4B9B6)
+    static let muted = Color(light: 0x5F5B54, dark: 0xB4B9B6).increased(secondary)
     /// Tertiary text: units, chart axes, hints. Also at least 4.5:1 on every
     /// surface and tint in both modes (redesign D-TMAVY-3; 4.2:1 on the dark
     /// Today tint before), never smaller than 11 pt.
-    static let faint = Color(light: 0x66625B, dark: 0xA3A8A5)
+    static let faint = Color(light: 0x66625B, dark: 0xA3A8A5).increased(secondary)
     /// Lines and the light card outline (cardSurface): 8 % light, 10 % dark.
-    static let hairline = Color(light: 0x1B1A17, dark: 0xECEAE6, alpha: 0.08, darkAlpha: 0.10)
+    static let hairline = Color(light: 0x1B1A17, dark: 0xECEAE6, alpha: 0.08, darkAlpha: 0.10).increased(ink.opacity(0.45))
     /// Empty rings and bars: 12 % in both modes.
-    static let track = Color(light: 0x1B1A17, dark: 0xECEAE6, alpha: 0.12)
+    static let track = Color(light: 0x1B1A17, dark: 0xECEAE6, alpha: 0.12).increased(ink.opacity(0.25))
 
     /// Solid buttons and the centre "+" of the tab bar.
     static let button = Color(light: 0x15140F, dark: 0xF4F2EE)
@@ -192,6 +192,14 @@ extension Color {
 }
 
 extension Color {
+    /// This colour, or `more` with Settings → Accessibility → Increase Contrast.
+    func increased(_ more: Color) -> Color {
+        let usual = UIColor(self), strong = UIColor(more)
+        return Color(uiColor: UIColor { traits in
+            (traits.accessibilityContrast == .high ? strong : usual).resolvedColor(with: traits)
+        })
+    }
+
     /// This colour as drawn in light or dark mode, for images rendered off
     /// screen (share images), which have no colour scheme of their own.
     func resolved(dark: Bool) -> Color {

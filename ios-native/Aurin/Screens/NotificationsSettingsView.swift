@@ -264,8 +264,8 @@ struct NotificationsSettingsView: View {
         var calendar = Calendar(identifier: .gregorian)
         calendar.locale = L10n.locale
         let name = Fmt.capitalized(calendar.standaloneWeekdaySymbols[chosen[0] - 1])
-        let part = minute < 12 * 60 ? L10n.tr("ráno") : minute < 17 * 60 ? L10n.tr("odpoledne") : L10n.tr("večer")
-        return name + " " + part
+        let part = minute < 12 * 60 ? "ráno" : minute < 17 * 60 ? "odpoledne" : "večer"
+        return L10n.dayPart(name, part)
     }
 
     private func isOn(_ kind: ReminderKind) -> Binding<Bool> {

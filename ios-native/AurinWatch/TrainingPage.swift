@@ -124,8 +124,8 @@ struct TrainingPage: View {
 
     /// Sick or Injured on the iPhone: no gym of the watch's own (C12).
     private func pausedNote(_ status: String) -> some View {
-        Text(status == "sick" ? W.tr("Při Nemoci je trénink pozastavený.", "Training is paused while you're sick.")
-                              : W.tr("Při Zranění je trénink pozastavený.", "Training is paused while you're injured."))
+        Text(status == "sick" ? W.tr("Kvůli nemoci je trénink pozastavený.", "Training is paused while you're sick.")
+                              : W.tr("Kvůli zranění je trénink pozastavený.", "Training is paused while you're injured."))
             .watchFont(14).foregroundStyle(W.muted)
             .padding(.top, 12)
     }
@@ -591,7 +591,7 @@ struct TrainingPage: View {
     private func dayLabel(_ day: String) -> String {
         if day == today {
             let count = sessions.filter { $0.date == today }.count
-            return count > 1 ? W.tr("Dnes, \(count) tréninky", "Today, \(count) sessions") : W.tr("Dnes", "Today")
+            return count > 1 ? W.tr("Dnes, " + W.czech(count, "trénink", "tréninky", "tréninků"), "Today, \(count) sessions") : W.tr("Dnes", "Today")
         }
         return day == tomorrow ? W.tr("Zítra", "Tomorrow") : W.dayName(day).capitalized
     }
@@ -642,7 +642,7 @@ struct TrainingPage: View {
     /// A done workout: "42 min, 23 sets, done" for the gym.
     private func doneCard(_ s: WatchSnapshot.Session, gym: WatchGym?) -> some View {
         var parts = [s.minutes.map { W.duration(minutes: Double($0)) }]
-        if s.sport == "strength", let gym, gym.date == s.date { parts.append(W.english ? "\(Self.sets(gym)) sets" : W.czech(Self.sets(gym), "série", "série", "sérií")) }
+        if s.sport == "strength", let gym, gym.date == s.date { parts.append(W.english ? "\(Self.sets(gym)) \(Self.sets(gym) == 1 ? "set" : "sets")" : W.czech(Self.sets(gym), "série", "série", "sérií")) }
         let line = parts.compactMap { $0 }.joined(separator: ", ")
         return rowCard(s, line: line.isEmpty ? W.tr("hotovo", "done") : line + W.tr(", hotovo", ", done"), done: true)
     }

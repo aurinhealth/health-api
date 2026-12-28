@@ -324,6 +324,7 @@ struct PlusCard: View {
                 poured = nil
                 pouring = pouring == id ? nil : id
             }
+            if pouring != nil { AccessibilityNotification.Announcement(L10n.tr("Kolik?")).post() }
             return
         }
         // The AI features ask for the consent first (D-PLUS-1): the same card as in the coach.
@@ -517,6 +518,7 @@ struct PeriodLogSheet: View {
                     Button { flow = level } label: {
                         Text(L10n.tr(Self.flows[level - 1])).font(Typo.bodyStrong)
                             .foregroundStyle(on ? Palette.onButton : Palette.ink)
+                            .lineLimit(1).minimumScaleFactor(0.7)
                             .frame(maxWidth: .infinity).frame(height: 48)
                             .background(on ? Palette.button : Palette.track, in: Capsule())
                     }
@@ -635,14 +637,14 @@ struct DrinkSheet: View {
                 }
 
                 HStack(alignment: .lastTextBaseline) {
-                    Button { step(-1) } label: { Image(systemName: "minus.circle").scaledFont(28) }
-                        .accessibilityLabel("Méně")
+                    Button { step(-1) } label: { Image(systemName: "minus.circle").scaledFont(28).tapTarget(width: 28, height: 28) }
+                        .accessibilityLabel("Méně").accessibilityValue(Units.volumeText(Double(ml)))
                     Spacer()
                     Text(Units.imperial ? Fmt.int(Units.volume(Double(ml))) : String(ml)).font(Typo.number(64)).foregroundStyle(Palette.ink)
                     Text(verbatim: Units.volumeUnit).font(Typo.small).foregroundStyle(Palette.muted)
                     Spacer()
-                    Button { step(1) } label: { Image(systemName: "plus.circle").scaledFont(28) }
-                        .accessibilityLabel("Více")
+                    Button { step(1) } label: { Image(systemName: "plus.circle").scaledFont(28).tapTarget(width: 28, height: 28) }
+                        .accessibilityLabel("Více").accessibilityValue(Units.volumeText(Double(ml)))
                 }
                 .foregroundStyle(Palette.ink)
                 ChipFlow(items: Array(Set(amounts + DrinkPrefs.amounts(kind))).sorted(), label: { Units.volumeText(Double($0)) }, isOn: { $0 == ml }, toggle: { ml = $0 })

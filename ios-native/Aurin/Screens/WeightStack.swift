@@ -151,7 +151,7 @@ struct WeightStackSheet: View {
             // sheet would not open again after the switch.
             if !pounds, typing == nil { MachineUsesPicker(stack: $stack) }
             WeightReadout(text: typing ?? PlateLoad.text(total), unit: unit, line: L10n.pick("Pin na", "Pin at") + " " + PlateLoad.text(setup.weight(plate, on: 0)) + " " + unit
-                            + (addOn > 0 ? " + " + PlateLoad.text(Double(addOn) * setup.add) : ""), typing: typing != nil) {
+                            + (addOn > 0 ? " + " + PlateLoad.text(Double(addOn) * setup.add) : ""), typing: typing != nil, announces: typing != nil) {
                 guard typing == nil else { return }
                 before = (plate, addOn)
                 typing = PlateLoad.text(total)
