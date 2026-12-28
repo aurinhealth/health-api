@@ -9,7 +9,7 @@
 //   switched by the app (they live on the phone),
 // - environment "Venku / Uvnitř" as a planned workout's detail.
 import { L } from './lang.js';
-import { getTemplate, planStart, planName, stopPlan, activePlan } from './training-plans.js';
+import { getTemplate, leftAtStart, planStart, planName, stopPlan, activePlan } from './training-plans.js';
 import { trainingSetup, updateTrainingSetup } from './onboarding.js';
 import { stationName, stationList } from './gym-equipment.js';
 import { setPlannedEnvironment } from './planned-events.js';
@@ -122,7 +122,8 @@ const saveProfile = (env, p) => env.DB.prepare('INSERT INTO dashboard_profile(us
 // A plan counted again from a new start: as Plány → reschedule, its own changes go.
 const FRESH = { edits: null, weekDays: null, moves: null, lightWeeks: null, shiftedWeeks: null, proposal: null, undo: null, reviewed: null, firstDay: null, left: null };
 
-export async function applyRaceMove(env, a, meta, today) {
+// layOut(plan): this week's `left` of the plan as it runs now (relaid in entrypoint.js), for the week it goes on with.
+export async function applyRaceMove(env, a, meta, today, layOut = null) {
   const profile = await rawProfile(env);
   if (!profile?.eventDate) throw new Error(L('Hlavní závod nemáš nastavený.', 'You have no main race set.'));
   const row = await planRow(env, false), plan = row && await activePlan(env.DB, null);
@@ -133,6 +134,8 @@ export async function applyRaceMove(env, a, meta, today) {
     planBefore = { id: row.id, startDate: row.start_date, raceDate: row.race_date, state: row.state_json };
     const state = JSON.parse(row.state_json || '{}');
     for (const k of Object.keys(FRESH)) delete state[k];
+    const left = when.startDate <= today ? await layOut?.(plan) || leftAtStart(when, today) : null;
+    if (left) state.left = left;
     await env.DB.prepare('UPDATE training_plans SET start_date = ?, race_date = ?, state_json = ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ? AND id = ?').bind(when.startDate, a.date, JSON.stringify(state), env.USER_ID, row.id).run();
   }
   const before = profile.eventDate;

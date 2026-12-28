@@ -209,7 +209,7 @@ test("a race plan made on a Thursday has nothing before it, and starts as its pr
         const race = `${iso(monday, 7 * weeks - 1)}`, p = await preview(`templateId=run-10k&days=0,2,4,6&raceDate=${race}`);
         assert.ok(p.first.length && p.first.every(x => x.date >= thursday), JSON.stringify(p.first));
         assert.equal((await post({ action: "start", templateId: "run-10k", days: [0, 2, 4, 6], raceDate: race })).status, 200);
-        assert.equal(active().left.from, thursday);
+        assert.equal(active().left[monday].from, thursday);
         const plan = { ...active(), templateId: "run-10k", sport: "run", startDate: env.DB.sqlite.prepare("SELECT start_date d FROM training_plans").get().d, raceDate: race, raceKm: 10 };
         assert.ok((await planKeyDates({ ...env, DB: db }, plan, monday)).every(d => d >= thursday));
         assert.deepEqual((await weekNow(p.firstWeek || 1)).sessions.map(x => [x.date, x.label, x.minutes]), p.first.map(x => [x.date, x.label, x.minutes]));
@@ -228,7 +228,7 @@ test("days changed on a Wednesday: a missed test goes to a day ahead, a done one
       if (done) rode(monday);
       await at(wednesday, async () => {
         assert.equal((await post({ action: "days", days: [0, 3, 5] })).status, 200);
-        const { left } = active();
+        const left = active().left[monday];
         assert.equal(left.from, wednesday);
         assert.equal(left.done.some(d => d.kind === "test"), done, JSON.stringify(left));
         const ahead = (await weekNow()).sessions.filter(x => x.date >= wednesday);
@@ -264,13 +264,41 @@ test("a week repeated on a Thursday starts from that day, and Undo brings the pl
     await at(thursday, async () => {
       const r = await post({ action: "proposal", type: "week", choice: "repeat" }), body = await r.json();
       assert.equal(r.status, 200, JSON.stringify(body));
-      assert.equal(active().left.from, thursday);
+      assert.equal(active().left[monday].from, thursday);
       const ahead = (await weekNow()).sessions;
       assert.ok(ahead.some(x => x.date >= thursday && /test/i.test(x.label)), JSON.stringify(ahead));
       assert.ok(!ahead.some(x => x.date < thursday && /test/i.test(x.label)));
       assert.equal((await post({ action: "undo" })).status, 200);
       assert.equal(active().left, undefined);
       assert.equal(env.DB.sqlite.prepare("SELECT start_date d FROM training_plans").get().d, start);
+    });
+  } finally { await clean(); }
+});
+
+test("days changed before the plan's first day: nothing of it comes earlier", async () => {
+  try {
+    await saveWeekPlan(db, { ...usual, days: on("ride", 0, 3, 5) });
+    await at(iso(monday, 1), async () => {
+      const thursday = iso(monday, 3);
+      assert.equal((await post({ action: "start", templateId: "ride-ftp", startDate: thursday, days: [0, 3, 5] })).status, 200);
+      assert.equal((await post({ action: "days", days: [2, 4, 6] })).status, 200);
+      const { sessions } = await weekNow();
+      assert.ok(sessions.length && sessions.every(x => x.date >= thursday), JSON.stringify(sessions.map(x => x.date)));
+    });
+  } finally { await clean(); }
+});
+
+test("a multisport day with one sport done keeps the other, and a long day already done is not placed again", async () => {
+  const friday = iso(monday, 4), swam = env.DB.sqlite.prepare("INSERT INTO health_datapoints(user_id,source_family,data_type,external_id,start_time,end_time,payload_json) VALUES(?,?,?,?,?,?,?)");
+  try {
+    await saveWeekPlan(db, { ...usual, days: [["run"], ["ride"], [], ["run"], ["ride", "swim"], [], ["ride"]] });
+    addPlan("multi-base", "triathlon", monday, { sports: ["ride", "run", "swim"] });
+    swam.run(user.id, "intervals", "activity", "doneswim", friday + "T07:00:00", friday + "T08:00:00", JSON.stringify({ name: "Swim", type: "Swim", start_date_local: friday + "T07:00:00", moving_time: 3000, icu_training_load: 40 }));
+    await at(friday, async () => {
+      assert.equal((await post({ action: "sports", sports: ["ride", "run", "swim"] })).status, 200);
+      const left = active().left[monday];
+      assert.equal(left.from, friday);
+      assert.ok(left.done.every(d => d.sport === "swim"), JSON.stringify(left));
     });
   } finally { await clean(); }
 });

@@ -108,7 +108,7 @@ import { saveSportChoice, sportExclusion, suggestedSports } from './sport-choice
 import { trainingStatus } from './training-status.js';
 import { getAthleteState, updateAthleteState, explicitPreference, assertTrainingAllowed, proactiveAdvice, memoryList, pastMemoryList, memoryCheck, memoryChanges, memorySaves, usedMemories, healthMemorySince, statusCheck, pausedSports } from './athlete-state.js';
 import { recentNotes, earlierToday, chatSummary, coachNoteDays, queueDayNote, summarizeChatStart, forgetNote, usersWithNotesDue, runCoachNotes } from './coach-notes.js';
-import { inPlanWeek, leftFrom, leftAtStart, withLeft, gymPhaseFor, planRacesNear, planWorkoutsFit, easeNovice, FREE_PLANS, planWholeWeek, triRaceDay, openWaterMinutes, TRI_RACES, planSports, chosenSports, savePlanState, planChoice, planUndo, missedSession, planSessionsLeft, proposalView, phaseLabel, planWeek, planWorkoutId, planSessionFor, planChanges, planEase, levelShift, systemOf, planTemplates, templateSummary, planSummary, planStart, planDays, startPlan, stopPlan, getTemplate, planName, planEdit, planWeekDays, planPreview, planCompletion, finishedPlan, closePlanResult } from './training-plans.js';
+import { inPlanWeek, leftOf, leftAtStart, withLeft, gymPhaseFor, planRacesNear, planWorkoutsFit, easeNovice, FREE_PLANS, planWholeWeek, triRaceDay, openWaterMinutes, TRI_RACES, planSports, chosenSports, savePlanState, planChoice, planUndo, missedSession, planSessionsLeft, proposalView, phaseLabel, planWeek, planWorkoutId, planSessionFor, planChanges, planEase, levelShift, systemOf, planTemplates, templateSummary, planSummary, planStart, planDays, startPlan, stopPlan, getTemplate, planName, planEdit, planWeekDays, planPreview, planCompletion, finishedPlan, closePlanResult } from './training-plans.js';
 import { capWeekTargets, holdWeek, withHeld, recentlyIll, RESTED_TSB, estimatedTargets, weekProposal, withoutPlannedFrom, withoutPlannedOn, replanAffects, environmentFor, openWaterDue, activityHistoryEstimate, indoorMinutes, sessionsOn, sportOf } from './adaptive-week.js';
 import { chatLibraryQuery, askedSession } from './chat-ask.js';
 import { keepBackLimits, proposeWeekAI, adjustByChip, adjustByText, guardSessionChange, coachEases, kindOfSystem, KINDS, FOCUS_OF, WEEK_SPORTS, MIN_MINUTES } from './week-ai.js';
@@ -1453,25 +1453,30 @@ async function replacePlannedSession(env, c, onScheduled = null) {
 // the calendar (calendar:true), or null when a week could not be read, and
 // then nothing is touched.
 const planDaysAhead=today=>Array.from({length:14},(_,i)=>shiftDate(today,i));
-// `left` (training-plans.js) for a plan whose days or week change now: its sessions go to the days from today on, or from
-// tomorrow when today's is done, and what is done or skipped this week is not placed again. Null on a Monday not trained yet.
+// `left` (training-plans.js) for a plan whose days or week change now: this week's sessions go to the days from today on,
+// or from tomorrow when today's are done, and what is done or skipped is not placed again. Never before the day the plan
+// starts on. Null when nothing of the week is behind: before the plan starts and on a Monday not trained yet.
 async function relaid(env,ctx,plan,today){
-  const monday=mondayOfDate(today),gym=plan.sport==='gym',tomorrow=shiftDate(today,1);
-  if(gym){
-    const rows=await env.DB.prepare("SELECT DISTINCT substr(workout_date,1,10) AS d FROM strength_sets WHERE user_id=? AND completed=1 AND workout_date>=? AND workout_date<?").bind(env.USER_ID,monday,tomorrow).all().then(r=>r.results||[]);
-    const done=rows.map(r=>r.d),from=done.includes(today)?tomorrow:today;
-    if(from===monday)return null;
+  const monday=mondayOfDate(today),tomorrow=shiftDate(today,1),before=leftOf(plan,monday),first=before?.from||(plan.firstDay>monday?plan.firstDay:monday);
+  if(plan.startDate>today||first>tomorrow)return null;
+  const from=day=>[day,first].sort().at(-1);
+  if(plan.sport==='gym'){
+    const rows=await env.DB.prepare("SELECT DISTINCT substr(workout_date,1,10) AS d FROM strength_sets WHERE user_id=? AND completed=1 AND workout_date>=? AND workout_date<?").bind(env.USER_ID,first,tomorrow).all().then(r=>r.results||[]);
+    const done=rows.map(r=>r.d),start=from(done.includes(today)?tomorrow:today);
+    if(start===monday)return null;
     const prefs=await getWeekPlan(env.DB,today);
-    return {from,gym:done.length,...(done.some(d=>gymPhaseFor(plan,d,prefs.days)?.test)||plan.left?.tested&&leftFrom(plan,monday)?{tested:true}:{})};
+    return {[monday]:{from:start,gym:(before?.gym||0)+done.length,...(before?.tested||done.some(d=>gymPhaseFor(plan,d,prefs.days)?.test)?{tested:true}:{})}};
   }
-  const sports=planSports(plan),done=new Set(await planSportDates(env,plan,monday,tomorrow,{completedOnly:true})),from=done.has(today)?tomorrow:today;
-  if(from===monday)return null;
+  const sports=planSports(plan),done=new Set((await Promise.all(sports.map(async sport=>(await planSportDates(env,{sport},monday,tomorrow,{completedOnly:true})).map(d=>sport+d)))).flat());
+  const trained=sports.some(s=>done.has(s+today));
   // As planned, the skipped sessions too: a skipped one is not to come back on another day.
   const edits=Object.entries(plan.edits||{}),skipped=new Set([...edits.filter(([,e])=>e.skip).map(([d])=>d),...(plan.moves||[]).filter(m=>!m.to).map(m=>m.from)]);
-  const targets=await computeWeekTargets(env,ctx,monday,null,{calendar:true,asOf:from,preview:{...plan,edits:Object.fromEntries(edits.filter(([,e])=>!e.skip))}});
-  const own=(targets.past||[]).filter(x=>x.plan&&sports.includes(x.sport)&&['quality','test','long'].includes(x.plan.kind)&&(done.has(x.date)||skipped.has(x.date)));
-  const kept=own.map(x=>({kind:x.plan.kind,sport:x.sport,family:x.plan.family??null,level:x.plan.level??null}));
-  return {from,done:[...(leftFrom(plan,monday)?plan.left.done||[]:[]),...kept]};
+  const targets=await computeWeekTargets(env,ctx,monday,null,{calendar:true,asOf:trained?tomorrow:today,preview:{...plan,edits:Object.fromEntries(edits.filter(([,e])=>!e.skip))}});
+  const week=[...(targets.past||[]),...(targets.items||[])].filter(x=>x.plan&&sports.includes(x.sport)),isDone=x=>done.has(x.sport+x.date);
+  const start=from(trained&&week.every(x=>x.date!==today||isDone(x))?tomorrow:today);
+  if(start===monday)return null;
+  const kept=week.filter(x=>['quality','test','long'].includes(x.plan.kind)&&(isDone(x)||skipped.has(x.date))).map(x=>({kind:x.plan.kind,sport:x.sport,family:x.plan.family??null,level:x.plan.level??null}));
+  return {[monday]:{from:start,done:[...(before?.done||[]),...kept]}};
 }
 async function planSessionsOn(env,ctx,dates){
   const weeks=[...new Set(dates.map(mondayOfDate))];
@@ -3572,7 +3577,7 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
             const offered=(shown?.options||[]).map(o=>o.id);
             if((body.type!=null&&String(body.type)!==shown?.type)||!['keep',...offered,...(offered.includes('pick')?['move']:[])].includes(choice))
               return Response.json({message:L('Plán se mezitím změnil.', 'The plan changed in the meantime.')},{status:409});
-            await savePlanState(env.DB,planChoice(plan,proposal,choice==='pick'?'move':choice,{today,date:body.date?String(body.date):null,left:proposal.type==='week'&&choice==='repeat'||proposal.type==='return'&&choice==='shift'?await relaid(env,ctx,plan,today):null}));
+            await savePlanState(env.DB,planChoice(plan,proposal,choice==='pick'?'move':choice,{today,date:body.date?String(body.date):null,left:proposal.type==='week'&&choice==='repeat'||proposal.type==='return'&&choice==='shift'||proposal.type==='race'&&choice==='ok'?await relaid(env,ctx,plan,today):null}));
           }
           await bumpCacheVersion(env.DB);
           calendarFailed=await syncPlanEvents(env,ctx,plan,changed,before);
@@ -3628,15 +3633,16 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
           const usual=planOnDays(prefs,template,plan,chosen);
           // From this week: what is left of it goes to the days from today on.
           const same=chosen.join()===sportDays((await getWeekPlan(env.DB,today,{calendar:false})).days,gym?'gym':plan).join();
-          const left=week||(same&&!body.availability)?undefined:await relaid(env,ctx,plan,today);
           // longDay: the long ride's or run's day (0–6), null for the day with the most free time.
           const longDay=body.longDay===undefined||!['ride','run'].includes(template.sport)?prefs.longDay:Number.isInteger(body.longDay)&&chosen.includes(body.longDay)?body.longDay:null;
+          const left=week||(same&&longDay===prefs.longDay&&!body.availability)?null:await relaid(env,ctx,plan,today);
           await saveWeekPlan(env.DB,{...prefs,days:usual.days,longDay,...(body.availability?{availability:withMinutes(prefs.availability,minutesList(body.availability)),availabilityMode:'manual'}:{})});
           if(week)await saveWeekPlan(env.DB,week,today);
           // From this week: a week changed on its own (its days, its time) takes the new days too.
           else{const own=await getWeekPlan(env.DB,today,{calendar:false});if(own.source==='week')await saveWeekPlan(env.DB,{...own,days:planOnDays(own,template,plan,chosen).days,longDay},today);}
           const perWeek=template.sport==='gym'&&plan.perWeek&&plan.perWeek!==chosen.length;
-          if(perWeek||left!==undefined)await savePlanState(env.DB,{...(left===undefined?plan:withLeft(plan,left)),...(perWeek?{perWeek:chosen.length}:{})});
+          // An earlier Undo would bring back the week before this change, so it goes.
+          if(perWeek||left)await savePlanState(env.DB,{...withLeft(plan,left),...(left?{undo:null}:{}),...(perWeek?{perWeek:chosen.length}:{})});
         }
         // A gym plan's sessions a week (2–7): gym days added or left out to match.
         else if(body.action==='perWeek'){
@@ -3644,7 +3650,7 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
           const n=Math.round(Number(body.perWeek));if(!(n>=2&&n<=7))throw new Error(L('Vyber 2–7 tréninků týdně.', 'Pick 2–7 sessions a week.'));
           const prefs=await getWeekPlan(env.DB),need=planDays(getTemplate(plan.templateId),prefs,n),left=await relaid(env,ctx,plan,today);
           if(need.added.length||need.removed.length)await saveWeekPlan(env.DB,{...prefs,days:need.days});
-          await savePlanState(env.DB,{...withLeft(plan,left),perWeek:n});
+          await savePlanState(env.DB,{...withLeft(plan,left),...(left?{undo:null}:{}),perWeek:n});
         }
         // A multisport plan without a race: other sports from now on; days for a new sport come from the free time.
         else if(body.action==='sports'){
@@ -3656,7 +3662,7 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
           await saveWeekPlan(env.DB,{...prefs,days:planOnDays(prefs,template,{...plan,sports},onDays.length?onDays:null).days});
           const own=await getWeekPlan(env.DB,today,{calendar:false});
           if(own.source==='week'){const days=sportDays(own.days,plan);await saveWeekPlan(env.DB,{...own,days:planOnDays(own,template,{...plan,sports},days.length?days:null).days},today);}
-          await savePlanState(env.DB,{...withLeft(plan,left),sports});
+          await savePlanState(env.DB,{...withLeft(plan,left),...(left?{undo:null}:{}),sports});
         }
         else if(body.action==='start'){
           const template=getTemplate(String(body.templateId||''));
@@ -4399,7 +4405,7 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
         else if(a.type==='activity_type'){result=await applyActivityType(env,a,activityUndoMeta(draft,row.id));await bumpCacheVersion(env.DB);}
         // The plan ended, the race date moved, equipment added, a notification off and a workout's place, with Vrátit (coach-setup-cards.js).
         else if(a.type==='plan_stop'){result=await applyPlanStop(env,a,activityUndoMeta(draft,row.id));await bumpCacheVersion(env.DB);}
-        else if(a.type==='race_move'){result=await applyRaceMove(env,a,activityUndoMeta(draft,row.id),localToday());await bumpCacheVersion(env.DB);}
+        else if(a.type==='race_move'){result=await applyRaceMove(env,a,activityUndoMeta(draft,row.id),localToday(),plan=>relaid(env,ctx,plan,localToday()));await bumpCacheVersion(env.DB);}
         else if(a.type==='equipment_add'){result=await applyEquipmentAdd(env,a,activityUndoMeta(draft,row.id));await bumpCacheVersion(env.DB);}
         else if(a.type==='notify_off')result=await applyNotifyOff(env,a,activityUndoMeta(draft,row.id));
         else if(a.type==='cycle_start'){result=await applyCycleStart(env,a,activityUndoMeta(draft,row.id));await bumpCacheVersion(env.DB);}
