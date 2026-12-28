@@ -659,6 +659,10 @@ final class SnapshotTests: XCTestCase {
         try render("coach-chat-opening", window: true) {
             CoachView().environment(model).environment(\.locale, L10n.locale)
         }
+        // "Open" on Today's week card, while the week's chat is on its way.
+        try render("coach-chat-week-loading", window: true) {
+            CoachView(week: true).environment(model).environment(\.locale, L10n.locale)
+        }
         let json = #"{"status":"ok","answer":"x","chatId":12,"actions":[{"type":"move","eventId":"planned:9","date":"2026-10-11","reason":"Sunday is free in your plan and Saturday's gym stays where it is.","draftId":456,"sport":"ride","eventSnapshot":{"name":"Long endurance ride","date":"2026-10-10"}},{"type":"plan_around","memory":"knee hurts","part":"knee","label":"knee","sports":["run","ride"],"draftId":457,"reason":""},{"type":"status","status":"sick","reason":"Sore throat and a fever since yesterday.","draftId":458}]}"#
         let result = try JSONDecoder().decode(AssistantResult.self, from: Data(json.utf8))
         let actions = result.actions ?? []
