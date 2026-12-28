@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { planTemplates, getTemplate, planWorkoutId, planStart, planDays, planWeek, planQuality, planLoad, applyPlan, raceWorkout, raceId, templateSummary, levelShift } from "../src/training-plans.js";
-import { planWeekRoles, weekTargets } from "../src/week-planner.js";
+import { planTemplates, getTemplate, planWorkoutId, planStart, planDays, planWeek, planQuality, planTest, planLoad, applyPlan, raceWorkout, raceId, templateSummary, levelShift, gymPhaseFor, planPreview, planChoice, planUndo, planCompletion } from "../src/training-plans.js";
+import { planWeekRoles, planRoleOptions, weekTargets } from "../src/week-planner.js";
 import { CYCLING_WORKOUTS, RUNNING_WORKOUTS, getWorkout } from "../src/workout-library.js";
 import { SWIMMING_WORKOUTS } from "../src/swimming-workouts.js";
 
@@ -55,6 +55,53 @@ test("a race plan ends on race day; a near race starts it later", () => {
   // Without a race: this Monday until Tuesday, then the next one.
   assert.equal(planStart(getTemplate("ride-ftp"), { today: "2026-10-13" }).startDate, "2026-10-12");
   assert.equal(planStart(getTemplate("ride-ftp"), { today: "2026-10-15" }).startDate, "2026-10-19");
+});
+
+test("a plan started on a Tuesday without a chosen day has nothing on the Monday gone by, its test neither", () => {
+  // Friday is the long day, so the week's first key day, Monday, takes the test.
+  const minutes = [60, 45, 60, 45, 120, 45, 45], days = Array.from({ length: 7 }, () => []);
+  for (const [id, sport] of [["ride-ftp", "ride"], ["swim-css", "swim"]]) {
+    const template = getTemplate(id), week = days.map((_, i) => [0, 2, 4].includes(i) ? [sport] : []);
+    const testOn = today => {
+      const plan = { templateId: id, sport, ...planStart(template, { today }) }, pw = planWeek(plan, "2026-10-12");
+      return planWeekRoles(week, { ...planRoleOptions(plan, planQuality(pw), null, planTest(pw, plan)), minutes }).findIndex(d => d.items.some(x => x.test?.on));
+    };
+    assert.equal(testOn("2026-10-12"), 0, id);
+    assert.equal(testOn("2026-10-13"), 2, id);
+  }
+  assert.equal(planStart(getTemplate("ride-ftp"), { today: "2026-10-12" }).firstDay, undefined);
+  assert.equal(planStart(getTemplate("ride-ftp"), { today: "2026-10-13" }).firstDay, "2026-10-13");
+  assert.equal(planStart(getTemplate("ride-ftp"), { today: "2026-10-15" }).firstDay, undefined);
+});
+
+test("a gym plan started mid-week has its strength test and its sessions on the days left", () => {
+  const days = Array.from({ length: 7 }, (_, i) => [0, 2, 4].includes(i) ? ["gym"] : []), on = i => new Date(Date.parse("2026-10-12T12:00:00Z") + i * 86400000).toISOString().slice(0, 10);
+  for (const [today, tested, sessions] of [["2026-10-12", 0, 3], ["2026-10-13", 2, 2]]) {
+    const when = planStart(getTemplate("gym-strength"), { today }), plan = { templateId: "gym-strength", sport: "gym", ...when };
+    const phases = days.map((_, i) => gymPhaseFor(plan, on(i), days));
+    assert.equal(phases.findIndex(p => p?.test), tested, today);
+    assert.equal(phases.filter(Boolean).length, sessions, today);
+    assert.equal(planPreview(getTemplate("gym-strength"), { days: [0, 2, 4], firstDay: when.firstDay, startDate: when.startDate }).weeks[0].sessions, sessions, today);
+    // More gym days than sessions: the day off between them stays, with fewer sessions.
+    if (when.firstDay) for (const [gym, start, want] of [[[0, 1, 2, 3, 4], 2, [2, 4]], [[0, 1, 2, 3, 4, 5, 6], 4, [4, 6]], [[0, 2, 4, 5], 1, [2, 4]], [[4, 5], 5, [5]]]) {
+      const list = Array.from({ length: 7 }, (_, i) => gym.includes(i) ? ["gym"] : []);
+      assert.deepEqual(list.map((_, i) => i).filter(i => gymPhaseFor({ ...plan, firstDay: on(start) }, on(i), list)), want);
+      assert.equal(planPreview(getTemplate("gym-strength"), { days: gym, firstDay: on(start), startDate: when.startDate }).weeks[0].sessions, want.length);
+      // All of them done is a whole week done.
+      assert.equal(planCompletion({ ...plan, firstDay: on(start) }, { days: gym, doneDates: want.map(on), today: on(7) })[1], 100);
+    }
+    // The next week is a whole one.
+    assert.equal(days.filter((_, i) => gymPhaseFor(plan, on(7 + i), days)).length, 3);
+  }
+});
+
+test("a plan moved by whole weeks loses its mid-week first day, and Undo brings it back", () => {
+  const plan = { templateId: "ride-ftp", sport: "ride", startDate: "2026-10-12", firstDay: "2026-10-13" };
+  for (const [proposal, choice, start] of [[{ type: "week" }, "repeat", "2026-10-19"], [{ type: "week" }, "light", "2026-10-26"], [{ type: "return", weeks: 1 }, "shift", "2026-10-19"]]) {
+    const moved = planChoice(plan, proposal, choice, { today: "2026-10-19" });
+    assert.deepEqual([moved.startDate, moved.firstDay], [start, null], choice);
+    assert.deepEqual([planUndo(moved).startDate, planUndo(moved).firstDay], ["2026-10-12", "2026-10-13"], choice);
+  }
 });
 
 test("too few days of the sport: the freest days are added, spread out", () => {
@@ -201,7 +248,7 @@ test("a missed key session: the app proposes a day, the athlete's choice moves i
 });
 
 test("illness pauses the plan; back, it proposes what next", async () => {
-  const { planPause, planChoice, planUndo } = await import("../src/training-plans.js");
+  const { planPause } = await import("../src/training-plans.js");
   const plan = { templateId: "ride-ftp", startDate: monday };
   const sick = planPause(plan, { status: "sick", statusUntil: null }, "2026-10-21").plan;
   assert.equal(sick.pauseFrom, "2026-10-21");

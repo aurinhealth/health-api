@@ -14,7 +14,7 @@ import { availabilityOn } from "./training-availability.js";
 import { getAthleteState } from "./athlete-state.js";
 import { loadProfiles } from "./profile-suggestions.js";
 import { sportKinds } from "./athlete-focus.js";
-import { reviewPlan, planWeek, planQuality, planTest, planLoad, applyPlan, activePlan, planSports, planDoneSports, planOriginal, planTrend, savePlanState, getTemplate } from "./training-plans.js";
+import { reviewPlan, planWeek, planQuality, planTest, planLoad, applyPlan, activePlan, planSports, planDoneSports, planOriginal, planTrend, savePlanState, getTemplate, fromFirstDay } from "./training-plans.js";
 import { runRaceSeconds } from "./race-estimate.js";
 import { weekWeather, dayHours } from "./adaptive-week.js";
 import { weatherKitConfigured, weatherKitDetail } from "./weatherkit.js";
@@ -136,12 +136,16 @@ export async function planTrendCheck(env,plan,monday,{hrvDown=false,hrv=null,thr
   await savePlanState(env.DB,next);
   return next.proposal&&next.proposal!==plan.proposal?next:null;
 }
-// The key days (quality, test, long) the plan put in a week.
+// The key days (quality, test, long) the plan put in a week; none before the day it started on.
 export async function planKeyDates(env,plan,monday){
   const pw=planWeek(plan,monday),prefs=pw?await getWeekPlan(env.DB,monday).catch(()=>null):null;
   if(!prefs?.days)return [];
   const roles=planWeekRoles(prefs.days,{...await weekRoleOptions(env,null,plan,pw),...roleTime(prefs,monday)});
-  return roles.map((d,i)=>d.items.some(x=>planSports(plan).includes(x.sport)&&['quality','long'].includes(x.role))?shiftDate(monday,i):null).filter(Boolean);
+  let items=roles.flatMap((d,i)=>d.items.filter(x=>planSports(plan).includes(x.sport)).map(x=>({...x,date:shiftDate(monday,i)})));
+  if(plan.firstDay)items=plan.sport==='triathlon'?items.filter(x=>x.date>=plan.firstDay):fromFirstDay(items,plan.firstDay,plan.sport);
+  // Three runs or fewer left in the first week: one key session, as applyPlan keeps it.
+  if(plan.sport==='run'&&plan.firstDay>monday&&items.length<=3){const key=items.find(x=>x.role==='quality');items=items.filter(x=>x.role!=='quality'||x===key);}
+  return [...new Set(items.filter(x=>['quality','long'].includes(x.role)).map(x=>x.date))];
 }
 
 // The weather is cached for 30 minutes per place (the week per week, the

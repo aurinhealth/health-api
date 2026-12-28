@@ -3754,7 +3754,7 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
             const [setup,profile,first]=await Promise.all([trainingSetup(env.DB),dashboardProfile(env).catch(()=>null),weekOnceStarted(env,prefs,usual,when.startDate)]);
             // The session lengths the week planner gives that week, as the gym plan of a day takes them.
             const targets=await computeWeekTargets(env,ctx,when.startDate,first,{look:true}).catch(()=>null);
-            const sets=gymPlanSets({templateId:template.id,startDate:when.startDate,perWeek},{usual,first,chipOn:date=>targetFor(targets,date,'gym'),from:[when.firstDay||when.startDate,today].sort().at(-1),setup,profile});
+            const sets=gymPlanSets({templateId:template.id,startDate:when.startDate,firstDay:when.firstDay||null,perWeek},{usual,first,chipOn:date=>targetFor(targets,date,'gym'),from:[when.firstDay||when.startDate,today].sort().at(-1),setup,profile});
             if(!state.paused)preview.first=sets.first;
             preview.weeks.forEach((w,i)=>{w.sets=sets.weeks[i];});
           }else Object.assign(preview,await planFirstWeek(env,ctx,mine,{usual,prefs,firstWeek:when.firstWeek||1}));

@@ -896,17 +896,7 @@ export function applyPlan(targets, plan, weekStart, { thresholdPace = null, hasP
   const weekEnd = shift(weekStart, 7), inWeek = d => d >= weekStart && d < weekEnd;
   // Started mid-week: nothing of the plan before its first day.
   let items = targets.items.map(x => ({ ...x }));
-  if (plan.firstDay && plan.firstDay > weekStart && plan.firstDay < shift(weekStart, 7)) {
-    const before = x => x.sport === sport && x.date < plan.firstDay;
-    // Its key sessions go to the days left, not next to each other.
-    let lost = items.filter(x => before(x) && x.role === "quality").length;
-    items = items.filter(x => !before(x));
-    for (const x of items) {
-      if (!lost || x.sport !== sport || (x.slot || 0) !== 0 || ["quality", "long"].includes(x.role)) continue;
-      if (items.some(y => y.sport === sport && y.role === "quality" && Math.abs(daysBetween(y.date, x.date)) === 1)) continue;
-      x.role = "quality"; lost--;
-    }
-  }
+  if (plan.firstDay && plan.firstDay > weekStart && plan.firstDay < shift(weekStart, 7)) items = fromFirstDay(items, plan.firstDay, sport);
   // The athlete's own changes this week: a session moved to another day, shortened or skipped.
   const edits = Object.entries(plan.edits || {}).filter(([d]) => inWeek(d)), ownAt = d => items.find(x => x.sport === sport && (x.slot || 0) === 0 && x.date === d);
   const swaps = edits.filter(([d, e]) => e.to && inWeek(e.to) && ownAt(d)).map(([d, e]) => ({ from: d, to: e.to, swap: Boolean(ownAt(e.to)) }));
@@ -1280,7 +1270,9 @@ export const planLoad = pw => pw ? { load: pw.spec.load, light: ["recovery", "ta
 export function gymPhaseFor(plan, date, days = []) {
   const pw = planWeek(plan, date);
   if (!pw || pw.template.sport !== "gym") return null;
-  const g = pw.spec.gym, sessions = gymSessions(plan, pw), picked = gymPickDays(days, sessions);
+  // Started mid-week: the first week's sessions, its strength test too, go to the days left.
+  const from = plan.firstDay && mondayOf(plan.firstDay) === pw.monday ? weekdayOf(plan.firstDay) : 0;
+  const g = pw.spec.gym, sessions = gymSessions(plan, pw), picked = gymDaysFrom(days, sessions, from);
   const weekday = (new Date(date + "T12:00:00Z").getUTCDay() + 6) % 7;
   if (!picked.includes(weekday)) return null;
   // Without the athlete's own number the phase stays as the plan was made: full body.
@@ -1322,16 +1314,22 @@ export function gymSessions(plan, pw) {
 }
 // The gym days the plan uses: the first ones of the week, two days apart up to
 // three sessions (a day apart when the days are too close), any day for a split.
-export function gymPickDays(days = [], sessions) {
+export function gymPickDays(days = [], sessions, gaps = [2, 1]) {
   const gym = [0, 1, 2, 3, 4, 5, 6].filter(i => (days[i] || []).includes("gym"));
   if (sessions >= 4) return gym.slice(0, sessions);
-  for (const gap of [2, 1]) {
+  for (const gap of gaps) {
     const picked = [];
     for (const i of gym) if (picked.length < sessions && picked.every(p => i - p >= gap)) picked.push(i);
-    if (picked.length >= Math.min(sessions, gym.length) || gap === 1) return picked;
+    if (picked.length >= Math.min(sessions, gym.length) || gap === gaps.at(-1)) return picked;
   }
   return [];
 }
+// The same in a week that starts on weekday `from`: only the days left. A week with a day off between its sessions keeps it, with fewer of them.
+const gymDaysFrom = (days, sessions, from) => {
+  if (!from) return gymPickDays(days, sessions);
+  const apart = gymPickDays(days, sessions).every((d, i, all) => !i || d - all[i - 1] >= 2);
+  return gymPickDays(Array.from(days || [], (d, i) => i < from ? [] : d), sessions, apart ? [2] : [2, 1]);
+};
 export const gymPart = (sessions, k) => sessions <= 3 || k < 0 ? null : k === 6 ? "light" : sessions === 4 ? ["upper", "lower"][k % 2] : ["push", "pull", "legs"][k % 3];
 export const GYM_PARTS = () => ({ upper: L("horní polovina", "upper body"), lower: L("dolní polovina", "lower body"), push: L("tlaky", "push"), pull: L("tahy", "pull"), legs: L("nohy", "legs"), light: L("lehký den", "light day") });
 export const gymSplitName = sessions => sessions <= 3 ? L("Celé tělo", "Full body") : sessions === 4 ? L("Horní / dolní", "Upper / Lower") : sessions <= 6 ? L("Tlaky / tahy / nohy", "Push / Pull / Legs") + (sessions === 6 ? " ×2" : "") : L("Tlaky / tahy / nohy ×2 + pohyblivost", "PPL ×2 + mobility");
@@ -1391,7 +1389,19 @@ export function planStart(template, { today, raceDate = null, startDate = null }
   }
   const weekday = (new Date(today + "T12:00:00Z").getUTCDay() + 6) % 7;
   const start = weekday <= 1 ? thisMonday : shift(thisMonday, 7);
-  return { startDate: start, firstWeek: 1, raceDate: template.race ? shift(start, template.weeks.length * 7 - 1) : null };
+  // On a Tuesday the week is one started mid-week: nothing of the plan, its test neither, on the Monday gone by.
+  return { startDate: start, firstWeek: 1, ...(weekday === 1 ? { firstDay: today } : {}), raceDate: template.race ? shift(start, template.weeks.length * 7 - 1) : null };
+}
+// A week started on `firstDay`: nothing of the plan's sport before it, and its key sessions go to the days left, not next to each other.
+export function fromFirstDay(list, firstDay, sport) {
+  const before = x => x.sport === sport && x.date < firstDay, items = list.filter(x => !before(x)).map(x => ({ ...x }));
+  let lost = list.filter(x => before(x) && x.role === "quality").length;
+  for (const x of items) {
+    if (!lost || x.sport !== sport || (x.slot || 0) !== 0 || ["quality", "long"].includes(x.role)) continue;
+    if (items.some(y => y.sport === sport && y.role === "quality" && Math.abs(daysBetween(y.date, x.date)) === 1)) continue;
+    x.role = "quality"; lost--;
+  }
+  return items;
 }
 // Training days the plan needs: the athlete's days of the sport first; when
 // there are too few, the days with the most free time are added, spread out.
@@ -1656,6 +1666,8 @@ export function planChoice(plan, proposal, choice, { today, date = null } = {}) 
   }
   const snapshot = Object.fromEntries(["startDate", ...STATE_KEYS.filter(k => k !== "undo")].map(k => [k, plan[k] ?? null]));
   const out = { ...plan, undo: snapshot, proposal: null };
+  // The plan moved by whole weeks: its first week is a full one now, so the old first day goes.
+  const later = weeks => ({ startDate: shift(plan.startDate, 7 * weeks), firstDay: null, shiftedWeeks: (plan.shiftedWeeks || 0) + weeks });
   const monday = mondayOf(today);
   if (proposal.type === "ease") {
     const { to, zone, hrv, low, high, sleep } = proposal;
@@ -1665,11 +1677,11 @@ export function planChoice(plan, proposal, choice, { today, date = null } = {}) 
     if (choice === "move" && !(date && date >= today && date < shift(monday, 7))) throw new Error(L("Vyber den do konce týdne.", "Pick a day before the week ends."));
     out.moves = [...(plan.moves || []).filter(m => m.from >= shift(monday, -7)), { from: proposal.date, to: choice === "move" ? date : null }];
   } else if (proposal.type === "week") {
-    if (choice === "repeat") Object.assign(out, { startDate: shift(plan.startDate, 7), shiftedWeeks: (plan.shiftedWeeks || 0) + 1 });
-    if (choice === "light") Object.assign(out, { startDate: shift(plan.startDate, 14), shiftedWeeks: (plan.shiftedWeeks || 0) + 2, lightWeeks: [...(plan.lightWeeks || []), monday] });
+    if (choice === "repeat") Object.assign(out, later(1));
+    if (choice === "light") Object.assign(out, { ...later(2), lightWeeks: [...(plan.lightWeeks || []), monday] });
   } else if (proposal.type === "return") {
     if (choice === "light") Object.assign(out, { returnFrom: proposal.back > monday ? proposal.back : monday, returnWeeks: proposal.days >= 14 ? 2 : 1 });
-    if (choice === "shift" && !getTemplate(plan.templateId)?.race) Object.assign(out, { startDate: shift(plan.startDate, 7 * proposal.weeks), shiftedWeeks: (plan.shiftedWeeks || 0) + proposal.weeks });
+    if (choice === "shift" && !getTemplate(plan.templateId)?.race) Object.assign(out, later(proposal.weeks));
   } else if (proposal.type === "lighter" && choice === "ok") {
     out.pulled = { at: proposal.weekStart, from: proposal.from, to: proposal.to, until: shift(proposal.weekStart, 7 * proposal.weeks), below: proposal.hrv?.below ?? null, sleep: proposal.hrv?.sleep ?? null };
   } else if (proposal.type === "harder" && choice === "ok") {
@@ -1827,7 +1839,8 @@ export function planPreview(template, { ctl = null, days = [], firstDay = null, 
     const list = listFor(i), free = freeOf(list), b = shifts && list === availabilityB;
     const left = i === 0 && firstFrom ? days.filter(d => d >= firstFrom).length : days.length;
     if (gym) {
-      const sessions = gymSessions({ perWeek }, { spec: w, template }), picked = gymDays(sessions);
+      const first = i === 0 && firstFrom, wanted = gymSessions({ perWeek }, { spec: w, template });
+      const picked = first ? gymDaysFrom(Array.from({ length: 7 }, (_, d) => days.includes(d) ? ["gym"] : []), wanted, firstFrom) : gymDays(wanted), sessions = first ? Math.min(wanted, picked.length) : wanted;
       return { week: i + 1, phase: w.phase, phaseLabel: summary.weeks[i].phaseLabel, keys: summary.weeks[i].keys, race: Boolean(w.race), sessions, minutes: picked.reduce((sum, d) => sum + gymMinutes(list, d), 0) || sessions * 60, tss: 0, ...(b ? { weekB: true } : {}) };
     }
     const sessions = i === 0 && firstFrom ? Math.min(n, Math.max(tri ? Math.round(n * left / Math.max(1, days.length)) : left, Math.min(n, w.q.length))) : n;
@@ -1885,7 +1898,10 @@ export function planCompletion(plan, { days = [], doneDates = [], today }) {
     if (end > today) break;
     // A gym week has its own number of sessions.
     let planned = template.weeks[i].gym ? Math.min(gymSessions(plan, { spec: template.weeks[i], template }), days.length || 7) : Number(plan.weekDays?.[monday]) || n;
-    if (plan.firstDay && monday === mondayOf(plan.firstDay)) planned = Math.min(planned, Math.max(1, days.filter(d => shift(monday, d) >= plan.firstDay).length));
+    if (plan.firstDay && monday === mondayOf(plan.firstDay)) {
+      const left = template.weeks[i].gym ? gymDaysFrom(Array.from({ length: 7 }, (_, d) => days.includes(d) ? ["gym"] : []), planned, weekdayOf(plan.firstDay)) : days.filter(d => shift(monday, d) >= plan.firstDay);
+      planned = Math.min(planned, Math.max(1, left.length));
+    }
     planned -= Object.entries(plan.edits || {}).filter(([d, e]) => e.skip && d >= monday && d < end).length;
     const did = [...done].filter(d => d >= monday && d < end).length;
     out[i + 1] = planned > 0 ? Math.round(Math.min(did, planned) / planned * 100) : 100;
