@@ -112,6 +112,14 @@ export function countTrip(store, statements = 1) {
   store.trips += 1;
 }
 
+// Why the wait for D1 was long: a stalled read asked twice, a refused trip sent again, a joined
+// trip split into single reads. From outside they look the same (prod 2026-12-27: 7.7 s, 56 trips, SQL 6 ms).
+export function noteTrouble(store, what) {
+  if (!store) return;
+  store.troubles ||= {};
+  store.troubles[what] = (store.troubles[what] || 0) + 1;
+}
+
 export const elapsed = store => Date.now() - store.started;
 
 // For the browser's and the app's network inspector: total time and D1 work.
@@ -142,8 +150,10 @@ export function slowness(store, { cron = false } = {}) {
 // this isolate ran at the same time (the app's requests at once). It stands
 // before "čekání:", which the report reads (ops-report-html.js parseSlow).
 export function databaseSummary(store) {
-  if (!(store?.waits?.d1 >= 100)) return "";
+  if (!(store?.waits?.d1 >= 100) && !store?.troubles) return "";
   const parts = Object.entries(D1_TARGETS).filter(([kind]) => store.waits[kind] > 0).map(([kind, name]) => `${name} ${store.waits[kind]} ms`);
   parts.push(`SQL ${Math.round(store.sqlMs || 0)} ms (${store.sqlQueries || 0} z ${store.queries || 0} dotazů)`, `souběžně ${store.peers || 0}`);
+  const troubles = Object.entries(store.troubles || {}).map(([what, times]) => `${what} ${times}×`);
+  if (troubles.length) parts.push(`potíže: ${troubles.join(", ")}`);
   return "databáze: " + parts.join(", ");
 }

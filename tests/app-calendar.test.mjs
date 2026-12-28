@@ -61,6 +61,13 @@ test("plans ahead, missed past plans, gym plans and rest days", () => {
 });
 
 // The week's pairing and adherence (plan-match.js, app-training.js daySessions).
+test("a planned run with strides is a run, a virtual ride stays a ride", () => {
+  const plan = (id, type, name) => row("planned-workout", "intervals", id, "2026-10-10T00:00:00", null, { name, type, moving_time: 3000, start_date_local: "2026-10-10T00:00:00" });
+  const sports = (...planned) => buildCalendar({ start: "2026-10-10", end: "2026-10-11", today: "2026-10-09", planned }).days[0].activities.map(a => a.sport);
+  assert.deepEqual(sports(plan("planned:60", "Run", "Easy run with strides, 50 min")), ["run"]);
+  assert.deepEqual(sports(plan("planned:61", "VirtualRide", "Endurance")), ["ride"]);
+});
+
 test("done sessions paired with their plan: kept to it, done differently, missed", () => {
   const plan = (id, date, name, type, seconds, tss) => row("planned-workout", "intervals", id, date + "T00:00:00", null,
     { name, type, moving_time: seconds, icu_training_load: tss, start_date_local: date + "T00:00:00" });

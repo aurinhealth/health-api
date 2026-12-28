@@ -37,8 +37,9 @@ import { shiftDate } from "./dashboard-shared.js";
 import { ensureCoachInboxTable } from "./coach-inbox.js";
 import { syncGymActivity, removeGymActivity } from "./gym-session-activity.js";
 import { planStarted } from "./coach-gym-adjustment.js";
-import { gymPlanMinutes } from "./plan-context.js";
+import { gymPlanMinutes, gymRunning } from "./plan-context.js";
 import { matchActivities } from "./index.js";
+import { decideMissed, missedDecisions, swapKey } from "./missed-workout.js";
 
 // The main sport: the profile's, else the one the training history shows.
 async function mainSportOf(env,training){
@@ -320,6 +321,17 @@ export async function confirmableGym(env,body,state){
 }
 
 // The day's gym plan, its confirmation and an exercise's technique.
+// The strength events (Intervals.icu and the app's copy) of two gym days that traded their
+// plans go to the other day. True when one stayed behind in Intervals.icu.
+async function tradeStrengthEvents(env,date,to){
+  // Both days' events are read before either moves, so each goes to the other day once.
+  const strengthOn=async d=>((await env.DB.prepare("SELECT external_id,payload_json FROM health_datapoints WHERE user_id=? AND source_family IN ('intervals','local') AND data_type='planned-workout' AND start_time>=? AND start_time<?").bind(env.USER_ID,d,shiftDate(d,1)).all().catch(()=>({}))).results||[]).filter(r=>{try{return isStrengthEvent(JSON.parse(r.payload_json))}catch{return false}});
+  const [fromEvents,toEvents]=await Promise.all([strengthOn(date),strengthOn(to)]);
+  let stayed=false;
+  for(const [rows,day] of [[fromEvents,to],[toEvents,date]])for(const row of rows)await movePlannedEvent(env,{eventId:row.external_id,date:day},undefined,{gymPlan:false}).catch(error=>{stayed=true;console.error('Strength event not swapped',error.message);});
+  return stayed;
+}
+
 export async function handleGymPlanApi(request,env,ctx,url,session,internalAuth){
   if (url.pathname === "/app/api/gym") {
     if (request.method === "GET") {
@@ -356,6 +368,26 @@ export async function handleGymPlanApi(request,env,ctx,url,session,internalAuth)
         // The undo of a missed session's move (back:true) puts it back on its day of the last week.
         if(!/^\d{4}-\d{2}-\d{2}$/.test(to)||to<(body.back===true?shiftDate(localToday(),-7):localToday()))return Response.json({message:L('Gym jde přesunout jen na dnešek nebo pozdější den.', 'The gym session can only be moved to today or a later day.')},{status:400});
         const overwrite=body.overwrite===true;
+        // The swap Today's card offered (missed-workout.js): a missed session and one whose body parts were
+        // trained already trade days, so the undo gives both back. Only an offered pair, and sent twice it trades once.
+        if(!overwrite){
+          const back=body.back===true,past=back?to:date,day=back?date:to,known=await missedDecisions(env.DB).catch(()=>new Set());
+          const traded=known.has(swapKey('traded',past,day));
+          const done=(stayed=false)=>Response.json({status:'ok',date:to,swapped:true,stayed,message:stayed?L('Tréninky jsou prohozené, ale v kalendáři Intervals.icu zůstaly na původních dnech.', 'The workouts have been swapped, but they stayed on their old days in the Intervals.icu calendar.'):L('Tréninky jsou prohozené.', 'The workouts have been swapped.')},{headers:{'Cache-Control':'no-store'}});
+          if(known.has(swapKey('offer',past,day))){
+            if(traded!==back)return done();
+            const target=await readGymPlan(env.DB,day);
+            const result=target.stored&&gymRunning(target.values)?{reason:'target_logged'}:await swapGymPlans(env.DB,date,to);
+            if(result.swapped){
+              await decideMissed(env.DB,swapKey('traded',past,day),!back);
+              // The one left on the past day is not offered again.
+              await decideMissed(env.DB,'gym:'+past,!back);
+              return done(await tradeStrengthEvents(env,date,to));
+            }
+            if(result.reason==='target_logged'||result.reason==='logged')return Response.json({message:L('Tréninky se nepodařilo prohodit: ten den už má zapsaný trénink.', 'The workouts couldn\'t be swapped: that day already has a logged workout.')},{status:409});
+            // One of the plans is gone meanwhile: a plain move below.
+          }
+        }
         const moved=await moveGymPlan(env.DB,date,to,{overwrite});
         if(!moved.moved){
           const why={target:L('Gym se nepodařilo přesunout: ten den už má vlastní gym plán.', 'The gym session couldn\'t be moved: that day already has its own gym plan.'),target_logged:L('Gym se nepodařilo přesunout: ten den už má zapsaný trénink.', 'The gym session couldn\'t be moved: that day already has a logged workout.'),logged:L('Gym se nepodařilo přesunout: v tréninku už jsou zapsané série.', 'The gym session couldn\'t be moved: the workout already has logged sets.'),missing:L('Gym se nepodařilo přesunout: plán toho dne už neexistuje.', 'The gym session couldn\'t be moved: that day\'s plan no longer exists.')};
@@ -382,11 +414,7 @@ export async function handleGymPlanApi(request,env,ctx,url,session,internalAuth)
           const why={target_logged:L('Tréninky se nepodařilo prohodit: ten den už má zapsaný trénink.', 'The workouts couldn\'t be swapped: that day already has a logged workout.'),logged:L('Tréninky se nepodařilo prohodit: v tréninku už jsou zapsané série.', 'The workouts couldn\'t be swapped: the workout already has logged sets.'),missing:L('Tréninky se nepodařilo prohodit: plán toho dne už neexistuje.', 'The workouts couldn\'t be swapped: that day\'s plan no longer exists.')};
           return Response.json({message:why[swapped.reason]||L('Tréninky se nepodařilo prohodit.', 'The workouts couldn\'t be swapped.')},{status:409});
         }
-        // Both days' events are read before either moves, so each goes to the other day once.
-        const strengthOn=async d=>((await env.DB.prepare("SELECT external_id,payload_json FROM health_datapoints WHERE user_id=? AND source_family IN ('intervals','local') AND data_type='planned-workout' AND start_time>=? AND start_time<?").bind(env.USER_ID,d,shiftDate(d,1)).all().catch(()=>({}))).results||[]).filter(r=>{try{return isStrengthEvent(JSON.parse(r.payload_json))}catch{return false}});
-        const [fromEvents,toEvents]=await Promise.all([strengthOn(date),strengthOn(to)]);
-        let stayed=false;
-        for(const [rows,day] of [[fromEvents,to],[toEvents,date]])for(const row of rows)await movePlannedEvent(env,{eventId:row.external_id,date:day},undefined,{gymPlan:false}).catch(error=>{stayed=true;console.error('Strength event not swapped',error.message);});
+        const stayed=await tradeStrengthEvents(env,date,to);
         return Response.json({status:'ok',date:to,swapped:true,stayed,message:stayed?L('Tréninky jsou prohozené, ale v kalendáři Intervals.icu zůstaly na původních dnech.', 'The workouts have been swapped, but they stayed on their old days in the Intervals.icu calendar.'):L('Tréninky jsou prohozené.', 'The workouts have been swapped.')},{headers:{'Cache-Control':'no-store'}});
       }
       // The day's strength events (Intervals.icu and the app's own copy).

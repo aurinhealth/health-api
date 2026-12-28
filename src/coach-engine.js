@@ -10,7 +10,7 @@ import { workloadCaution } from './workload-ratio.js';
 import { typeName } from './activity-type.js';
 const n=v=>v!=null&&v!==''&&Number.isFinite(Number(v))?Number(v):null;
 const txt=v=>String(v||'');
-const isBike=x=>/ride|cycling|bike|kolo/i.test(txt(x?.name)+' '+txt(x?.type));
+const isBike=x=>/(?<!st)ride|cycling|bike|kolo/i.test(txt(x?.name)+' '+txt(x?.type));
 const isRun=x=>/^(Run|VirtualRun|TrailRun|Treadmill)/i.test(txt(x?.type));
 const isGym=x=>/weight|strength|weights|posil|gym/i.test(txt(x?.name)+' '+txt(x?.type));
 const isHard=x=>isHardSession(x);

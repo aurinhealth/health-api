@@ -460,3 +460,32 @@ test('a question on how a number is computed brings those lines after the data, 
     assert.doesNotMatch(JSON.stringify(body.input),/JAK APLIKACE POČÍTÁ/);
   }finally{globalThis.fetch=original;}
 });
+
+test('what follows the words of the message goes after the rest of the data, so another sport or muscle does not write that again',async()=>{
+  const original=globalThis.fetch,bodies=[];
+  globalThis.fetch=async(_,init)=>{bodies.push(JSON.parse(init.body));return Response.json({model:'gpt-6.2-sol',output:[{content:[{type:'output_text',text:'ok'}]}]});};
+  const marks=b=>b.input.filter(m=>Array.isArray(m.content)&&m.content.some(c=>c.prompt_cache_breakpoint));
+  const read=m=>JSON.parse((Array.isArray(m.content)?m.content[0].text:m.content).replace(/^[^{]*/,''));
+  try{
+    const same={date:'2026-10-05',thresholds:{ftp:250},week:[{date:'2026-10-05'}],today:{training:{}},fitness:[{date:'2026-10-04',ctl:50}]};
+    const ride={...same,cyclingCoachV2:{sport:'ride'},capabilities:{threshold:{level:4}},todayGym:{date:'2026-10-05',exercises:[]},weather:{'2026-10-05':{max:12}},equipmentStations:['rack']};
+    const run={...same,cyclingCoachV2:{sport:'run'},capabilities:{threshold:{level:2}},todayGym:{date:'2026-10-05',exercises:[],addable:{chest:[]}},weather:null,blockHistory:[{id:1}],blockFitness:[{ctl:50}],historyPeriod:{from:'2026-07-13'}};
+    await askCoach({OPENAI_API_KEY:'test'},'Naplánuj mi kolo',ride,{task:'planning',actions:true});
+    await askCoach({OPENAI_API_KEY:'test'},'Naplánuj mi běh a hrudník',run,{task:'planning',actions:true});
+    assert.deepEqual(bodies[0].input.slice(0,3),bodies[1].input.slice(0,3),'the instructions, the stable data and the rest of the data stay cached');
+    // Nothing lost or changed on the way: the model reads the same keys and values.
+    for(const [b,ctx] of [[bodies[0],ride],[bodies[1],run]]){
+      const parts=b.input.slice(1,4).map(read);
+      assert.deepEqual(Object.assign({},...parts),JSON.parse(JSON.stringify(ctx)));
+      assert.equal(parts.reduce((n,p)=>n+Object.keys(p).length,0),Object.keys(ctx).length,'each key once');
+      assert.equal(marks(b).length,4);assert.equal(marks(b).at(-1),b.input[3],'cached too: a next message on the same sport reads it');
+    }
+    // The lines a question brings ("why?") go after the four breakpoints as plain input, so they rewrite nothing.
+    await askCoach({OPENAI_API_KEY:'test'},'Jak se počítá připravenost?',ride,{task:'planning',actions:true});
+    assert.equal(marks(bodies[2]).length,4);assert.deepEqual(bodies[2].input.slice(0,4),bodies[0].input.slice(0,4),'the same cached start as the message before');
+    assert.equal(bodies[2].input[4].role,'developer');assert.match(bodies[2].input[4].content,/JAK APLIKACE POČÍTÁ/);
+    // A light answer has no breakpoints and reads everything in one piece, as before.
+    await askCoach({OPENAI_API_KEY:'test'},'Jaké mám FTP?',ride,{task:'quick',actions:true});
+    assert.deepEqual(read(bodies[3].input[0]),JSON.parse(JSON.stringify(ride)));
+  }finally{globalThis.fetch=original;}
+});

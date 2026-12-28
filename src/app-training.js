@@ -469,7 +469,7 @@ export function buildTraining({ date, days = [], health = {}, fitness = {}, insi
   };
 }
 
-const SPORTS = [[/virtualride|ride|cycl|bike|kolo/i, "ride"], [/run|běh/i, "run"], [/weight|strength|gym|posil|síl/i, "strength"], [/swim|plav/i, "swim"], [/walk|hike|chůze/i, "walk"]];
+const SPORTS = [[/(?<!st)ride|cycl|bike|kolo/i, "ride"], [/run|běh/i, "run"], [/weight|strength|gym|posil|síl/i, "strength"], [/swim|plav/i, "swim"], [/walk|hike|chůze/i, "walk"]];
 function sportOf(w) {
   const known = groupOfType(w?.type);
   if (known) return known;

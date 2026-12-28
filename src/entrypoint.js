@@ -90,13 +90,14 @@ import { aiWorkoutPick } from "./ai-workout-pick.js";
 import { composeWorkout, editWorkout, dailyOwnWorkout, fewMatches, composeKey, libraryKind, COMPOSE_VARIANTS } from "./ai-workout-compose.js";
 import { rankOptions, lateOptions, pickEvening, markEvening, eveningPhase, saunaSigns, dayChoice, recentKinds, sportReturns, pickState, savePick, undoSkip, lessKinds, setLess, pickSignature, storedDetails, storeDetails, claimDetails, finishDetails, AI_RETRY_MS, AI_BUDGET_MS, workoutLines, gymLines } from "./coach-pick.js";
 import { activityKindOf } from "./activity-match.js";
+import { countCoachStart, warmPopularCoaches } from "./coach-warm.js";
 import { getWorkout, searchWorkoutLibrary, parseWorkoutSearchFilters, getCapabilities, capabilitiesWithLevel, trainingLevels, levelRise, getScheduledWorkouts, recordWorkoutFeedback, scheduleWorkoutInIntervals, generateWorkout, scheduledLink, stepRows } from "./workout-library.js";
 import { buildCyclingCoachV2 } from "./cycling-coach-v2.js";
 import { athleteThresholds, rideFtpFor } from "./intervals-athlete.js";
 import { grantedExtras } from "./google-scopes.js";
 import { renderForEnvironment, MAX_MINUTES } from "./workout-model.js";
 import { plannedEventWorkout } from "./planned-detail.js";
-import { getWeekPlan, saveWeekPlan, sanitizeWeekPlan, addWeekSport, addWeekEvent, resetWeekPlan, planWeekRoles, freeMinutes, roleTime, usualFor, rolesAfterRace, roleFor, ROLE_FOCUS, weekTargets, targetFor, weekLoadsBefore, hrvWeekTrendDown, hrvTrend, hrvSourceRows, weeklyRunCap, weeklyRideCap, capRideLength, noviceSports, hardLegSets, HARD_LEG_SETS, capRunVolume, committedRunMinutes, playedCheck } from "./week-planner.js";
+import { getWeekPlan, saveWeekPlan, sanitizeWeekPlan, addWeekSport, addWeekEvent, resetWeekPlan, planWeekRoles, freeMinutes, roleTime, usualFor, rolesAfterRace, roleFor, ROLE_FOCUS, ROLE_LABELS, weekTargets, targetFor, weekLoadsBefore, hrvWeekTrendDown, hrvTrend, hrvSourceRows, weeklyRunCap, weeklyRideCap, capRideLength, noviceSports, hardLegSets, HARD_LEG_SETS, capRunVolume, committedRunMinutes, playedCheck } from "./week-planner.js";
 import { availabilityOn, longestFree, ownLength, trainingBudget, parseTimeWindow, validDay as validTrainingDay } from './training-availability.js';
 import { saveCalendarFree, clearCalendarFree, pruneCalendarFree } from './calendar-free.js';
 import { getCheckin, readinessCheckin, bedtimeSigns, saveCheckin, feelingOf, journalSickReturn } from './morning-checkin.js';
@@ -212,7 +213,8 @@ import { planningHistory, triathlonHistory, planForWeek, planTrendCheck, syncedP
 import { rideReviewsForCoach, rideDetailsFor, isRideType } from "./coach-ride-reviews.js";
 import { gapCheckin, postGapCheckin, welcomeBack, welcomeAnswer, easierWeek, injuryTrial, trialQuestion } from "./coach-gap-checkin.js";
 import { weekSummary, summaryWeek, summaryDue, postWeekSummary, SUMMARY_FROM_HOUR } from "./coach-week-summary.js";
-import { saveWeekDraft, readLatestWeekDraft, readWeekDraft, appendSundayTurn, formatWeekDraftResponse, adjustWeekByChip, adjustWeekByTextRules, swapDates, claimWeekDraft, openWeekDays, clearDraftWeek, undoDraftWeek } from "./coach-sunday-week.js";
+import { saveWeekDraft, readLatestWeekDraft, readWeekDraft, appendSundayTurn, formatWeekDraftResponse, adjustWeekByChip, adjustWeekByTextRules, swapDates, claimWeekDraft, openWeekDays, clearDraftWeek, undoDraftWeek, weekDraftOf, attachWeekDraft, adjustWeekByDays, cantDaysText, saysCannot, draftWorkoutId, easierText } from "./coach-sunday-week.js";
+import { proposalCardDue, proposalPossible, usualSessions, proposalText, plannedIds, addedSince, beforeSaving } from "./coach-week-proposal.js";
 import { raceWeek, postRaceWeek, RACE_WEEK_DAYS, RACE_WEEK_SPORTS } from "./coach-race-week.js";
 import { stepList, bodySteps, historyStep, reviewStep, todayStep, notesStep, writingStep, checkStep, refineStep, sourceLines, cardSteps, REPEATED_STEPS } from "./coach-steps.js";
 import { planComplianceRoute } from "./plan-compliance-route.js";
@@ -229,7 +231,7 @@ import { handleSyncApi } from "./routes-sync.js";
 import { handleGymToolsApi, handleGymPlanApi, confirmableGym } from "./routes-gym.js";
 import { saveWeek } from "./week-save.js";
 import { handleTrainingEditsApi, handleThresholdApi } from "./routes-training.js";
-import { missedWorkout, missedWorkoutView, missedDecisions } from "./missed-workout.js";
+import { missedWorkout, missedWorkoutView, missedDecisions, offerSwap } from "./missed-workout.js";
 import { handleFoodApi, queueFoodGoogleSafely } from "./routes-food.js";
 import { handleRecipesApi, recipesOn, recipeIndex, planningProfile, keepAvoid, recipeMarks, mealPlan, saveMealPlan } from "./recipes.js";
 import { handleHouseholdApi, forgetExpiredInvites, publicHouseholdInvitePage, getUserHouseholdContext, saveHouseholdMealPlan, avoidOf, shareSavedDiet } from "./household.js";
@@ -303,7 +305,7 @@ function forgetScreens(userId) {
   for (const key of recentScreens.keys()) if (key.startsWith(userId + "|")) recentScreens.delete(key);
 }
 // Unlinking Apple (/app/api/me/apple), adding or removing passkeys and signing out everywhere change no training data.
-const CACHE_NEUTRAL = /^\/app\/api\/(sync\/(prefs|activity|retry)|food\/(label|photo|search|ai-lookup)|household\/(shopping-state|reminders-owner)$|recipes\/shopping$|workouts\/generate|gym\/generate|gym\/equipment\/detect|gym\/technique|training-profile\/estimate|assistant$|assistant\/stream|assistant\/chats|me\/apple$|health\/apple$|account\/(email\/(start|verify)|sign-out-everywhere)$|support\/report$|push\/token$|subscription\/transaction$|passkeys$|passkeys\/options$)/;
+const CACHE_NEUTRAL = /^\/app\/api\/(coach\/week-summary\/proposal$|sync\/(prefs|activity|retry)|food\/(label|photo|search|ai-lookup)|household\/(shopping-state|reminders-owner)$|recipes\/shopping$|workouts\/generate|gym\/generate|gym\/equipment\/detect|gym\/technique|training-profile\/estimate|assistant$|assistant\/stream|assistant\/chats|me\/apple$|health\/apple$|account\/(email\/(start|verify)|sign-out-everywhere)$|support\/report$|push\/token$|subscription\/transaction$|passkeys$|passkeys\/options$)/;
 const STATIC_PATHS = new Set(['/logo.svg','/','/cs/','/privacy','/terms','/cs/privacy','/cs/terms','/support','/health-data','/robots.txt','/sitemap.xml']);
 
 // An OAuth connection to Intervals.icu skips a scheduled job except at minute
@@ -615,6 +617,8 @@ const worker = {
     // Yesterday's failed syncs, broken connections and server errors, to the owner (ops-report.js);
     // only from the live server.
     if (!isStaging(env) && (controller.cron === "* * * * *" && new Date().getUTCHours() === 6 && new Date().getUTCMinutes() % 10 === 0)) await sendDailyOpsReport(env).catch(error => console.error("Daily ops report failed", error.message));
+    // The coach's instructions of the sports that chat a lot stay in OpenAI's cache (coach-warm.js); only the live server.
+    if (!isStaging(env) && controller.cron === "* * * * *") ctx.waitUntil(warmPopularCoaches(env, { now: new Date(controller.scheduledTime || Date.now()) }).catch(error => console.error("Coach cache job failed", error.message)));
     // Every user's jobs due this minute (USER_JOBS), each user in its own invocation.
     await fanOutUserJobs(env, ctx, controller);
   },
@@ -1048,6 +1052,11 @@ async function weekSummaryFor(env, ctx, internalAuth, start, today) {
   });
 }
 
+// The planner's plain names ("Endurance", "Long workout") do not say the sport: the week's list writes its own
+// (workoutTitle, "Long ride"); a plan's workout or a race keeps its name, and so does the gym with lighter legs:
+// it is saved as a full body one, not as upper body only.
+const ownLabel = x => x.label && (x.role === 'gym_upper' || !Object.values(ROLE_LABELS).includes(x.label)) ? x.label : null;
+
 // Read-only proposal for next Monday (`start`): nothing is written to Training
 // until the athlete confirms the draft.
 async function sundayNextWeekProposal(env, ctx, internalAuth, nextStart) {
@@ -1063,7 +1072,7 @@ async function sundayNextWeekProposal(env, ctx, internalAuth, nextStart) {
     inputs.week.days.push(...(data.days || []));
   }
   const strain = await weekCheckState(env, inputs, today)
-    .then(x => ({ ...x.strain, level: nextStart > today ? Math.max(0, x.strain.level - 1) : x.strain.level }))
+    .then(x => ({ ...x.strain, now: x.strain.level, level: nextStart > today ? Math.max(0, x.strain.level - 1) : x.strain.level }))
     .catch(() => null);
   const plan = await planForWeek(env, ctx, nextStart);
   const [weather, history, triathlon, openWater] = await Promise.all([
@@ -1072,7 +1081,8 @@ async function sundayNextWeekProposal(env, ctx, internalAuth, nextStart) {
     inputs.focus?.sport === 'triathlon' ? triathlonHistory(env) : null,
     swimOpenWater(env, inputs.focus, plan.plan)
   ]);
-  const proposal = weekProposal({
+  // A session cut to the week's free time or load gets the plan's workout of that length.
+  const proposal = planWorkoutsFit(weekProposal({
     triathlon,
     openWater,
     prefs,
@@ -1087,7 +1097,7 @@ async function sundayNextWeekProposal(env, ctx, internalAuth, nextStart) {
     history,
     plan,
     strain
-  });
+  }));
   const items = (proposal.items || []).map(x => ({
     date: x.date,
     sport: x.sport === 'strength' ? 'gym' : x.sport,
@@ -1095,7 +1105,9 @@ async function sundayNextWeekProposal(env, ctx, internalAuth, nextStart) {
     environment: x.sport === 'gym' ? null : (x.environment || 'outdoor'),
     role: x.role || x.kind || 'endurance',
     focus: x.sport === 'gym' ? null : (ROLE_FOCUS[x.role] || null),
-    label: x.label || null
+    label: ownLabel(x),
+    // The training plan's own workout: saved as proposed (draftWorkoutId).
+    ...(x.plan?.workoutId ? { plan: { workoutId: x.plan.workoutId, family: x.plan.family || null, level: x.plan.level ?? null, shiftBy: x.plan.shiftBy || 0, role: x.role || null, minutes: Math.max(15, Math.round(Number(x.minutes) || 45)) } } : {})
   }));
   const planMeta = plan?.pw ? {
     planName: plan.pw.template?.name || null,
@@ -1103,8 +1115,45 @@ async function sundayNextWeekProposal(env, ctx, internalAuth, nextStart) {
     weeks: plan.pw.weeks,
     phase: plan.pw.spec?.phase || null
   } : null;
-  return { prefs, state, inputs, plan, weather, history, items, planMeta };
+  const made = { day: today, strain: strain?.now ?? null, planned: await plannedIds(env.DB, nextStart).catch(() => []) };
+  return { prefs, state, inputs, plan, weather, history, items, planMeta, made };
 }
+
+// The coach's own proposal for next week (Pro): made once a week and kept, so Today's
+// card and the chat show the same one. Null when the week cannot follow the athlete
+// (coach-week-proposal.js), when it was saved, or when a workout was added since.
+async function automaticWeekDraft(env, ctx, internalAuth, nextStart, { keptOnly = false } = {}) {
+  if (!await isPro(env) || (await getAthleteState(env.DB)).status !== 'active') return null;
+  const today = localToday(), kept = await weekDraftOf(env.DB, nextStart);
+  if (kept) {
+    if (kept.status !== 'draft' || addedSince(kept.made, await plannedIds(env.DB, nextStart)).length) return null;
+    // On a later day the athlete's state is read once more here: saving has no room for it (queries per request).
+    if (!kept.made || kept.made.checked === today || kept.made.day >= today || localHour() < 5) return kept;
+    const strainNow = await loadCoachInputs(env, ctx, internalAuth, today).then(inputs => weekCheckState(env, inputs, today)).then(x => x.strain.level).catch(() => null);
+    const fresh = await readWeekDraft(env.DB, kept.id);
+    return fresh.status === 'draft' ? saveWeekDraft(env.DB, { ...fresh, made: { ...fresh.made, checked: today, strainNow } }) : null;
+  }
+  if (keptOnly) return null;
+  // A week with a workout in it is the athlete's: nothing is worked out.
+  if ((await plannedIds(env.DB, nextStart)).length) return null;
+  const user = env.DB.userId ?? env.USER_ID;
+  // One request works it out; a try that made nothing is repeated after half an hour (new data, a cut request).
+  const claimed = await env.DB.prepare("INSERT INTO push_log(user_id,kind,local_date) VALUES(?,'coach-week-draft',?) ON CONFLICT(user_id,kind,local_date) DO UPDATE SET sent_at=CURRENT_TIMESTAMP WHERE sent_at<datetime('now','-30 minutes')").bind(user, nextStart).run();
+  if (!Number(claimed?.meta?.changes)) return null;
+  try {
+    const p = await sundayNextWeekProposal(env, ctx, internalAuth, nextStart);
+    if (!p.items.length || !proposalPossible({ prefs: p.prefs, history: p.history, days: p.inputs.week.days, start: nextStart, today })) return null;
+    // Asked for in the chat meanwhile: that one is the week's proposal.
+    const asked = await weekDraftOf(env.DB, nextStart);
+    if (asked) return asked.status === 'draft' ? asked : null;
+    const usual = usualSessions({ prefs: p.prefs, history: p.history, items: p.items, start: nextStart, today });
+    return await saveWeekDraft(env.DB, { chatId: 0, weekStart: nextStart, planMeta: p.planMeta, items: p.items, made: { ...p.made, usual } });
+  } catch (error) {
+    await env.DB.prepare("DELETE FROM push_log WHERE user_id=? AND kind='coach-week-draft' AND local_date=?").bind(user, nextStart).run().catch(() => {});
+    throw error;
+  }
+}
+const weekDraftWords = draft => proposalText({ usual: draft.made?.usual || [], start: draft.weekStart, today: localToday() });
 
 // The race week (coach-race-week.js) of the main race, with the athlete's
 // thresholds, weight and level in that sport; null outside its last six days.
@@ -1367,7 +1416,7 @@ async function generateReplacement(env, ctx, c) {
   const generateUrl = new URL('https://internal/app/api/workouts/generate');
   const response = await handleDashboardApi(new Request(generateUrl, { method: 'POST', headers: { Origin: generateUrl.origin, 'Content-Type': 'application/json' }, body: JSON.stringify({ date: c.date, sport: c.sport, environment: c.environment, availabilityMinutes: c.minutes, focus: FOCUS_OF[c.kind] || null, userInitiated: true }) }), env, ctx, generateUrl, { signedIn: true }).catch(() => null);
   const g = response ? await response.json().catch(() => null) : null;
-  return g?.status === 'ok' && g.workout?.id ? { workoutId: g.workout.id, name: g.workout.name, minutes: Math.round(Number(g.workout.duration_minutes) || c.minutes), kind: kindOfSystem(g.workout.primary_system, c.kind), ...(g.workout.ai?.aiGenerated ? { aiGenerated: true } : {}) } : null;
+  return g?.status === 'ok' && g.workout?.id ? { workoutId: g.workout.id, name: g.workout.name, minutes: Math.round(Number(g.workout.duration_minutes) || c.minutes), kind: kindOfSystem(g.workout.primary_system, c.kind), ...(g.workout.ai?.aiGenerated ? { aiGenerated: true } : {}), ...(g.eased ? { eased: g.eased } : {}) } : null;
 }
 
 // c.to.workoutId on c.date in place of the planned session c.eventId: the new
@@ -2394,6 +2443,9 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       claimedStart=start;
       const summary=await weekSummaryFor(env,ctx,internalAuth,start,today);
       const posted=summary.workouts.done||summary.workouts.planned?await postWeekSummary(env.DB,summary,state):null;
+      // Today's card made the proposal already (the route below): it goes under the summary.
+      const draft=posted?await weekDraftOf(env.DB,shiftDate(start,7)).catch(()=>null):null;
+      if(draft?.status==='draft')await attachWeekDraft(env.DB,draft,posted.chatId,weekDraftWords(draft)).catch(error=>console.error('Week proposal not in the chat',error.message));
       return Response.json({status:'ok',posted},{headers:{'Cache-Control':'no-store'}});
     }catch(error){
       console.error('Week summary message failed',error.message);
@@ -2401,6 +2453,36 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       if(claimedStart)await env.DB.prepare("DELETE FROM push_log WHERE user_id=? AND kind='coach-week-post' AND local_date=?").bind(env.DB.userId??env.USER_ID,claimedStart).run().catch(()=>{});
       return Response.json({message:error.message},{status:500});
     }
+  }
+  // From Sunday 19:00 to Monday noon (Pro) the app asks for the proposal for next week, for
+  // Today's card and after opening the summary's chat; null = both stay with the summary. Free of allowance, no AI.
+  if(url.pathname==='/app/api/coach/week-summary/proposal'&&request.method==='POST'){
+    if(!session.signedIn)return Response.json({message:L('Přihlas se do dashboardu.', 'Sign in to the app.')},{status:401});
+    if(request.headers.get('Origin')!==url.origin)return Response.json({message:L('Neplatný původ požadavku.', 'Invalid request origin.')},{status:403});
+    try{
+      const today=localToday(),none=()=>Response.json({status:'ok',week:null},{headers:{'Cache-Control':'no-store'}});
+      const start=summaryWeek(today,mondayOfDate(today));
+      if(!proposalCardDue(today,localHour())){
+        // The chat opened with a proposal not saved yet: only the athlete's state is read again.
+        if((await request.json().catch(()=>null))?.chat)await automaticWeekDraft(env,ctx,internalAuth,shiftDate(start,7),{keptOnly:true});
+        return none();
+      }
+      // Finished also when the app leaves meanwhile (Today closed): the claim is taken for half an hour.
+      const working=automaticWeekDraft(env,ctx,internalAuth,shiftDate(start,7));
+      ctx.waitUntil?.(working.catch(()=>null));
+      let draft=await working;
+      // Another request is working it out right now: the app asks again in a moment.
+      if(!draft&&await env.DB.prepare("SELECT 1 AS n FROM push_log WHERE user_id=? AND kind='coach-week-draft' AND local_date=? AND sent_at>datetime('now','-1 minutes')").bind(env.DB.userId??env.USER_ID,shiftDate(start,7)).first().catch(()=>null)&&!await weekDraftOf(env.DB,shiftDate(start,7)))return Response.json({status:'ok',week:null,pending:true},{headers:{'Cache-Control':'no-store'}});
+      if(!draft)return none();
+      if(!draft.chatId){
+        // The chat was opened while the proposal was being made: it goes in there now.
+        const posted=(await getAthleteState(env.DB)).posted?.week;
+        if(posted?.key===start){await attachWeekDraft(env.DB,draft,posted.chatId,weekDraftWords(draft));draft=await readWeekDraft(env.DB,draft.id);}
+      }
+      // Its chat was deleted: the athlete is done with it.
+      if(draft.chatId&&!await ownedChat(env.DB,draft.chatId))return none();
+      return Response.json({status:'ok',chatId:draft.chatId||null,week:formatWeekDraftResponse(draft)},{headers:{'Cache-Control':'no-store'}});
+    }catch(error){return Response.json({message:error.message},{status:500})}
   }
   // Sunday Step 2 → Step 3: create a draft proposal for next week (optionally
   // moving a recurring missed weekday in that week only). Nothing is
@@ -2420,12 +2502,19 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       const baseStart=validTrainingDay(body.weekStart)?mondayOfDate(body.weekStart):summaryWeek(today,mondayOfDate(today));
       const nextStart=shiftDate(baseStart,7);
       const decision=String(body.decision||'next_week');
-      const proposed=await sundayNextWeekProposal(env,ctx,internalAuth,nextStart);
+      // The week's proposal is one: Today's, or this chat's, is used again while nothing was planned since.
+      const usable=async()=>{const last=await weekDraftOf(env.DB,nextStart);return last?.status==='draft'&&last.made&&[0,chat.id].includes(last.chatId)&&!addedSince(last.made,await plannedIds(env.DB,nextStart)).length?last:null;};
+      let kept=await usable(),proposed=kept;
+      // Today's card may have finished its own meanwhile: that one is used.
+      if(!kept){proposed=await sundayNextWeekProposal(env,ctx,internalAuth,nextStart);kept=await usable();if(kept)proposed=kept;}
+      if(kept?.made.moved&&decision==='keep'&&kept.previousItems)proposed=kept={...kept,items:kept.previousItems,made:{...kept.made,moved:null}};
       // The move is for next week only (Petr 2026-12-10, mockup v2): it changes the
       // draft, never the usual week; the draft shows "moved from" on both days.
       const from=Number(body.swap?.fromWeekday),to=Number(body.swap?.toWeekday);
-      const moved=decision==='swap'&&[from,to].every(d=>Number.isInteger(d)&&d>=0&&d<=6)&&from!==to;
-      const draft=await saveWeekDraft(env.DB,{chatId:chat.id,weekStart:nextStart,status:'draft',planMeta:proposed.planMeta,items:moved?swapDates(proposed.items,shiftDate(nextStart,from),shiftDate(nextStart,to)):proposed.items,...(moved?{previousItems:proposed.items}:{})});
+      const moved=decision==='swap'&&[from,to].every(d=>Number.isInteger(d)&&d>=0&&d<=6)&&from!==to&&!proposed.items.some(x=>x.role==='race'&&[from,to].some(d=>x.date===shiftDate(nextStart,d)));
+      // The same move sent twice moves once; a day asked for by name is open again.
+      const move=moved?from+'-'+to:null,repeated=moved&&kept?.made.moved===move;
+      const draft=repeated?await saveWeekDraft(env.DB,{...kept,chatId:chat.id}):await saveWeekDraft(env.DB,{...(kept?{id:kept.id,blocked:moved?kept.blocked.filter(b=>b.day!==to):kept.blocked}:{}),chatId:chat.id,weekStart:nextStart,status:'draft',planMeta:proposed.planMeta,made:moved?{...proposed.made,moved:move,base:null}:proposed.made,items:moved?swapDates(proposed.items,shiftDate(nextStart,from),shiftDate(nextStart,to)):proposed.items,...(moved?{previousItems:proposed.items}:{})});
       const reply=moved
         ?L('Posunul jsem to v návrhu příštího týdne. Uloží se, až klepneš Uložit.','Moved it in the proposal for next week. Nothing goes to Training until you save it.')
         :decision==='keep'
@@ -2449,15 +2538,32 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       if(!draft||(body.chatId!=null&&draft.chatId!==Number(body.chatId)))return Response.json({message:L('Návrh týdne neexistuje.','Week proposal not found.')},{status:404});
       if(draft.status!=='draft')return Response.json({message:L('Tento týden už byl potvrzený nebo vrácený.','This week has already been confirmed or undone.')},{status:400});
       const chip=typeof body.chip==='string'?body.chip.trim():null;
+      const cantDays=Array.isArray(body.cantDays)?[...new Set(body.cantDays)].filter(d=>Number.isInteger(d)&&d>=0&&d<=6).sort((a,b)=>a-b):null;
       const text=typeof body.text==='string'?body.text.trim().slice(0,500):null;
+      // Written under the proposal in the app's field: anything but "I can't on ..." is for the coach to answer.
+      if(body.only==='cannot'&&!(text&&saysCannot(text)))return Response.json({status:'ok',understood:false},{headers:{'Cache-Control':'no-store'}});
       let result=null,userTurn=text;
-      if(chip){
-        result=adjustWeekByChip(draft.items,chip,{start:draft.weekStart});
+      const week=await getWeekPlan(env.DB,draft.weekStart).catch(()=>null);
+      const busy=(week?.events||[]).flatMap((d,i)=>d?.some(e=>e.kind==='match')?[i]:[]),blocked=draft.blocked;
+      // "Lighter week" eases the sessions of the days ruled out too; after any other change those stay out.
+      let made=draft.made?{...draft.made,moved:null,base:chip==='lighter'&&draft.made.base?adjustWeekByChip(draft.made.base,chip,{start:draft.weekStart}).items:null}:null;
+      // The free time only when the athlete set it: the automatic one knows just the days trained so far.
+      const minutes=week&&week.availabilityMode!=='auto'?freeMinutes(week):null;
+      if(cantDays){
+        // Counted from the week before any day was ruled out, so a day taken back brings its session back.
+        const base=draft.made?.base||draft.items;
+        result=adjustWeekByDays(base,cantDays,{start:draft.weekStart,today:localToday(),minutes,busy,blocked});
+        // Refused (a race, no day left): the week stays as it is now.
+        if(!result.blocked)result={...result,items:draft.items};
+        else if(draft.made)made={...draft.made,moved:null,base:cantDays.length?base:null};
+        userTurn=cantDaysText(cantDays);
+      }else if(chip){
+        result=adjustWeekByChip(draft.items,chip,{start:draft.weekStart,busy,blocked});
         if(!result)return Response.json({message:L('Neznámá úprava.','Unknown adjustment.')},{status:400});
         const chipLabels={lighter:L('Lehčí týden','Lighter week'),fewer_days:L('Méně dní','Fewer days'),move_long:L('Přesunout dlouhý trénink','Move the long session')};
         userTurn=text||chipLabels[chip]||chip;
       }else if(text){
-        result=adjustWeekByTextRules(draft.items,text,{start:draft.weekStart});
+        result=adjustWeekByTextRules(draft.items,text,{start:draft.weekStart,today:localToday(),minutes,busy,blocked});
         if(!result){
           let aiOut=null;
           try{
@@ -2469,18 +2575,27 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
             const weekdayNames=L(['pondělí','úterý','středa','čtvrtek','pátek','sobota','neděle'],['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday']);
             const coach=coachContext({...inputs,thresholds:await cached(env,ctx,'thresholds',()=>athleteThresholds(env)).catch(()=>null),now:localNow()});
             delete coach.methodology;delete coach.cyclingCoachV2;
-            const facts={start,today:start,correction:text,previousProposal:draft.items.map(x=>({date:x.date,sport:x.sport,minutes:x.minutes,environment:x.environment||'outdoor',kind:KINDS.includes(x.role)?x.role:'endurance'})),weekDays:dates.map((d,i)=>({date:d,weekday:weekdayNames[i]})),availabilityByDate:Object.fromEntries(dates.map(d=>[d,availabilityOn(prefs,d).minutes??null])),existingSessions:[],rulesProposal:draft.items,readiness:{score:null,zone:null,tsb:null},recoveryWeek:false,weather:Object.fromEntries(Object.entries(weather||{}).map(([d,w])=>[d,{max:w.max,rain:w.rain,wind:w.wind}])),trainingPlan:draft.planMeta,coach,preferenceMemory:usedMemories(state).length?usedMemories(state):undefined};
+            const facts={start,today:start,correction:blocked.length?`${text}\n(Said earlier about this week, still valid unless changed above: cannot train on ${blocked.map(b=>dates[b.day]+(b.sport?` (${b.sport})`:'')).join(', ')}.)`:text,previousProposal:draft.items.map(x=>({date:x.date,sport:x.sport,minutes:x.minutes,environment:x.environment||'outdoor',kind:KINDS.includes(x.role)?x.role:'endurance'})),weekDays:dates.map((d,i)=>({date:d,weekday:weekdayNames[i]})),availabilityByDate:Object.fromEntries(dates.map(d=>[d,availabilityOn(prefs,d).minutes??null])),existingSessions:[],rulesProposal:draft.items,readiness:{score:null,zone:null,tsb:null},recoveryWeek:false,weather:Object.fromEntries(Object.entries(weather||{}).map(([d,w])=>[d,{max:w.max,rain:w.rain,wind:w.wind}])),trainingPlan:draft.planMeta,coach,preferenceMemory:usedMemories(state).length?usedMemories(state):undefined};
             const paused=pausedSports(state).flatMap(s=>s==='gym'?['gym','strength']:[s]);
             const runCap=weeklyRunCap(history||[],start);
             const r=await proposeWeekAI(env,facts,{prefs,focus:inputs.focus,usedByDate:{},existingSports:{},planDays:[],fixedHard:[],paused,runCap,rideCap:weeklyRideCap(history||[],start,{ctl:inputs.fitness?.wellness?.filter(w=>Number(w.ctl)>0).at(-1)?.ctl,today})});
-            aiOut={items:(r.items||[]).map(x=>({date:x.date,sport:x.sport==='strength'?'gym':x.sport,minutes:x.minutes,environment:x.sport==='gym'?null:(x.environment||'outdoor'),role:x.role||x.kind||'endurance',focus:x.sport==='gym'?null:(x.focus||ROLE_FOCUS[x.role]||null),label:x.label||null})),reply:r.summary||L('Upravil jsem týden podle tvého přání.','Updated next week as requested.')};
+            aiOut={items:(r.items||[]).map(x=>({date:x.date,sport:x.sport==='strength'?'gym':x.sport,minutes:x.minutes,environment:x.sport==='gym'?null:(x.environment||'outdoor'),role:x.role||x.kind||'endurance',focus:x.sport==='gym'?null:(x.focus||ROLE_FOCUS[x.role]||null),label:ownLabel(x)})),reply:r.summary||L('Upravil jsem týden podle tvého přání.','Updated next week as requested.')};
+            // A race has its date: the AI's week goes around it.
+            const races=draft.items.filter(x=>x.role==='race');
+            if(races.length)aiOut.items=[...races,...aiOut.items.filter(x=>x.role!=='race'&&!races.some(y=>y.date===x.date))].sort((a,b)=>a.date.localeCompare(b.date));
+            // A day the AI used on the athlete's new word is open again.
+            aiOut.blocked=blocked.filter(b=>!aiOut.items.some(x=>x.date===shiftDate(draft.weekStart,b.day)&&(!b.sport||x.sport===b.sport)));
           }catch{aiOut=null;}
           result=aiOut||{items:draft.items,reply:L('Zkus použít jednu z voleb pod kartou, nebo napiš který trénink a na jaký den přesunout.','Try one of the quick options below the card, or tell me which workout to move to which day.')};
         }
       }else{
         return Response.json({message:L('Chybí úprava týdne.','Missing adjustment.')},{status:400});
       }
-      const updated=await saveWeekDraft(env.DB,{id:draft.id,chatId:draft.chatId,weekStart:draft.weekStart,status:'draft',planMeta:draft.planMeta,items:result.items,previousItems:draft.items});
+      // "I can't on Tuesday" in words too: taking the day back in "Days I can't" brings its session back.
+      if(text&&!chip&&!cantDays&&result.blocked&&made&&saysCannot(text))made.base=draft.made.base||draft.items;
+      // A change refused (a race that day, no day left) keeps the week to count from.
+      const refused=!result.blocked&&!chip&&(cantDays||result.items===draft.items);
+      const updated=await saveWeekDraft(env.DB,{...draft,made:refused?draft.made:made,blocked:result.blocked??blocked,items:result.items,previousItems:draft.items});
       const messageId=await appendSundayTurn(env.DB,draft.chatId,userTurn,result.reply);
       return Response.json({status:'ok',draftId:updated.id,messageId,reply:result.reply,week:formatWeekDraftResponse(updated)},{headers:{'Cache-Control':'no-store'}});
     }catch(error){return Response.json({message:error.message},{status:400})}
@@ -2501,6 +2616,14 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       if(draft.status!=='draft')return Response.json({status:'ok',draftId:draft.id,appliedCount:0,week:formatWeekDraftResponse(draft)},{headers:{'Cache-Control':'no-store'}});
       const athlete=await getAthleteState(env.DB);
       assertTrainingAllowed(athlete);
+      // What changed since the proposal was made is said once, before anything is replaced:
+      // a workout added to the week, or a more tired body (coach-week-proposal.js).
+      const news=draft.made?beforeSaving(draft.made,await plannedIds(env.DB,draft.weekStart)):null;
+      if(news){
+        const updated=await saveWeekDraft(env.DB,{...draft,made:news.made});
+        const messageId=await appendSundayTurn(env.DB,draft.chatId,typeof body.userText==='string'?body.userText:null,news.reply);
+        return Response.json({status:'ok',draftId:draft.id,messageId,reply:news.reply,appliedCount:0,week:formatWeekDraftResponse(updated)},{headers:{'Cache-Control':'no-store'}});
+      }
       // Days gone by and a gym with sets in it stay as they are (openWeekDays).
       const open=await openWeekDays(env.DB,draft,localToday());
       if(!await claimWeekDraft(env.DB,draft.id))return Response.json({status:'ok',draftId:draft.id,appliedCount:0,week:formatWeekDraftResponse(await readWeekDraft(env.DB,draft.id))},{headers:{'Cache-Control':'no-store'}});
@@ -2508,18 +2631,18 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       const prefs=await getWeekPlan(env.DB,draft.weekStart).catch(()=>null);
       const needsGym=draft.items.some(x=>x.sport==='gym');
       const [strengthContext,taste]=needsGym?await Promise.all([buildStrengthContext(env,draft.weekStart),exercisePreferences(env.DB).catch(()=>({liked:[],disliked:[]}))]):[null,{liked:[],disliked:[]}];
-      const builtGyms=[];let appliedCount=0,skipped=0;
+      const builtGyms=[],easier=[];let appliedCount=0,skipped=0;
       // Back up & clear any Aurin-managed local planned sessions in that week so rest days and moves match 1:1.
       await clearDraftWeek(env,open,backups);
       const items=draft.items.filter(x=>open.dates.includes(x.date)&&!(x.sport==='gym'&&open.started.has(x.date)));
       // The old sessions are gone from here on: their backups are stored first, so Undo works even if a write below fails.
-      await saveWeekDraft(env.DB,{id:draft.id,chatId:draft.chatId,weekStart:draft.weekStart,status:'confirming',planMeta:draft.planMeta,items:draft.items,previousItems:draft.previousItems,backups});
+      await saveWeekDraft(env.DB,{...draft,status:'confirming',backups});
       for(const item of items){
         try{
         if(item.sport==='gym'){
           if(!strengthContext||strengthContext.status!=='ok'){skipped++;continue;}
           const ctxForDay={...strengthContext,date:item.date,strength:{...strengthContext.strength,plannedSessions:[...(strengthContext.strength?.plannedSessions||[]).filter(s=>s.date!==item.date),...builtGyms]}};
-          const plan=generateStrengthPlan(ctxForDay,{durationMinutes:item.minutes||45,likedExercises:taste.liked,dislikedExercises:taste.disliked});
+          const plan=generateStrengthPlan(ctxForDay,{durationMinutes:item.minutes||45,...(item.role==='gym_upper'?{focus:'upper',focusSource:'week'}:{}),likedExercises:taste.liked,dislikedExercises:taste.disliked});
           await writeStrengthPlanToDb(env.DB,plan);
           await markGymForMorning(env,plan.date).catch(error=>console.error('Gym morning mark failed',error.message));
           const startTime=prefs?parseTimeWindow(availabilityOn(prefs,item.date).window)?.start||'00:00':'00:00';
@@ -2528,8 +2651,10 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
           backups.push({date:item.date,gymDate:item.date,newEventId:iv?.eventId?'planned:'+iv.eventId:null});
           appliedCount++;
         }else{
-          const g=await generateReplacement(env,ctx,{date:item.date,sport:item.sport,environment:item.environment||(item.sport==='swim'?'auto':'outdoor'),minutes:item.minutes||45,kind:item.role||'endurance'});
+          const own=draftWorkoutId(item);
+          const g=own&&await getWorkout(env.DB,own).catch(()=>null)?{workoutId:own}:await generateReplacement(env,ctx,{date:item.date,sport:item.sport,environment:item.environment||(item.sport==='swim'?'auto':'outdoor'),minutes:item.minutes||45,kind:item.role==='quality'?(item.sport==='ride'?'sweet_spot':'threshold'):item.role||'endurance'});
           if(!g?.workoutId){skipped++;continue;}
+          if(g.eased)easier.push(item);
           const scheduled=await scheduleWorkoutInIntervals(env,env.DB,{workoutId:g.workoutId,date:item.date,confirm:true,environment:item.environment||(item.sport==='swim'?'auto':'outdoor')});
           const newEventId=scheduled?.eventId||(scheduled?.intervalsEventId?'planned:'+scheduled.intervalsEventId:null);
           backups.push({date:item.date,newEventId});
@@ -2537,16 +2662,16 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
         }
         }catch(error){console.error('Week proposal write failed',item.date,item.sport,error.message);skipped++;}
       }
-      const updated=await saveWeekDraft(env.DB,{id:draft.id,chatId:draft.chatId,weekStart:draft.weekStart,status:'confirmed',planMeta:draft.planMeta,items:draft.items,previousItems:draft.previousItems,backups});
+      const updated=await saveWeekDraft(env.DB,{...draft,status:'confirmed',backups});
       await bumpCacheVersion(env.DB);
       const reply=skipped
         ?L(`Uloženo, ale ${skipped} z ${items.length} tréninků se nepodařilo zapsat. Klepni na Vrátit, nebo je doplň v Tréninku.`,`Saved, but ${skipped} of ${items.length} sessions could not be written. Tap Undo, or add them in Training.`)
-        :L('Hotovo. Týden máš zapsaný v Tréninku.','Set. Your week is in Training.');
+        :L('Hotovo. Týden máš zapsaný v Tréninku.','Set. Your week is in Training.')+easierText(easier);
       const userText=typeof body.userText==='string'?body.userText.trim():'';
       const messageId=await appendSundayTurn(env.DB,draft.chatId,userText||null,reply);
       return Response.json({status:'ok',draftId:updated.id,messageId,reply,appliedCount,week:formatWeekDraftResponse(updated)},{headers:{'Cache-Control':'no-store'}});
     }catch(error){
-      if(claimed)await saveWeekDraft(env.DB,{id:claimed.id,chatId:claimed.chatId,weekStart:claimed.weekStart,status:'confirmed',planMeta:claimed.planMeta,items:claimed.items,previousItems:claimed.previousItems,backups}).catch(()=>{});
+      if(claimed)await saveWeekDraft(env.DB,{...claimed,status:'confirmed',backups}).catch(()=>{});
       return Response.json({message:error.message},{status:400});
     }
   }
@@ -2564,11 +2689,11 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
         const left=await undoDraftWeek(env,draft.backups,localToday());
         await bumpCacheVersion(env.DB);
         if(left.length){
-          await saveWeekDraft(env.DB,{id:draft.id,chatId:draft.chatId,weekStart:draft.weekStart,status:'confirmed',planMeta:draft.planMeta,items:draft.items,previousItems:draft.previousItems,backups:left});
+          await saveWeekDraft(env.DB,{...draft,status:'confirmed',backups:left});
           throw new Error(L('Část týdne se nepodařilo vrátit, zkus to za chvíli znovu.','Part of the week could not be put back, try again in a moment.'));
         }
       }
-      const updated=await saveWeekDraft(env.DB,{id:draft.id,chatId:draft.chatId,weekStart:draft.weekStart,status:'undone',planMeta:draft.planMeta,items:draft.items,previousItems:draft.previousItems,backups:null});
+      const updated=await saveWeekDraft(env.DB,{...draft,status:'undone',backups:null});
       return Response.json({status:'ok',draftId:updated.id,undone:true,week:formatWeekDraftResponse(updated)},{headers:{'Cache-Control':'no-store'}});
     }catch(error){return Response.json({message:error.message},{status:400})}
   }
@@ -3894,6 +4019,8 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       // A quick question reads no data: no steps, the one waiting row as before.
       const shows=steps.list.length>0;
       if(shows)step(writingStep());
+      // How many chats start, by sport and language: decides whose instructions stay in OpenAI's cache.
+      if(task!=='simple'&&task!=='quick'&&!conversation.length)ctx.waitUntil(countCoachStart(env,focus));
       const contextMs=Date.now()-started,checking=coachCheckOn(env)&&!image;
       // Changes confirmed in the text stay made when the answer fails: the chat says so.
       const madeOnly=()=>({status:'ok',answer:madeInChatText(),actions:[],visuals:[],fallback:true});
@@ -4440,7 +4567,7 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       const planWeekLeft={};
       const proposing=syncing.then(p=>isToday&&p.active?planProposal(env,ctx,planWeekLeft).catch(()=>null):null);
       // A key workout of the calendar missed this week (missed-workout.js): this week's calendar and what was let go.
-      const missedUrl=url.origin+'/app/api/training/calendar?start='+shiftDate(date,-3)+'&end='+shiftDate(mondayOfDate(date),7),missedReading=isToday?Promise.all([handleDashboardApi(new Request(missedUrl,{headers:request.headers}),env,ctx,new URL(missedUrl),session).then(r=>r.ok?r.json():null),missedDecisions(env.DB)]).catch(error=>{console.warn('Missed workout not read',error?.message);return null;}):null;
+      const missedUrl=url.origin+'/app/api/training/calendar?start='+[mondayOfDate(date),shiftDate(date,-3)].sort()[0]+'&end='+shiftDate(mondayOfDate(date),7),missedReading=isToday?Promise.all([handleDashboardApi(new Request(missedUrl,{headers:request.headers}),env,ctx,new URL(missedUrl),session).then(r=>r.ok?r.json():null),missedDecisions(env.DB)]).catch(error=>{console.warn('Missed workout not read',error?.message);return null;}):null;
       // A gym plan alone: its sessions this week less the gym days already logged (one read of this week).
       const gymDays=syncing.then(p=>isToday&&!p.active&&p.gym?env.DB.prepare("SELECT COUNT(DISTINCT workout_date) AS n FROM strength_sets WHERE user_id=? AND workout_date>=? AND workout_date<=?").bind(env.USER_ID,mondayOfDate(date),date).first().then(r=>Number(r?.n)||0).catch(()=>null):null);
       const checking=connectionStatus(env).catch(()=>null);
@@ -4493,9 +4620,12 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       // Back from Sick: "Easing back in" and, after today's session, how it felt (illness-return.js).
       if(isToday){const back=illnessReturn(morning?.stateRow,date,{trained:(body.plan||[]).some(i=>i.kind==='workout'&&i.done)});if(back)body.illnessReturn=back;}
       const missedRead=await missedReading;
-      if(missedRead?.[0]?.days&&trainingPlan?.proposal?.type!=='missed'){
+      // Sick, injured or resting: nothing to catch up on.
+      if(missedRead?.[0]?.days&&trainingPlan?.proposal?.type!=='missed'&&(morning?.athleteState||'active')==='active'){
         const red=readinessFor({date,google:health?.wellness||[],intervals:fitness?.wellness||[],sessions:sleep?.sessions||[],profile:profile||{},checkin})?.zone==='red';
-        const missedOne=missedWorkoutView(missedWorkout({days:missedRead[0].days,today:date,decided:missedRead[1],red}),date);
+        const found=missedWorkout({days:missedRead[0].days,today:date,decided:missedRead[1],red,sets:training?.history||[]});
+        if(found?.again)await offerSwap(env.DB,found.date,found.suggest,missedRead[1]).catch(error=>console.error('Swap offer not saved',error.message));
+        const missedOne=missedWorkoutView(found,date);
         if(missedOne)body.missedWorkout=missedOne;
       }
       // "Did you play?": yesterday's practice or match of the week plan that nothing recorded (only for an athlete with other sports).

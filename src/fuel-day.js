@@ -26,7 +26,7 @@ export const EVENINGS = { few: 2, many: 3, hours: 6 };
 
 function sport(w) {
   const t = fold(`${w.sport ?? ""} ${w.type ?? ""} ${w.name ?? ""}`);
-  if (w.cycling || /ride|cycl|bike|kolo|gravel/.test(t)) return "ride";
+  if (w.cycling || /(?<!st)ride|cycl|bike|kolo|gravel/.test(t)) return "ride";
   if (/run|beh|jog|treadmill/.test(t)) return "run";
   if (/swim|plav/.test(t)) return "swim";
   if (/weight|strength|gym|posil|crossfit/.test(t)) return "gym";

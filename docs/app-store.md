@@ -46,6 +46,11 @@ How Aurin Pro is bought and how the server learns about it. The code is in
    only, to try the offer, the locked plans and a TestFlight purchase; `true` turns it on for
    everyone.
 
+A Sandbox purchase gives Pro on the live server to the owner, the App Review account and the one
+account that holds a TestFlight install (`subscriptions.testflight` = 1 with `install_hash`), with the
+testers' AI limits; on the test server to everyone. Without a purchase the offer shows as usual, so
+`PRO_TESTFLIGHT` stays off while a version is in App Review.
+
 ## Extra coach messages (packs)
 
 Two consumable In-App Purchases, `<bundle>.coach.messages40` and `<bundle>.coach.messages100`

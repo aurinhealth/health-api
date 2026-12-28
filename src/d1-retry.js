@@ -9,7 +9,7 @@
 // exporting the database: "long-running export", 2026-12-24): after a lost connection or a
 // reset a write may already have happened, and running it twice could add a
 // row twice.
-import { beginWait, noteD1, timingStore, viaBatcher, waited } from "./request-timing.js";
+import { beginWait, noteD1, noteTrouble, timingStore, viaBatcher, waited } from "./request-timing.js";
 
 const TRANSIENT = /D1 DB is overloaded|Requests queued for too long|generating too much load on D1|exceeded its CPU time limit and was reset|Network connection lost|storage caused object to be reset|transient issue|Cannot resolve D1 DB|internal error; reference|long-running export/i;
 const NEVER_RAN = /D1 DB is overloaded|Requests queued for too long|generating too much load on D1|long-running export/i;
@@ -44,6 +44,7 @@ async function hedged(first, run, ms) {
     // Not stalled but refused and waiting for its next try (d1-batch.js): asking twice would only add load.
     if (timingStore()?.backingOff > 0) return await first;
     console.warn(JSON.stringify({ d1_hedge: ms }));
+    noteTrouble(timingStore(), "druhé čtení");
     return await Promise.any([first, run()]).catch(error => { throw error?.errors?.[0] ?? error; });
   } finally { clearTimeout(timer); }
 }
@@ -53,6 +54,9 @@ export function transientD1Error(error, { read = true } = {}) {
   const message = messageOf(error);
   return (read ? TRANSIENT : NEVER_RAN).test(message);
 }
+
+// The known part of the message only, never the SQL: it goes to the owner's report.
+export const troubleOf = error => messageOf(error).match(TRANSIENT)?.[0] || messageOf(error).match(/no such (?:table|column)/i)?.[0] || "jiná chyba";
 
 // D1 refused the request before running it: the database is too busy.
 export const overloadedD1 = error => NEVER_RAN.test(messageOf(error));
@@ -90,6 +94,7 @@ export async function withD1Retry(run, { read = true, delays = D1_RETRY_DELAYS_M
       const waits = (read || EXPORTING.test(messageOf(error))) && delays === D1_RETRY_DELAYS_MS ? retryDelays(error) : delays;
       if (attempt >= waits.length || !transientD1Error(error, { read }) || TRIED.has(error)) throw error;
       console.warn(JSON.stringify({ d1_retry: attempt + 1, read, why: messageOf(error).slice(0, 160) }));
+      noteTrouble(timingStore(), `opakování (${troubleOf(error)})`);
       await waited("d1pause", () => sleep(spread(waits[attempt])));
     }
   }

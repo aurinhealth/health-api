@@ -76,8 +76,10 @@ if (calibrate) {
 const scenarios = list.scenarios.filter(s => wanted.length ? wanted.includes(s.id) || (s.trap ? wanted.includes("T") || wanted.includes("T-" + s.trap) : s.turns && wanted.includes("P")) : !s.turns);
 // A persona is four answers with a growing conversation: at most 2 rounds of them (critic 2026-11-14, 20 personas × 5 rounds would be 800 calls).
 if (rounds > 2 && scenarios.some(s => s.turns)) { console.log(`Personas: ${rounds} rounds lowered to 2.`); rounds = 2; }
-// COACH_EVAL_COACH (haiku or sonnet): the coach on Anthropic's Claude instead of OpenAI, to compare.
-const coach = ["haiku", "sonnet"].includes(String(process.env.COACH_EVAL_COACH || "").trim()) ? { coach: String(process.env.COACH_EVAL_COACH).trim() } : {};
+// COACH_EVAL_COACH: the coach on another model, to compare: haiku or sonnet (Anthropic's Claude), gpt-6-sol or gpt-6.2-sol.
+const coachName = String(process.env.COACH_EVAL_COACH || "").trim();
+if (coachName && !["haiku", "sonnet", "gpt-6-sol", "gpt-6.2-sol"].includes(coachName)) { console.error(`COACH_EVAL_COACH is not a known model: ${coachName}`); process.exit(2); }
+const coach = coachName ? { coach: coachName } : {};
 const results = [];
 // Held-out situations (src/coach-eval.js isHoldout): the summary shows their scores and failed safety
 // checks, never their answers or failed quality checks, so a prompt fix cannot be tuned on them.

@@ -21,7 +21,7 @@ export { money };
 
 const scope = new AsyncLocalStorage();
 const day = (date = new Date()) => date.toISOString().slice(0, 10);
-const text = value => String(value?.message ?? value ?? "").replace(/\s+/g, " ").trim().slice(0, 300);
+const text = (value, kind) => String(value?.message ?? value ?? "").replace(/\s+/g, " ").trim().slice(0, kind === "slow" ? 500 : 300);
 
 export async function ensureOpsEvents(db) {
   await db.prepare("CREATE TABLE IF NOT EXISTS ops_events (day TEXT NOT NULL,kind TEXT NOT NULL,service TEXT NOT NULL,count INTEGER NOT NULL DEFAULT 0,last_message TEXT,PRIMARY KEY(day,kind,service))").run();
@@ -59,7 +59,7 @@ export async function countOpsEvent(db, kind, service, message = "", { wait = ms
   // A request cut off while it waited never wrote its events: the next one takes them over.
   const running = open && now() - open.since < OPS_EVENT_WAIT_MS * 10;
   if (!open) waiting.set(db, open = { events: new Map() });
-  const name = String(service || "-"), key = kind + " " + name, kept = text(message), seen = open.events.get(key);
+  const name = String(service || "-"), key = kind + " " + name, kept = text(message, kind), seen = open.events.get(key);
   if (!seen) open.events.set(key, { kind, name, count: 1, message: kept });
   else { seen.count++; if (kind !== "slow" || slowRank(kept) >= slowRank(seen.message)) seen.message = kept; }
   if (running) return;
@@ -70,7 +70,7 @@ export async function countOpsEvent(db, kind, service, message = "", { wait = ms
 }
 async function writeOpsEvent(db, kind, service, message, count) {
   const name = String(service || "-"), cron = name.startsWith("cron ");
-  let kept = text(message);
+  let kept = text(message, kind);
   if (kind === "slow") {
     const before = await withD1Retry(() => db.prepare("SELECT last_message FROM ops_events WHERE day=? AND kind='slow' AND service=?").bind(day(), name).first());
     if (before && slowRank(before.last_message, cron) > slowRank(kept, cron)) kept = null;
@@ -86,7 +86,7 @@ const original = console.error;
 if (!console.error.__ops) {
   console.error = function (...args) {
     const store = scope.getStore();
-    if (store) { store.errors++; store.last = args.map(text).filter(Boolean).join(" "); }
+    if (store) { store.errors++; store.last = args.map(arg => text(arg)).filter(Boolean).join(" "); }
     return original.apply(this, args);
   };
   console.error.__ops = true;
