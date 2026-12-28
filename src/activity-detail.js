@@ -22,10 +22,10 @@ export function heartRateRecovery(time=[],hr=[],zone4=null){
   if(!Number.isFinite(low)||seconds<30)return null;
   return {peak:Math.round(peak),after:Math.round(low),drop:Math.round(peak-low),seconds:Math.round(seconds),threshold:Math.round(threshold)};
 }
-// Work intervals detected by Intervals.icu, with the numbers worth comparing.
+// Work intervals detected by Intervals.icu, with the numbers worth comparing: the first 60 of them.
+const timedIntervals=detail=>(Array.isArray(detail.icu_intervals)?detail.icu_intervals:[]).filter(r=>present(r.elapsed_time)||present(r.moving_time));
 export function activityIntervals(detail={}){
-  const rows=Array.isArray(detail.icu_intervals)?detail.icu_intervals:[];
-  return rows.filter(r=>present(r.elapsed_time)||present(r.moving_time)).slice(0,60).map(r=>({label:r.label||null,type:r.type||null,start:present(r.start_time)?Number(r.start_time):null,seconds:Number(r.moving_time??r.elapsed_time),watts:present(r.average_watts)?Math.round(r.average_watts):null,np:present(r.weighted_average_watts)?Math.round(r.weighted_average_watts):null,hr:present(r.average_heartrate)?Math.round(r.average_heartrate):null,maxHr:present(r.max_heartrate)?Math.round(r.max_heartrate):null,cadence:present(r.average_cadence)?Math.round(r.average_cadence):null,maxWatts:present(r.max_watts)?Math.round(r.max_watts):null,speed:present(r.average_speed)?Number(r.average_speed):null,elevation:present(r.total_elevation_gain)?Math.round(r.total_elevation_gain):null,distance:present(r.distance)?Number(r.distance):null,zone:present(r.zone)?Number(r.zone):null}));
+  return timedIntervals(detail).slice(0,60).map(r=>({label:r.label||null,type:r.type||null,start:present(r.start_time)?Number(r.start_time):null,seconds:Number(r.moving_time??r.elapsed_time),watts:present(r.average_watts)?Math.round(r.average_watts):null,np:present(r.weighted_average_watts)?Math.round(r.weighted_average_watts):null,hr:present(r.average_heartrate)?Math.round(r.average_heartrate):null,maxHr:present(r.max_heartrate)?Math.round(r.max_heartrate):null,cadence:present(r.average_cadence)?Math.round(r.average_cadence):null,maxWatts:present(r.max_watts)?Math.round(r.max_watts):null,speed:present(r.average_speed)?Number(r.average_speed):null,elevation:present(r.total_elevation_gain)?Math.round(r.total_elevation_gain):null,distance:present(r.distance)?Number(r.distance):null,zone:present(r.zone)?Number(r.zone):null}));
 }
 // Time in each heart-rate zone with its bpm range: Intervals.icu's own zone
 // times when it sent them, otherwise counted from the heart-rate stream.
@@ -74,6 +74,6 @@ export async function activityDetail(request,env,id,authorized){
     const activity=compactActivity(detail);
     const stream=type=>(Array.isArray(streams)?streams:[]).find(x=>x.type===type)?.data||[],zones=Array.isArray(detail.icu_hr_zones)?detail.icu_hr_zones:null;
     const hrr=heartRateRecovery(stream('time'),stream('heartrate'),zones&&zones.length>=4?Number(zones[2])+1:null);
-    return Response.json({status:'ok',activity,recoveryHours:activityRecoveryHours(activity),analysis:analyzeRide(activity,streams),hrZones:heartRateZones(detail,stream('time'),stream('heartrate')),streams:sampleActivityStreams(streams),intervals:activityIntervals(detail),hrr,source:'intervals.icu',origin:intervalsOrigin(detail)},{headers:{'Cache-Control':'private, no-store'}});
+    return Response.json({status:'ok',activity,recoveryHours:activityRecoveryHours(activity),analysis:analyzeRide(activity,streams),hrZones:heartRateZones(detail,stream('time'),stream('heartrate')),streams:sampleActivityStreams(streams),intervals:activityIntervals(detail),intervalCount:timedIntervals(detail).length,hrr,source:'intervals.icu',origin:intervalsOrigin(detail)},{headers:{'Cache-Control':'private, no-store'}});
   }catch{return Response.json({message:L('Detail není dostupný. Některé aktivity nemají přístupný GPS nebo výkonový stream.', 'Details aren\'t available. Some activities have no accessible GPS or power stream.')},{status:502,headers:{'Cache-Control':'no-store'}});}
 }
