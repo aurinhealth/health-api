@@ -1403,7 +1403,7 @@ final class SnapshotTests: XCTestCase {
     /// A card's page grows from the card; a page with a workout or something
     /// typed in it slides in, so a drag down cannot close it by mistake.
     func testCardZoomLeavesWorkInProgress() {
-        let detail: [AppRoute] = [.readiness, .strain, .steps, .foodWeek, .mealWeek, .plannedMeal("2026-12-23", "dinner"), .trainingPlan, .choosePlan]
+        let detail: [AppRoute] = [.readiness, .strain, .steps, .foodWeek, .dailyTarget("2026-12-23"), .mealWeek, .plannedMeal("2026-12-23", "dinner"), .trainingPlan, .choosePlan]
         for route in detail { XCTAssertTrue(route.zooms, "\(route)") }
         let work: [AppRoute] = [.gymBuilder, .trainingMode("2026-12-23"), .liveGym("2026-12-23", false), .loseWeight, .trainingFocus, .mealPlanSetup, .sleepSettings]
         for route in work { XCTAssertFalse(route.zooms, "\(route)") }

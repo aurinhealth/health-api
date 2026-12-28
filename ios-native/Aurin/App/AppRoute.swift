@@ -87,6 +87,8 @@ enum AppRoute: Hashable {
     case journalItem(String, String)
     /// Food → Week: the week's energy, its balance and water.
     case foodWeek
+    /// Food → what the day's calorie target is made of, by its day.
+    case dailyTarget(String)
     /// Food → Meals this week and what opens from it (Screens/Household).
     case mealWeek
     case mealPlan
@@ -119,7 +121,7 @@ enum AppRoute: Hashable {
         switch self {
         case .readiness, .sleep, .sleepDebt, .metric, .weight, .cycle, .aurinAge: return .health
         case .sleepSettings, .dayReview, .steps, .strain, .recoveryTime, .stretch, .coachPick, .journal, .journalImpact, .journalItem: return .today
-        case .mealWeek, .mealPlan, .mealPlanSetup, .shoppingList, .myRecipes, .plannedMeal, .dishPreview, .householdInvite: return .food
+        case .dailyTarget, .mealWeek, .mealPlan, .mealPlanSetup, .shoppingList, .myRecipes, .plannedMeal, .dishPreview, .householdInvite: return .food
         default: return .training
         }
     }
@@ -259,6 +261,7 @@ struct RouteScreen: View {
             if let training = model.training { ZonesDetailView(training: training) } else { LoadingScreen { await model.refreshTraining() } }
         case .steps: StepsPage()
         case .foodWeek: FoodWeekView()
+        case .dailyTarget(let date): DailyTargetRoute(date: date)
         case .mealWeek: MealsWeekView()
         case .mealPlan: MealPlanView()
         case .mealPlanSetup: MealPlanSetupView()

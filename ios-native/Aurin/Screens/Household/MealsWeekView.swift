@@ -367,11 +367,15 @@ struct MealCard: View {
     }
 
     private var opens: Bool { dish != nil || meal.simple != nil && !done }
-    private func open() { model.push(.plannedMeal(date, meal.type)) }
 
     var body: some View {
+        // The whole card opens the meal, also from its own button.
+        RouteCard(route: .plannedMeal(date, meal.type)) { open in card(open) }
+    }
+
+    private func card(_ open: @escaping () -> Void) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            RouteButton(route: .plannedMeal(date, meal.type)) {
+            Button(action: open) {
                 VStack(alignment: .leading, spacing: 10) {
                     HStack(spacing: 8) {
                         Text(verbatim: heading).scaledFont(16, weight: .semibold).foregroundStyle(Palette.ink)
@@ -406,7 +410,7 @@ struct MealCard: View {
             .buttonStyle(.plain)
             .disabled(!opens)
             if let reason = dish?.portion?.reason, !done { Text(verbatim: reason).scaledFont(13).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true) }
-            buttons.padding(.top, 4)
+            buttons(open).padding(.top, 4)
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -415,7 +419,7 @@ struct MealCard: View {
 
     private func sum(_ key: KeyPath<FoodSnapshot.Entry, Double?>) -> Double { meal.entries.compactMap { $0[keyPath: key] }.reduce(0, +) }
 
-    @ViewBuilder private var buttons: some View {
+    @ViewBuilder private func buttons(_ open: @escaping () -> Void) -> some View {
         if done {
             if dish != nil { SoftButton(title: "Zobrazit recept", action: open) }
         } else if let dish {

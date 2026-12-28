@@ -1,8 +1,8 @@
 import SwiftUI
 
 /// A card opens into its detail from the place it was tapped, and back returns
-/// into it (DESIGN.md, 5 Motion). iOS 18 and later; older systems and Reduce
-/// Motion keep the system's own push.
+/// into it (DESIGN.md, 5 Motion). iOS 18 and later except iOS 26; there, on older
+/// systems and with Reduce Motion the system's own push stays.
 ///
 /// Three ways to use it, one for each kind of link:
 /// - `RouteLink(route:)`: a whole card that opens an AppRoute,
@@ -16,6 +16,10 @@ struct CardZoom {
     let tab: AppTab
     let namespace: Namespace.ID
     fileprivate let last: Tap
+
+    /// iOS 26 loses the card after a swipe back, a fault Apple confirmed
+    /// (developer.apple.com/forums/thread/807208) and people still see in 26.3.
+    static let works = ProcessInfo.processInfo.operatingSystemVersion.majorVersion != 26
 
     /// The card just tapped. Its page takes it when it opens; the next page starts clean.
     @MainActor final class Tap {
@@ -81,7 +85,7 @@ extension View {
 
     /// The place a page grows from.
     @ViewBuilder func zoomSource(_ id: UUID, in namespace: Namespace.ID?) -> some View {
-        if #available(iOS 18.0, *), let namespace {
+        if #available(iOS 18.0, *), CardZoom.works, let namespace {
             matchedTransitionSource(id: id, in: namespace) { $0.clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous)) }
         } else {
             self
@@ -90,7 +94,7 @@ extension View {
 
     /// The page that grows from the card `id`; nil keeps the system's push.
     @ViewBuilder func zoomsFrom(_ id: UUID?, in namespace: Namespace.ID?) -> some View {
-        if #available(iOS 18.0, *), let id, let namespace {
+        if #available(iOS 18.0, *), CardZoom.works, let id, let namespace {
             navigationTransition(.zoom(sourceID: id, in: namespace))
         } else {
             self

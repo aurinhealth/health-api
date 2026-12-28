@@ -89,6 +89,20 @@ struct DailyTarget {
     }
 }
 
+/// Daily target as a route, so This week opened from it comes back to it.
+struct DailyTargetRoute: View {
+    @Environment(AppModel.self) private var model
+    let date: String
+
+    var body: some View {
+        if let food = [model.food, model.targetDay].compactMap({ $0 }).first(where: { $0.date == date }) {
+            DailyTargetPage(food: food)
+        } else {
+            LoadingScreen { await model.refreshFood() }
+        }
+    }
+}
+
 /// Food → the day's target (approved screen `daily-target`): today's plate with
 /// what was eaten of the target around it, the meals, and what the target is made of.
 struct DailyTargetPage: View {
