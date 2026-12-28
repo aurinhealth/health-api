@@ -353,6 +353,21 @@ extension APIClient {
         return (r.posted ?? r.question)?.chatId
     }
 
+    /// The chat with the week's summary, made now or before (`open`): nil when there is none
+    /// (a week with nothing in it, or the athlete deleted the chat).
+    func weekChat() async throws -> Int? {
+        struct Posted: Decodable { let chatId: Int }
+        struct Response: Decodable { let posted: Posted?; let pending: Bool? }
+        for wait in [0, 2, 5] {
+            // Another request is making it right now.
+            if wait > 0 { try await Task.sleep(for: .seconds(wait)) }
+            let r: Response = try await send("/app/api/coach/week-summary", method: "POST", body: ["open": JSONValue.bool(true)])
+            if let id = r.posted?.chatId { return id }
+            if r.pending != true { return nil }
+        }
+        throw URLError(.timedOut)
+    }
+
     /// The card under the coach's Sunday message: the week from its Monday.
     func weekSummary(start: String) async throws -> WeekSummary {
         struct Response: Decodable { let summary: WeekSummary }
