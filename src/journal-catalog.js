@@ -94,7 +94,7 @@ export const CATALOG = [
   y("gluten", "Lepek", "Gluten", "food", "fork.knife"),
   y("red_meat", "Červené maso", "Red meat", "food", "fork.knife"),
   y("plant_day", "Jen rostlinná strava", "Plant-based day", "food", "leaf.fill"),
-  y("processed_food", "Průmyslově zpracované jídlo", "Ultra-processed food", "food", "carton.fill"),
+  y("processed_food", "Průmyslově zpracované jídlo", "Ultra-processed food", "food", "takeoutbag.and.cup.and.straw.fill"),
   y("five_veg", "Pět porcí ovoce a zeleniny", "Five portions of fruit and veg", "food", "leaf.fill"),
   y("salty_food", "Slané jídlo", "Salty food", "food", "fork.knife"),
   y("sweets_evening", "Sladké večer", "Sweets in the evening", "food", "takeoutbag.and.cup.and.straw.fill"),
