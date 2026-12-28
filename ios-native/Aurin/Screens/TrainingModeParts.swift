@@ -182,10 +182,18 @@ enum GymSessionMath {
 
     /// The work set of the same number last time: "77,5 × 8".
     static func lastTime(_ set: GymSet, in exercise: GymExercise, last: GymHistory.Session?) -> String? {
-        guard set.work, let last else { return nil }
-        let work = exercise.sets.filter(\.work)
-        guard let position = work.firstIndex(where: { $0.row == set.row }), last.sets.indices.contains(position) else { return nil }
+        guard set.work, let last, let position = lastPosition(set, in: exercise, last: last) else { return nil }
         return lift(last.sets[position], machineLb: LiftUnits.pounds(exercise.name))
+    }
+
+    /// Where last time's set for this one is in `last.sets` (iPhone and watch).
+    static func lastPosition(_ set: GymSet, in exercise: GymExercise, last: GymHistory.Session) -> Int? {
+        let work = exercise.sets.filter(\.work)
+        guard let row = work.firstIndex(where: { $0.row == set.row }) else { return nil }
+        // By sides now, one row for both last time: the left and right of a set show the same one.
+        let pairs = work.reduce(into: [String]()) { if !$0.contains($1.number) { $0.append($1.number) } }
+        let position = set.side != nil && last.sets.count <= pairs.count ? pairs.firstIndex(of: set.number) ?? row : row
+        return last.sets.indices.contains(position) ? position : nil
     }
 
     static func lift(_ lift: GymHistory.Lift, machineLb: Bool = false) -> String? {
@@ -693,6 +701,8 @@ struct MinimizedGym {
     var pending: [GymActivityAction] = []
     /// The warm-up, cardio or stretching that was on the screen.
     var part: GymDayPart? = nil
+    /// The warm-up or stretching as it ran: its movement, side and time.
+    var guided: GuidedRun? = nil
     /// It waited for its Start ("Na řadě").
     var waiting = false
     /// The part as the lock screen showed it, so it stays there while hidden.
@@ -730,9 +740,10 @@ extension MinimizedGym {
     }
 
     /// A day the app was closed in while its workout ran: started, not
-    /// finished, sets still to do.
-    static func runs(_ day: GymDay) -> Bool {
-        day.startedAt != nil && day.finishedAt == nil && day.exercises.contains { $0.sets.contains { !$0.done } }
+    /// finished, sets still to do. The sheet gets its start with the first
+    /// ticked set; `clockRan`: Start workout was tapped, so the warm-up counts too.
+    static func runs(_ day: GymDay, clockRan: Bool = false) -> Bool {
+        (clockRan || day.startedAt != nil) && day.finishedAt == nil && day.exercises.contains { $0.sets.contains { !$0.done } }
     }
 
     /// The bar for such a day after a launch: at the first exercise with a set left.
@@ -748,13 +759,36 @@ extension AppModel {
     /// under 4 hours old) goes on with its clock and gets its bar over the tab
     /// bar back, so it is not found only behind "+" (667 check). A tap opens it.
     func resumeGymBar() async {
+        await takeLockTicks()
         guard !demo, !immersive, minimizedGym == nil, LiveWorkout.resumable else { return }
-        let date = AppModel.localDate(Date())
-        guard let day = try? await gymDay(date: date), MinimizedGym.runs(day) else { return }
+        // The day it began: a workout over midnight stays on that one.
+        let date = AppModel.localDate(LiveWorkout.Checkpoint.load()?.start ?? Date())
+        guard let day = try? await gymDay(date: date), MinimizedGym.runs(day, clockRan: true) else { return }
         // Opened meanwhile (the watch, a tap): Training mode restores it itself.
         guard !immersive, minimizedGym == nil, !paths.values.contains(where: { $0.last == .trainingMode(date) }) else { return }
         await LiveWorkout.shared.continueWorkout(since: day.startedAt, weightKg: today?.weight?.latest)
         minimizedGym = MinimizedGym(resumed: day, date: date)
+    }
+
+    /// Sets ticked on the lock screen before iOS closed the app: into the day's
+    /// sheet, once. The bar and Training mode both ask; the second waits for the first.
+    func takeLockTicks() async {
+        if let taking = lockTicks { return await taking.value }
+        guard !demo, minimizedGym == nil, let found = TrainingModeView.Spot.load(), found.ticked?.isEmpty == false else { return }
+        let task = Task<Void, Never> {
+            var spot = found
+            // Not loaded: they wait for the next time.
+            guard var day = try? await gymDay(date: spot.date) else { return }
+            let before = day
+            if day.finishedAt == nil { spot.tick(into: &day) }
+            // Not on its way and not in the queue: they wait too.
+            if day != before { do { try await saveGym(day, date: spot.date) } catch { return } }
+            spot.ticked = nil
+            spot.save()
+        }
+        lockTicks = task
+        await task.value
+        lockTicks = nil
     }
 }
 

@@ -99,6 +99,8 @@ struct MealDetailView: View {
             } catch {
                 return error.localizedDescription
             }
+            // Changed past the queue of writes: the week's days and target are behind.
+            model.weekBehind = true
             await model.refreshFood()
             await model.refresh()
         }

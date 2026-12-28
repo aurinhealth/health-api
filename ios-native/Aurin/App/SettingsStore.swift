@@ -84,7 +84,8 @@ final class SettingsStore {
             profileLoaded = true
             errorMessage = nil
         } catch {
-            errorMessage = error.localizedDescription
+            // Closing Settings while it loads is no error.
+            if !AppModel.isCancellation(error) { errorMessage = error.localizedDescription }
         }
     }
 
@@ -128,7 +129,8 @@ final class SettingsStore {
             }
             errorMessage = nil
         } catch {
-            errorMessage = error.localizedDescription
+            // Closing Settings while it loads is no error.
+            if !AppModel.isCancellation(error) { errorMessage = error.localizedDescription }
         }
         loaded = true
     }

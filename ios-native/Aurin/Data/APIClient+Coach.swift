@@ -379,6 +379,29 @@ extension APIClient {
         try await send("/app/api/coach/week-summary/adjust", method: "POST", body: ["draftId": JSONValue.number(Double(draftId)), "chip": .string(chip)])
     }
 
+    /// "Days I can't": the whole set of days, 0 = Monday, in place of the one before.
+    func weekDraftAdjust(draftId: Int, cantDays: [Int]) async throws -> WeekDraftReply {
+        try await send("/app/api/coach/week-summary/adjust", method: "POST",
+                       body: ["draftId": JSONValue.number(Double(draftId)), "cantDays": .array(cantDays.map { .number(Double($0)) })])
+    }
+
+    /// "I can't on Tuesday" in the athlete's words; `understood` false when it says anything else.
+    func weekDraftCannot(draftId: Int, text: String) async throws -> WeekDraftReply {
+        try await send("/app/api/coach/week-summary/adjust", method: "POST",
+                       body: ["draftId": JSONValue.number(Double(draftId)), "text": .string(text), "only": .string("cannot")])
+    }
+
+    /// The coach's own proposal for next week. `chat`: asked from the open chat, where
+    /// the server also reads the athlete's state again before a later save.
+    func weekProposal(chat: Bool = false) async throws -> WeekProposal {
+        for wait in [6, 10, 0] {
+            let r: WeekProposal = try await send("/app/api/coach/week-summary/proposal", method: "POST", body: ["chat": JSONValue.bool(chat)])
+            guard r.pending == true, wait > 0 else { return r }
+            try await Task.sleep(for: .seconds(wait))
+        }
+        return WeekProposal()
+    }
+
     /// Writes the proposal to Training ("Save to Training"): session by session, so it gets longer than 30 s.
     func weekDraftConfirm(draftId: Int, label: String) async throws -> WeekDraftReply {
         try await send("/app/api/coach/week-summary/confirm", method: "POST", body: ["draftId": JSONValue.number(Double(draftId)), "userText": .string(label)], timeout: 90)
@@ -484,17 +507,22 @@ extension APIClient {
 
     /// Generate's workouts in place of the days' old ones, all or nothing (src/week-save.js).
     /// The requestId keeps one week when it goes out twice, so a lost answer asks once more.
-    func saveWeek(add: [JSONObject], remove: [JSONObject]) async throws {
+    /// Returns how many went in: a gym with sets in it already stays, and its new one is left out.
+    @discardableResult
+    func saveWeek(add: [JSONObject], remove: [JSONObject]) async throws -> Int {
         let body: JSONObject = ["add": .array(add.map { .object($0) }), "remove": .array(remove.map { .object($0) }),
                                 "requestId": .string(UUID().uuidString)]
         do {
-            let _: JSONValue = try await send("/app/api/coach/week-save", method: "POST", body: body, timeout: 90)
+            let r: WeekSaved = try await send("/app/api/coach/week-save", method: "POST", body: body, timeout: 90)
+            return r.saved
         } catch let error as URLError where [.networkConnectionLost, .timedOut].contains(error.code) {
             // Still being saved (503): the second answer comes a moment later.
             try await Task.sleep(for: .seconds(3))
-            let _: JSONValue = try await send("/app/api/coach/week-save", method: "POST", body: body, timeout: 90)
+            let r: WeekSaved = try await send("/app/api/coach/week-save", method: "POST", body: body, timeout: 90)
+            return r.saved
         }
     }
+    private struct WeekSaved: Decodable { let saved: Int }
 
     /// The usual week's plan, or with `start` the plan of that one week.
     func weekPlan(start: String?) async throws -> WeekPlanResponse {

@@ -1521,5 +1521,101 @@
 			<string>%lld días completos</string>
 		</dict>
 	</dict>
+	<key>%lld tréninkových dní</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@n@</string>
+		<key>n</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld día de entrenamiento</string>
+			<key>other</key>
+			<string>%lld días de entrenamiento</string>
+		</dict>
+	</dict>
+	<key>%lld dní volna</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@n@</string>
+		<key>n</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld día de descanso</string>
+			<key>other</key>
+			<string>%lld días de descanso</string>
+		</dict>
+	</dict>
+	<key>%lld tréninků týdně</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@n@</string>
+		<key>n</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld sesión por semana</string>
+			<key>other</key>
+			<string>%lld sesiones por semana</string>
+		</dict>
+	</dict>
+	<key>zbývá %lld dní</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@n@</string>
+		<key>n</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>queda %lld día</string>
+			<key>other</key>
+			<string>quedan %lld días</string>
+		</dict>
+	</dict>
+	<key>%lld× týdně</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@n@</string>
+		<key>n</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld vez por semana</string>
+			<key>other</key>
+			<string>%lld veces por semana</string>
+		</dict>
+	</dict>
+	<key>%lld dní k dispozici</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@n@</string>
+		<key>n</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld día disponible</string>
+			<key>other</key>
+			<string>%lld días disponibles</string>
+		</dict>
+	</dict>
 </dict>
 </plist>

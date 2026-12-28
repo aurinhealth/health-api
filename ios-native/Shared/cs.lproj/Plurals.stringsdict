@@ -1883,5 +1883,125 @@
 			<string>%lld celých dnů</string>
 		</dict>
 	</dict>
+	<key>%lld tréninkových dní</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@n@</string>
+		<key>n</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld tréninkový den</string>
+			<key>few</key>
+			<string>%lld tréninkové dny</string>
+			<key>many</key>
+			<string>%lld tréninkových dní</string>
+			<key>other</key>
+			<string>%lld tréninkových dní</string>
+		</dict>
+	</dict>
+	<key>%lld dní volna</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@n@</string>
+		<key>n</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld den volna</string>
+			<key>few</key>
+			<string>%lld dny volna</string>
+			<key>many</key>
+			<string>%lld dní volna</string>
+			<key>other</key>
+			<string>%lld dní volna</string>
+		</dict>
+	</dict>
+	<key>%lld tréninků týdně</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@n@</string>
+		<key>n</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld trénink týdně</string>
+			<key>few</key>
+			<string>%lld tréninky týdně</string>
+			<key>many</key>
+			<string>%lld tréninků týdně</string>
+			<key>other</key>
+			<string>%lld tréninků týdně</string>
+		</dict>
+	</dict>
+	<key>zbývá %lld dní</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@n@</string>
+		<key>n</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>zbývá %lld den</string>
+			<key>few</key>
+			<string>zbývají %lld dny</string>
+			<key>many</key>
+			<string>zbývá %lld dní</string>
+			<key>other</key>
+			<string>zbývá %lld dní</string>
+		</dict>
+	</dict>
+	<key>%lld× týdně</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@n@</string>
+		<key>n</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>jednou týdně</string>
+			<key>few</key>
+			<string>%lld× týdně</string>
+			<key>many</key>
+			<string>%lld× týdně</string>
+			<key>other</key>
+			<string>%lld× týdně</string>
+		</dict>
+	</dict>
+	<key>%lld dní k dispozici</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@n@</string>
+		<key>n</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld den k dispozici</string>
+			<key>few</key>
+			<string>%lld dny k dispozici</string>
+			<key>many</key>
+			<string>%lld dní k dispozici</string>
+			<key>other</key>
+			<string>%lld dní k dispozici</string>
+		</dict>
+	</dict>
 </dict>
 </plist>

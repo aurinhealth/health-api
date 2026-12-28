@@ -64,8 +64,16 @@ enum WidgetPanel: String {
             // zones stay in the gallery to add back.
             return [.init(kind: .form, size: .small), .init(kind: .vo2max, size: .small), .init(kind: .musclesFigure, size: .medium)]
         case .food:
-            return WidgetKind.foodPage.map { .init(kind: $0, size: .medium) } + [.init(kind: .drinks, size: .medium)]
+            return Self.withWeek(WidgetKind.foodPage.map { .init(kind: $0, size: .medium) }) + [.init(kind: .drinks, size: .medium)]
         }
+    }
+
+    /// Food with This week after the vitamins, where the approved page has it.
+    static func withWeek(_ items: [PlacedWidget]) -> [PlacedWidget] {
+        guard !items.contains(where: { $0.kind == .weekCalories }) else { return items }
+        var out = items
+        out.insert(PlacedWidget(kind: .weekCalories, size: .medium), at: (items.firstIndex { $0.kind == .foodMacros } ?? items.count - 1) + 1)
+        return out
     }
 
     /// "Doporučené" in the gallery, best first.
@@ -127,7 +135,7 @@ enum WidgetKind: String, CaseIterable, Identifiable {
     /// Svaly (MuscleViews.swift): with the figure, or in short with the rings.
     case musclesFigure, musclesGlance
     case food, drinks, macros
-    /// Týdenní kalorie (FoodWeekWidget.swift): off until added; loads its week itself.
+    /// This week (FoodWeekWidget.swift): on Food until removed; loads its week itself.
     case weekCalories
     case sleep, sleepDebt, bedtime
     case steps, activeCalories
@@ -182,8 +190,8 @@ enum WidgetKind: String, CaseIterable, Identifiable {
         case .healthMonitor: return L10n.pick("Tělesné hodnoty", "Body values")
         case .night: return "Spánek a dnešní noc"
         case .body: return "Tělo"
-        case .foodDay: return "Snězeno dnes"
-        case .foodMacros: return "Makroživiny"
+        case .foodDay: return "Dnes"
+        case .foodMacros: return "Vitamíny a minerály"
         case .foodCoach: return "Kouč"
         case .foodMeals: return "Jídla"
         }
@@ -282,8 +290,12 @@ enum WidgetLayoutStore {
         out = withPatterns(out, panel: panel)
         // A Food layout from before the page's own cards moved: they come first, as before.
         if panel == .food { out = WidgetKind.foodPage.filter { !seen.contains($0) }.map { PlacedWidget(kind: $0, size: .medium) } + out }
+        // This week came to the page with the redesign, until removed.
+        if panel == .food, !UserDefaults.standard.bool(forKey: weekRemovedKey) { out = WidgetPanel.withWeek(out) }
         return out
     }
+
+    static let weekRemovedKey = "widgets.foodWeekRemoved"
 
     /// Set once the athlete saves Zdraví after the redesign, so the layout is
     /// converted only until then.

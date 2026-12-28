@@ -830,12 +830,18 @@ struct WeekDraft: Decodable, Equatable {
     var saved: Bool { status == "confirmed" || status == "confirming" }
     let days: [Day]
     var chips: [Chip]? = nil
+    /// The whole days the athlete ruled out ("Days I can't"), 0 = Monday.
+    var cantDays: [Int]? = nil
+    /// Saving replaced an earlier plan, which Undo brings back. Nil from an older server.
+    var replaced: Bool? = nil
 
     struct Day: Decodable, Equatable {
         let date: String
         let dayShort: String
         let rest: Bool
         let sport: String?
+        /// Every sport of the day, the main one first.
+        var sports: [String]? = nil
         let title: String
         let minutes: Int
         var movedLabel: String? = nil
@@ -851,8 +857,20 @@ struct WeekDraft: Decodable, Equatable {
     var minutes: Int { sessions.reduce(0) { $0 + $1.minutes } }
 }
 
+/// POST /app/api/coach/week-summary/proposal: the coach's own proposal for next
+/// week (Pro, Sunday 19:00 to Monday noon); no week = the card stays with the summary.
+struct WeekProposal: Decodable, Equatable {
+    /// The chat it is in; nil until the summary's chat was opened.
+    var chatId: Int? = nil
+    var week: WeekDraft? = nil
+    /// Another request is working it out right now.
+    var pending: Bool? = nil
+}
+
 /// An answer of the week proposal's endpoints: the coach's reply and the week as it is now.
 struct WeekDraftReply: Decodable, Equatable {
     var reply: String? = nil
     let week: WeekDraft?
+    /// False: a written message that is not "I can't on ...", for the coach to answer.
+    var understood: Bool? = nil
 }

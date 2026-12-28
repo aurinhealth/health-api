@@ -33,6 +33,8 @@ final class WatchAlarm: NSObject, ObservableObject {
     /// Snoozed: when it rings again, for the Snoozed screen (watch concept 08).
     @Published private(set) var snoozedUntil: Date?
     @Published private(set) var next: Date?
+    /// When the snooze rings. Not `snoozedUntil`: that one goes when the Snoozed screen closes.
+    private var snoozeAt: Date?
 
     private var session: WKExtendedRuntimeSession?
 
@@ -50,8 +52,9 @@ final class WatchAlarm: NSObject, ObservableObject {
     /// Sets the session for the next wake time, or takes it away.
     func schedule(at date: Date? = nil) {
         guard !ringing else { return }
-        let when = date ?? WatchStore.shared.snapshot?.alarm?.nextWake()
+        let when = date ?? WatchSnapshot.Alarm.next(WatchStore.shared.snapshot?.alarm, snoozed: snoozeAt)
         guard onWatch, let when else {
+            snoozeAt = nil
             session?.invalidate()
             session = nil
             next = nil
@@ -66,6 +69,13 @@ final class WatchAlarm: NSObject, ObservableObject {
         next = when
     }
 
+    /// The iPhone signed out: the last account's alarm no longer rings here.
+    func signedOut() {
+        snoozeAt = nil
+        snoozedUntil = nil
+        schedule()
+    }
+
     func stop() {
         let wasRinging = ringing
         session?.invalidate()
@@ -73,6 +83,7 @@ final class WatchAlarm: NSObject, ObservableObject {
         ringing = false
         let wasSnoozed = snoozedUntil != nil
         snoozedUntil = nil
+        snoozeAt = nil
         next = nil
         schedule()
         if wasRinging || wasSnoozed { tellPhone([WatchSnapshot.alarmStoppedKey: true]) }
@@ -84,6 +95,7 @@ final class WatchAlarm: NSObject, ObservableObject {
         ringing = false
         let until = Date().addingTimeInterval(Self.snooze)
         snoozedUntil = until
+        snoozeAt = until
         schedule(at: until)
         tellPhone([WatchSnapshot.alarmSnoozedKey: until])
     }
@@ -118,6 +130,7 @@ final class WatchAlarm: NSObject, ObservableObject {
 
     private func ring(_ running: WKExtendedRuntimeSession) {
         snoozedUntil = nil
+        snoozeAt = nil
         ringing = true
         let taps = Self.taps(haptic)
         let count = TapCount()

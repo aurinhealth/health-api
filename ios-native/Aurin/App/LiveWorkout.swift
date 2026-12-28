@@ -596,6 +596,18 @@ final class LiveWorkout: NSObject {
     /// The part or exercise in front now and since when.
     var focused: Segment? { segments.last }
 
+    /// Since when a part has been running, also over its pauses, and how long
+    /// it was paused since then. Nil when something else came after it.
+    func partClock(_ key: String) -> (start: Date, paused: TimeInterval)? {
+        Self.partClock(key, segments: segments, pauses: pauses)
+    }
+
+    static func partClock(_ key: String, segments: [Segment], pauses: [DateInterval]) -> (start: Date, paused: TimeInterval)? {
+        let run = segments.reversed().prefix { $0.key == key || $0.key == pauseKey }
+        guard let start = run.last(where: { $0.key == key })?.start else { return nil }
+        return (start, pauses.filter { $0.start >= start }.reduce(0) { $0 + $1.duration })
+    }
+
     /// A swapped exercise takes the time spent on it so far.
     func rename(_ key: String, to newKey: String) {
         segments = segments.map { $0.key == key ? Segment(key: newKey, start: $0.start, kcal: $0.kcal) : $0 }
@@ -666,7 +678,8 @@ final class LiveWorkout: NSObject {
               let last = lastWork ?? start else { return }
         if Date().timeIntervalSince(last) >= IdleWorkout.endAfter {
             idleEnd = last
-            openFromWatch = AppModel.localDate(last)
+            // The day it began: past midnight the last set is on another one.
+            openFromWatch = AppModel.localDate(start ?? last)
         }
     }
 

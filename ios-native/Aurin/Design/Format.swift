@@ -119,6 +119,12 @@ enum Fmt {
     }
 
     /// "Ne 22. 11.", "Sun, Nov 22": a day in a pill, short enough never to cut (617 #20).
+    static func weekdayDayMonthYearShort(_ isoDate: String) -> String {
+        guard let date = parse(isoDate) else { return isoDate }
+        let text = DateFormatters.make(L10n.isEnglish ? "EEE, MMM d yyyy" : "EEE d. M. yyyy", locale: locale, timeZone: utc, template: L10n.isEnglish).string(from: date)
+        return text.prefix(1).uppercased(with: locale) + text.dropFirst()
+    }
+
     static func weekdayDayMonthShort(_ isoDate: String) -> String {
         guard let date = parse(isoDate) else { return isoDate }
         let text = DateFormatters.make(L10n.isEnglish ? "EEE, MMM d" : "EEE d. M.", locale: locale, timeZone: utc, template: L10n.isEnglish).string(from: date)
@@ -140,6 +146,28 @@ enum Fmt {
         f.timeZone = utc
         f.dateTemplate = "dMMM"
         return f.string(from: from, to: to)
+    }
+
+    /// "19. 4. 2027", "Apr 19, 2027": a race's day.
+    static func dayMonthYear(_ isoDate: String) -> String {
+        guard let date = parse(isoDate) else { return isoDate }
+        return DateFormatters.make(L10n.isEnglish ? "MMM d yyyy" : "d. M. yyyy", locale: locale, timeZone: utc, template: L10n.isEnglish).string(from: date)
+    }
+
+    /// "Jul 3–9, 2027", "3.–9. 7. 2027": a race on more days.
+    static func dayRangeYear(_ start: String, _ end: String) -> String {
+        guard let from = parse(start), let to = parse(end) else { return start + " – " + end }
+        let f = DateIntervalFormatter()
+        f.locale = locale
+        f.timeZone = utc
+        f.dateTemplate = "dMMMyyyy"
+        return f.string(from: from, to: to)
+    }
+
+    /// "Sep 2027", "září 2027".
+    static func monthYear(_ isoDate: String) -> String {
+        guard let date = parse(isoDate) else { return "" }
+        return DateFormatters.make(L10n.isEnglish ? "MMM yyyy" : "LLLL yyyy", locale: locale, timeZone: utc, template: L10n.isEnglish).string(from: date)
     }
 
     /// "Říjen", "October": the month of Today's week strip.

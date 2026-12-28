@@ -36,6 +36,16 @@ struct SwimPlanSets: View {
         }
     }
 
+    /// Every block is one swim in metres with its rest, as the pool library's: only
+    /// then do the rows say all of it. An own swim with two parts in a repeat or a
+    /// part by time keeps the full list of steps.
+    static func fits(_ blocks: [PlannedWorkout.Block]) -> Bool {
+        !blocks.isEmpty && blocks.allSatisfy { block in
+            let swims = (block.steps ?? []).filter { $0.rest != true }
+            return swims.count == 1 && swims[0].meters != nil
+        }
+    }
+
     /// The drill of the swim, for the focus card above.
     static func drill(_ blocks: [PlannedWorkout.Block]) -> PlannedWorkout.Step.DrillHow? {
         blocks.flatMap { $0.steps ?? [] }.first { $0.how != nil }?.how

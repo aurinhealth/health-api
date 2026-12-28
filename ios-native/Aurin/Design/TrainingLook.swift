@@ -97,6 +97,15 @@ struct TrainingBackground: View {
     }
 }
 
+extension View {
+    /// The mint ground of a sheet over the training mode, without the wave.
+    func trainingSheetBackground() -> some View {
+        presentationBackground {
+            LinearGradient(colors: [Color(light: 0xF7FCFC, dark: 0x15272A), Color(light: 0xDDF3EC, dark: 0x0B1A1A)], startPoint: .top, endPoint: .bottom)
+        }
+    }
+}
+
 /// A path drawn on the wave's 396 × 425 board.
 private struct SilkShape: Shape {
     let d: String

@@ -2,7 +2,7 @@ import SwiftUI
 
 // The first-run setup's training pages after "O tobě" (SetupFlowView): the
 // sports (several may be main), the goal and the time on each weekday. They ask what "Zaměření"
-// (FocusSheet) asks and save it the same way (the profile and the usual week),
+// (TrainingFocusView) asks and save it the same way (the profile and the usual week),
 // so the first Aktivita dne and the first proposals already know them. Each
 // page can be skipped; the card on Training stays for whoever does.
 
@@ -76,7 +76,7 @@ struct SwimLevelGroup: View {
     }
 }
 
-/// "Jaký je tvůj cíl?": FocusSheet's four goals; a race also takes its name and day.
+/// "Jaký je tvůj cíl?": the four goals (FocusChoice); a race also takes its name and day.
 struct SetupGoalPage: View {
     @Binding var focus: SetupFocus
 

@@ -5,6 +5,8 @@ struct FoodView: View {
     @Environment(\.tabActions) private var actions
     @State private var adding: AddFoodTarget?
     @State private var scanning = false
+    /// The meal a scan goes to, from the Today card; nil: by the clock.
+    @State private var scanMeal: String?
 
     var body: some View {
         NavigationStack(path: model.path(.food)) {
@@ -14,10 +16,10 @@ struct FoodView: View {
                 .tabRoot(.food)
         }
         .task { await model.refreshIfStale(.food) }
-        .sheet(item: $adding) { target in AddFoodSheet(meal: target.meal) }
+        .sheet(item: $adding) { target in AddFoodSheet(meal: target.meal, start: target.start) }
         .fullScreenCover(isPresented: $scanning) {
-            BarcodeScanSheet(meal: MealSlot.now(slots: model.food?.mealSlots))
-                .onDisappear { model.addDay = nil }
+            BarcodeScanSheet(meal: scanMeal ?? MealSlot.now(slots: model.food?.mealSlots))
+                .onDisappear { model.addDay = nil; scanMeal = nil }
         }
     }
 
@@ -26,7 +28,7 @@ struct FoodView: View {
             ScreenBackground(glow: Palette.Glow.food)
             if let food = model.food {
                 PageScroll {
-                    FoodContent(food: food, add: { adding = AddFoodTarget(meal: $0) }, scan: { scanning = true })
+                    FoodContent(food: food, add: { adding = AddFoodTarget(meal: $0) }, start: { adding = AddFoodTarget(meal: $0, start: $1) }, scan: { scanMeal = $0; scanning = true })
                         .padding(.bottom, PageGrid.tabBottom)
                 }
                 .refreshable { await model.refreshFood() }
@@ -46,7 +48,9 @@ struct FoodView: View {
 
 struct AddFoodTarget: Identifiable {
     let meal: String
-    var id: String { meal }
+    /// Straight to the camera or the search.
+    var start: FoodStart? = nil
+    var id: String { meal + (start?.rawValue ?? "") }
 }
 
 enum MealSlot {
@@ -101,15 +105,13 @@ struct FoodContent: View {
     @Environment(\.dayPage) private var page
     let food: FoodSnapshot
     var add: (String) -> Void = { _ in }
-    /// The coach card's row (concept 02-jidlo/000, point 4): the next meal still
-    /// empty with what is left for it, and "+ Add". The server gives a meal's
-    /// suggestion only while it is still ahead.
-    /// Settings → Coach on screens → Food off: no card, so no row either (the row alone would bring the card back).
-    @AppStorage(CoachTextPlaces.shownKey("food")) private var coachShown = true
+    var start: (String, FoodStart) -> Void = { _, _ in }
+    /// The Today card's row: the next meal still empty with what is left for it.
+    /// The server gives a meal's suggestion only while it is still ahead.
     private var nextMeal: FoodSnapshot.Meal? {
         food.meals.first { $0.entries.isEmpty && ($0.suggestion?.kcal ?? 0) > 0 }
     }
-    var scan: () -> Void = {}
+    var scan: (String?) -> Void = { _ in }
     @Environment(\.tabActions) private var actions
     @State private var editing = false
     /// The month with a ring a day (redesign J, a-jidlo/001).
@@ -151,7 +153,7 @@ struct FoodContent: View {
             if page == nil && !editing {
                 VStack(alignment: .leading, spacing: 0) {
                     TabHeader(date: model.headerDay(food.date), month: { showMonth = true }, coach: actions.coach, settings: actions.settings) {
-                        HeaderIcon(systemImage: "barcode.viewfinder", label: "Skenovat čárový kód", action: scan)
+                        HeaderIcon(systemImage: "barcode.viewfinder", label: "Skenovat čárový kód") { scan(nil) }
                     }
                     WeekStrip(date: model.headerDay(food.date), ahead: true).padding(.top, 14)
                 }
@@ -190,32 +192,31 @@ struct FoodContent: View {
         let today = AppModel.localDate(Date())
         switch kind {
         case .foodDay:
-            FoodHero(food: food, setTarget: actions.settings)
-                .padding(.top, 10)
+            VStack(spacing: 12) {
+                FoodHero(food: food, next: nextMeal, add: { add($0.type) }, setTarget: actions.settings)
+                FoodActions(start: { start(quickMeal, $0) }, scan: { scan(quickMeal) })
+            }
+            .padding(.top, 10)
         case .foodMacros:
-            // The macros in one card with "All nutrients" (and the Pro nutrients pinned under them).
+            // The Pro nutrients pinned on Food, and the way to all of them.
             if food.target != nil || (food.kcal ?? 0) > 0 {
-                VStack(alignment: .leading, spacing: 0) {
-                    MacroCells(macros: food.macros)
-                    ForEach(food.nutrients ?? []) { item in
-                        NutrientRow(item: item).padding(.bottom, 8)
+                VStack(alignment: .leading, spacing: 4) {
+                    if let pinned = food.nutrients, !pinned.isEmpty {
+                        VStack(spacing: 14) { ForEach(pinned) { NutrientRow(item: $0) } }
+                            .padding(16)
+                            .cardSurface(cornerRadius: 22)
                     }
                     NavigationLink { NutrientsView(date: food.date) } label: {
-                        VStack(spacing: 0) {
-                            Rectangle().fill(Palette.hairline).frame(height: 1)
-                            HStack {
-                                Text("Všechny živiny").font(.subheadline.weight(.medium)).foregroundStyle(Palette.ink)
-                                Spacer()
-                                Image(systemName: "chevron.right").scaledFont(13, weight: .semibold, cap: .denseCap).foregroundStyle(Palette.muted)
-                            }
-                            .frame(minHeight: 48)
+                        HStack(spacing: 10) {
+                            Text(verbatim: L10n.tr("Vitamíny a minerály")).scaledFont(14, weight: .semibold)
+                            Image(systemName: "chevron.right").scaledFont(12, weight: .semibold, cap: .denseCap)
                         }
+                        .foregroundStyle(Palette.green)
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                 }
-                .padding(.horizontal, 16)
-                .cardSurface(cornerRadius: 22)
             }
         case .foodCoach:
             VStack(alignment: .leading, spacing: 12) {
@@ -227,7 +228,7 @@ struct FoodContent: View {
                 let day = page.map(\.selectedDate) ?? model.selectedDate
                 if day.map({ $0 > today }) ?? true {
                     CoachTextCard(screen: "food", fallbackText: food.target == nil ? (food.missingText ?? L10n.tr("Zapiš první jídlo a pomůžu ti s energií na trénink.")) : food.sentence,
-                                  live: day == nil, tip: day == nil && coachShown ? nextMeal.map { meal in AnyView(NextMealRow(meal: meal, add: { add($0.type) })) } : nil)
+                                  live: day == nil)
                         .accessibilityElement(children: .contain).accessibilityIdentifier("food.coach")
                 }
             }
@@ -238,9 +239,13 @@ struct FoodContent: View {
         }
     }
 
+    /// The meal a food goes to when none was picked: this time's, on another day the last one.
+    private var quickMeal: String {
+        food.date == AppModel.localDate(Date()) ? MealSlot.now(slots: food.mealSlots) : (food.mealSlots?.last ?? "dinner")
+    }
+
     private var meals: some View {
-        let today = AppModel.localDate(Date())
-        return VStack(alignment: .leading, spacing: 0) {
+        VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .firstTextBaseline) {
                 SectionLabel(text: "Jídla")
                 Spacer()
@@ -272,7 +277,7 @@ struct FoodContent: View {
             // Every meal has its own +, so "Add food" under them only on a day
             // without meal rows (617 p8). Also on a day gone by: it is added to the day shown (D-JIDLO-5).
             if food.meals.isEmpty {
-                Button { add(food.date == today ? MealSlot.now(slots: food.mealSlots) : (food.mealSlots?.last ?? "dinner")) } label: {
+                Button { add(quickMeal) } label: {
                     Label("Přidat jídlo", systemImage: "plus")
                         .font(Typo.bodyStrong).foregroundStyle(Palette.ink)
                         .frame(maxWidth: .infinity).frame(height: 50)
@@ -578,7 +583,7 @@ struct DrinksCard: View {
                 }
                 .padding(.horizontal, 14).padding(.vertical, 11)
                 .background(Palette.blue.opacity(0.14), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                .transition(.opacity.combined(with: .move(edge: .top)))
+                .motionTransition(.opacity.combined(with: .move(edge: .top)))
             }
             // Horko: today's ride or run outdoors on a hot day (src/heat-advice.js); the goal stays as it is.
             if let heat = water.heat { HeatLine(text: heat, compact: true) }
@@ -625,9 +630,9 @@ struct DrinksCard: View {
         let text = L10n.f("Přidáno: %@ %@", L10n.tr(DrinkKind.find(kind)?.label ?? kind).inSentence, Units.volumeText(Double(ml)))
         withMotion(.easeOut(duration: 0.2)) { added = (id, text) }
         let shown = adds
-        // The favourite's button is free again at once; the line goes after 4 s.
+        // The favourite's button is free again at once; the line goes after 4 s, with VoiceOver after 20 s.
         Task {
-            try? await Task.sleep(nanoseconds: 4_000_000_000)
+            try? await Task.sleep(for: .seconds(UIAccessibility.isVoiceOverRunning ? 20 : 4))
             if adds == shown { withMotion(.easeOut(duration: 0.2)) { added = nil } }
         }
         return true
@@ -980,34 +985,32 @@ struct MacroBar: View {
     }
 }
 
-/// "Afternoon snack / about 360 kcal, 45 g carbs" and "+ Add" under the coach's
-/// sentence on Food (concept a-jidlo: fork icon, two lines, a dark 44 pt button).
+/// "Afternoon snack / 16:00, about 360 kcal" and "Add": the next meal on Food's Today card.
 struct NextMealRow: View {
     let meal: FoodSnapshot.Meal
     let add: (FoodSnapshot.Meal) -> Void
+    @Environment(\.dynamicTypeSize) private var typeSize
 
-    private var detail: String? {
-        guard let s = meal.suggestion else { return nil }
-        var text = L10n.f("kolem %@ kcal", Fmt.int(s.kcal))
-        if let carbs = s.carbs, carbs > 0 { text += L10n.f(", %@ g sacharidů", Fmt.int(carbs)) }
-        return text
+    private var detail: String {
+        let kcal = ((meal.suggestion?.kcal ?? 0) / 10).rounded() * 10
+        return [(MealTimes.chosen(meal.type) ?? meal.time).nilIfBlank.map(ClockText.format), L10n.f("kolem %@ kcal", Fmt.int(kcal))].compactMap { $0 }.joined(separator: ", ")
     }
 
     var body: some View {
-        // Side by side; at the largest text sizes the button goes under the text.
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 12) { label; Spacer(minLength: 0); button }
+        // Side by side, a long time ("4:00 odp.") takes a second line; at the largest text sizes the button goes under the text.
+        if typeSize.isAccessibilitySize {
             VStack(alignment: .leading, spacing: 10) { label; button }
+        } else {
+            HStack(spacing: 10) { label.frame(maxWidth: .infinity, alignment: .leading); button }
         }
     }
 
     private var label: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 10) {
-            Image(systemName: "fork.knife").scaledFont(14, weight: .medium).foregroundStyle(Palette.muted)
-                .accessibilityHidden(true)
+        HStack(spacing: 10) {
+            FoodThumb(name: "")
             VStack(alignment: .leading, spacing: 3) {
-                Text(verbatim: meal.label).font(Typo.bodyStrong).foregroundStyle(Palette.ink)
-                if let detail { Text(verbatim: detail).font(Typo.small).foregroundStyle(Palette.muted) }
+                Text(verbatim: meal.label).scaledFont(15, weight: .semibold).foregroundStyle(Palette.ink)
+                Text(verbatim: detail).scaledFont(13).foregroundStyle(Palette.muted)
             }
             .fixedSize(horizontal: false, vertical: true)
         }
@@ -1016,9 +1019,9 @@ struct NextMealRow: View {
 
     private var button: some View {
         Button { add(meal) } label: {
-            Label("Přidat", systemImage: "plus").font(Typo.bodyStrong).foregroundStyle(Palette.onButton)
+            Text("Přidat").scaledFont(15, weight: .bold).foregroundStyle(Palette.onButton)
                 .lineLimit(1).fixedSize()
-                .padding(.horizontal, 18).frame(height: 44)
+                .padding(.horizontal, 20).frame(minHeight: 44)
                 .background(Palette.button, in: Capsule())
                 .contentShape(Capsule())
         }

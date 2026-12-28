@@ -124,6 +124,8 @@ struct WatchSnapshot: Codable, Equatable, Sendable {
     /// When it was drunk (seconds since 1970): a glass that reaches the iPhone
     /// later still counts for its own day; now when missing.
     static let drinkAtKey = "addWaterAt"
+    /// The drink's own id, its requestId on the server; nil from an older watch app.
+    static let drinkIdKey = "addWaterId"
 
     struct Session: Codable, Hashable, Sendable {
         var date: String

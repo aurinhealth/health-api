@@ -179,6 +179,8 @@ extension StringProtocol {
     /// A word put inside a sentence, without its capital: "Voda" → "voda".
     /// German keeps it, its nouns are written with one.
     var inSentence: String { L10n.language == "de" ? String(self) : lowercased(with: L10n.locale) }
+    /// A word on its own, with a capital: "volno" → "Volno".
+    var sentenceStart: String { prefix(1).uppercased(with: L10n.locale) + dropFirst() }
 }
 
 extension Text {

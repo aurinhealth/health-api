@@ -7,6 +7,8 @@ struct WeekPage {
     let balance: WeekBalance
     /// One everyday target for the whole week.
     let base: Double
+    private let input: [WeekBalance.Input]
+    private let said: (complete: Set<String>, skipped: Set<String>)
 
     init?(_ week: FoodWeek, live: [String: FoodSnapshot] = [:], answers: String = "", today now: String? = nil) {
         // A copy kept on the phone may be from yesterday: the day it calls today is then gone by.
@@ -20,11 +22,20 @@ struct WeekPage {
             return empty
         }
         base = (week.base ?? 0) / 7
-        let said = WeekDayAnswers.read(answers), everyday = base
-        balance = WeekBalance(days: self.days.map { day in
+        let everyday = base
+        said = WeekDayAnswers.read(answers)
+        input = self.days.map { day in
             WeekBalance.Input(date: day.date, eaten: day.eaten ?? 0, target: day.target ?? everyday, minimum: day.minimum,
                               training: day.training > 0, logged: day.eaten != nil)
-        }, today: today, complete: said.complete, skipped: said.skipped)
+        }
+        balance = WeekBalance(days: input, today: today, complete: said.complete, skipped: said.skipped)
+    }
+
+    /// The balance with today closed as it is now: what the week will say tomorrow.
+    var tomorrow: WeekBalance? {
+        guard let i = balance.todayIndex else { return nil }
+        // After Sunday the week is closed.
+        return WeekBalance(days: input, today: i + 1 < days.count ? days[i + 1].date : days[i].date + "+", complete: said.complete, skipped: said.skipped)
     }
 
     var peaks: [WeekMountains.Peak] { days.indices.map(peak) }

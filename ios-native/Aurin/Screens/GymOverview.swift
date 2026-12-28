@@ -101,11 +101,11 @@ struct GymOverviewPage<Below: View>: View {
                 stored = GymDayParts.saving(next, date: date, into: stored)
             }
         case .sections:
-            SheetFrame(title: L10n.pick("Části tréninku", "Workout sections")) { GymPartsCard(day: day, date: date, total: minutes, editing: true) }
-                .glassSheetBackground()
+            SheetFrame(title: L10n.pick("Části tréninku", "Workout sections"), bold: true) { GymPartsCard(day: day, date: date, total: minutes, editing: true) }
+                .trainingSheetBackground()
         case .muscles:
-            SheetFrame(title: L10n.tr("Co procvičíš")) { GymWorkedCard(load: load, titled: false) }
-                .glassSheetBackground()
+            SheetFrame(title: L10n.tr("Co procvičíš"), bold: true) { GymWorkedCard(load: load, titled: false) }
+                .trainingSheetBackground()
         }
     }
 
@@ -300,13 +300,16 @@ struct GymOverviewHero: View {
         HStack(alignment: .center, spacing: 10) {
             VStack(alignment: .leading, spacing: 4) {
                 Text(verbatim: title).scaledFont(40, weight: .bold).tracking(-1.6)
-                    .foregroundStyle(TrainingLook.ink).lineLimit(2).minimumScaleFactor(0.55)
+                    .foregroundStyle(TrainingLook.ink).lineLimit(textSize.isAccessibilitySize ? 3 : 2).minimumScaleFactor(0.55)
                     .accessibilityAddTraits(.isHeader)
                 TimelineView(.everyMinute) { context in
                     let words = [minutes.map(Fmt.duration), when ?? minutes.map { ends(context.date, $0) }].compactMap { $0 }
-                    HStack(spacing: 9) {
+                    // The largest text: the time and the end one under the other, neither cut.
+                    let large = textSize.isAccessibilitySize
+                    let layout = large ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2)) : AnyLayout(HStackLayout(spacing: 9))
+                    layout {
                         ForEach(Array(words.enumerated()), id: \.offset) { at, word in
-                            if at > 0 { Rectangle().fill(TrainingLook.muted.opacity(0.35)).frame(width: 1, height: 16).accessibilityHidden(true) }
+                            if at > 0, !large { Rectangle().fill(TrainingLook.muted.opacity(0.35)).frame(width: 1, height: 16).accessibilityHidden(true) }
                             Text(verbatim: word).font(.subheadline).foregroundStyle(TrainingLook.ink).lineLimit(1).minimumScaleFactor(0.8)
                         }
                     }
@@ -364,11 +367,13 @@ struct GymOverviewTabs: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityAddTraits(on ? .isSelected : [])
+                .accessibilityShowsLargeContentViewer { Text(verbatim: tab.title + " " + tab.detail) }
             }
         }
         .padding(4)
         .chromeGlass(in: Capsule())
-        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+        // Up to five parts in one row: larger they were cut to "War…", held they show in full size.
+        .dynamicTypeSize(...DynamicTypeSize.xLarge)
     }
 }
 
@@ -397,6 +402,7 @@ struct GymOverviewHead: View {
 
 /// The exercises in their order, a superset on its violet field.
 struct GymOverviewExercises: View {
+    @Environment(\.dynamicTypeSize) private var textSize
     let day: GymDay
     let onTap: (GymExercise) -> Void
 
@@ -433,7 +439,7 @@ struct GymOverviewExercises: View {
                         }
                     }
                 }
-                .background(run.letter == nil ? .clear : TrainingLook.superset)
+                .background(run.letter == nil ? .clear : TrainingLook.superset, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
                 .overlay(alignment: .bottomLeading) { if run.letter != nil { wire(run.exercises.count) } }
             }
         }
@@ -452,6 +458,8 @@ struct GymOverviewExercises: View {
             .frame(width: 8, height: CGFloat(count - 1) * 57)
             .mask(alignment: .leading) { Rectangle().frame(width: 7).padding(.vertical, -2) }
             .padding(.leading, 8).padding(.bottom, 28)
+            // Rows of the largest text differ in height: the violet field alone ties the pair.
+            .opacity(textSize.isAccessibilitySize ? 0 : 1)
             .accessibilityHidden(true)
     }
 
@@ -464,7 +472,7 @@ struct GymOverviewExercises: View {
                     .lineLimit(2).multilineTextAlignment(.leading)
                 (Text(verbatim: line.text).foregroundStyle(TrainingLook.muted)
                     + Text(verbatim: line.weight).fontWeight(.semibold).foregroundStyle(TrainingLook.green))
-                    .font(.footnote).lineLimit(2).multilineTextAlignment(.leading)
+                    .font(.footnote).lineLimit(textSize.isAccessibilitySize ? 4 : 2).multilineTextAlignment(.leading)
             }
             Spacer(minLength: 0)
         }

@@ -269,7 +269,7 @@ enum GymDayCache {
 enum OutboxPatch {
     /// How much a drink hydrates (src/fluids.js HYDRATION_FACTORS).
     static let hydration: [String: Double] = ["water": 1, "tea": 1, "coffee": 0.9, "juice": 1, "milk": 1.1, "sport": 1.1,
-                                              "soda": 0.9, "beer": 0.5, "wine": 0, "other": 1, "food": 1]
+                                              "soda": 0.9, "beer": 0, "wine": 0, "other": 1, "food": 1]
 
     static func hydrationMl(_ ml: Double, _ kind: String?) -> Double {
         (ml * (hydration[kind ?? "water"] ?? 1)).rounded()

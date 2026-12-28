@@ -3,6 +3,8 @@ import Foundation
 enum APIError: LocalizedError, Equatable {
     case unauthorized
     case message(String)
+    /// A plan can't be prepared as asked (400 of the plan's preview): too close to the race, too far.
+    case planRefused(String)
     /// AI features need the user's AI consent first (403 ai_consent_required).
     case aiConsentRequired(String)
     /// The server no longer serves this version of the app (426, src/app-version.js).
@@ -26,7 +28,7 @@ enum APIError: LocalizedError, Equatable {
     var errorDescription: String? {
         switch self {
         case .unauthorized: return L10n.tr("Přihlášení vypršelo. Přihlas se znovu.")
-        case .message(let text): return text
+        case .message(let text), .planRefused(let text): return text
         case .aiConsentRequired(let text): return text
         case .updateRequired(let text): return text
         case .subscriptionRequired(let text): return text
@@ -359,7 +361,7 @@ final class APIClient: @unchecked Sendable {
     }
 
     func setAI(_ allowed: Bool) async throws {
-        let _: JSONValue = try await send("/app/api/consent", method: "POST", body: ["ai": JSONValue.bool(allowed)])
+        let _: JSONValue = try await send("/app/api/consent", method: "POST", body: ["ai": JSONValue.bool(allowed), "aiText": .string(AIConsentText.version)])
     }
 
     /// My form: whether this account has it (GET /app/api/me → myForm; a server
@@ -428,7 +430,7 @@ final class APIClient: @unchecked Sendable {
 
     /// Turns on the AI features (the user's consent, as in the web settings).
     func allowAI() async throws {
-        let _: JSONValue = try await send("/app/api/consent", method: "POST", body: ["ai": JSONValue.bool(true)])
+        let _: JSONValue = try await send("/app/api/consent", method: "POST", body: ["ai": JSONValue.bool(true), "aiText": .string(AIConsentText.version)])
     }
 
     // MARK: - Workouts
@@ -1116,6 +1118,7 @@ final class APIClient: @unchecked Sendable {
                 onSubscriptionRequired?()
                 throw APIError.subscriptionRequired(message ?? L10n.tr("Tahle AI funkce je součástí Aurin Pro."))
             }
+            if http.statusCode == 400, let message, http.url?.path() == "/app/api/plans/preview" { throw APIError.planRefused(message) }
             throw APIError.message(message ?? L10n.f("Server odpověděl chybou %@.", String(http.statusCode)))
         }
     }
