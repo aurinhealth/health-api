@@ -135,7 +135,7 @@ struct DrinkSettingsView: View {
             ForEach(DrinkPrefs.list(favorites), id: \.self) { id in
                 if let d = DrinkKind.find(id) {
                     VStack(alignment: .leading, spacing: 10) {
-                        Label(L10n.f("%@: množství", L10n.tr(d.label)), systemImage: d.symbol).font(Typo.bodyStrong).foregroundStyle(Palette.ink)
+                        Label { Text(verbatim: L10n.f("%@: množství", L10n.tr(d.label))) } icon: { DrinkIcon(kind: d, size: 17) }.font(Typo.bodyStrong).foregroundStyle(Palette.ink)
                         ChipFlow(items: DrinkPrefs.choices, label: { Units.volumeText(Double($0)) },
                                  isOn: { (amounts[id] ?? DrinkPrefs.amounts(id)).contains($0) },
                                  toggle: { ml in
