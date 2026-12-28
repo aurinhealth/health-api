@@ -75,7 +75,7 @@ import { workloadMetrics, loadBalance, LOAD_HISTORY_DAYS } from "./workload-rati
 import { planOverview } from "./plan-overview.js";
 import { MANUAL_SPORTS, manualWorkoutType, isOtherSport, typeName } from "./activity-type.js";
 import { illnessReturn, returnAnswer, RETURN_ANSWERS } from "./illness-return.js";
-import { createReflection, listReflections, activityFromRow, dedupeActivities, fillWellness } from "./coach-reflection.js";
+import { createReflection, listReflections, sessionNote, activityFromRow, dedupeActivities, fillWellness } from "./coach-reflection.js";
 import { addLoads } from "./training-load.js";
 import { savePersonalFood } from './personal-foods.js';
 import { processFoodGoogle, backfillFoodGoogle } from './food-google-sync.js';
@@ -3398,7 +3398,7 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
         // Without AI access (consent, subscription) the note is the rule-based one, never sent to OpenAI.
         const aiAllowed=(await subscriptionStatus(env).catch(()=>({aiAccess:false}))).aiAccess;
         const ruleEnv={...env};if(!aiAllowed)delete ruleEnv.OPENAI_API_KEY;
-        const reflection=await createReflection(ruleEnv,{date,rpe,notes},day=>reflectionData(env,ctx,internalAuth,day));
+        const reflection=await createReflection(ruleEnv,{date,workoutId:sessionNote(body.sessionId),rpe,notes},day=>reflectionData(env,ctx,internalAuth,day));
         return Response.json({status:'ok',reflection},{headers:{'Cache-Control':'no-store'}});
       }
     }catch(error){return Response.json({status:'error',message:error.message},{status:500})}

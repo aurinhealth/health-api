@@ -214,6 +214,14 @@ export async function ensureReflectionTable(db) {
   await db.prepare("CREATE INDEX IF NOT EXISTS idx_coach_reflections_user_date ON coach_reflections(user_id, date DESC)").run();
 }
 
+// The workout_id of a note on a session without a library workout: which of the
+// day's sessions the app rated (POST /app/api/coach/reflections sessionId).
+// null (an older app) keeps the note for the day.
+export function sessionNote(id) {
+  const value = typeof id === "string" ? id.trim() : "";
+  return value && value.length <= 200 ? "session:" + value : null;
+}
+
 export async function listReflections(db, { date = null, limit = 10 } = {}) {
   await ensureReflectionTable(db);
   const rows = date
