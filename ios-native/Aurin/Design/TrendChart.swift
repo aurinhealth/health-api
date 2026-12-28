@@ -175,6 +175,7 @@ struct TrendChart: View {
                 }
             }
             .chartXSelection(value: $picked)
+            .dayTick(selected?.iso)
             .frame(height: height)
             // What the line and the dots are, then the band.
             VStack(alignment: .leading, spacing: 6) {
