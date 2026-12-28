@@ -128,6 +128,13 @@ final class WeekPlanTests: XCTestCase {
         XCTAssertNil(WeekPlanGenerator.refusal("gym", there: wednesday))
     }
 
+    /// Add workout: a swim goes to the pool, with its metres; outdoor would be open water.
+    func testAnAddedSwimIsInThePool() {
+        XCTAssertEqual(WeekPlanGenerator.place("swim"), "indoor")
+        XCTAssertEqual(WeekPlanGenerator.place("ride"), "outdoor")
+        XCTAssertEqual(WeekPlanGenerator.place("run"), "outdoor")
+    }
+
     /// What Generate saves and what makes way for it, as one request.
     func testWeekSaveRequest() throws {
         let removals = WeekPlanGenerator.removals(["2026-10-07", "2026-10-08"], calendar: try calendar())
@@ -142,6 +149,24 @@ final class WeekPlanTests: XCTestCase {
         XCTAssertEqual(add[0]["environment"], .string("indoor"))
         XCTAssertNil(add[0]["after"])
         XCTAssertEqual(add[1]["after"], .number(0))
+    }
+
+    /// A gym day's new length replaces the day's plan and keeps its time.
+    func testResizedGymTakesTheDaysPlace() throws {
+        let json = #"{"id":"g","sport":"strength","status":"planned","title":"Full Body","date":"2026-10-08","time":"17:30","minutes":70,"eventId":"planned:9"}"#
+        let gym = try JSONDecoder().decode(CalendarActivity.self, from: Data(json.utf8))
+        let add = WeekPlanGenerator.resized(gym, draftId: 5, rows: [[.string("WORK")]])
+        XCTAssertEqual(add, ["sport": .string("gym"), "date": .string("2026-10-08"), "draftId": .number(5),
+                             "rows": .array([.array([.string("WORK")])]), "startTime": .string("17:30")])
+        XCTAssertEqual(WeekPlanGenerator.removals([gym]), [["date": .string("2026-10-08"), "eventId": .string("planned:9"), "gym": .bool(true)]])
+    }
+
+    func testResizedSwimTakesItsOwnPlace() throws {
+        let json = #"{"id":"s","sport":"swim","status":"planned","title":"Technique","date":"2026-10-08","minutes":30,"eventId":"planned:7"}"#
+        let swim = try JSONDecoder().decode(CalendarActivity.self, from: Data(json.utf8))
+        XCTAssertEqual(WeekPlanGenerator.resized(swim, workoutId: "swim-technique-2", environment: "indoor"),
+                       ["sport": .string("swim"), "date": .string("2026-10-08"), "workoutId": .string("swim-technique-2"), "environment": .string("indoor")])
+        XCTAssertEqual(WeekPlanGenerator.removals([swim]), [["date": .string("2026-10-08"), "eventId": .string("planned:7")]])
     }
 
     func testDayChoices() {

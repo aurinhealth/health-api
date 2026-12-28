@@ -131,9 +131,7 @@ struct YourWeekView: View {
     static func lines(_ s: WeekSummary) -> [Line] {
         var out: [Line] = []
         let w = s.workouts
-        // Planned minus missed, as the server's headline; without the missed list, the done count.
-        let done = w.planned > 0 && s.stoodOut?.missed != nil ? w.planned - (s.stoodOut?.missed?.count ?? 0) : w.done
-        out.append(Line(number: WeekSummaryCard.count(max(0, done), of: w.planned),
+        out.append(Line(number: WeekSummaryCard.count(SundayWeek.done(s), of: w.planned),
                         text: L10n.f(w.planned > 0 ? "tréninků hotovo, %@" : "zaznamenaných tréninků, %@", Fmt.duration(s.minutes.total))))
         if let sleep = s.sleep, let avg = sleep.averageMinutes {
             let minutes = Int(avg.rounded())

@@ -285,7 +285,7 @@ struct PatternsCurve: View {
     private func name(_ item: JournalImpact.Ranked) -> some View {
         VStack(alignment: .leading, spacing: 1) {
             Text(verbatim: item.name).scaledFont(15, weight: .semibold).foregroundStyle(Palette.ink)
-                .lineLimit(typeSize.isAccessibilitySize ? nil : row > 50 ? 2 : 1).minimumScaleFactor(0.8)
+                .lineLimit(typeSize.isAccessibilitySize ? nil : 2).minimumScaleFactor(0.8)
             if counts {
                 Text(verbatim: Self.counts(item)).scaledFont(13).foregroundStyle(Palette.muted)
                     .lineLimit(typeSize.isAccessibilitySize ? nil : 1).minimumScaleFactor(0.8)

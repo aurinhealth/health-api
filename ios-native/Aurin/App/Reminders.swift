@@ -78,18 +78,21 @@ enum Reminders {
     /// keeps water and meals on where they already were.
     private static let offByDefault = Set([weightKey, waterKey, mealsKey]).union(meals.filter { !$0.on }.map { mealKey($0.id) })
 
+    static let mealsAdoptedKey = "remind.defaults.meals"
+    static let adoptedKey = "remind.defaults.v3"
+
     /// Once, at launch: a phone that already used Aurin before water went off
     /// by default keeps its water reminders on (and the server's water push),
     /// unless it turned them off itself.
     static func adoptNewDefaults(_ defaults: UserDefaults = .standard) {
         let usedBefore = ["push.sentChoices", "push.sentToken", FirstDays.sinceKey, bedtimeKey, mealsKey, workoutKey].contains { defaults.object(forKey: $0) != nil }
         // b09 (2026-11-26): meals went off for new installs; a phone that used Aurin keeps them on.
-        let mealsDone = "remind.defaults.meals"
+        let mealsDone = mealsAdoptedKey
         if !defaults.bool(forKey: mealsDone) {
             defaults.set(true, forKey: mealsDone)
             if usedBefore, defaults.object(forKey: mealsKey) == nil { defaults.set(true, forKey: mealsKey) }
         }
-        let done = "remind.defaults.v3"
+        let done = adoptedKey
         guard !defaults.bool(forKey: done) else { return }
         defaults.set(true, forKey: done)
         if usedBefore, defaults.object(forKey: waterKey) == nil { defaults.set(true, forKey: waterKey) }
@@ -428,7 +431,7 @@ enum Reminders {
         ], intentIdentifiers: [], options: [])
     }
 
-    private static let loggedMealsKey = "remind.loggedMeals"
+    static let loggedMealsKey = "remind.loggedMeals"
 
     /// The meals with something logged on `date` ("2026-11-23"), as the Food screen last showed them.
     static func loggedMeals(on date: String, _ defaults: UserDefaults = .standard) -> Set<String> {

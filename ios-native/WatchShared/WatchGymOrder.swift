@@ -9,6 +9,57 @@ extension WatchGym {
         exercises.lazy.flatMap(\.lifts).first { $0.row == row }
     }
 
+    /// Which set each row is, whatever row it stands in (as GymDay.rowKeys in the sheet).
+    var liftKeys: [Int: String] {
+        var out: [Int: String] = [:], seen: [String: Int] = [:]
+        for exercise in exercises {
+            for lift in exercise.lifts {
+                let kind = lift.warmup ? "WARMUP" : lift.drop ? "DROP" : "WORK"
+                let key = [ExerciseName.current(exercise.name), kind, lift.number, lift.side ?? ""].joined(separator: "|")
+                seen[key, default: 0] += 1
+                out[lift.row] = key + "|" + String(seen[key] ?? 1)
+            }
+        }
+        return out
+    }
+
+    /// How long a set ticked here outlives a plan from the iPhone without it:
+    /// one sent just before the tick can arrive after it.
+    static let ownFor: TimeInterval = 10
+
+    /// Sets ticked here that this newer plan does not have yet stay done, each at
+    /// its own place: after an exercise moved, its row can hold a set of another one.
+    /// `all`: a plan from the server, which can be older than the watch. The iPhone's
+    /// is the newer one: only a set it has not answered yet, or ticked just now, goes
+    /// over it, so one unticked or removed there does not come back.
+    /// Returns the sets kept, for the plan's sheet.
+    mutating func keepDone(from mine: WatchGym, all: Bool, now: Date = Date()) -> [Done] {
+        let keys = mine.liftKeys
+        let done = Dictionary(mine.exercises.flatMap(\.lifts).filter(\.done).compactMap { lift in keys[lift.row].map { ($0, lift) } },
+                              uniquingKeysWith: { first, _ in first })
+        var kept: [Done] = []
+        for (row, key) in liftKeys.sorted(by: { $0.key < $1.key }) {
+            guard let was = done[key], lift(row: row)?.done == false,
+                  all || was.waiting == true || was.doneHere.map({ now.timeIntervalSince($0) < Self.ownFor }) == true else { continue }
+            update(row: row) {
+                $0.kg = was.kg; $0.reps = was.reps; $0.done = true
+                $0.intensity = was.intensity; $0.doneHere = was.doneHere; $0.waiting = was.waiting
+            }
+            if let kg = was.kg, let reps = was.reps { kept.append(Done(date: date, row: row, kg: kg, reps: reps)) }
+        }
+        return kept
+    }
+
+    /// The iPhone has the set (nil: all of them).
+    mutating func answered(_ key: String? = nil) {
+        let keys = liftKeys
+        for e in exercises.indices {
+            for l in exercises[e].lifts.indices where key == nil || keys[exercises[e].lifts[l].row] == key {
+                exercises[e].lifts[l].waiting = nil
+            }
+        }
+    }
+
     /// The set's exercise is on a machine in pounds while the app is in kilos
     /// (LiftUnits on the iPhone; the iPhone sends none with imperial units).
     func machineLb(row: Int?) -> Bool {

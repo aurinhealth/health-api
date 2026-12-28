@@ -26,7 +26,9 @@ enum GymSides {
         "Glute Kickback Machine", "Landmine Press", "Supinating Cable Row", "Cross-Body Cable Triceps Extension",
         "Low-to-High Cable Woodchop", "Bench-Supported Straight-Leg Cable Kickback", "Torso Rotation Machine",
         "Bayesian Cable Curl", "Dumbbell Triceps Kickback", "Cross-Body Dumbbell Romanian Deadlift",
-        "B-Stance Back Extension", "Side-Lying Hip Abduction", "Fire Hydrant"
+        "B-Stance Back Extension", "Side-Lying Hip Abduction", "Fire Hydrant",
+        // One arm at a time since 2026-12-25 (Petr): the plan had them for both arms at once.
+        "Dumbbell Wrist Curl", "Dumbbell Reverse Wrist Curl"
     ]
 
     /// An exercise done one side at a time: by its name, or the catalogue's flag.

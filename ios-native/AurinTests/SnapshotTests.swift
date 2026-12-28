@@ -772,6 +772,9 @@ final class SnapshotTests: XCTestCase {
             HealthValueContent(value: .constant(.weight), period: .constant(.days30)).padding(16).padding(.top, 30).environment(AppModel(demo: true)).environment(\.locale, L10n.locale)
         }
         try render("health-vo2max-en", glow: Palette.Glow.health) { VO2maxDetailContent(health: DemoData.health, period: .constant(.months6)).padding(16).padding(.top, 30).environment(\.locale, L10n.locale) }
+        // The evening of a night shift: no bedtime and no "Set an alarm" (Petr 2026-12-23).
+        let shift = try JSONDecoder().decode(HealthSnapshot.Tonight.self, from: Data(#"{"need":510,"base":480,"strain":15,"hrv":0,"debt":15,"naps":0,"bedtime":null,"wake":null,"nightShift":true,"sleep":510}"#.utf8))
+        try render("sleep-night-shift-en", height: 220) { TonightWidget(tonight: shift).padding(16).padding(.top, 30).environment(\.locale, L10n.locale) }
         // Part O, animation A: the answers on their way into the dials.
         try render("setup-build-en", height: 844) {
             SetupBuildToday(chips: ["Male", "1991", "182 cm", "78.5 kg"], sports: ["ride", "run", "strength"], still: true)
@@ -897,6 +900,9 @@ final class SnapshotTests: XCTestCase {
         whole.values[4] = [.string("Časový limit (min)"), .number(55)]
         whole.values[5] = [.string("Rozcvička a protažení"), .string(#"{"warmup":{"minutes":8,"items":[{"id":"leg_swings","name":"Švihy nohou","seconds":30,"sides":true,"rounds":1}]},"stretching":{"minutes":5,"items":[{"id":"quad","name":"Kvadriceps","seconds":30,"sides":true,"rounds":1}]}}"#)]
         try render("training-overview", glow: Palette.Glow.training, height: 844, window: true) {
+            NavigationStack { GymSessionView(date: AppModel.localDate(Date()), preview: whole, muscles: worked) }.environment(AppModel(demo: true))
+        }
+        try render("training-overview-large-text", glow: Palette.Glow.training, height: 1400, typeSize: .accessibility5, window: true) {
             NavigationStack { GymSessionView(date: AppModel.localDate(Date()), preview: whole, muscles: worked) }.environment(AppModel(demo: true))
         }
         try render("training-overview-sets", height: 844, window: true) {
@@ -1157,6 +1163,13 @@ final class SnapshotTests: XCTestCase {
         }
         try render("training-set", height: 620, window: true) { screen(resting: false) }
         try render("training-set-rest", height: 660, window: true) { screen(resting: true) }
+        // The largest text: the whole name and the four words of the set's card (Grok 2026-12-25).
+        try render("training-set-large-text", height: 1100, typeSize: .accessibility5, window: true) {
+            VStack(spacing: 9) {
+                LiveTitle(text: "Incline Dumbbell Bench Press").frame(maxWidth: .infinity, alignment: .leading).padding(.trailing, 130)
+                screen(resting: false)
+            }
+        }
         // The longest values typed by hand (no weight sheet), on the narrow iPhone and in the largest text.
         let long = LiveRestCell(end: Date().addingTimeInterval(107), total: 150, label: "Next set 3", kg: .constant("102.5"), reps: .constant(""), unit: "kg", repsHint: "8–12",
                                 advice: LiveAdvice(row: 2, rir: 4, weight: "105 kg", delta: "+2.5 kg"))
@@ -1385,6 +1398,15 @@ final class SnapshotTests: XCTestCase {
             XCTAssertLessThanOrEqual(box.maxY, BodyFigure.size.height + 1, part.id)
         }
         XCTAssertEqual(BodyFigure.label("biceps"), BodyFigure.muscles.first { $0.id == "biceps" }?.label)
+    }
+
+    /// A card's page grows from the card; a page with a workout or something
+    /// typed in it slides in, so a drag down cannot close it by mistake.
+    func testCardZoomLeavesWorkInProgress() {
+        let detail: [AppRoute] = [.readiness, .strain, .steps, .foodWeek, .mealWeek, .plannedMeal("2026-12-23", "dinner"), .trainingPlan, .choosePlan]
+        for route in detail { XCTAssertTrue(route.zooms, "\(route)") }
+        let work: [AppRoute] = [.gymBuilder, .trainingMode("2026-12-23"), .liveGym("2026-12-23", false), .loseWeight, .trainingFocus, .mealPlanSetup, .sleepSettings]
+        for route in work { XCTAssertFalse(route.zooms, "\(route)") }
     }
 
     func testDeepLinks() {
@@ -2627,6 +2649,39 @@ final class SnapshotTests: XCTestCase {
         try render("household-week-large-text", glow: Palette.Glow.food, height: 2200, typeSize: .accessibility3) {
             MealsWeekContent(store: store, date: .constant(today), today: today, shopping: shopping, session: now).padding(.horizontal, PageGrid.margin).environment(model).environment(\.locale, L10n.locale)
         }
+    /// The coach's own proposal for next week (approved 2026-12-27): Today's card and the chat.
+    func testCoachWeekProposal() throws {
+        defer { L10n.setLanguage("cs") }
+        func week(_ status: String, _ cant: String) throws -> WeekDraft {
+            let day = { (d: String, short: String, sport: String, title: String, minutes: Int) in
+                #"{"date":"\#(d)","dayShort":"\#(short)","rest":\#(sport.isEmpty),"sport":\#(sport.isEmpty ? "null" : "\"\(sport)\""),"title":"\#(title)","minutes":\#(minutes)}"#
+            }
+            let days = [day("2026-12-28", "Mon", "gym", "Strength training", 60), day("2026-12-29", "Tue", "run", "Intervals", 45),
+                        day("2026-12-30", "Wed", "ride", "Endurance ride", 45), day("2026-12-31", "Thu", "gym", "Upper body strength", 60),
+                        day("2027-01-01", "Fri", "", "Rest day", 0), day("2027-01-02", "Sat", "ride", "Long ride", 150), day("2027-01-03", "Sun", "", "Rest day", 0)]
+            let json = #"{"draftId":7,"weekStart":"2026-12-28","status":"\#(status)","cantDays":\#(cant),"replaced":false,"chips":[{"id":"lighter","label":"Lighter week"},{"id":"fewer_days","label":"Fewer days"},{"id":"move_long","label":"Move the long ride"}],"days":[\#(days.joined(separator: ","))]}"#
+            return try JSONDecoder().decode(WeekDraft.self, from: Data(json.utf8))
+        }
+        let draft = try week("draft", "[]"), saved = try week("confirmed", "[]"), model = AppModel(demo: true)
+        func card() -> some View {
+            CoachTextCard(screen: "today", fallbackText: L10n.f("%@ z %@ tréninků tohoto týdne hotovo.", "4", "5"), fallbackAdvice: L10n.tr("Tady je plán na příští týden."),
+                          tip: AnyView(ProposedWeekRow(week: draft) {}), pinned: (L10n.f("%@ z %@ tréninků tohoto týdne hotovo.", "4", "5"), L10n.tr("Tady je plán na příští týden.")), why: TodayWhy(DemoData.today), whyLast: true)
+                .padding(16).environment(model).environment(\.locale, L10n.locale)
+        }
+        func chat(_ draft: WeekDraft, _ picked: Set<Int>? = nil) -> some View {
+            WeekDraftCard(draft: draft, live: true, listAbove: false, busy: false, adjust: { _ in }, save: {}, undo: {}, openTraining: {}, picked: picked)
+                .padding(16).environment(model).environment(\.locale, L10n.locale)
+        }
+        for language in ["en", "cs"] {
+            L10n.setLanguage(language)
+            try render("coach-week-today-" + language) { card() }
+            try render("coach-week-chat-" + language) { chat(draft) }
+            try render("coach-week-days-" + language) { chat(draft, [1, 3]) }
+            try render("coach-week-saved-" + language) { chat(saved) }
+        }
+        L10n.setLanguage("en")
+        try render("coach-week-today-large-text", width: 375, typeSize: .accessibility3) { card() }
+        try render("coach-week-days-large-text", width: 375, typeSize: .accessibility3) { chat(draft, [1, 3]) }
     }
 
     private func render<V: View>(_ name: String, glow: Color = Palette.Glow.today, height: CGFloat? = nil, width: CGFloat = 390, typeSize: DynamicTypeSize = .large, window: Bool = false, @ViewBuilder _ content: () -> V) throws {

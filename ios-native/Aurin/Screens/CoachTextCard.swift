@@ -183,6 +183,8 @@ struct CoachTextCard: View {
     var pinned: (String, String)? = nil
     /// Why today's advice, for everyone; nil elsewhere and from an older server.
     var why: TodayWhy? = nil
+    /// "Why?" under the tip: next week's proposal comes right after the sentence.
+    var whyLast = false
 
     @Environment(\.tabActions) private var actions
     @State private var loaded: CoachText?
@@ -192,7 +194,8 @@ struct CoachTextCard: View {
     @AppStorage private var shown: Bool
     @AppStorage private var folded: Bool
 
-    init(screen: String, fallbackText: String? = nil, fallbackAdvice: String? = nil, live: Bool = true, tip: AnyView? = nil, pinned: (String, String)? = nil, why: TodayWhy? = nil) {
+    init(screen: String, fallbackText: String? = nil, fallbackAdvice: String? = nil, live: Bool = true, tip: AnyView? = nil, pinned: (String, String)? = nil, why: TodayWhy? = nil, whyLast: Bool = false) {
+        self.whyLast = whyLast
         self.pinned = pinned
         self.why = why
         self.screen = screen
@@ -236,6 +239,13 @@ struct CoachTextCard: View {
         // What Today's card says goes to the Coach widget too (widgets concept v3).
         .onChange(of: widgetCoach, initial: true) { _, coach in
             if let coach { WidgetBridge.update(coach: coach) }
+        }
+    }
+
+    @ViewBuilder private var whyRow: some View {
+        if let why, shown, !folded, text != nil || advice != nil {
+            Divider().overlay(Palette.hairline)
+            TodayWhyRow(why: why)
         }
     }
 
@@ -291,15 +301,14 @@ struct CoachTextCard: View {
                 .scrollIndicators(.hidden)
             }
 
-            if let why, shown, !folded, text != nil || advice != nil {
-                Divider().overlay(Palette.hairline)
-                TodayWhyRow(why: why)
-            }
+            if !whyLast { whyRow }
 
             if let tip {
                 Divider().overlay(Palette.hairline)
                 tip
             }
+
+            if whyLast { whyRow }
 
             if let line = proLine {
                 Divider().overlay(Palette.hairline)

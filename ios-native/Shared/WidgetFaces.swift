@@ -402,6 +402,8 @@ struct NextWorkoutSmallFace: View {
 struct NextWorkoutLargeFace: View {
     var next: WidgetWeek.NextDetail?
     var today: String
+    /// Today's workout is done: no "Rest day today" over the next one.
+    var trained = false
     var startLink: URL? = URL(string: "aurin://open/gym")
     @Environment(\.widgetRenderingMode) private var renderingMode
 
@@ -411,7 +413,7 @@ struct NextWorkoutLargeFace: View {
         if let next {
             let restDay = next.date > today
             VStack(alignment: .leading, spacing: 10) {
-                if restDay {
+                if restDay, !trained {
                     Text(verbatim: L10n.tr("Dnes volno")).font(.system(size: 12)).foregroundStyle(Palette.muted)
                 }
                 HStack(spacing: 10) {

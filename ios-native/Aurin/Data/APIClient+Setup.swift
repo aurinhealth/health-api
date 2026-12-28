@@ -61,7 +61,8 @@ extension APIClient {
     /// "Share usage data" as left on that page: saved either way, so the server
     /// knows the account was told (src/usage-stats.js).
     func giveHealthConsent(ai: Bool, productEmails: Bool? = nil, usage: Bool? = nil) async throws {
-        var body: [String: JSONValue] = ["health": .bool(true), "ai": .bool(ai)]
+        var body: [String: JSONValue] = ["health": .bool(true), "healthText": .string(SetupFlowView.healthTextVersion),
+                                         "ai": .bool(ai), "aiText": .string(AIConsentText.version)]
         if let productEmails { body["productEmails"] = .bool(productEmails) }
         if let usage { body["usage"] = .bool(usage) }
         let _: JSONValue = try await send("/app/api/consent", method: "POST", body: body)

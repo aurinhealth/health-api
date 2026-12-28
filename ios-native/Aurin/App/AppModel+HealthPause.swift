@@ -48,6 +48,7 @@ extension AppModel {
         writes.clear()
         AppleHealth.shared.pauseForHealthData()
         forgetAccountData()
+        AppleHealthExport.shared.forgetSwitches()
         syncStatus = nil
     }
 }

@@ -2,10 +2,13 @@ import SwiftUI
 
 /// The words of the AI consent, the same in onboarding and on every card
 /// that asks for it (redesign PRIV-1: the card shows the full onboarding
-/// text, never a shorter one). AI_CONSENT_VERSION in src/consent.js.
+/// text, never a shorter one). AI_TEXT_VERSIONS in src/consent.js.
 enum AIConsentText {
+    /// Goes with every AI consent, so the server keeps which text was shown.
+    /// A change of `body` is a new version here and in src/consent.js.
+    static let version = "2026-12-23"
     static let title = "Tvůj AI kouč"
-    static let body = "Kouč, jeho denní shrnutí na Dnes, Tréninku a Jídle, jeho paměť po dni s chatem, rozpoznání jídla z fotky a hodnocení tréninku a týdne posílají potřebné údaje, včetně údajů o zdraví a fotek, které pošleš, společnosti OpenAI (USA). Ta je nepoužívá k trénování svých modelů. Cyklus a citlivé položky deníku jen po jejich zapnutí."
+    static let body = "Kouč, jeho denní shrnutí na Dnes, Tréninku a Jídle, kolo nebo běh, které ti sám připraví na Dnes a v knihovně, jeho paměť po dni s chatem, rozpoznání jídla z fotky a hodnocení tréninku a týdne (po tréninku i samo) posílají potřebné údaje, včetně údajů o zdraví a fotek, které pošleš, společnosti OpenAI (USA). Ta je nepoužívá k trénování svých modelů. Cyklus a citlivé položky deníku jen po jejich zapnutí."
     static let note = "Jde to kdykoli vypnout v Nastavení."
 }
 

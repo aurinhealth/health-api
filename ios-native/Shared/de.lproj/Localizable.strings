@@ -316,6 +316,7 @@
 "Naplánovat: %@" = "Einplanen: %@";
 "Naplánováno, najdeš ho v týdnu i v Intervals.icu." = "Geplant. Du findest es in deiner Woche und in Intervals.icu.";
 "Nastav si budík" = "Stell dir einen Wecker";
+"Dnes bez večerky" = "Heute keine Schlafenszeit";
 "Nastavení" = "Einstellungen";
 "Navrhnout funkci" = "Funktion vorschlagen";
 "Nastavit budík a cíl spánku" = "Wecker und Schlafziel festlegen";
@@ -745,7 +746,7 @@
 "Tep" = "Herzfrequenz";
 "Bez tepu" = "Ohne HF";
 "Tep při chůzi" = "Herzfrequenz beim Gehen";
-"Tep, variabilita tepu (HRV), spánek, dech, okysličení krve, teplota ve spánku, kroky, váha a tělesný tuk, jídlo a pití, tréninky a jak ti šly a co si zapíšeš do deníku." = "Herzfrequenz, Herzfrequenzvariabilität (HRV), Schlaf, Atmung, Blutsauerstoff, Temperatur im Schlaf, Schritte, Gewicht und Körperfett, Essen und Getränke, Trainings und wie sie liefen, und was du im Tagebuch notierst.";
+"Tep, variabilita tepu (HRV), spánek, dech, okysličení krve, teplota ve spánku, kroky, váha a tělesný tuk, jídlo a pití včetně alergií a jídel, která nejíš, tréninky a jak ti šly a co si zapíšeš do deníku." = "Herzfrequenz, Herzfrequenzvariabilität (HRV), Schlaf, Atmung, Blutsauerstoff, Temperatur im Schlaf, Schritte, Gewicht und Körperfett, Essen und Getränke, einschließlich Allergien und Lebensmitteln, die du nicht isst, Trainings und wie sie liefen, und was du im Tagebuch notierst.";
 "Teplota" = "Temperatur";
 "Teplota zápěstí" = "Handgelenktemperatur";
 "Tepové zóny pro běh" = "Herzfrequenzzonen fürs Laufen";
@@ -763,6 +764,8 @@
 "Trénink" = "Training";
 "Trénink je hotový" = "Training abgeschlossen";
 "Trénink se nepodařilo sestavit." = "Das Training konnte nicht erstellt werden.";
+"Trénink už začal, plán zůstal beze změny." = "Das Training läuft schon, der Plan bleibt unverändert.";
+"Jinou délku tenhle trénink nemá." = "Dieses Training gibt es in keiner anderen Länge.";
 "Osobní rekordy" = "Persönliche Bestleistungen";
 "Tréninkový týden" = "Trainingswoche";
 "Trénink, který sedí k únavě." = "Training, das zu deiner Müdigkeit passt.";
@@ -3369,7 +3372,7 @@
 "Přidat se na čekací listinu" = "Auf die Warteliste";
 "Později" = "Später";
 "Tvůj AI kouč" = "Dein KI-Coach";
-"Kouč, jeho denní shrnutí na Dnes, Tréninku a Jídle, jeho paměť po dni s chatem, rozpoznání jídla z fotky a hodnocení tréninku a týdne posílají potřebné údaje, včetně údajů o zdraví a fotek, které pošleš, společnosti OpenAI (USA). Ta je nepoužívá k trénování svých modelů. Cyklus a citlivé položky deníku jen po jejich zapnutí." = "Der Coach, seine tägliche Zusammenfassung unter Heute, Training und Ernährung, sein Gedächtnis nach einem Chat-Tag, die Essenserkennung per Foto sowie Trainings- und Wochenauswertungen senden die nötigen Daten, inkl. Gesundheitsdaten und Fotos, die du sendest, an OpenAI (USA). OpenAI nutzt sie nicht zum Training seiner Modelle. Zyklus und sensible Tagebucheinträge erst, wenn du sie einschaltest.";
+"Kouč, jeho denní shrnutí na Dnes, Tréninku a Jídle, kolo nebo běh, které ti sám připraví na Dnes a v knihovně, jeho paměť po dni s chatem, rozpoznání jídla z fotky a hodnocení tréninku a týdne (po tréninku i samo) posílají potřebné údaje, včetně údajů o zdraví a fotek, které pošleš, společnosti OpenAI (USA). Ta je nepoužívá k trénování svých modelů. Cyklus a citlivé položky deníku jen po jejich zapnutí." = "Der Coach, seine tägliche Zusammenfassung unter Heute, Training und Ernährung, die Rad- oder Laufeinheit, die er unter Heute und in der Bibliothek von sich aus vorbereitet, sein Gedächtnis nach einem Chat-Tag, die Essenserkennung per Foto sowie Trainings- und Wochenauswertungen (nach einem Training auch von sich aus) senden die nötigen Daten, inkl. Gesundheitsdaten und Fotos, die du sendest, an OpenAI (USA). OpenAI nutzt sie nicht zum Training seiner Modelle. Zyklus und sensible Tagebucheinträge erst, wenn du sie einschaltest.";
 "Jde to kdykoli vypnout v Nastavení." = "Du kannst das jederzeit in den Einstellungen ausschalten.";
 "Aurin potřebuje věk, výšku a váhu, aby spočítal kalorie, námahu a zotavení. Pohlaví mění výpočet kalorií a tepových zón." = "Aurin braucht dein Alter, deine Größe und dein Gewicht, um Kalorien, Belastung und Erholung zu berechnen. Das Geschlecht beeinflusst die Berechnung von Kalorien und Herzfrequenzzonen.";
 "Zadej výšku mezi %@ a %@." = "Gib eine Größe zwischen %@ und %@ ein.";
@@ -5828,6 +5831,10 @@
 "%@ z %@ tréninků tohoto týdne hotovo." = "%1$@ von %2$@ Einheiten diese Woche erledigt.";
 "1 trénink tento týden." = "1 Training diese Woche.";
 "%@ tréninků tento týden." = "%@ Trainings diese Woche.";
+"%@ z %@ tréninků minulého týdne hotovo." = "%1$@ von %2$@ Einheiten letzte Woche erledigt.";
+"1 trénink minulý týden." = "1 Training letzte Woche.";
+"%@ tréninků minulý týden." = "%@ Trainings letzte Woche.";
+"Nemůžu" = "Kann nicht";
 "Otevři svůj týden a vyber si jeden cíl." = "Öffne deine Woche und wähle einen Fokus.";
 "1 noc hotová, %@ zbývá" = "1 Nacht geschafft, noch %@";
 "%@ nocí hotovo, %@ zbývá" = "%1$@ Nächte geschafft, noch %2$@";
@@ -6488,3 +6495,12 @@
 "%@ °C v nejsilnějším kousku" = "%@ °C im dicksten Stück";
 "%@ °C uprostřed" = "%@ °C in der Mitte";
 "Propeč na %@ °C v nejsilnějším místě." = "An der dicksten Stelle auf %@ °C durchgaren.";
+/* The coach's own proposal for next week: Today and the chat (SundayWeekToday.swift, CoachCards.swift) */
+"Navržený týden" = "Vorgeschlagene Woche";
+"Tady je plán na příští týden." = "Hier ist ein Plan für nächste Woche.";
+"Tady je plán na tento týden." = "Hier ist ein Plan für diese Woche.";
+"Dny, kdy nemůžu" = "Tage ohne Zeit";
+"Které dny nemůžeš trénovat?" = "An welchen Tagen kannst du nicht trainieren?";
+"Nemůžu %@" = "Ich kann nicht am: %@";
+"Můžu každý den" = "Ich kann jeden Tag trainieren";
+"Vrátit tyhle tréninky z Tréninku zase odebere." = "Rückgängig nimmt diese Einheiten wieder aus dem Training.";

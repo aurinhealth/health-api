@@ -43,20 +43,21 @@ extension AppModel {
 
     /// A drink from Siri or Shortcuts: always today, whatever day the app shows.
     /// A drink now, or one from the watch at the time it was drunk (on its own day).
-    func addDrinkToday(ml: Int, kind: String, at: Date = Date()) {
+    func addDrinkToday(ml: Int, kind: String, at: Date = Date(), requestId: String? = nil) {
         guard !demo else { return }
-        write(Self.drinkItem(ml: ml, kind: kind, date: Self.localDate(at), at: at))
+        write(Self.drinkItem(ml: ml, kind: kind, date: Self.localDate(at), at: at, requestId: requestId))
     }
 
     /// POST /app/api/fluids with the time it was drunk, so a later send keeps it.
-    static func drinkItem(ml: Int, kind: String, date: String, at: Date = Date()) -> OutboxItem {
-        drinkItem(ml: ml, kind: kind, date: date, time: date == Self.localDate(at) ? Outbox.clock(at) : nil)
+    /// `requestId`: the drink's own id from the watch, so the server takes it once.
+    static func drinkItem(ml: Int, kind: String, date: String, at: Date = Date(), requestId: String? = nil) -> OutboxItem {
+        drinkItem(ml: ml, kind: kind, date: date, time: date == Self.localDate(at) ? Outbox.clock(at) : nil, requestId: requestId)
     }
 
-    static func drinkItem(ml: Int, kind: String, date: String, time: String?) -> OutboxItem {
+    static func drinkItem(ml: Int, kind: String, date: String, time: String?, requestId: String? = nil) -> OutboxItem {
         let localId = Outbox.localId()
         var body: JSONObject = ["ml": .number(Double(ml)), "kind": .string(kind), "date": .string(date),
-                                "requestId": .string(UUID().uuidString)]
+                                "requestId": .string(requestId ?? UUID().uuidString)]
         if let time { body["at"] = .string(date + "T" + time) }
         return OutboxItem(path: "/app/api/fluids", method: "POST", body: OutboxItem.json(body), label: L10n.tr("Pití"),
                           overlay: OutboxOverlay(kind: .drink, date: date, id: localId, ml: Double(ml), drink: kind,
@@ -290,9 +291,10 @@ extension AppModel {
     }
 
     /// Zahodit trénink (WriteQueue.discardGym).
-    func discardGym(date: String) async throws {
+    func discardGym(date: String, tellWatch: Bool = true) async throws {
         guard !demo else { return }
         try await writes.discardGym(date: date)
+        WatchBridge.shared.gymDiscarded(date: date, tellWatch: tellWatch)
         NotificationCenter.default.post(name: .gymDiscarded, object: date)
     }
 

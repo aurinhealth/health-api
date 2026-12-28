@@ -94,6 +94,8 @@ extension AppModel {
             defaults.set(id, forKey: AvatarStore.idKey)
             // Water from the widget and Siri is written for this account.
             PendingDrinks.account = id
+            // Its own switches for writing to Apple Health on this iPhone.
+            AppleHealthExport.shared.reloadPrefs()
         }
         // Another account's settings went only now: this one's own come back.
         if late { await SettingsBackup.restore(api: api) }

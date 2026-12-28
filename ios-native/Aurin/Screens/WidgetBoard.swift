@@ -234,6 +234,8 @@ struct WidgetBoard: View {
         for tab in tabs {
             await model.refreshIfStale(tab)
         }
+        // Patterns come on their own, not with a tab (as on Health).
+        if kinds.contains(.patterns), model.patterns == nil || (!model.demo && model.patternsDay != AppModel.localDate(Date())) { await model.loadPatterns() }
     }
 }
 
