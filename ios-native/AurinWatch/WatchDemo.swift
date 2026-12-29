@@ -151,7 +151,7 @@ enum WatchDemo {
                                 plannedReps: planned, done: false, rest: rest) }
         }
         var squat = [L(row: 7, number: "1", warmup: true, drop: false, kg: 40, reps: 8, plannedReps: "8", done: true, rest: 60)]
-        squat += sets(8, 4, 80, 3, "3", rest: 150)
+        squat += sets(8, 2, 80, 3, "3", rest: 150)
         squat[1].done = true
         squat[1].intensity = "M"
         // -superset: the squat and the bench press as superset A with last
@@ -162,10 +162,10 @@ enum WatchDemo {
             date: day(0), title: tr("Celé tělo", "Full body"), minutes: 45, restExercises: 120,
             exercises: [
                 WatchGym.Exercise(name: "Dřep", shown: tr("Dřep", "Squat"), lifts: squat),
-                WatchGym.Exercise(name: "Tlak na lavici", shown: tr("Tlak na lavici", "Bench press"), lifts: sets(12, 4, 62.5, 6, "6", rest: 90)),
-                WatchGym.Exercise(name: "Přítahy", shown: tr("Přítahy", "Rows"), lifts: sets(16, 4, 50, 8, "8", rest: 90)),
-                WatchGym.Exercise(name: "Tlaky s jednoručkami nad hlavu", shown: tr("Tlaky s jednoručkami nad hlavu", "Seated Dumbbell Shoulder Press"), lifts: sets(20, 3, 16, 10, "10", rest: 75)),
-                WatchGym.Exercise(name: "Pallof Press", shown: "Pallof Press", lifts: sets(23, 3, 10, 10, "10", rest: 60))])
+                WatchGym.Exercise(name: "Tlak na lavici", shown: tr("Tlak na lavici", "Bench press"), lifts: sets(10, 4, 62.5, 6, "6", rest: 90)),
+                WatchGym.Exercise(name: "Přítahy", shown: tr("Přítahy", "Rows"), lifts: sets(14, 4, 50, 8, "8", rest: 90)),
+                WatchGym.Exercise(name: "Tlaky s jednoručkami nad hlavu", shown: tr("Tlaky s jednoručkami nad hlavu", "Seated Dumbbell Shoulder Press"), lifts: sets(18, 3, 16, 10, "10", rest: 75)),
+                WatchGym.Exercise(name: "Pallof Press", shown: "Pallof Press", lifts: sets(21, 3, 10, 10, "10", rest: 60))])
         if superset { gym.exercises[0].superset = "A"; gym.exercises[1].superset = "A" }
         return gym
     }

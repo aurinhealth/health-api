@@ -488,10 +488,10 @@ final class SnapshotTests: XCTestCase {
         XCTAssertEqual(day.planName, "Celé tělo")
         let exercises = day.exercises
         XCTAssertEqual(exercises.map(\.name), ["Dřep", "Tlak na lavici", "Přítahy", "Tlaky s jednoručkami nad hlavu", "Pallof Press"])
-        XCTAssertEqual(exercises[0].sets.count, 5)
+        XCTAssertEqual(exercises[0].sets.count, 3)
         XCTAssertTrue(exercises[0].sets[0].warmup)
         XCTAssertEqual(exercises[0].doneCount, 1)
-        XCTAssertEqual(exercises[0].workCount, 4)
+        XCTAssertEqual(exercises[0].workCount, 2)
         XCTAssertEqual(exercises[1].superset, "A")
 
         let second = exercises[0].sets[2]
@@ -508,7 +508,7 @@ final class SnapshotTests: XCTestCase {
         let body = day.saveBody
         guard case .array(let rows) = body["values"], case .array(let full) = body["fullValues"] else { return XCTFail("body") }
         XCTAssertEqual(full.count, rows.count + 7)
-        XCTAssertEqual(rows.count, 19, "warm-up + 4 squat, 4 bench, 4 rows, 3 shoulder press, 3 Pallof")
+        XCTAssertEqual(rows.count, 17, "warm-up + 2 squat, 4 bench, 4 rows, 3 shoulder press, 3 Pallof")
     }
 
     func testTrainingSessionsDecode() {
