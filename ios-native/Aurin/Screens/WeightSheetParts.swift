@@ -191,34 +191,15 @@ struct WeightPill: View {
     }
 }
 
-/// A numbered plate from the front, as on the rack (kilo plates only).
+/// A numbered plate from the front, as on the rack.
 struct GearPlateFace: View {
-    let kg: Double
-
-    /// Where the plates lie on the photo: the centre and the width of each.
-    private static let places: [Double: (x: CGFloat, width: CGFloat)] = [
-        25: (656, 64), 20: (727, 64), 15: (799, 64), 10: (870, 64), 5: (941, 63), 2.5: (1012, 61), 1.25: (1083, 57),
-    ]
+    let weight: Double
+    let pounds: Bool
 
     var body: some View {
-        Canvas { graphics, size in
-            guard let place = Self.places[kg] else { return }
-            let source = CGRect(x: place.x - place.width / 2, y: 663 - place.width / 2, width: place.width, height: place.width)
-            let whole = CGRect(origin: .zero, size: size)
-            graphics.clip(to: Path(ellipseIn: whole))
-            graphics.withCGContext { ctx in
-                UIGraphicsPushContext(ctx)
-                defer { UIGraphicsPopContext() }
-                GearScene.photo(.front, source, in: whole, ctx)
-                guard kg == 25 || kg == 5 else { return }
-                // A label crosses the right corner of these two: the left one mirrored.
-                ctx.clip(to: CGRect(x: size.width * 0.59, y: 0, width: size.width * 0.41, height: size.height * 0.205))
-                ctx.translateBy(x: size.width, y: 0)
-                ctx.scaleBy(x: -1, y: 1)
-                GearScene.photo(.front, source, in: whole, ctx)
-            }
+        Group {
+            if let image = GearPicture.image(GearPicture.chip(weight, pounds: pounds)) { Image(uiImage: image).resizable().scaledToFit() }
         }
-        .shadow(color: .black.opacity(0.6), radius: 2, y: 2)
         .accessibilityHidden(true)
     }
 }
@@ -239,14 +220,6 @@ enum HandWeight: String {
         case .dumbbell: L10n.pick("Jednoručka", "Dumbbell")
         case .kettlebell: L10n.pick("Kettlebell", "Kettlebell")
         case .ball: L10n.pick("Medicinbal", "Medicine ball")
-        }
-    }
-
-    var sheet: GearScene.Sheet {
-        switch self {
-        case .dumbbell: .db
-        case .kettlebell: .kb
-        case .ball: .ball
         }
     }
 
@@ -290,7 +263,7 @@ struct HandWeightSheet: View {
                 if typing == nil { typing = weight.map(PlateLoad.text) ?? "" }
             }
             if let text = typing {
-                photo.frame(minHeight: 60, maxHeight: 144)
+                picture.frame(minHeight: 60, maxHeight: 144).padding(.horizontal, -17)
                 WeightKeypad(text: Binding(get: { text }, set: { typing = $0 }), cancel: { typing = nil }, use: {
                     if let value = LiftWeight.number(text) { weight = value }
                     typing = nil
@@ -300,15 +273,17 @@ struct HandWeightSheet: View {
             } else {
                 ScrollViewReader { reader in
                     ScrollView {
-                        photo.frame(height: hand == .dumbbell ? 206 : 250)
+                        picture.frame(height: 250)
                         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 4), spacing: 6) {
                             ForEach(rack, id: \.self) { value in
                                 WeightPill(text: PlateLoad.text(value), picked: weight == value, wide: true) { weight = value }.id(value)
                             }
                         }
-                        .padding(.vertical, 12)
+                        .padding(.vertical, 12).padding(.horizontal, 17)
                     }
                     .scrollIndicators(.hidden)
+                    // The picture goes from edge to edge.
+                    .padding(.horizontal, -17)
                     .onAppear { if let weight { reader.scrollTo(weight) } }
                 }
                 .sensoryFeedback(.selection, trigger: weight)
@@ -317,15 +292,9 @@ struct HandWeightSheet: View {
         .weightSheet(typing: typing != nil)
     }
 
-    private var photo: some View {
-        Group {
-            if let image = hand.sheet.image {
-                Image(uiImage: image).resizable().scaledToFit()
-                    .mask { EllipticalGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.68), .init(color: .clear, location: 1)], center: .center) }
-            }
-        }
-        .frame(maxWidth: .infinity)
-        .accessibilityHidden(true)
+    private var picture: some View {
+        GearHandView(hand: hand, weight: typing.flatMap(LiftWeight.number) ?? weight, pounds: Units.imperial)
+            .frame(maxWidth: .infinity)
     }
 
     private func finish() {

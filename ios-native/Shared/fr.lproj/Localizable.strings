@@ -3293,7 +3293,6 @@
 "Bez kotoučů" = "Sans disques";
 "%@ na stranu + tyč %@ kg" = "%@ par côté + barre de %@ kg";
 "%@ na stranu" = "%@ par côté";
-"Sundat kotouč %@ %@" = "Retirer le disque de %@ %@";
 "Přidat kotouče" = "Ajouter des disques";
 "Přidat kotouč %@ %@" = "Ajouter un disque de %@ %@";
 "Tyč" = "Barre";

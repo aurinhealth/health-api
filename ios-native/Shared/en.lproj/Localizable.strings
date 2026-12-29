@@ -3403,7 +3403,6 @@
 "Bez kotoučů" = "No plates";
 "%@ na stranu + tyč %@ kg" = "%@ per side + %@ kg bar";
 "%@ na stranu" = "%@ per side";
-"Sundat kotouč %@ %@" = "Take off the %@ %@ plate";
 "Přidat kotouče" = "Add plates";
 "Přidat kotouč %@ %@" = "Add a %@ %@ plate";
 "Tyč" = "Bar";

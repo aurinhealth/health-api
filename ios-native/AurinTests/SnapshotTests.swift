@@ -1338,17 +1338,31 @@ final class SnapshotTests: XCTestCase {
 
     /// Each kind of bar and machine with plates on (approved screen training-weight).
     func testGearScenes() throws {
-        for (name, plates) in [("empty", []), ("a", [20, 2.5]), ("b", [25, 5]), ("c", [25, 15, 10, 1.25])] as [(String, [Double])] {
+        for (name, plates, pounds) in [("empty", [], false), ("a", [20, 2.5], false), ("b", [25, 5], false), ("c", [25, 15, 10, 1.25], false),
+                                       ("heavy", [25, 25, 25, 25, 25, 25, 25], false), ("lb", [45, 25, 5], true)] as [(String, [Double], Bool)] {
             try render("training-gear-" + name, height: 1160, width: 800) {
                 LazyVGrid(columns: [GridItem(), GridItem(), GridItem()], spacing: 8) {
-                    ForEach(GearScene.Kind.allCases, id: \.self) { GearSceneView(kind: $0, plates: plates).frame(width: 256, height: 171) }
+                    ForEach(GearScene.Kind.allCases, id: \.self) { GearSceneView(kind: $0, plates: plates, pounds: pounds).frame(width: 256, height: 171) }
                 }
                 .background(Color(red: 0.13, green: 0.16, blue: 0.16))
             }
         }
     }
 
-    /// The weight sheets as they open (approved screen training-weight).
+    /// Weights held in the hand, light to heavy, in kilos and pounds (approved screen training-gear-hand).
+    func testGearInTheHand() throws {
+        try render("training-gear-hand", height: 560, width: 1000) {
+            LazyVGrid(columns: Array(repeating: GridItem(), count: 4), spacing: 8) {
+                ForEach([HandWeight.dumbbell, .kettlebell, .ball], id: \.self) { hand in
+                    ForEach([4.0, 10, 28], id: \.self) { GearHandView(hand: hand, weight: $0, pounds: false).frame(height: 160) }
+                    GearHandView(hand: hand, weight: 15, pounds: true).frame(height: 160)
+                }
+            }
+            .background(Color(red: 0.13, green: 0.16, blue: 0.16))
+        }
+    }
+
+    /// The weight sheets as they open (approved screens training-weight, training-gear-3d and training-gear-hand).
     func testWeightSheets() throws {
         let nothing: (Double) -> Void = { _ in }
         try render("training-weight-bar", height: 633, window: true) {
