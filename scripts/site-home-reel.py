@@ -6,7 +6,8 @@ The first artifact has the plain screens (originals/<lang>/*.png), the second on
 (smoke/*.png). Both are 1206 x 2622. The coach's question and answer are cut from the app's own chat and drawn on its
 own background; the measures printed at the end belong to TALK in src/site-home.js. The long English screens that
 scroll (readiness, sleep, tonight and their title and buttons) are joined by hand from scrolled captures and stay as
-they are. Needs Pillow and NumPy.
+they are; the readiness one ends above the coach's card, whose text changes with the sample day. Check the Czech
+sleep-need after a new capture: "Naplánovat noc" must lie where DAY in home.js taps (y 1503). Needs Pillow and NumPy.
 """
 import json
 import sys

@@ -105,10 +105,10 @@ function drawHero() {
    wide screen. Every hour of the day is one scene. */
 const WAYS = ['today','readiness','training','week','meals','coach','live','sleep','tonight']
 // the long screens that scroll; in a language without them (words.long) the app's plain screens stand in
-const LONG = words.long ? {readiness:[4642,'info',280],sleep:[5790,'ask',138],tonight:[3413,'info',280]} : {}
+const LONG = words.long ? {readiness:[3602,'info',280],sleep:[5790,'ask',138],tonight:[3413,'info',280]} : {}
 // play = [second, screen, how it opens], taps = [second, x, y], ways = where each screen is scrolled: [second, points]
 const DAY = [
-  {hold:words.long?5.6:4.2,play:[[0,'today'],[1.5,'readiness','push']],taps:[[1.15,205,1065]],ways:{readiness:[[2.7,0],[4.3,1330]]}},
+  {hold:words.long?5.6:4.2,play:[[0,'today'],[1.5,'readiness','push']],taps:[[1.15,205,1065]],ways:{readiness:[[2.7,0],[4.3,975]]}},
   {hold:3.9,play:[[0,'training'],[1.75,'week','sheet']],taps:[[1.4,1000,1246]],ways:{}},
   {hold:7.4,play:[[0,'meals'],[1.55,'coach','sheet']],taps:[[1.2,800,303],[4.1,1080,2341]],ways:{}},
   {hold:7.4,play:[[0,'live']],taps:[[1,600,2424]],ways:{}},
