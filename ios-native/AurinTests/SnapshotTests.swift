@@ -2168,7 +2168,7 @@ final class SnapshotTests: XCTestCase {
         try render("appstore-muscles", glow: Palette.Glow.training, height: height, width: width, window: true, scale: 3) {
             NavigationStack { MusclesView() }.environment(model).environment(\.locale, L10n.locale)
         }
-        var answer = CoachView.Bubble(mine: false, text: "Your legs already did 8.2 km this morning and Saturday is the long run.\n\n**Upper body tonight lets the legs come back by Saturday.**")
+        var answer = CoachView.Bubble(mine: false, text: "Your legs have yesterday's 14 km and this morning's run in them.\n\n**So squats are just 2 sets with 2 to 3 reps in reserve, and the upper body does the work tonight.**")
         answer.answeredIn = 6
         answer.steps = [CoachStep(id: "a", icon: "figure.run", title: "Looked at this morning's run and your week", text: nil, status: "done", view: nil),
                         CoachStep(id: "b", icon: "checkmark", title: "Checked it against your plan", text: nil, status: "done", view: nil)]
