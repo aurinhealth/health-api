@@ -35,6 +35,8 @@ aurin.health since 1.1.1 is in the App Store; `NEW_HOME` in `src/site-pages.js` 
 
 - It tells the app's sample Thursday in numbers (sleep, the run, the calorie target, sets, bedtime). When
   `DemoData.swift` changes, change the words and take the screens again. It shows the app people can download now.
+  The sample day has two sets of squats after two runs (#2033, release 1.1.3): until that reaches `main`, take the screens
+  from a branch that has it.
 - Its pictures are the app's own screens from the localized simulator workflow. `python3 scripts/site-home-pictures.py
   <unzipped-directory>` puts them into `public/site/home/app`. The coach's chat comes from
   `WebsiteViews.swift`; run the workflow with "views" to take only those. After a new coach screen check where its

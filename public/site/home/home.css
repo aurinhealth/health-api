@@ -143,9 +143,9 @@ canvas.clock{position:absolute;inset:0;width:100%;height:100%;opacity:0}
 .orb:after{right:2%;bottom:4%;background:radial-gradient(circle at 32% 26%,#dcfff2,#5fdcbd 38%,#0f7466 80%);animation-delay:-4s;box-shadow:0 0 calc(var(--u)*7) #04182299}
 @keyframes drift{to{transform:translate(3%,-4%) scale(1.05)}}
 #coach .phone{left:calc(50% - var(--u)*20);transform:translateX(-50%)}
-#coach .phone button{position:absolute;z-index:2;top:76.2%;height:5.6%;left:13.2%;width:var(--yes,48.5%);border-radius:3em}
-:lang(cs) #coach{--yes:51%;--no:66.6%;--now:20.3%}
-#coach .phone button+button{left:var(--no,64%);width:var(--now,22.8%)}
+#coach .phone button{position:absolute;z-index:2;top:var(--row,74.2%);height:5.5%;left:13.1%;width:var(--yes,47.8%);border-radius:3em}
+:lang(cs) #coach{--row:73.9%;--yes:50.3%;--no:68.3%;--now:18.3%}
+#coach .phone button+button{left:var(--no,65.7%);width:var(--now,21%)}
 #coach .phone button:hover{box-shadow:0 0 0 .2em #7fb2ff}
 .over{position:absolute;left:0;right:0;background-size:100% auto}
 #coach .words{position:absolute;left:calc(50% + var(--u)*17);top:50%;transform:translateY(-50%);width:calc(var(--u)*30)}
@@ -168,9 +168,9 @@ canvas.clock{position:absolute;inset:0;width:100%;height:100%;opacity:0}
 .pause img{display:block;width:100%;height:100%}.pause i{position:absolute}
 .pause .fill{left:21.31%;top:88.98%;width:57.2%;height:6.45%;border-radius:10cqw;overflow:hidden;mix-blend-mode:lighten}
 .pause .fill:before{content:'';position:absolute;inset:0;background:#1e6b54;transform-origin:0 0;transform:scaleX(var(--p,0))}
-.pause .clock{left:56.3%;top:89.59%;width:18.08%;height:5.225%;background:var(--clock) 0 calc(var(--row,0)/13*100%)/100% 1400%}
-.pause .chip{left:45.69%;top:47.79%;width:8.62%;height:1.945%;background:var(--chip) 0 calc(var(--row,0)/13*100%)/100% 1400%}
-.pause .line{left:8.91%;top:48.5%;width:83.83%;height:.305%;background:#1e6b54;clip-path:inset(0 calc(100% - var(--p,0)*100%) 0 0);mask:linear-gradient(90deg,#000 39.1%,transparent 39.1% 58.8%,#000 58.8%)}
+.pause .clock{left:56.3%;top:89.59%;width:18.08%;height:5.225%;background:var(--clock) 0 calc(var(--row,0)/16*100%)/100% 1700%}
+.pause .chip{left:45.69%;top:27.92%;width:8.62%;height:1.526%;background:var(--chip) 0 calc(var(--row,0)/16*100%)/100% 1700%}
+.pause .line{left:6.47%;top:28.53%;width:87.07%;height:.343%;background:#1e6b54;clip-path:inset(0 calc(100% - var(--p,0)*100%) 0 0);mask:linear-gradient(90deg,#000 40.5%,transparent 40.5% 59.4%,#000 59.4%)}
 @keyframes call{50%{box-shadow:0 0 0 .5em #c2621b55}}
 .done{position:absolute;z-index:2;left:9%;width:82%;top:88%;height:5.8%;border-radius:3em;animation:call 2.2s ease-in-out infinite}
 

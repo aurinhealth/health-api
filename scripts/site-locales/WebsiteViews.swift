@@ -15,14 +15,14 @@ final class WebsiteViews: XCTestCase {
         let env = ProcessInfo.processInfo.environment
         let root = URL(fileURLWithPath: try XCTUnwrap(env["SITE_ROOT"]))
         let words = [
-            "en": Words(question: "Why upper body tonight and not legs?",
-                        answer: "Your legs already did 8.2 km this morning and Saturday is the long run.\n\n**Upper body tonight lets the legs come back by Saturday.**",
-                        looked: "Looked at this morning's run and your week", checked: "Checked it against your plan",
+            "en": Words(question: "Why mostly upper body tonight?",
+                        answer: "You ran 14 km yesterday and 8.2 km this morning.\n\n**So the legs get just 2 sets of squats and the rest goes to your upper body.**",
+                        looked: "Looked at your last runs and your week", checked: "Checked it against your plan",
                         wish: "Can you put an easy ride on Friday?",
                         plan: "Friday works. **An easy 90 minutes keeps Saturday's long run fresh.**", ride: "Endurance ride Z2"),
-            "cs": Words(question: "Proč dnes večer horní část těla a ne nohy?",
-                        answer: "Nohy mají z rána 8,2 km a v sobotu tě čeká dlouhý běh.\n\n**Když dnes potrénuješ horní část těla, do soboty si odpočinou.**",
-                        looked: "Podíval jsem se na ranní běh a celý týden", checked: "Porovnal jsem to s plánem",
+            "cs": Words(question: "Proč dnes večer hlavně horní část těla?",
+                        answer: "Včera to bylo 14 km a dnes ráno 8,2 km.\n\n**Nohám proto stačí 2 série dřepů, zbytek dostane horní část těla.**",
+                        looked: "Podíval jsem se na poslední běhy a celý týden", checked: "Porovnal jsem to s plánem",
                         wish: "Dáš mi na pátek lehkou jízdu?",
                         plan: "Pátek se hodí. **Lehkých 90 minut ti sobotní dlouhý běh nepokazí.**", ride: "Vytrvalostní jízda Z2")
         ]

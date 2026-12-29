@@ -51,15 +51,15 @@ export const homeCopy = {
     watch: 'No. You can use a watch or ring that saves data to Apple Health or Google Health. WHOOP and Ultrahuman Ring connect directly. Sleep and readiness require a device worn overnight. Without one you can still log food and use a starter plan.',
     end: {title: 'Start your week with Aurin.', scan: 'Scan with your iPhone', open: 'Open the App Store'},
     phones: {today: 'Aurin’s Today screen: readiness 78, good and in your usual range, with sleep 7 h 12 min, strain 8.4 and HRV 64 ms',
-      coach: 'Aurin’s coach explains why upper body tonight and offers an easy 90-minute ride on Friday, with Confirm and Not now',
-      plan: 'Tonight’s workout in Aurin: squat, then two supersets, 18 sets in 45 minutes',
-      set: 'Squats in Aurin’s training mode: set 2 of 4, 85 kg for 3 reps, then the rest and the next set',
+      coach: 'Aurin’s coach explains why mostly upper body tonight and offers an easy 90-minute ride on Friday, with Confirm and Not now',
+      plan: 'Tonight’s workout in Aurin: squat, then two supersets, 16 sets in 45 minutes',
+      set: 'Squats in Aurin’s training mode: set 2 of 2, 80 kg for 3 reps, then the rest and the bench press',
       sleep: 'Last night in Aurin: 7 h 12 min asleep, from 11:33 PM to 7:02 AM',
       food: 'Aurin’s Food tab: 1,380 of 2,650 kcal eaten, 1,270 to go',
       age: 'Aurin’s Health tab: Aurin Age estimate 35.1 at 38 years, the last 12 weeks and what shapes it'},
     words: {hours24: false, locale: 'en-US',
       coach: ['Your turn. Tap Confirm or Not now.', 'Done. An easy 90-minute ride is in your week on Friday.', 'Fine. Friday stays free.'],
-      gym: ['Your turn. Tap Set done.', 'Set 2 is in. Resting.', 'Rest is over. Set 3 is ready.']}
+      gym: ['Your turn. Tap Set done.', 'Set 2 is in. Resting.', 'Rest is over. Bench press is next.']}
   },
   cs: {
     nav: ['Týden', 'Svaly', 'Kouč', 'Posilovna', 'Spánek'],
@@ -108,14 +108,14 @@ export const homeCopy = {
     watch: 'Ne. Stačí hodinky nebo prsten, které ukládají data do Apple Health nebo Google Health. WHOOP a&nbsp;Ultrahuman Ring připojíš přímo. Kvůli spánku a&nbsp;připravenosti je nos i&nbsp;v&nbsp;noci. Bez nich můžeš dál zapisovat jídlo a&nbsp;používat základní plán.',
     end: {title: 'Začni týden s&nbsp;Aurinem.', scan: 'Naskenuj iPhonem', open: 'Otevřít App Store'},
     phones: {today: 'Obrazovka Dnes v Aurinu. Připravenost 78, dobrá a v obvyklém rozmezí. Spánek 7 h 12 min, námaha 8,4 a HRV 64 ms.',
-      coach: 'Kouč v Aurinu vysvětluje, proč dnes večer horní část těla, a na pátek nabízí lehkou jízdu na 90 minut s tlačítky Potvrdit a Teď ne.',
-      plan: 'Večerní trénink v Aurinu. Dřep a dvě supersérie, 18 sérií za 45 minut.',
-      set: 'Dřepy v režimu tréninku. Druhá série ze čtyř, 85 kg na 3 opakování, potom pauza a další série.',
+      coach: 'Kouč v Aurinu vysvětluje, proč dnes večer hlavně horní část těla, a na pátek nabízí lehkou jízdu na 90 minut s tlačítky Potvrdit a Teď ne.',
+      plan: 'Večerní trénink v Aurinu. Dřep a dvě supersérie, 16 sérií za 45 minut.',
+      set: 'Dřepy v režimu tréninku. Druhá série ze dvou, 80 kg na 3 opakování, potom pauza a tlak na lavici.',
       sleep: 'Minulá noc v Aurinu. 7 h 12 min spánku od 23:33 do 7:02.',
       food: 'Jídlo v Aurinu. Snězeno 1 380 z 2 650 kcal, zbývá 1 270.',
       age: 'Zdraví v Aurinu. Odhad Aurin Age 35,1 ve věku 38 let, posledních 12 týdnů a co ho tvoří.'},
     words: {hours24: true, locale: 'cs-CZ',
       coach: ['Teď ty. Klepni na Potvrdit, nebo Teď ne.', 'Hotovo. Na pátek máš v\u00a0plánu lehkou jízdu na 90 minut.', 'Dobře. Pátek zůstane volný.'],
-      gym: ['Teď ty. Klepni na Série hotová.', 'Série 2 je zapsaná. Pauza běží.', 'Konec pauzy. Série 3 je připravená.']}
+      gym: ['Teď ty. Klepni na Série hotová.', 'Série 2 je zapsaná. Pauza běží.', 'Konec pauzy. Na řadě je tlak na lavici.']}
   }
 };
