@@ -146,14 +146,14 @@ enum WatchDemo {
     /// warm-up and first set done, the second next.
     static var gym: WatchGym {
         typealias L = WatchGym.Lift
-        func sets(_ first: Int, _ count: Int, _ kg: Double, _ reps: Int, _ planned: String, rest: Int) -> [L] {
+        func sets(_ first: Int, _ count: Int, _ kg: Double, _ reps: Int, _ planned: String, rest: Int, easyLegs: Bool = false) -> [L] {
             (0..<count).map { L(row: first + $0, number: String($0 + 1), warmup: false, drop: false, kg: kg, reps: reps,
-                                plannedReps: planned, done: false, rest: rest) }
+                                plannedReps: planned, done: false, rest: rest,
+                                intensity: easyLegs || $0 < count - 1 ? "M" : "H") }
         }
         var squat = [L(row: 7, number: "1", warmup: true, drop: false, kg: 40, reps: 8, plannedReps: "8", done: true, rest: 60)]
-        squat += sets(8, 2, 80, 3, "3", rest: 150)
+        squat += sets(8, 2, 80, 3, "3", rest: 150, easyLegs: true)
         squat[1].done = true
-        squat[1].intensity = "M"
         // -superset: the squat and the bench press as superset A with last
         // time's numbers, the longest set screen (CI screenshot 4-gym-superset).
         let superset = flag("-superset")

@@ -495,6 +495,13 @@ final class SnapshotTests: XCTestCase {
         XCTAssertEqual(exercises[1].superset, "A")
 
         let second = exercises[0].sets[2]
+        // The sample sets carry the planned effort, as the server's do: a squat
+        // done as planned keeps the weight, an easy one adds one step.
+        XCTAssertEqual(exercises.map { $0.sets.last?.intensity }, ["M", "H", "H", "H", "H"])
+        XCTAssertNil(GymSessionMath.adjustment(second, after: exercises[0].sets[1]))
+        var easy = exercises[0].sets[1]
+        easy.intensity = "E"
+        XCTAssertEqual(GymSessionMath.adjustment(second, after: easy), GymSessionMath.Adjustment(kg: "82.5", lighter: false))
         day.complete(row: second.row, kg: "82.5", reps: "7", rpe: "10")
         XCTAssertEqual(day.exercises[0].doneCount, 2)
         XCTAssertEqual(day.values[second.row][5], .string("82.5"))
