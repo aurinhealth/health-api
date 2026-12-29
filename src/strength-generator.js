@@ -785,6 +785,9 @@ const GROUP_EN = {"chest": "Chest", "upper_back": "Upper back", "lats": "Lats", 
 for (const [name, def] of Object.entries(EXERCISES)) { const cs = def.note; Object.defineProperty(def, 'note', { get: () => L(cs, NOTE_EN[name] || cs), enumerable: true }); }
 for (const [id, group] of Object.entries(FOCUS_GROUPS)) { const cs = group.label; Object.defineProperty(group, 'label', { get: () => L(cs, GROUP_EN[id] || cs), enumerable: true }); }
 
+// A sentence for the athlete (sick, too little time, no exercise left), not a fault: the gateway
+// answers it with 400, so the morning report counts only real failures.
+export const refusal = message => Object.assign(new Error(message), { refused: true });
 
 // The session's focus: "legs", "lower body" or "nohy" is the lower body,
 // "upper body" or "vršek" the upper, "full body" none; anything else is refused
@@ -795,7 +798,7 @@ export function normalizeGymFocus(value){
   if(/^(?:lower(?: body)?|legs?|leg day|nohy|dolni cast tela)$/.test(v))return 'lower';
   if(/^(?:upper(?: body)?|horni cast tela|vrsek)$/.test(v))return 'upper';
   if(/^(?:full(?: ?body)?|cele telo)$/.test(v))return undefined;
-  throw new Error(L('Neznámé zaměření tréninku: '+String(value).slice(0,40)+'. Vyber horní nebo dolní část těla, nebo celé tělo.','Unknown workout focus: '+String(value).slice(0,40)+'. Choose upper body, lower body or full body.'));
+  throw refusal(L('Neznámé zaměření tréninku: '+String(value).slice(0,40)+'. Vyber horní nebo dolní část těla, nebo celé tělo.','Unknown workout focus: '+String(value).slice(0,40)+'. Choose upper body, lower body or full body.'));
 }
 // The shoulder's three parts: the app picks them as one Ramena, so they count
 // once in the five muscle groups and share one turn when the groups fill a session.
@@ -1798,7 +1801,7 @@ export function snapDumbbells(rows, weights) {
 // exercise outside the catalogue keeps its sets with no load.
 export function templateStrengthPlan(context, template, options = {}) {
   const policy = trainingStatus(context?.athleteState);
-  if (policy.paused) throw new Error(policy.headline + '. ' + policy.guidance[0]);
+  if (policy.paused) throw refusal(policy.headline + '. ' + policy.guidance[0]);
   assertGymDay(context, options);
   // A return, Nemoc or a deload week makes a saved workout lighter too: a set less (fewer in a deload week),
   // the weights held and reps in reserve, no set to failure.
@@ -1833,7 +1836,7 @@ export function templateStrengthPlan(context, template, options = {}) {
     rows.push(...warmup, ...own);
     loadEstimates.push({ exercise, sets, ...work.estimate });
   }
-  if (!rows.some(r => r[0] === 'WORK')) throw new Error(left.length ? L('Všechny cviky tréninku zatěžují bolest ' + pain.parts.join(', ') + ', kterou si kouč pamatuje. Vyber jiný trénink.', 'Every exercise of this workout loads the ' + pain.parts.join(', ') + ' pain the coach remembers. Choose another workout.') : L('Trénink nemá žádný cvik.', 'The workout has no exercise.'));
+  if (!rows.some(r => r[0] === 'WORK')) throw refusal(left.length ? L('Všechny cviky tréninku zatěžují bolest ' + pain.parts.join(', ') + ', kterou si kouč pamatuje. Vyber jiný trénink.', 'Every exercise of this workout loads the ' + pain.parts.join(', ') + ' pain the coach remembers. Choose another workout.') : L('Trénink nemá žádný cvik.', 'The workout has no exercise.'));
   configureStrengthCoaching(rows, EXERCISES, { factor, recoveryScore: context?.adaptive?.recovery?.score ?? null, firstSession: firstSession || beginner || Boolean(deload) });
   // The workout's own length, else the time its exercises take.
   const estimated = estimateStrengthTiming(rows, EXERCISES, 60).estimatedMinutes;
@@ -1975,7 +1978,7 @@ function gymReturn(history, date) {
 // 2026-12-28). Signs of illness stop both.
 function assertGymDay(context, { askedOnRed = false } = {}) {
   const warning=gymDayWarning(context);
-  if(warning&&!(askedOnRed&&!illnessSigns(context)))throw new Error(warning);
+  if(warning&&!(askedOnRed&&!illnessSigns(context)))throw refusal(warning);
 }
 const illnessSigns = context => (context?.adaptive?.recovery?.flags||[]).some(f=>/^(respiration|skin_temp|wrist_temp)_elevated$/.test(f))||context?.checkin==='sick';
 // The same check as a sentence, for a workout the athlete starts themselves
@@ -2041,7 +2044,7 @@ function buildStrengthPlan(context, options = {}) {
   const policy=trainingStatus(context?.athleteState);
   // The gateway explicitly marks its read-only deployment diagnostic; ordinary
   // gym requests and previews still obey the athlete's status.
-  if(policy.paused&&!options.diagnosticPreview)throw new Error(policy.headline+'. '+policy.guidance[0]);
+  if(policy.paused&&!options.diagnosticPreview)throw refusal(policy.headline+'. '+policy.guidance[0]);
   if(!options.diagnosticPreview)assertGymDay(context,options);
   options = { ...options, focus: normalizeGymFocus(options.focus) };
   const pain = painfulExercises(context?.athleteState?.memories);
@@ -2061,8 +2064,10 @@ function buildStrengthPlan(context, options = {}) {
   let focusMuscles = options.focusMuscles == null ? null : validateFocusMuscles(options.focusMuscles);
   const planPhase = !focusMuscles && options.planPhase?.exercises?.length ? options.planPhase : null;
   const coachSession = !focusMuscles && !planPhase && options.coachSession?.exercises?.length ? options.coachSession : null, coachSets = new Map((coachSession?.exercises || []).map(e => [e.name, Math.round(Number(e.sets))]));
-  if (options.focusMuscles != null && !focusMuscles) throw new Error(L('Vyber 1 až 5 známých partií.', 'Choose 1 to 5 known muscle groups.'));
+  if (options.focusMuscles != null && !focusMuscles) throw refusal(L('Vyber 1 až 5 známých partií.', 'Choose 1 to 5 known muscle groups.'));
   const excluded = new Set((options.excludeExercises || []).map(normalizeExerciseName));
+  // With nothing left out every equipment has an exercise, so an empty choice is then a fault of the catalogue.
+  const noExercise = message => excluded.size ? refusal(message) : new Error(message);
   // A chosen group that only a sore part's exercises train (quads with a sore
   // knee) is left out while other chosen groups remain (audit 2026-11-07, point 5).
   const spared = group => FOCUS_GROUPS[group].exercises.some(name => pain.avoid.has(name)) && !FOCUS_GROUPS[group].exercises.some(name => EXERCISES[name] && !PLYOMETRICS.includes(name) && !excluded.has(name));
@@ -2087,7 +2092,7 @@ function buildStrengthPlan(context, options = {}) {
   const rankedExercises = group => {
     // Jumps come only as a runner's weekly jumps, never as a group's strength work.
     const candidates = withoutDisliked(FOCUS_GROUPS[group].exercises.filter(name => EXERCISES[name] && !PLYOMETRICS.includes(name) && availableAt(name) && fitsEquipment(name,context.trainingSetup) && !excluded.has(name)), disliked);
-    if (!candidates.length) throw new Error(spared(group) ? L('Partii ' + FOCUS_GROUPS[group].label + ' teď vynechám kvůli bolesti ' + pain.parts.join(', ') + ', kterou si kouč pamatuje. Vyber jinou partii.', 'I\'ll leave out ' + FOCUS_GROUPS[group].label + ' for now because of the ' + pain.parts.join(', ') + ' pain the coach remembers. Choose another muscle group.') : L('Pro partii ' + FOCUS_GROUPS[group].label + ' není dostupný cvik.', 'No exercise is available for ' + FOCUS_GROUPS[group].label + '.'));
+    if (!candidates.length) throw noExercise(spared(group) ? L('Partii ' + FOCUS_GROUPS[group].label + ' teď vynechám kvůli bolesti ' + pain.parts.join(', ') + ', kterou si kouč pamatuje. Vyber jinou partii.', 'I\'ll leave out ' + FOCUS_GROUPS[group].label + ' for now because of the ' + pain.parts.join(', ') + ' pain the coach remembers. Choose another muscle group.') : L('Pro partii ' + FOCUS_GROUPS[group].label + ' není dostupný cvik.', 'No exercise is available for ' + FOCUS_GROUPS[group].label + '.'));
     const score = (name, withStall = true) => {
       const def = EXERCISES[name], last = lastExerciseDate.get(name);
       const gap = last ? daysBetween(last, context.date) : Infinity;
@@ -2349,7 +2354,7 @@ function buildStrengthPlan(context, options = {}) {
     // Every group is down to one set: the second shoulder part goes before the session fails.
     else if (names.includes(second)) { for (let i = rows.length - 1; i >= 0; i--) if (rows[i][1] === second) rows.splice(i, 1); }
     else if (!focusMuscles && names.length > 1) { const last = names.at(-1); for (let i = rows.length - 1; i >= 0; i--) if (rows[i][1] === last) rows.splice(i, 1); }
-    else throw new Error(L('Zvolené partie se s rozcvičením a pauzami nevejdou do ' + requestedMinutes + ' minut. Vyber méně partií nebo delší čas.', 'The chosen muscle groups with warm-up and rests don\'t fit into ' + requestedMinutes + ' minutes. Choose fewer groups or more time.'));
+    else throw refusal(L('Zvolené partie se s rozcvičením a pauzami nevejdou do ' + requestedMinutes + ' minut. Vyber méně partií nebo delší čas.', 'The chosen muscle groups with warm-up and rests don\'t fit into ' + requestedMinutes + ' minutes. Choose fewer groups or more time.'));
     configure(); routinesNow(); timing = measure();
   }
   // A lighter day whose exercises are all at two sets already (a short session)
@@ -2427,7 +2432,7 @@ function buildStrengthPlan(context, options = {}) {
   const rationale = goalText + wishText + brokenText + (firstSession ? L('První trénink v aplikaci: váhy jsou opatrný odhad a žádná série nejde do selhání; po zapsání skutečných vah se další trénink řídí tvými výkony. ', 'Your first workout in the app: weights are a careful estimate and no set goes to failure; once you log your actual weights, the next workout follows your performance. ') : '') + baseRationale + (pain.parts.length ? L(' Podle toho, co si trenér pamatuje o bolesti (' + pain.parts.join(', ') + '), vynechávám cviky, které ji zatěžují.', ' From what the coach remembers about pain (' + pain.parts.join(', ') + '), I leave out exercises that load it.') : '') + (sportLoad.size?L(' Zátěž z ostatních sportů upravuje dávku zapojených svalů; nenahrazuje jejich silový trénink.', ' Load from other sports adjusts the dose for the muscles involved; it doesn\'t replace their strength training.'):'') + (nearby.length ? L(' Cviky se liší od plánu na ' + nearby.join(' a ') + '.', ' The exercises differ from the plan for ' + nearby.join(' and ') + '.') : '') + (swapped.length ? L(' Po třech trénincích bez posunu nová varianta: ', ' A new variant after three sessions without progress: ') + swapped.join(', ') + '.' : '') + (jump ? L(' Jednou týdně na začátku krátké výskoky (' + jump + '): pružnější šlachy a úspornější běh.', ' Once a week short jumps at the start (' + jump + '): springier tendons and a more economical stride.') : '');
   snapDumbbells(rows, context?.trainingSetup?.dumbbellWeights);
   assignIntensities(rows, { phaseRpe: planPhase?.rpe });
-  if(!rows.some(r=>r[0]==='WORK'))throw new Error(L('Pro toto vybavení nebyl nalezen vhodný cvik. Uprav vybavení v průvodci.', 'No suitable exercise was found for this equipment. Adjust your equipment in the setup guide.'));
+  if(!rows.some(r=>r[0]==='WORK'))throw noExercise(L('Pro toto vybavení nebyl nalezen vhodný cvik. Uprav vybavení v průvodci.', 'No suitable exercise was found for this equipment. Adjust your equipment in the setup guide.'));
   const rawPlanName = focusMuscles ? L("Cílený trénink: ", "Targeted workout: ") + focusLabels : planPhase ? planPhase.name : coachSession?.name ? coachSession.name : chosen.name;
   const deloadSuffix = deload ? (deload.illness ? L(', po nemoci', ', after being ill') : deload.gapReturn ? L(', po pauze', ', after a break') : deload.redDay ? L(', lehčí den', ', lighter day') : L(', odlehčený týden', ', deload week')) : '';
   const planName = deloadSuffix && !HELD_NAME.test(rawPlanName) && !rawPlanName.includes(deloadSuffix) ? rawPlanName + deloadSuffix : rawPlanName;

@@ -3,7 +3,7 @@ import app from "./index.js";
 import { isInternalCall } from "./internal-auth.js";
 import { buildStrengthContext } from "./strength-context.js";
 import { parseStrengthPlan } from "./strength-history.js";
-import { generateStrengthPlan, plannedSessionFromRows, weeklyGymDays } from "./strength-generator.js";
+import { generateStrengthPlan, plannedSessionFromRows, refusal, weeklyGymDays } from "./strength-generator.js";
 import { readGymPlan, writeStrengthPlanToDb, syncGymPlanHistory } from "./gym-plan-store.js";
 import { buildNutritionPlan, withAppTarget } from "./nutrition-intelligence.js";
 import { applyEnergyBudget } from "./energy-budget.js";
@@ -94,9 +94,12 @@ async function generateStrengthPlanRoute(env, request, url, ctx) {
     // Diagnostic previews remain available to deployment checks; actual
     // generation through MCP/automation observes the same personal limits.
     const prefs = await getWeekPlan(env.DB, context.date);
-    if (body?.preview !== true) assertTrainingAllowed(await getAthleteState(env.DB));
+    if (body?.preview !== true) {
+      const state = await getAthleteState(env.DB);
+      try { assertTrainingAllowed(state); } catch (error) { throw refusal(error.message); }
+    }
     const duration = body?.preview === true ? body?.durationMinutes : trainingBudget(prefs, context.date, body?.durationMinutes == null ? 60 : Number(body.durationMinutes), { userInitiated: body?.userInitiated === true });
-    if (body?.preview !== true && duration < 30) throw new Error(L('Na posilovnu nezbývá alespoň 30 minut.', 'There aren\'t at least 30 minutes left for the gym.'));
+    if (body?.preview !== true && duration < 30) throw refusal(L('Na posilovnu nezbývá alespoň 30 minut.', 'There aren\'t at least 30 minutes left for the gym.'));
     const options = {
       // Only the deployment check (routes-admin.js) skips the athlete's status
       // and the red-morning check; the app's previews (the gym builder, the
@@ -207,7 +210,7 @@ async function generateStrengthPlanRoute(env, request, url, ctx) {
   } catch (error) {
     // A failed read of the athlete's data stays in the log; the app gets a sentence.
     if (/^strength_context\./.test(String(error?.message))) { console.error("Strength context failed", error.message); return Response.json({ status: "error", step: "strength_generate_plan", message: L("Trénink se nepodařilo sestavit. Zkus to znovu.", "Couldn't build the workout. Try again.") }, { status: 500 }); }
-    return Response.json({ status: "error", step: "strength_generate_plan", message: error.message }, { status: 500 });
+    return Response.json({ status: "error", step: "strength_generate_plan", message: error.message }, { status: error?.refused ? 400 : 500 });
   }
 }
 

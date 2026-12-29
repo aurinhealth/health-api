@@ -193,3 +193,30 @@ test('the app gets the lighter workout on a red morning, the coach\'s own card a
     assert.match(refused.text,/Posilovnu dnes vynech/);
   }
 });
+
+// Morning report 2026-12-29: "Skip the gym today" was answered as HTTP 500 and counted as a server fault.
+test('a gym workout refused for a reason the athlete can read is a 400, a real failure stays a 500',async t=>{
+  t.mock.method(console,'error',()=>{});
+  const { readFileSync }=await import('node:fs'),{ createD1 }=await import('./helpers/d1.mjs'),{ scopedDb }=await import('../src/tenancy.js'),{ internalHeaders }=await import('../src/internal-auth.js'),{ default:gateway }=await import('../src/strength-gateway.js'),{ localToday }=await import('../src/user-time.js');
+  const raw=createD1();raw.sqlite.exec(readFileSync(new URL('../staging/schema.sql',import.meta.url),'utf8'));
+  const ask=async(body,DB=scopedDb(raw,1))=>{
+    const response=await gateway.fetch(new Request('https://x/strength/generate-plan',{method:'POST',headers:{...internalHeaders(),'Content-Type':'application/json'},body:JSON.stringify({date:localToday(),durationMinutes:60,preview:true,userInitiated:true,...body})}),{DB,USER_ID:1},{waitUntil(){}});
+    return { status:response.status, message:(await response.json()).message };
+  };
+  const focus=await ask({focus:'left ear'});
+  assert.equal(focus.status,400);assert.match(focus.message,/Neznámé zaměření|Unknown workout focus/);
+  const muscles=await ask({focusMuscles:['nope']});
+  assert.equal(muscles.status,400);assert.match(muscles.message,/známých partií|known muscle groups/);
+  const short=await ask({preview:false,durationMinutes:20});
+  assert.equal(short.status,400);assert.match(short.message,/30 minut/);
+  // The workout is built and only its save fails: past the context's own error branch.
+  const noSave={...raw,prepare(sql){if(/INTO gym_plans/i.test(sql))throw new Error('D1_ERROR: overloaded');return raw.prepare(sql);}};
+  const unsaved=await ask({preview:false},scopedDb(noSave,1));
+  assert.equal(unsaved.status,500,unsaved.message);assert.match(unsaved.message,/D1_ERROR/);
+  const { getJournalSettings, saveJournalEntry }=await import('../src/journal-store.js'),db=scopedDb(raw,1);
+  await saveJournalEntry(db,await getJournalSettings(db),{date:localToday(),key:'sick',answer:1});
+  const sick=await ask({});
+  assert.equal(sick.status,400,sick.message);assert.match(sick.message,/Nemoc|Sick/);
+  const down=await ask({},{prepare(){throw new Error('D1_ERROR: overloaded')},batch(){throw new Error('D1_ERROR: overloaded')}});
+  assert.equal(down.status,500);
+});
