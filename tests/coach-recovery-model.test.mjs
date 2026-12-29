@@ -209,6 +209,10 @@ test('a gym workout refused for a reason the athlete can read is a 400, a real f
   assert.equal(muscles.status,400);assert.match(muscles.message,/známých partií|known muscle groups/);
   const short=await ask({preview:false,durationMinutes:20});
   assert.equal(short.status,400);assert.match(short.message,/30 minut/);
+  // The workout is built and only its save fails: past the context's own error branch.
+  const noSave={...raw,prepare(sql){if(/INTO gym_plans/i.test(sql))throw new Error('D1_ERROR: overloaded');return raw.prepare(sql);}};
+  const unsaved=await ask({preview:false},scopedDb(noSave,1));
+  assert.equal(unsaved.status,500,unsaved.message);assert.match(unsaved.message,/D1_ERROR/);
   const { getJournalSettings, saveJournalEntry }=await import('../src/journal-store.js'),db=scopedDb(raw,1);
   await saveJournalEntry(db,await getJournalSettings(db),{date:localToday(),key:'sick',answer:1});
   const sick=await ask({});
