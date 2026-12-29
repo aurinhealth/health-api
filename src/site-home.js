@@ -7,7 +7,7 @@ import {homeCopy} from './site-home-copy.js';
 import {overviewCopy} from './site-overview-copy.js';
 
 // Goes up with every change of home.css, home.js or a picture, so a browser never mixes an old one with a new page.
-const VERSION = 9;
+const VERSION = 10;
 export const HOME_SCRIPT = `/site/home/home.js?v=${VERSION}`;
 export const HOME_STYLES = `/site/home/home.css?v=${VERSION}`;
 
@@ -18,7 +18,8 @@ const WEEK = [['gym'], ['ride'], ['run'], ['run', 'gym'], [], ['run'], ['swim']]
 const NIGHT = [[150, 156, 577, 590, 812, 823, 906, 912], [126, 150, 321, 362, 532, 577, 752, 812, 886, 906],
   [0, 24, 81, 126, 156, 203, 264, 321, 362, 427, 463, 532, 589, 670, 685, 752, 823, 886], [24, 81, 203, 264, 427, 463, 670, 685]];
 // The coach's chat, message by message: where each starts and ends on the screen, in per cent of its height.
-const CHAT = [[14.2, 22.2], [23.6, 27.8], [28.4, 43.4], [44.3, 49.9], [51.4, 59.8], [60, 76.8], [76.8, 86]];
+const CHAT = {en: [[14.2, 20.4], [21.2, 25.3], [25.9, 41], [41.8, 47.5], [49.1, 57.3], [57.5, 74.3], [74.3, 83.2]],
+  cs: [[14.2, 22.2], [23.6, 27.8], [28.4, 40.4], [41.5, 47.2], [48.7, 57.1], [57.3, 74], [74, 83]]};
 
 // Where the coach's question and answer lie in the app's chat, in points of its 1206 wide screen (scripts/site-home-reel.py).
 const TALK = {en: {by: 508, old: 1703, q: 1565, a: 1740, ph: [212, 443], type: 669, lines: [[.362, 1136], [.529, 929], [.686, 281]]},
@@ -127,7 +128,7 @@ ${faq.map(([q, a]) => `<details><summary>${q}</summary><p>${a}</p></details>`).j
 ${store ? `<div class="store">${qr}<div><p>${t.end.scan}</p><a class="pill" href="${storeUrl}">${t.end.open}</a></div></div>` : soon}</section>
 </main>
 ${footer}
-<script type="application/json" id="words">${JSON.stringify({...t.words, muscles: t.muscles.app, chat: CHAT, empty: shot('coach-empty'), full: shot('coach'), ride: t.sports.ride, reel: `/site/home/reel/${cs ? 'cs/' : ''}`, long: !cs, talk: TALK[lang], v: VERSION, hours: t.hours.map(h => h[0])}).replace(/</g, '\\u003c')}</script>
+<script type="application/json" id="words">${JSON.stringify({...t.words, muscles: t.muscles.app, chat: CHAT[lang], empty: shot('coach-empty'), full: shot('coach'), ride: t.sports.ride, reel: `/site/home/reel/${cs ? 'cs/' : ''}`, long: !cs, talk: TALK[lang], v: VERSION, hours: t.hours.map(h => h[0])}).replace(/</g, '\\u003c')}</script>
 <script src="${HOME_SCRIPT}"></script>
 </body></html>`;
 }

@@ -145,7 +145,7 @@ function put(s,y) {
   s.long.style.transform = `translateY(${-y/s.h*100}%)`
   s.veil.style.opacity = ease(y/220)*.97; s.name.style.opacity = ease((y-200)/160)
 }
-const rest = (e,left) => { e.style.setProperty('--p',1-left/90); e.style.setProperty('--row',left>5 ? Math.max(0,Math.min(8,Math.floor((90-left)/9.5))) : 14-Math.max(1,Math.ceil(left))) }
+const rest = (e,left) => { e.style.setProperty('--p',1-left/120); e.style.setProperty('--row',left>5 ? Math.max(0,Math.min(11,Math.floor((120-left)/10))) : 17-Math.max(1,Math.ceil(left))) }
 // The coach: the question is typed, sent and answered line by line. All of it is cut from the app's own chat.
 function talk(s,t) {
   const LINES = words.talk.lines
@@ -161,7 +161,7 @@ function talk(s,t) {
 }
 // The set is ticked, the rest winds quickly to its last five seconds and those run in real time.
 function lift(s,t) {
-  const [, pause, next] = s.el.children, left = t<2.5 ? 90-85*ease((t-1.2)/1.3) : Math.max(0,7.5-t)
+  const [, pause, next] = s.el.children, left = t<2.5 ? 120-115*ease((t-1.2)/1.3) : Math.max(0,7.5-t)
   pause.style.opacity = t>1.15 ? 1 : 0; next.style.opacity = t>7.5 ? 1 : 0; rest(pause,left)
 }
 function enact(n,t) {
@@ -547,20 +547,20 @@ act($('#week'),2.6,t => {
   b.forEach((x,i) => x.onclick = () => { put(!i); a.ariaLive = 'polite'; a.textContent = words.coach[i ? 2 : 1]; if(!still) a.animate([{opacity:0,transform:'translateY(12px)'},{opacity:1,transform:'none'}],400) })
 }
 
-/* 5. The real training mode: tap Set done, the rest winds quickly to its last five seconds, those run in real time, then set 3.
-   The figures are cut from the app's own screens (scripts/site-home-pictures.py), rows 0 to 8 = 1:29 to 0:09, rows 9 to 13 = 0:05 to 0:01. */
+/* 5. The real training mode: tap Set done, the rest winds quickly to its last five seconds, those run in real time, then the next exercise.
+   The figures are cut from the app's own screens (scripts/site-home-pictures.py), rows 0 to 11 = 1:59 to 0:09, rows 12 to 16 = 0:05 to 0:01. */
 {
   const wind = 1.5, pause = $('#training .pause'), next = $('#training .live .screen > img:last-child'), btn = $('.done'), cue = $('.cue'), again = $('.again')
   let from = null, keys = false
   const layer = n => { pause.style.opacity = n>0 ? 1 : 0; next.style.opacity = n>1 ? 1 : 0 }
   const draw = left => rest(pause,left)
   const reset = () => { from = null; layer(0); btn.hidden = false; again.style.visibility = 'hidden'; cue.textContent = words.gym[0] }
-  btn.onclick = () => { keys = btn.matches(':focus-visible'); cue.ariaLive = 'polite'; from = now(); draw(90); layer(1); btn.hidden = true; again.style.visibility = 'hidden'; cue.textContent = words.gym[1] }
+  btn.onclick = () => { keys = btn.matches(':focus-visible'); cue.ariaLive = 'polite'; from = now(); draw(120); layer(1); btn.hidden = true; again.style.visibility = 'hidden'; cue.textContent = words.gym[1] }
   again.onclick = () => { reset(); btn.focus({preventScroll:true}) }
   always.push(() => {
     if(from===null) return
     const t = (now()-from)/1000
-    draw(t<wind ? 90-85*ease(t/wind) : Math.max(0,5-(t-wind)))
+    draw(t<wind ? 120-115*ease(t/wind) : Math.max(0,5-(t-wind)))
     if(t>=wind+5) { from = null; layer(2); again.style.visibility = ''; cue.textContent = words.gym[2]; if(keys && document.activeElement===document.body) again.focus({preventScroll:true}) }
   })
   reset()

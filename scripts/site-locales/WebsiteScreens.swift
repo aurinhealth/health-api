@@ -51,7 +51,7 @@ final class WebsiteScreens: XCTestCase {
         }
     }
 
-    /// The squat of the evening workout as it really runs, set by set with the whole rest, so the
+    /// The squat's last set of the evening workout as it really runs, with the whole rest and the next exercise, so the
     /// homepage shows the app and never a number written over it.
     func testWorkout() throws {
         let words = ["en": (start: "Start workout", done: "Set done"),
@@ -85,12 +85,12 @@ final class WebsiteScreens: XCTestCase {
                 let left = rest.addingTimeInterval(seconds + 0.5).timeIntervalSinceNow
                 if left > 0 { Thread.sleep(forTimeInterval: left) }
             }
-            for step in 0..<9 {
+            for step in 0..<12 {
                 wait(1 + Double(step) * 10)
                 try look.shot("training-rest-\(step)")
             }
-            // The rest runs out by itself and the next set is on.
-            wait(92)
+            // The two-minute rest runs out by itself and the next exercise is on.
+            wait(122)
             try look.shot("training-set-2")
         }
     }

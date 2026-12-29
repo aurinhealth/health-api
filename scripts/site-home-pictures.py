@@ -15,8 +15,9 @@ SIZE = (1206, 2622)
 WIDTH = 900
 BAR = 170                       # the status bar's height
 PHONES = ("today", "sleep", "food-day", "health", "gym-day", "training-set", "training-set-2", "coach")
-# The rest's clock on the button and on the line between the sets.
-CLOCKS = {"rest-clock": (679, 2349, 897, 2486), "rest-chip": (551, 1253, 655, 1304)}
+RESTS = 12                      # pictures of the two-minute rest, one every ten seconds
+# The rest's clock on the button and on the line above the next exercise.
+CLOCKS = {"rest-clock": (679, 2349, 897, 2486), "rest-chip": (551, 732, 655, 772)}
 CHAT = (340, 2255)              # the coach's messages, between the chat's header and its text field
 
 
@@ -41,18 +42,18 @@ def glyphs(mask):
 
 
 def rest(screens, target):
-    """Rows 0 to 8 are 1:29 to 0:09 as taken every ten seconds, rows 9 to 13 the last five seconds."""
+    """Rows 0 to 11 are 1:59 to 0:09 as taken every ten seconds, rows 12 to 16 the last five seconds."""
     for name, box in CLOCKS.items():
         masks = [s.crop(box).getchannel("R").point(lambda v: max(0, min(255, round((v - 75) * 255 / 163)))) for s in screens]
         places = [glyphs(m) for m in masks]
         assert all(len(p) == 4 for p in places), (name, places)
-        last = places[8][3]
+        last = places[-1][3]
         rows = list(masks)
         for tens in range(5, 0, -1):            # the 5 of 0:59 stands where 0:05 needs it
-            source = 8 - tens
+            source = RESTS - 1 - tens
             start, end = places[source][2]
             figure = masks[source].crop((start - 1, 0, end + 1, masks[source].height))
-            row = masks[8].copy()
+            row = masks[-1].copy()
             row.paste(0, (last[0] - 1, 0, last[1] + 1, row.height))
             row.paste(figure, (round((last[0] + last[1] - figure.width) / 2), 0))
             rows.append(row)
@@ -66,7 +67,7 @@ def rest(screens, target):
     still = screens[0].copy()
     still.paste((23, 19, 16), (672, 2353, 885, 2482))
     still.paste((30, 106, 82), CLOCKS["rest-chip"])
-    still.paste((252, 250, 248), (100, 1262, 126, 1292))
+    still.paste(still.crop((90, 745, 104, 760)), (76, 745))
     pixels = still.load()
     for y in range(2330, 2506):                 # the first second of green on the button
         for x in range(257, 304):
@@ -102,7 +103,7 @@ def main(root):
                 empty.paste(image.crop((4, CHAT[0], 5, CHAT[1])).resize((SIZE[0], CHAT[1] - CHAT[0])), (0, CHAT[0]))
                 save(empty, target / "coach-empty.webp", WIDTH)
             save(image, target / (name + ".webp"), WIDTH)
-        pauses = [screen(f"training-rest-{i}") for i in range(9)]
+        pauses = [screen(f"training-rest-{i}") for i in range(RESTS)]
         if all(pauses):
             rest(pauses, target)
 
