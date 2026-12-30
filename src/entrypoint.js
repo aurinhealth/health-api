@@ -2189,7 +2189,7 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       const options=ranked.options.filter(o=>o.best||!less.includes(o.kind)).map(option=>{
         const d=details[option.kind],o=namedGym(option,d,ranked.lowerTired),heat=heatFor(o.kind,d?.workout,o.hard);if(!d)return heat?{...o,heat}:o;
         const detail=d.minutes?d.minutes+' min'+(o.detail.includes(', ')?o.detail.slice(o.detail.indexOf(', ')):''):o.detail;
-        return {...o,detail,lines:d.lines,...(d.workout?{workout:d.workout}:{}),...(d.gym?{gym:d.gym}:{}),...(heat?{heat}:{})};
+        return {...o,detail,lines:d.gym?.rows?gymLines(d.gym.rows):d.lines,...(d.workout?{workout:d.workout}:{}),...(d.gym?{gym:d.gym}:{}),...(heat?{heat}:{})};
       });
       // The late phase is kept with the day's details, so "Dát na dnes" on the late card adds no walk (coach-pick.js savePick).
       if(evening&&details.evening!==evening){details.evening=evening;const marking=markEvening(env.DB,env.USER_ID,date,evening).catch(()=>{});if(ctx?.waitUntil)ctx.waitUntil(marking);else await marking;}

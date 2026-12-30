@@ -331,6 +331,9 @@ test("a gym workout is named by its exercises", () => {
   assert.equal(gymPart(workRows([...LEGS, "Cable Crunch", "Back Extension"])), "lower");
   assert.equal(gymPart(workRows(["Dumbbell Bench Press", "Lat Pulldown", "Cable Curl", "Pec Deck", "Seated Cable Row", "Standing Calf Raise"])), "upper");
   assert.equal(gymPart(workRows(["Cable Crunch"])), "other");
+  // The athlete's own exercises say no body part: a plain name, unless the known ones already cover both halves.
+  assert.equal(gymPart(workRows(["My Leg Machine", "Belt Squat Pro", "Cable Curl"])), "other");
+  assert.equal(gymPart(workRows(["My Leg Machine", "Leg Press", "Cable Curl"])), "full");
   assert.equal(gymPart([["WARMUP", "Leg Press", "1", "20", "8"]]), null);
 });
 
@@ -369,6 +372,8 @@ test("a saved leg day is never called upper body, tired legs or not", () => {
 test("the gym option of the route goes through its workout's name", async () => {
   const src = (await import("node:fs")).readFileSync(new URL("../src/entrypoint.js", import.meta.url), "utf8");
   assert.match(src, /o=namedGym\(option,d,ranked\.lowerTired\)/);
+  // The rows are written from the stored draft, so an earlier stored "0 kg" is not shown either.
+  assert.match(src, /lines:d\.gym\?\.rows\?gymLines\(d\.gym\.rows\):d\.lines/);
   assert.match(src, /rankOptions\(\{[^\n]*gymRows:gym\?\.values\|\|\[\]/);
 });
 

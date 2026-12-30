@@ -469,16 +469,18 @@ function swimLines(steps = []) {
   }).filter(Boolean);
 }
 
-// What a gym plan trains, by its exercises: "upper", "lower" or "full"; "other" for core only, null without
+// What a gym plan trains, by its exercises: "upper", "lower" or "full"; "other" when they do not say, null without
 // exercises. Core and the lower back belong to either half, and a half with under a fifth of the exercises
 // does not make the session a full body one.
 const LOWER = new Set(["quads", "hamstrings", "glutes", "adductors", "abductors", "calves"]), EITHER = new Set(["core", "lower_back"]);
 export function gymPart(rows = []) {
   const names = [...new Set((rows || []).filter(r => r?.[0] === "WORK" && r[1]).map(r => normalizeExerciseName(r[1])))];
   if (!names.length) return null;
-  const muscles = names.map(name => EXERCISES[name]?.muscle).filter(m => m && !EITHER.has(m));
+  const known = names.map(name => EXERCISES[name]?.muscle), muscles = known.filter(m => m && !EITHER.has(m));
   if (!muscles.length) return "other";
   const lower = muscles.filter(m => LOWER.has(m)).length / muscles.length;
+  // An exercise the catalogue does not know (the athlete's own) may train either half.
+  if (known.includes(undefined)) return lower > 0 && lower < 1 ? "full" : "other";
   return lower > 0.8 ? "lower" : lower < 0.2 ? "upper" : "full";
 }
 const gymTitle = part => part === "upper" ? L("Posilovna na horní polovinu", "Upper-body gym") : part === "lower" ? L("Posilovna na dolní polovinu", "Lower-body gym")
