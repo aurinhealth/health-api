@@ -134,7 +134,7 @@ import { listRecovery, addRecovery, updateRecovery, recoveryRoutine, describeRec
 import { checkWeek, checkSummary, checkChips, checkSignature, strainOf, overloadOf, withLoadSigns, kindOfPlanned, readWeekCheck, saveWeekCheck, decideWeekCheck, shownWeekCheck } from './week-check.js';
 import { buildWeekRecalc, recalcDecided, fitRecalcGymDays, readWeekRecalcState, saveWeekRecalcState, appendWeekRecalcApplied, settleWeekRecalcUndo } from './week-recalc.js';
 import { undoRecalcBackups } from './week-recalc-undo.js';
-import { generateStrengthPlan, plannedSessionFromRows, weeklyGymDays } from './strength-generator.js';
+import { generateStrengthPlan, plannedSessionFromRows, splitParts, weeklyGymDays } from './strength-generator.js';
 import { gymPlanSets } from './gym-plan-sets.js';
 import { normalizeExerciseName, parseRenamed } from './strength-normalization.js';
 import { writeStrengthPlanToIntervals } from './intervals-strength.js';
@@ -2684,9 +2684,12 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       // Back up & clear any Aurin-managed local planned sessions in that week so rest days and moves match 1:1.
       await clearDraftWeek(env,open,backups);
       const items=draft.items.filter(x=>open.dates.includes(x.date)&&!(x.sport==='gym'&&open.started.has(x.date)));
-      // The gyms that stay (the ones just cleared are gone) and the week's gym days, as the gym builder counts them: four and more make a split.
-      const keptGyms=(strengthContext?.strength?.plannedSessions||[]).filter(s=>!open.dates.includes(s.date)||open.started.has(s.date));
-      const gymDays=items.filter(x=>x.sport==='gym').map(x=>x.date),otherGymDays=[...open.started,...keptGyms.map(s=>s.date),...(strengthContext?.strength?.recentCompletedSets||[]).map(r=>r.workout_date)];
+      // The gyms still ahead outside the open days and the ones under way: the ones just cleared are gone, a missed one trained nothing.
+      const today=localToday(),keptGyms=(strengthContext?.strength?.plannedSessions||[]).filter(s=>open.started.has(s.date)||!open.dates.includes(s.date)&&s.date>=today);
+      const gyms=items.filter(x=>x.sport==='gym'),gymDays=gyms.map(x=>x.date);
+      const perWeek=weeklyGymDays(gymDays[0],[],[...gymDays,...open.started,...(strengthContext?.strength?.recentCompletedSets||[]).map(r=>r.workout_date)]);
+      // A split only when the days that may load the legs cover all its parts: the others are upper body, so a single such day stays full body and keeps the week's legs.
+      const splitDays=gyms.filter(x=>x.role!=='gym_upper').length>=(splitParts(perWeek)?.length||0)?perWeek:undefined;
       // The old sessions are gone from here on: their backups are stored first, so Undo works even if a write below fails.
       await saveWeekDraft(env.DB,{...draft,status:'confirming',backups});
       for(const item of items){
@@ -2694,7 +2697,7 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
         if(item.sport==='gym'){
           if(!strengthContext||strengthContext.status!=='ok'){skipped++;continue;}
           const ctxForDay={...strengthContext,date:item.date,strength:{...strengthContext.strength,plannedSessions:[...keptGyms,...builtGyms]}};
-          const plan=generateStrengthPlan(ctxForDay,{durationMinutes:item.minutes||45,weeklyGymDays:weeklyGymDays(item.date,[],[...gymDays,...otherGymDays]),blockDates:gymDays,...(item.role==='gym_upper'?{focus:'upper',focusSource:'week'}:{}),likedExercises:taste.liked,dislikedExercises:taste.disliked});
+          const plan=generateStrengthPlan(ctxForDay,{durationMinutes:item.minutes||45,weeklyGymDays:splitDays,blockDates:gymDays,...(item.role==='gym_upper'?{focus:'upper',focusSource:'week'}:{}),likedExercises:taste.liked,dislikedExercises:taste.disliked});
           await writeStrengthPlanToDb(env.DB,plan);
           await markGymForMorning(env,plan.date).catch(error=>console.error('Gym morning mark failed',error.message));
           const startTime=prefs?parseTimeWindow(availabilityOn(prefs,item.date).window)?.start||'00:00':'00:00';
