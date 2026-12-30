@@ -4,7 +4,8 @@ import test, { mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createD1 } from './helpers/d1.mjs';
-import { ensureTenancy, signInEmailUser } from '../src/tenancy.js';
+import { ensureTenancy, scopedDb, signInEmailUser } from '../src/tenancy.js';
+import { saveWeekPlan } from '../src/week-planner.js';
 import { userSessionCookie } from '../src/dashboard-auth.js';
 import worker from '../src/entrypoint.js';
 import { beforeSaving } from '../src/coach-week-proposal.js';
@@ -13,6 +14,7 @@ import { draftWorkoutId, easierText } from '../src/coach-sunday-week.js';
 import { RUNNING_WORKOUTS } from '../src/running-workouts.js';
 import { withLang } from '../src/lang.js';
 import { getWorkout } from '../src/workout-library.js';
+import { planValues } from '../src/gym-plan-store.js';
 
 const MONDAY = '2027-01-11', NEXT = '2027-01-18';
 const at = iso => mock.timers.setTime(Date.parse(iso));
@@ -298,6 +300,102 @@ test('a week saved on its Friday goes on with the split of the gyms done before'
   for (const x of ['Leg Press', 'Romanian Deadlift', 'Leg Curl']) add(days[1], x);
   const [friday] = await savedGyms(a, [shiftDate(NEXT, 4)], [], '2027-01-22T08:00:00Z');
   assert.match(friday, /Lower Body/);
+});
+
+// The app builds a week's gyms one by one (WeekSessionDraft.building): each request has the week's other gym days, the
+// sessions built so far and "upper" on a day whose role is gym_upper.
+async function builtWeek(a, days, legDays, { chosen = true } = {}) {
+  if (chosen) await saveWeekPlan(scopedDb(env.DB, a.user.id), { days: Array.from({ length: 7 }, (_, i) => [...(days.includes(i) ? ['gym'] : []), ...(i === 5 ? ['ride'] : [])]) });
+  const dates = days.map(n => shiftDate(NEXT, n)), weekSessions = [], names = [];
+  for (const [i, date] of dates.entries()) {
+    const { plan } = await a.call('gym/generate', { date, durationMinutes: 60, preview: true, userInitiated: true, gymDays: dates.filter(d => d !== date), weekSessions, ...(legDays.includes(days[i]) ? {} : { focus: 'upper', focusSource: 'week' }) });
+    weekSessions.push({ date, rows: plan.rows }); names.push(plan.planName);
+  }
+  return names;
+}
+const LEGS = /Lower Body|Full Body|Legs/;
+
+const doneSets = (a, date, list) => list.forEach(x => env.DB.sqlite.prepare("INSERT INTO strength_sets(user_id,workout_date,plan_row,type,exercise,set_no,actual_kg,actual_reps,completed,source_key) VALUES(?,?,8,'WORK',?,1,40,10,1,?)").run(a.user.id, date, x, date + x));
+
+test('the gym builder never makes a week of four or five gyms without legs', async () => {
+  at('2027-01-17T19:30:00Z');
+  const FULL = ['Leg Press', 'Dumbbell Bench Press', 'Lat Pulldown', 'Romanian Deadlift', 'Bicycle Crunches'], UPPER = ['Dumbbell Bench Press', 'Lat Pulldown', 'Seated Cable Row', 'Seated Dumbbell Shoulder Press'], LOWER = ['Leg Press', 'Romanian Deadlift', 'Lying Leg Curl'];
+  const histories = { none: {}, 'full body': { [-7]: FULL, [-5]: FULL, [-3]: FULL }, 'legs last': { [-7]: UPPER, [-6]: UPPER, [-5]: UPPER, [-3]: LOWER }, 'legs yesterday': { [-4]: UPPER, [-1]: LOWER } };
+  const problems = [];
+  for (const [name, history] of Object.entries(histories)) for (const [days, legDays] of [[[0, 2, 3, 4], [0]], [[0, 1, 3, 4], [3]], [[0, 1, 3, 4], []], [[0, 1, 2, 3, 4], [0]], [[0, 1, 2, 3, 4], [0, 2]], [[0, 1, 2, 3, 4], []]]) {
+    const a = await athlete();
+    for (const [n, list] of Object.entries(history)) doneSets(a, shiftDate(NEXT, Number(n)), list);
+    const names = await builtWeek(a, days, legDays), legs = names.map(x => LEGS.test(x));
+    const spared = legs.some((yes, i) => yes && !legDays.includes(days[i]) && !/with reserve/.test(names[i]));
+    if (!legs.includes(true) || spared || legs.some((yes, i) => yes && legs[i + 1] && days[i + 1] === days[i] + 1)) problems.push(`${name}, leg days ${legDays}: ${names.join(' | ')}`);
+  }
+  assert.deepEqual(problems, []);
+});
+
+test('the only leg day before a long ride keeps the legs, with reserve and once', async () => {
+  at('2027-01-17T19:30:00Z');
+  const ride = (a, n) => env.DB.sqlite.prepare("INSERT INTO health_datapoints(user_id,source_family,data_type,external_id,start_time,end_time,payload_json) VALUES(?,'intervals','planned-workout',?,?,?,?)")
+    .run(a.user.id, 'planned:r' + n, shiftDate(NEXT, n) + 'T09:00:00', shiftDate(NEXT, n) + 'T13:00:00', JSON.stringify({ name: 'Long ride', type: 'Ride', category: 'WORKOUT', start_date_local: shiftDate(NEXT, n) + 'T09:00:00', moving_time: 14400, icu_training_load: 200 }));
+  const a = await athlete();
+  ride(a, 5);
+  const names = await builtWeek(a, [0, 1, 2, 4], [4]);
+  assert.match(names[3], /Full Body with reserve/, names.join(' | '));
+  const b = await athlete();
+  ride(b, 1);
+  const early = await builtWeek(b, [0, 2, 3, 4], [0]);
+  assert.equal(early.filter(x => LEGS.test(x)).length, 1, early.join(' | '));
+});
+
+// A gym plan saved on a day of the week, nothing of it done.
+async function savedPlan(a, n, list) {
+  await a.call('gym?date=' + shiftDate(NEXT, n));
+  env.DB.sqlite.prepare('INSERT INTO gym_plans(user_id,workout_date,values_json) VALUES(?,?,?)').run(a.user.id, shiftDate(NEXT, n), JSON.stringify(planValues({ date: shiftDate(NEXT, n), planName: 'Saved', rationale: '', rows: list.map(x => ['WORK', x, '1', '40', '8', '', '', '', 'FALSE', '', '', '', 'BILATERAL']) })));
+}
+const oneGym = async (a, n) => { at(shiftDate(NEXT, n) + 'T07:00:00Z'); return (await a.call('gym/generate', { date: shiftDate(NEXT, n), durationMinutes: 60, preview: true, userInitiated: true, focus: 'upper', focusSource: 'week' })).plan.planName; };
+const UPPER_DAY = ['Dumbbell Bench Press', 'Lat Pulldown', 'Seated Cable Row', 'Seated Dumbbell Shoulder Press'], LEG_DAY = ['Leg Press', 'Romanian Deadlift', 'Lying Leg Curl'];
+
+test('old and missed gym plans never hide that the week has no legs', async () => {
+  at('2027-01-17T19:30:00Z');
+  const dropped = await athlete();
+  await savedPlan(dropped, 2, LEG_DAY);
+  assert.match((await builtWeek(dropped, [0, 1, 3, 4], [])).at(-1), /Full Body with reserve/, 'the old Wednesday goes once the new days are built');
+  const again = await athlete();
+  for (const n of [0, 1, 3, 4]) await savedPlan(again, n, UPPER_DAY);
+  assert.deepEqual(await builtWeek(again, [0, 1, 3, 4], [3]), ['Upper Body', 'Upper Body', 'Lower Body', 'Upper Body'], 'a day to be built again can still take the legs');
+  assert.match((await builtWeek(await athlete(), [0, 1, 3, 4], [], { chosen: false })).at(-1), /Full Body with reserve/, 'without days chosen in the week plan');
+  const missed = await athlete();
+  await saveWeekPlan(scopedDb(env.DB, missed.user.id), { days: [['gym'], ['gym'], [], ['gym'], ['gym'], ['ride'], []] });
+  await savedPlan(missed, 0, LEG_DAY);
+  for (const n of [1, 3]) doneSets(missed, shiftDate(NEXT, n), UPPER_DAY);
+  assert.match(await oneGym(missed, 4), /Full Body with reserve/, 'the missed Monday trained nothing');
+  const yesterday = await athlete();
+  await saveWeekPlan(scopedDb(env.DB, yesterday.user.id), { days: [['gym'], ['gym'], [], ['gym'], ['gym'], ['ride'], []] });
+  await savedPlan(yesterday, 3, LEG_DAY);
+  for (const n of [0, 1]) doneSets(yesterday, shiftDate(NEXT, n), UPPER_DAY);
+  assert.match(await oneGym(yesterday, 4), /Full Body with reserve/, 'nor did the one missed yesterday');
+});
+
+test('two gyms the coach adds follow the one already saved between them', async () => {
+  at(shiftDate(NEXT, 2) + 'T08:00:00Z');
+  const a = await athlete();
+  await saveWeekPlan(scopedDb(env.DB, a.user.id), { days: [['gym'], ['gym'], [], ['gym'], ['gym'], [], ['ride']] });
+  for (const n of [0, 1]) doneSets(a, shiftDate(NEXT, n), UPPER_DAY);
+  await savedPlan(a, 4, LEG_DAY);
+  for (const [n, other] of [[3, 5], [5, 3]]) {
+    const { plan } = await a.call('gym/generate', { date: shiftDate(NEXT, n), durationMinutes: 60, preview: true, userInitiated: true, fromCoach: true, gymDays: [shiftDate(NEXT, other)] });
+    assert.doesNotMatch(plan.planName, LEGS, 'the legs are on Friday');
+  }
+});
+
+test('one gym built again knows the legs of its whole week', async () => {
+  at('2027-01-17T19:30:00Z');
+  const a = await athlete();
+  await saveWeekPlan(scopedDb(env.DB, a.user.id), { days: [['gym'], ['gym'], [], ['gym'], [], ['gym'], ['ride']] });
+  await savedPlan(a, 0, LEG_DAY);
+  for (const n of [1, 3]) await savedPlan(a, n, UPPER_DAY);
+  at(NEXT + 'T06:00:00Z');
+  const { plan } = await a.call('gym/generate', { date: shiftDate(NEXT, 5), durationMinutes: 60, preview: true, userInitiated: true, focus: 'upper', focusSource: 'week' });
+  assert.equal(plan.planName, 'Upper Body');
 });
 
 test('a plan\'s session cut to the week\'s load is saved at the length the proposal shows', async () => {

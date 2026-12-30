@@ -1110,6 +1110,8 @@ export function athleteSex(context, options = {}) {
   const sex = options.sex ?? context?.profile?.sex;
   return sex === "female" || sex === "male" ? sex : "";
 }
+// Work for the big leg muscles (not calves alone).
+export const trainsLegs = exercises => (exercises || []).some(x => ["quads", "hamstrings", "glutes"].includes(EXERCISES[normalizeExerciseName(x)]?.muscle));
 // The catalogue's default loads come from a male athlete's history. Without
 // any own or similar exercise history a woman starts lighter; women are
 // relatively stronger in the lower body than in the upper body.
@@ -1507,8 +1509,15 @@ function choosePlan(context, options = {}) {
     // filled (a staging Pull day was only Bicycle Crunches, 1.1.1 check: the
     // equipment had a pull, the picks left none); none filled, the full-body
     // session below.
+    // Next to other sports the week's gyms may mostly be upper body (gym_upper), so while the week has no leg work yet
+    // (legsDue, legsNear and laterGym come from strength-gateway.js) a day free for the legs takes them first, and its last gym gets the full body with
+    // reserve below when the legs are to be spared: what a week with fewer gyms has on each such day. Never the day after leg work.
+    const legsPart = parts.at(-1), legsDue = options.legsDue === true && buildable(legsPart) && !options.legsNear;
+    if (legsDue && protectLegs && !options.laterGym) allowed.length = 0;
+    if (options.legsDue === true && options.legsNear && allowed.length > 1) allowed.splice(0, allowed.length, ...allowed.filter(p => p !== legsPart));
+    const legsFirst = p => legsDue && p === legsPart ? 1 : 0;
     let part = null, exercises = [];
-    for (const p of allowed.slice().sort((a, b) => rested(b) - rested(a) || parts.indexOf(a) - parts.indexOf(b))) {
+    for (const p of allowed.slice().sort((a, b) => legsFirst(b) - legsFirst(a) || rested(b) - rested(a) || parts.indexOf(a) - parts.indexOf(b))) {
       const saved = [new Set(used), new Set(usedPatterns), oneSidedPicked, { ...stallSwaps }];
       const list = build(templates[p]);
       // Each main group filled (Upper Body: a push and a pull), and at least 3 exercises.
