@@ -581,6 +581,7 @@ final class SnapshotTests: XCTestCase {
         XCTAssertNil(GymSessionMath.adjustment(second, after: exercises[0].sets[1]))
         var easy = exercises[0].sets[1]
         easy.intensity = "E"
+        easy.rpe = "6"
         XCTAssertEqual(GymSessionMath.adjustment(second, after: easy), GymSessionMath.Adjustment(kg: "82.5", lighter: false))
         day.complete(row: second.row, kg: "82.5", reps: "7", rpe: "10")
         XCTAssertEqual(day.exercises[0].doneCount, 2)
