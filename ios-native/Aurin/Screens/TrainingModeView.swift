@@ -16,6 +16,7 @@ struct TrainingModeView: View {
     static var startOnOpen: String?
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var textSize
     let date: String
     @State private var day: GymDay?
     @State private var loading = true
@@ -1727,14 +1728,17 @@ struct TrainingModeView: View {
         .padding(.top, 14)
     }
 
+    /// Names and details in the lists: one line, all of it in the largest text.
+    private var nameLines: Int? { textSize.isAccessibilitySize ? nil : 1 }
+
     private func partRow(_ row: PartRow, now: Bool, waits: Bool = false, seconds: Int) -> some View {
         HStack(spacing: 12) {
             Image(systemName: row.symbol).scaledFont(15, cap: .denseCap).foregroundStyle(row.color)
                 .frame(width: 34, height: 34).background(row.color.opacity(0.12), in: Circle())
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 1) {
-                Text(verbatim: row.name).font(now ? Typo.bodyStrong : .body).foregroundStyle(row.done && !now ? Palette.muted : Palette.ink).lineLimit(1)
-                Text(verbatim: row.detail).font(Typo.caption).foregroundStyle(Palette.muted).lineLimit(1)
+                Text(verbatim: row.name).font(now ? Typo.bodyStrong : .body).foregroundStyle(row.done && !now ? Palette.muted : Palette.ink).lineLimit(nameLines)
+                Text(verbatim: row.detail).font(Typo.caption).foregroundStyle(Palette.muted).lineLimit(nameLines)
             }
             Spacer(minLength: 8)
             if waits {
@@ -1777,7 +1781,7 @@ struct TrainingModeView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(verbatim: label).font(Typo.caption).foregroundStyle(color).textCase(.uppercase)
                     Text(verbatim: name).font(Typo.bodyStrong).foregroundStyle(Palette.ink).lineLimit(2)
-                    Text(verbatim: detail).font(Typo.small).foregroundStyle(Palette.muted).lineLimit(1)
+                    Text(verbatim: detail).font(Typo.small).foregroundStyle(Palette.muted).lineLimit(nameLines)
                 }
                 Spacer(minLength: 0)
             }
@@ -1811,9 +1815,9 @@ struct TrainingModeView: View {
                 VStack(alignment: .leading, spacing: 1) {
                     // "Next", not the "More" the shared Další key reads in English.
                     Text(verbatim: L10n.pick("Další", "Next")).font(Typo.caption).foregroundStyle(Palette.muted)
-                    Text(verbatim: L10n.tr(part.kind.title)).font(Typo.bodyStrong).foregroundStyle(Palette.ink).lineLimit(1)
+                    Text(verbatim: L10n.tr(part.kind.title)).font(Typo.bodyStrong).foregroundStyle(Palette.ink).lineLimit(nameLines)
                     Text(verbatim: GymDayParts.resolved(day, stored: dayParts, date: date).subtitle(part, day: day))
-                        .font(Typo.small).foregroundStyle(Palette.secondary).lineLimit(1)
+                        .font(Typo.small).foregroundStyle(Palette.secondary).lineLimit(nameLines)
                 }
                 Spacer(minLength: 4)
                 Image(systemName: "play.fill").font(.footnote).foregroundStyle(Palette.muted).accessibilityHidden(true)
