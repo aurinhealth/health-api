@@ -131,6 +131,14 @@ async function generateStrengthPlanRoute(env, request, url, ctx) {
     options.blockDates = (Array.isArray(body?.gymDays) ? body.gymDays : []).filter(isDay).slice(0, 7);
     const doneDates = (context.strength?.recentCompletedSets || []).map(r => String(r.workout_date || "").slice(0, 10));
     options.weeklyGymDays = weeklyGymDays(context.date, prefs?.days, [...options.blockDates, ...(context.strength.plannedSessions || []).map(x => x.date), ...doneDates]);
+    // Rides, runs or matches in the week plan: some of its gyms may be upper body only (planWeekRoles gym_upper).
+    options.otherSports = (prefs?.days || []).some(list => list?.includes("ride") || list?.includes("run")) || (prefs?.events || []).some(list => list?.length);
+    // A gym later this week that is not built yet can still take the legs.
+    const built = new Set((context.strength.plannedSessions || []).map(x => x.date)), weekday = (new Date(context.date + "T12:00:00Z").getUTCDay() + 6) % 7;
+    options.laterGym = Array.from({ length: 6 - weekday }, (_, i) => i + 1).some(k => {
+      const day = new Date(Date.parse(context.date + "T12:00:00Z") + k * 86400000).toISOString().slice(0, 10);
+      return !built.has(day) && (options.blockDates.includes(day) || Boolean(prefs?.days?.[weekday + k]?.includes("gym")));
+    });
     // A gym plan (training-plans.js) sets the session on its days, unless the
     // athlete chose what to train.
     if (!options.focusMuscles && !(options.focus && options.focusSource !== "week")) {

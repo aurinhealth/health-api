@@ -4,7 +4,8 @@ import test, { mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createD1 } from './helpers/d1.mjs';
-import { ensureTenancy, signInEmailUser } from '../src/tenancy.js';
+import { ensureTenancy, scopedDb, signInEmailUser } from '../src/tenancy.js';
+import { saveWeekPlan } from '../src/week-planner.js';
 import { userSessionCookie } from '../src/dashboard-auth.js';
 import worker from '../src/entrypoint.js';
 import { beforeSaving } from '../src/coach-week-proposal.js';
@@ -298,6 +299,50 @@ test('a week saved on its Friday goes on with the split of the gyms done before'
   for (const x of ['Leg Press', 'Romanian Deadlift', 'Leg Curl']) add(days[1], x);
   const [friday] = await savedGyms(a, [shiftDate(NEXT, 4)], [], '2027-01-22T08:00:00Z');
   assert.match(friday, /Lower Body/);
+});
+
+// The app builds a week's gyms one by one (WeekSessionDraft.building): each request has the week's other gym days, the
+// sessions built so far and "upper" on a day whose role is gym_upper.
+async function builtWeek(a, days, legDays) {
+  await saveWeekPlan(scopedDb(env.DB, a.user.id), { days: Array.from({ length: 7 }, (_, i) => [...(days.includes(i) ? ['gym'] : []), ...(i === 5 ? ['ride'] : [])]) });
+  const dates = days.map(n => shiftDate(NEXT, n)), weekSessions = [], names = [];
+  for (const [i, date] of dates.entries()) {
+    const { plan } = await a.call('gym/generate', { date, durationMinutes: 60, preview: true, userInitiated: true, gymDays: dates.filter(d => d !== date), weekSessions, ...(legDays.includes(days[i]) ? {} : { focus: 'upper', focusSource: 'week' }) });
+    weekSessions.push({ date, rows: plan.rows }); names.push(plan.planName);
+  }
+  return names;
+}
+const LEGS = /Lower Body|Full Body|Legs/;
+
+const doneSets = (a, date, list) => list.forEach(x => env.DB.sqlite.prepare("INSERT INTO strength_sets(user_id,workout_date,plan_row,type,exercise,set_no,actual_kg,actual_reps,completed,source_key) VALUES(?,?,8,'WORK',?,1,40,10,1,?)").run(a.user.id, date, x, date + x));
+
+test('the gym builder never makes a week of four or five gyms without legs', async () => {
+  at('2027-01-17T19:30:00Z');
+  const FULL = ['Leg Press', 'Dumbbell Bench Press', 'Lat Pulldown', 'Romanian Deadlift', 'Bicycle Crunches'], UPPER = ['Dumbbell Bench Press', 'Lat Pulldown', 'Seated Cable Row', 'Seated Dumbbell Shoulder Press'], LOWER = ['Leg Press', 'Romanian Deadlift', 'Lying Leg Curl'];
+  const histories = { none: {}, 'full body': { [-7]: FULL, [-5]: FULL, [-3]: FULL }, 'legs last': { [-7]: UPPER, [-6]: UPPER, [-5]: UPPER, [-3]: LOWER }, 'legs yesterday': { [-4]: UPPER, [-1]: LOWER } };
+  const problems = [];
+  for (const [name, history] of Object.entries(histories)) for (const [days, legDays] of [[[0, 2, 3, 4], [0]], [[0, 1, 3, 4], [3]], [[0, 1, 3, 4], []], [[0, 1, 2, 3, 4], [0]], [[0, 1, 2, 3, 4], [0, 2]], [[0, 1, 2, 3, 4], []]]) {
+    const a = await athlete();
+    for (const [n, list] of Object.entries(history)) doneSets(a, shiftDate(NEXT, Number(n)), list);
+    const names = await builtWeek(a, days, legDays), legs = names.map(x => LEGS.test(x));
+    const spared = legs.some((yes, i) => yes && !legDays.includes(days[i]) && !/with reserve/.test(names[i]));
+    if (!legs.includes(true) || spared || legs.some((yes, i) => yes && legs[i + 1] && days[i + 1] === days[i] + 1)) problems.push(`${name}, leg days ${legDays}: ${names.join(' | ')}`);
+  }
+  assert.deepEqual(problems, []);
+});
+
+test('the only leg day before a long ride keeps the legs, with reserve and once', async () => {
+  at('2027-01-17T19:30:00Z');
+  const ride = (a, n) => env.DB.sqlite.prepare("INSERT INTO health_datapoints(user_id,source_family,data_type,external_id,start_time,end_time,payload_json) VALUES(?,'intervals','planned-workout',?,?,?,?)")
+    .run(a.user.id, 'planned:r' + n, shiftDate(NEXT, n) + 'T09:00:00', shiftDate(NEXT, n) + 'T13:00:00', JSON.stringify({ name: 'Long ride', type: 'Ride', category: 'WORKOUT', start_date_local: shiftDate(NEXT, n) + 'T09:00:00', moving_time: 14400, icu_training_load: 200 }));
+  const a = await athlete();
+  ride(a, 5);
+  const names = await builtWeek(a, [0, 1, 2, 4], [4]);
+  assert.match(names[3], /Full Body with reserve/, names.join(' | '));
+  const b = await athlete();
+  ride(b, 1);
+  const early = await builtWeek(b, [0, 2, 3, 4], [0]);
+  assert.equal(early.filter(x => LEGS.test(x)).length, 1, early.join(' | '));
 });
 
 test('a plan\'s session cut to the week\'s load is saved at the length the proposal shows', async () => {

@@ -1507,8 +1507,15 @@ function choosePlan(context, options = {}) {
     // filled (a staging Pull day was only Bicycle Crunches, 1.1.1 check: the
     // equipment had a pull, the picks left none); none filled, the full-body
     // session below.
+    // Next to other sports the week's gyms may mostly be upper body (gym_upper), so while the week has no leg work yet
+    // (otherSports, strength-gateway.js) a day free for the legs takes them first, after two days of rest, and its last gym gets
+    // the full body with reserve below when the legs are to be spared: what a week with fewer gyms has on each such day.
+    const legsPart = parts.at(-1), monday = shift(-((new Date(dateKey(context.date) + "T12:00:00Z").getUTCDay() + 6) % 7)), sunday = new Date(Date.parse(monday + "T12:00:00Z") + 6 * 86400000).toISOString().slice(0, 10);
+    const legsDue = Boolean(options.otherSports) && buildable(legsPart) && ![...gymDates].some(([d, list]) => d >= monday && d <= sunday && [...list].some(ex => ["quad", "hinge", "unilateral", "posterior"].includes(groupOf[ex])));
+    if (legsDue && protectLegs && !options.laterGym) allowed.length = 0;
+    const legsFirst = p => legsDue && p === legsPart && rested(p) > 1 ? 1 : 0;
     let part = null, exercises = [];
-    for (const p of allowed.slice().sort((a, b) => rested(b) - rested(a) || parts.indexOf(a) - parts.indexOf(b))) {
+    for (const p of allowed.slice().sort((a, b) => legsFirst(b) - legsFirst(a) || rested(b) - rested(a) || parts.indexOf(a) - parts.indexOf(b))) {
       const saved = [new Set(used), new Set(usedPatterns), oneSidedPicked, { ...stallSwaps }];
       const list = build(templates[p]);
       // Each main group filled (Upper Body: a push and a pull), and at least 3 exercises.
