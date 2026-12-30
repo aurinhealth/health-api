@@ -383,6 +383,14 @@ test("a band or body weight exercise shows no 0 kg", () => {
     [["Band Leg Curl", "2 × 10"], ["Pull-Up", "1 × 6"], ["Cable Curl", "1 × 12, 7,5 kg"]]);
 });
 
+test("an imperial reader sees the gym loads in lb", async () => {
+  const { withLang, withUnits } = await import("../src/lang.js");
+  const rows = [["WORK", "Leg Press", "1", "240", "7"], ["WORK", "Split Squat", "1", "42,5", "10"], ["WORK", "Band Leg Curl", "1", "0", "10"]];
+  assert.deepEqual(withLang("en", () => withUnits("imperial", () => gymLines(rows))), [["Leg Press", "1 × 7, 529.1 lb"], ["Split Squat", "1 × 10, 93.7 lb"], ["Band Leg Curl", "1 × 10"]]);
+  assert.deepEqual(withLang("cs", () => withUnits("imperial", () => gymLines(rows)))[1], ["Split Squat", "1 × 10, 93,7 lb"]);
+  assert.deepEqual(withUnits("metric", () => gymLines(rows))[0], ["Leg Press", "1 × 7, 240 kg"]);
+});
+
 test("a saved plan's left and right rows are one set", () => {
   const side = (set, s) => ["WORK", "Forward Lunge", set, "0", "8–12", "", "", "", "FALSE", "", "", "FALSE", "", s];
   assert.deepEqual(gymLines([side("1", "L"), side("1", "P"), side("2", "L"), side("2", "P"), side("3", "L"), side("3", "P")]), [["Forward Lunge", "3 × 8–12"]]);

@@ -134,7 +134,7 @@ import { listRecovery, addRecovery, updateRecovery, recoveryRoutine, describeRec
 import { checkWeek, checkSummary, checkChips, checkSignature, strainOf, overloadOf, withLoadSigns, kindOfPlanned, readWeekCheck, saveWeekCheck, decideWeekCheck, shownWeekCheck } from './week-check.js';
 import { buildWeekRecalc, recalcDecided, fitRecalcGymDays, readWeekRecalcState, saveWeekRecalcState, appendWeekRecalcApplied, settleWeekRecalcUndo } from './week-recalc.js';
 import { undoRecalcBackups } from './week-recalc-undo.js';
-import { generateStrengthPlan, plannedSessionFromRows } from './strength-generator.js';
+import { generateStrengthPlan, plannedSessionFromRows, splitParts, weeklyGymDays } from './strength-generator.js';
 import { gymPlanSets } from './gym-plan-sets.js';
 import { normalizeExerciseName, parseRenamed } from './strength-normalization.js';
 import { writeStrengthPlanToIntervals } from './intervals-strength.js';
@@ -2684,14 +2684,20 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       // Back up & clear any Aurin-managed local planned sessions in that week so rest days and moves match 1:1.
       await clearDraftWeek(env,open,backups);
       const items=draft.items.filter(x=>open.dates.includes(x.date)&&!(x.sport==='gym'&&open.started.has(x.date)));
+      // The gyms still ahead outside the open days and the ones under way: the ones just cleared are gone, a missed one trained nothing.
+      const today=localToday(),keptGyms=(strengthContext?.strength?.plannedSessions||[]).filter(s=>open.started.has(s.date)||!open.dates.includes(s.date)&&s.date>=today);
+      const gyms=items.filter(x=>x.sport==='gym'),gymDays=gyms.map(x=>x.date);
+      const perWeek=weeklyGymDays(gymDays[0],[],[...gymDays,...open.started,...(strengthContext?.strength?.recentCompletedSets||[]).map(r=>r.workout_date)]);
+      // Upper body days (gym_upper) never load the legs: next to them a split needs a leg day for each of its parts, or the days that may load the legs stay full body and keep the week's legs.
+      const legDays=gyms.filter(x=>x.role!=='gym_upper').length,splitDays=legDays===gyms.length||legDays>=(splitParts(perWeek)?.length||0)?perWeek:undefined;
       // The old sessions are gone from here on: their backups are stored first, so Undo works even if a write below fails.
       await saveWeekDraft(env.DB,{...draft,status:'confirming',backups});
       for(const item of items){
         try{
         if(item.sport==='gym'){
           if(!strengthContext||strengthContext.status!=='ok'){skipped++;continue;}
-          const ctxForDay={...strengthContext,date:item.date,strength:{...strengthContext.strength,plannedSessions:[...(strengthContext.strength?.plannedSessions||[]).filter(s=>s.date!==item.date),...builtGyms]}};
-          const plan=generateStrengthPlan(ctxForDay,{durationMinutes:item.minutes||45,...(item.role==='gym_upper'?{focus:'upper',focusSource:'week'}:{}),likedExercises:taste.liked,dislikedExercises:taste.disliked});
+          const ctxForDay={...strengthContext,date:item.date,strength:{...strengthContext.strength,plannedSessions:[...keptGyms,...builtGyms]}};
+          const plan=generateStrengthPlan(ctxForDay,{durationMinutes:item.minutes||45,weeklyGymDays:splitDays,blockDates:gymDays,...(item.role==='gym_upper'?{focus:'upper',focusSource:'week'}:{}),likedExercises:taste.liked,dislikedExercises:taste.disliked});
           await writeStrengthPlanToDb(env.DB,plan);
           await markGymForMorning(env,plan.date).catch(error=>console.error('Gym morning mark failed',error.message));
           const startTime=prefs?parseTimeWindow(availabilityOn(prefs,item.date).window)?.start||'00:00':'00:00';

@@ -4,7 +4,7 @@
 // tired), swimming, the sauna or a day off. Readiness, the plan for the day,
 // what was done lately and the main sport rank them; an option the athlete
 // turns down loses weight for two weeks (the coach learns from declines).
-import { L, paceText, isImperial } from "./lang.js";
+import { L, paceText, isImperial, kgToLb } from "./lang.js";
 import { parsePace } from "./training-zones.js";
 import { isHardKind } from "./session-intensity.js";
 import { activityKindOf, sessionOf } from "./activity-match.js";
@@ -497,7 +497,9 @@ export function namedGym(option, details, lowerTired = false) {
 
 // The table rows of a gym plan: each exercise with its work sets (a saved plan has a left and a right row of one set). No weight (a band, body weight) is saved as "0" once a set was logged.
 export function gymLines(rows = []) {
+  // An imperial reader sees the load in lb, the rows stay in kg; a metric reader sees it as it was saved.
+  const load = kg => { const n = parseFloat(String(kg).replace(",", ".")); return !(n > 0) ? "" : isImperial() ? String(Math.round(kgToLb(n) * 10) / 10).replace(".", L(",", ".")) + " lb" : kg + " kg"; };
   const by = new Map();
   for (const r of rows) if (r?.[0] === "WORK" && r[1]) { const e = by.get(r[1]) || { sets: new Set(), reps: r[4], kg: r[3] }; e.sets.add(String(r[2])); by.set(r[1], e); }
-  return [...by].slice(0, 10).map(([name, e]) => [name, [e.sets.size + " × " + (e.reps || ""), parseFloat(String(e.kg).replace(",", ".")) > 0 ? e.kg + " kg" : ""].filter(Boolean).join(", ")]);
+  return [...by].slice(0, 10).map(([name, e]) => [name, [e.sets.size + " × " + (e.reps || ""), load(e.kg)].filter(Boolean).join(", ")]);
 }
