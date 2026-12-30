@@ -608,6 +608,7 @@ export default {"texts":[
 [", plynule",", steady",", constante"],
 [", lehce",", easy",", suave"],
 ["Posilovna na horní polovinu","Upper-body gym","Gimnasio: tren superior"],
+["Posilovna na dolní polovinu","Lower-body gym","Gimnasio: tren inferior"],
 ["Posilovna na celé tělo","Full-body gym","Gimnasio: cuerpo completo"],
 ["60 min, nohy nech odpočinout","60 min, let the legs rest","60 min, deja descansar las piernas"],
 ["60 min","60 min","60 min"],

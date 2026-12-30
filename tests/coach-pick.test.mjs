@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { rankOptions, lateOptions, pickEvening, markEvening, savePick, eveningPhase, saunaSigns, dayChoice, doneSentence, setLess, lessKinds, pickSignature, storedDetails, storeDetails, workoutLines, gymLines } from "../src/coach-pick.js";
+import { rankOptions, lateOptions, pickEvening, markEvening, savePick, eveningPhase, saunaSigns, dayChoice, doneSentence, setLess, lessKinds, pickSignature, storedDetails, storeDetails, workoutLines, gymLines, gymPart, namedGym } from "../src/coach-pick.js";
+import { generateStrengthPlan } from "../src/strength-generator.js";
 import { createD1 } from "./helpers/d1.mjs";
 import { withLang } from "../src/lang.js";
 import { scopedDb } from "../src/tenancy.js";
@@ -317,4 +318,72 @@ test("taking the late card puts no walk into the day's plan and teaches the coac
   assert.deepEqual((await db.prepare("SELECT kind FROM recovery_sessions WHERE user_id=? AND date=?").bind(1, "2026-11-11").all()).results, []);
   await savePick(db, 1, { date: "2026-11-12", kind: "rest", top: "ride" });
   assert.deepEqual((await db.prepare("SELECT kind FROM recovery_sessions WHERE user_id=? AND date=?").bind(1, "2026-11-12").all()).results.map(r => r.kind).sort(), ["stretch", "walk"], "earlier in the day the walk stays");
+});
+
+const workRows = names => names.map(name => ["WORK", name, "1", "20", "8"]);
+const LEGS = ["Leg Press", "Hip Thrust Machine", "Smith Machine Split Squat", "Hip Adduction Machine", "Band Leg Curl"];
+
+test("a gym workout is named by its exercises", () => {
+  assert.equal(gymPart(workRows(LEGS)), "lower");
+  assert.equal(gymPart(workRows(["Leg Press", "Dumbbell Bench Press", "Lat Pulldown", "Lying Leg Curl", "Cable Curl"])), "full");
+  assert.equal(gymPart(workRows(["Dumbbell Bench Press", "Lat Pulldown", "Cable Curl"])), "upper");
+  // Core and the lower back belong to either half; one calf raise does not make an upper day a full body one.
+  assert.equal(gymPart(workRows([...LEGS, "Cable Crunch", "Back Extension"])), "lower");
+  assert.equal(gymPart(workRows(["Dumbbell Bench Press", "Lat Pulldown", "Cable Curl", "Pec Deck", "Seated Cable Row", "Standing Calf Raise"])), "upper");
+  assert.equal(gymPart(workRows(["Cable Crunch"])), "other");
+  // The athlete's own exercises say no body part: a plain name, unless the known ones already cover both halves.
+  assert.equal(gymPart(workRows(["My Leg Machine", "Belt Squat Pro", "Cable Curl"])), "other");
+  assert.equal(gymPart(workRows(["My Leg Machine", "Leg Press", "Cable Curl"])), "full");
+  assert.equal(gymPart([["WARMUP", "Leg Press", "1", "20", "8"]]), null);
+});
+
+test("the gym option says what the generator really built, also on a split day (Petr 2026-12-30)", () => {
+  const gym = { kind: "gym", title: "Full-body gym", detail: "60 min" };
+  const named = (rows, tired) => withLang("en", () => namedGym(gym, rows && { gym: { draftId: 1, rows } }, tired).title);
+  assert.equal(named(workRows(LEGS)), "Lower-body gym");
+  // Without a workout nothing is promised; an upper body asked for keeps its name.
+  assert.equal(named(null), "Gym");
+  assert.equal(namedGym({ ...gym, title: "Upper-body gym" }, undefined, true).title, "Upper-body gym");
+  const ride = { kind: "ride", title: "Ride: recovery" };
+  assert.equal(namedGym(ride, { workout: {} }), ride);
+  // The real generator: the plan's own name and the option's agree for every number of gym days.
+  const expected = [[/^Lower Body|^Legs/, "Lower-body gym"], [/^Upper Body|^Push|^Pull/, "Upper-body gym"], [/^Full Body/, "Full-body gym"]], seen = new Set();
+  const set = (date, exercise) => ({ workout_date: date, exercise, type: "WORK", completed: 1, actual_kg: 20, actual_reps: 8, rpe: 8, set_no: 1 });
+  for (const weeklyGymDays of [2, 3, 4, 5]) for (const done of [[], ["Dumbbell Bench Press", "Lat Pulldown", "Seated Cable Row"], LEGS]) {
+    const plan = withLang("en", () => generateStrengthPlan({ date: "2026-10-07", recovery: {}, cycling: { recentActivities: [], plannedWorkouts: [] }, strength: { recentCompletedSets: done.map(e => set("2026-10-04", e)), plannedSessions: [] } }, { durationMinutes: 60, weeklyGymDays }));
+    const want = expected.find(([re]) => re.test(plan.planName));
+    assert.ok(want, plan.planName);
+    assert.equal(named(plan.rows), want[1], plan.planName);
+    seen.add(want[1]);
+  }
+  assert.equal(seen.size, 3);
+});
+
+test("a saved leg day is never called upper body, tired legs or not", () => {
+  const rank = (gymRows, lower) => rankOptions({ ride: coach("green", "endurance", 60, lower), run: coach("green", "endurance"), mainSport: "strength", sports: ["strength"], planned: ["gym"], cap: "steady", gymRows }).options.find(o => o.kind === "gym");
+  const legs = withLang("en", () => rank([["Type", "Exercise"], ...workRows(LEGS)], 2));
+  assert.deepEqual([legs.title, legs.detail, legs.best], ["Lower-body gym", "60 min", true]);
+  assert.doesNotMatch(legs.reason, /upper body/);
+  const upper = withLang("en", () => rank([], 2));
+  assert.deepEqual([upper.title, upper.detail], ["Upper-body gym", "60 min, let the legs rest"]);
+  assert.match(upper.reason, /upper body/);
+});
+
+test("the gym option of the route goes through its workout's name", async () => {
+  const src = (await import("node:fs")).readFileSync(new URL("../src/entrypoint.js", import.meta.url), "utf8");
+  assert.match(src, /o=namedGym\(option,d,ranked\.lowerTired\)/);
+  // The rows are written from the stored draft, so an earlier stored "0 kg" is not shown either.
+  assert.match(src, /const rows=d\.gym\?\.rows\|\|\(d\.gym\?\.planned&&\(gym\?\.values\|\|\[\]\)\.length>7\?gym\.values:null\);/);
+  assert.match(src, /lines:rows\?gymLines\(rows\):d\.lines/);
+  assert.match(src, /rankOptions\(\{[^\n]*gymRows:gym\?\.values\|\|\[\]/);
+});
+
+test("a band or body weight exercise shows no 0 kg", () => {
+  assert.deepEqual(gymLines([["WORK", "Band Leg Curl", "1", "0", "10"], ["WORK", "Band Leg Curl", "2", "0", "10"], ["WORK", "Pull-Up", "1", "0,0", "6"], ["WORK", "Cable Curl", "1", "7,5", "12"]]),
+    [["Band Leg Curl", "2 × 10"], ["Pull-Up", "1 × 6"], ["Cable Curl", "1 × 12, 7,5 kg"]]);
+});
+
+test("a saved plan's left and right rows are one set", () => {
+  const side = (set, s) => ["WORK", "Forward Lunge", set, "0", "8–12", "", "", "", "FALSE", "", "", "FALSE", "", s];
+  assert.deepEqual(gymLines([side("1", "L"), side("1", "P"), side("2", "L"), side("2", "P"), side("3", "L"), side("3", "P")]), [["Forward Lunge", "3 × 8–12"]]);
 });
