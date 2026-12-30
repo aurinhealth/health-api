@@ -1,9 +1,9 @@
 import { L } from './lang.js';
 import app from "./index.js";
 import { isInternalCall } from "./internal-auth.js";
-import { buildStrengthContext } from "./strength-context.js";
+import { buildStrengthContext, plannedGymSessions } from "./strength-context.js";
 import { parseStrengthPlan } from "./strength-history.js";
-import { generateStrengthPlan, plannedSessionFromRows, refusal, weeklyGymDays } from "./strength-generator.js";
+import { generateStrengthPlan, plannedSessionFromRows, refusal, splitParts, trainsLegs, weeklyGymDays } from "./strength-generator.js";
 import { readGymPlan, writeStrengthPlanToDb, syncGymPlanHistory } from "./gym-plan-store.js";
 import { buildNutritionPlan, withAppTarget } from "./nutrition-intelligence.js";
 import { applyEnergyBudget } from "./energy-budget.js";
@@ -129,16 +129,27 @@ async function generateStrengthPlanRoute(env, request, url, ctx) {
       context.strength.plannedSessions = [...(context.strength.plannedSessions || []).filter(x => x.date !== s.date), session];
     }
     options.blockDates = (Array.isArray(body?.gymDays) ? body.gymDays : []).filter(isDay).slice(0, 7);
+    const today = localToday(), day = k => new Date(Date.parse(context.date + "T12:00:00Z") + k * 86400000).toISOString().slice(0, 10);
+    const weekday = (new Date(context.date + "T12:00:00Z").getUTCDay() + 6) % 7, week = Array.from({ length: 7 }, (_, i) => day(i - weekday));
+    const built = new Set((Array.isArray(body?.weekSessions) ? body.weekSessions : []).map(s => s?.date)), weekBuild = options.blockDates.length > 0 || built.size > 0;
+    // A week planned again: the old plan of a day it no longer has is deleted only once the new days are built, so it does not count.
+    if (weekBuild) context.strength.plannedSessions = (context.strength.plannedSessions || []).filter(x => !week.includes(x.date) || x.date < today || built.has(x.date) || options.blockDates.includes(x.date));
     const doneDates = (context.strength?.recentCompletedSets || []).map(r => String(r.workout_date || "").slice(0, 10));
     options.weeklyGymDays = weeklyGymDays(context.date, prefs?.days, [...options.blockDates, ...(context.strength.plannedSessions || []).map(x => x.date), ...doneDates]);
-    // Rides, runs or matches in the week plan: some of its gyms may be upper body only (planWeekRoles gym_upper).
-    options.otherSports = (prefs?.days || []).some(list => list?.includes("ride") || list?.includes("run")) || (prefs?.events || []).some(list => list?.length);
-    // A gym later this week that is not built yet can still take the legs.
-    const built = new Set((context.strength.plannedSessions || []).map(x => x.date)), weekday = (new Date(context.date + "T12:00:00Z").getUTCDay() + 6) % 7;
-    options.laterGym = Array.from({ length: 6 - weekday }, (_, i) => i + 1).some(k => {
-      const day = new Date(Date.parse(context.date + "T12:00:00Z") + k * 86400000).toISOString().slice(0, 10);
-      return !built.has(day) && (options.blockDates.includes(day) || Boolean(prefs?.days?.[weekday + k]?.includes("gym")));
-    });
+    // Next to rides, runs and matches some gyms of the week may be upper body only (planWeekRoles gym_upper). Without sports
+    // chosen in the week plan the role asked for or the athlete's own rides and runs tell.
+    const near = sport => [...(sport?.plannedWorkouts || []), ...(sport?.recentActivities || [])].some(x => x.date >= day(-14) && x.date <= day(7));
+    const chosen = (prefs?.days || []).some(list => list?.length);
+    const otherSports = options.focusSource === "week" || (prefs?.events || []).some(list => list?.length) || (chosen ? prefs.days.some(list => list.includes("ride") || list.includes("run")) : near(context.cycling) || near(context.running));
+    if (otherSports && splitParts(options.weeklyGymDays)) {
+      // The context has the plans of four days around; a gym alone needs its whole week.
+      const saved = weekBuild ? context.strength.plannedSessions : await plannedGymSessions(env, context.date, 6).catch(() => context.strength.plannedSessions || []);
+      // Leg work this week: done, or still ahead. A planned gym that was missed trained nothing.
+      const doneThisWeek = (context.strength?.recentCompletedSets || []).filter(r => week.includes(String(r.workout_date || "").slice(0, 10)) && String(r.type || "WORK").toUpperCase() === "WORK").map(r => r.exercise);
+      options.legsDue = !trainsLegs(doneThisWeek) && !saved.some(x => week.includes(x.date) && x.date >= today && trainsLegs(x.exercises));
+      // A gym later this week that can still take the legs: one of this build not built yet (its saved plan may be the old one), or a planned day without a workout.
+      options.laterGym = week.some((date, i) => date > context.date && !built.has(date) && (options.blockDates.includes(date) || !weekBuild && !saved.some(x => x.date === date) && Boolean(prefs?.days?.[i]?.includes("gym"))));
+    }
     // A gym plan (training-plans.js) sets the session on its days, unless the
     // athlete chose what to train.
     if (!options.focusMuscles && !(options.focus && options.focusSource !== "week")) {
