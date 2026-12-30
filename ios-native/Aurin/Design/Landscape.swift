@@ -10,20 +10,29 @@ struct Landscape: View {
     var tone: Tone = .sand
     /// The part of the drawing's height that has to be seen; the rest is cut from the top.
     var band: ClosedRange<CGFloat> = 88...235
+    /// Fades out at the foot into the card behind. Drawn here, not as a gradient over
+    /// the picture: a rounded card rounded that gradient's lower corners too.
+    var fades = false
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         let dark = scheme == .dark
         let hex = Self.colors(tone, dark: dark)
         Canvas { context, size in
-            // The hills reach below the frame. Cut here, not with .clipped(): inside a rounded card
-            // that rounded the picture's lower corners too.
+            // The hills reach below the frame.
             context.clip(to: Path(CGRect(origin: .zero, size: size)))
+            var foot = context
             // Fills the frame without stretching, held at the bottom right, where the sun is.
             let scale = max(size.width / Self.width, size.height / (band.upperBound - band.lowerBound))
             context.translateBy(x: size.width - Self.width * scale, y: size.height - band.upperBound * scale)
             context.scaleBy(x: scale, y: scale)
             draw(&context, colors: hex.map { Color(uiColor: UIColor(hex: $0)) }, dark: dark)
+            if fades {
+                foot.blendMode = .destinationOut
+                foot.fill(Path(CGRect(origin: .zero, size: size)), with: .linearGradient(
+                    Gradient(colors: [.black.opacity(0), .black]),
+                    startPoint: CGPoint(x: 0, y: size.height * 0.6), endPoint: CGPoint(x: 0, y: size.height)))
+            }
         }
         .accessibilityHidden(true)
         .allowsHitTesting(false)
