@@ -368,6 +368,23 @@ test('old and missed gym plans never hide that the week has no legs', async () =
   await savedPlan(missed, 0, LEG_DAY);
   for (const n of [1, 3]) doneSets(missed, shiftDate(NEXT, n), UPPER_DAY);
   assert.match(await oneGym(missed, 4), /Full Body with reserve/, 'the missed Monday trained nothing');
+  const yesterday = await athlete();
+  await saveWeekPlan(scopedDb(env.DB, yesterday.user.id), { days: [['gym'], ['gym'], [], ['gym'], ['gym'], ['ride'], []] });
+  await savedPlan(yesterday, 3, LEG_DAY);
+  for (const n of [0, 1]) doneSets(yesterday, shiftDate(NEXT, n), UPPER_DAY);
+  assert.match(await oneGym(yesterday, 4), /Full Body with reserve/, 'nor did the one missed yesterday');
+});
+
+test('two gyms the coach adds follow the one already saved between them', async () => {
+  at(shiftDate(NEXT, 2) + 'T08:00:00Z');
+  const a = await athlete();
+  await saveWeekPlan(scopedDb(env.DB, a.user.id), { days: [['gym'], ['gym'], [], ['gym'], ['gym'], [], ['ride']] });
+  for (const n of [0, 1]) doneSets(a, shiftDate(NEXT, n), UPPER_DAY);
+  await savedPlan(a, 4, LEG_DAY);
+  for (const [n, other] of [[3, 5], [5, 3]]) {
+    const { plan } = await a.call('gym/generate', { date: shiftDate(NEXT, n), durationMinutes: 60, preview: true, userInitiated: true, fromCoach: true, gymDays: [shiftDate(NEXT, other)] });
+    assert.doesNotMatch(plan.planName, LEGS, 'the legs are on Friday');
+  }
 });
 
 test('one gym built again knows the legs of its whole week', async () => {

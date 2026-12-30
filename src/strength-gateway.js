@@ -131,8 +131,8 @@ async function generateStrengthPlanRoute(env, request, url, ctx) {
     options.blockDates = (Array.isArray(body?.gymDays) ? body.gymDays : []).filter(isDay).slice(0, 7);
     const today = localToday(), day = k => new Date(Date.parse(context.date + "T12:00:00Z") + k * 86400000).toISOString().slice(0, 10);
     const weekday = (new Date(context.date + "T12:00:00Z").getUTCDay() + 6) % 7, week = Array.from({ length: 7 }, (_, i) => day(i - weekday));
-    const built = new Set((Array.isArray(body?.weekSessions) ? body.weekSessions : []).map(s => s?.date)), weekBuild = options.blockDates.length > 0 || built.size > 0;
-    // A week planned again: the old plan of a day it no longer has is deleted only once the new days are built, so it does not count.
+    const built = new Set((Array.isArray(body?.weekSessions) ? body.weekSessions : []).map(s => s?.date)), weekBuild = body?.fromCoach !== true && (options.blockDates.length > 0 || built.size > 0);
+    // A week planned again by the app (the coach's cards only add gyms to the week): the old plan of a day it no longer has is deleted only once the new days are built, so it does not count.
     if (weekBuild) context.strength.plannedSessions = (context.strength.plannedSessions || []).filter(x => !week.includes(x.date) || x.date < today || built.has(x.date) || options.blockDates.includes(x.date));
     const doneDates = (context.strength?.recentCompletedSets || []).map(r => String(r.workout_date || "").slice(0, 10));
     options.weeklyGymDays = weeklyGymDays(context.date, prefs?.days, [...options.blockDates, ...(context.strength.plannedSessions || []).map(x => x.date), ...doneDates]);
@@ -145,8 +145,9 @@ async function generateStrengthPlanRoute(env, request, url, ctx) {
       // The context has the plans of four days around; a gym alone needs its whole week.
       const saved = weekBuild ? context.strength.plannedSessions : await plannedGymSessions(env, context.date, 6).catch(() => context.strength.plannedSessions || []);
       // Leg work this week: done, or still ahead. A planned gym that was missed trained nothing.
-      const doneThisWeek = (context.strength?.recentCompletedSets || []).filter(r => week.includes(String(r.workout_date || "").slice(0, 10)) && String(r.type || "WORK").toUpperCase() === "WORK").map(r => r.exercise);
-      options.legsDue = !trainsLegs(doneThisWeek) && !saved.some(x => week.includes(x.date) && x.date >= today && trainsLegs(x.exercises));
+      const legDays = [...(context.strength?.recentCompletedSets || []).filter(r => String(r.type || "WORK").toUpperCase() === "WORK").map(r => ({ date: String(r.workout_date || "").slice(0, 10), exercises: [r.exercise] })), ...saved.filter(x => x.date >= today)].filter(x => trainsLegs(x.exercises)).map(x => x.date);
+      options.legsDue = !legDays.some(date => week.includes(date));
+      options.legsNear = legDays.some(date => date === day(-1) || date === context.date || date === day(1));
       // A gym later this week that can still take the legs: one of this build not built yet (its saved plan may be the old one), or a planned day without a workout.
       options.laterGym = week.some((date, i) => date > context.date && !built.has(date) && (options.blockDates.includes(date) || !weekBuild && !saved.some(x => x.date === date) && Boolean(prefs?.days?.[i]?.includes("gym"))));
     }
