@@ -183,7 +183,7 @@ export async function handleAccountApi(request,env,ctx,url,session,internalAuth)
     if(request.method==='GET')return Response.json(await onboardingStatus(env),{headers:{'Cache-Control':'no-store'}});
     if(request.method==='POST'){
       if(!session.signedIn||request.headers.get('Origin')!==url.origin)return Response.json({message:L('Neplatný původ požadavku.', 'Invalid request origin.')},{status:403});
-      try{const result=await completeOnboarding(env,await request.json());await bumpCacheVersion(env.DB);const sync=await initialImport(env,ctx);return Response.json({...result,sync});}
+      try{const {first,...result}=await completeOnboarding(env,await request.json());if(first)env.USAGE?.setupDone();await bumpCacheVersion(env.DB);const sync=await initialImport(env,ctx);return Response.json({...result,sync});}
       catch(error){return Response.json({message:error.message},{status:400});}
     }
   }

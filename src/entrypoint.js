@@ -58,7 +58,7 @@ import {buildFoodWeek,weekDay} from './app-food-week.js';
 import {normalizeProfile,effectiveProfile,keptOtherSports,withBirthYear,withCurrentAge,sleepSettings} from './energy-profile.js';
 import { planNote, weekKeepsTargets, mondayOf as skipMonday } from './deficit-guard.js';
 import {withoutProDiet, cleanAvoid, avoidedIn, dietSummary} from './diet.js';
-import {athleteFocus,withPlanRaces,racePhase,mainKindsOf,SPORT_KINDS,normalizeFocus,withGoalType} from './athlete-focus.js';
+import {athleteFocus,withPlanRaces,racePhase,mainKindsOf,SPORT_KINDS,normalizeFocus,withGoalType,goalTypeOf} from './athlete-focus.js';
 import { splitFacts, triathlonSplit } from './triathlon-split.js';
 import { getTrainingProfile } from './training-profile.js';
 import { loadProfiles, refreshSuggestions, pinUsualWake, loadEffectiveProfile } from './profile-suggestions.js';
@@ -147,7 +147,7 @@ import legacyHealthApi, { daysKeepingFood, googleToken, loggedKcalRead, matchAct
 import { handleGoogleLogin } from "./google-login.js";
 import { handleNativeConnect } from "./native-connect.js";
 import { reviewRefusal, isReviewAccount, isStagingSampleAccount } from "./app-review.js";
-import { noteRequest, forgetOldUsage } from "./usage-stats.js";
+import { noteRequest, noteSetupDone, noteFirstStep, noteGoalSaved, forgetOldUsage } from "./usage-stats.js";
 import { updateFitnessEstimate, fitnessEstimatesSince } from "./own-vo2max-store.js";
 import { ensureReviewSample } from "./review-sample.js";
 import { handleNativeAppleLogin, forgetUsedAppleTokens } from "./apple-login.js";
@@ -743,7 +743,12 @@ async function routeRequest(request, env, ctx, { url, rawEnv, principal, user, i
     // No consent to health data yet: no health data comes in (health-pause.js consentRefusal).
     if (signedIn && user.healthConsent === false && !user.healthPaused && !user.isOwner) { const refused = consentRefusal(request.method, url.pathname); if (refused) return refused; }
     // Usage statistics from requests the app sends anyway (usage-stats.js), once the app told the account; off with "Share usage data".
-    if (signedIn && !user.healthPaused && user.healthConsent !== false) noteRequest(rawEnv.DB, ctx, { ...user, isReview: isReviewAccount(rawEnv, user) }, request.method, url.pathname);
+    if (signedIn && !user.healthPaused && user.healthConsent !== false) {
+      const who = { ...user, isReview: isReviewAccount(rawEnv, user) };
+      noteRequest(rawEnv.DB, ctx, who, request.method, url.pathname);
+      // A new account's finished setup and first step: their routes call these once saved.
+      env = { ...env, USAGE: { setupDone: () => noteSetupDone(rawEnv.DB, ctx, who), firstStep: () => noteFirstStep(rawEnv.DB, ctx, who), goalSaved: () => noteGoalSaved(rawEnv.DB, env.DB, ctx, who) } };
+    }
     if(signedIn&&needsAIAccess(request.method,url.pathname)){
       try{await assertAIAccess(env,aiRouteFeature(url.pathname));}catch(error){return error.consent?Response.json({status:'ai_consent_required',message:error.message},{status:403}):Response.json({status:'subscription_required',message:error.message},{status:402});}
     }
@@ -2124,7 +2129,7 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
     const date=localToday();
     if(request.method==='POST'){
       if(request.headers.get('Origin')!==url.origin)return Response.json({message:L('Neplatný původ požadavku.', 'Invalid request origin.')},{status:403});
-      try{const body=await request.json(),evening=await pickEvening(env.DB,env.USER_ID,date).catch(()=>null);return Response.json(await savePick(env.DB,env.USER_ID,{date,kind:String(body.kind||''),top:String(body.top||''),evening}));}catch(error){return Response.json({message:error.message},{status:400})}
+      try{const body=await request.json(),evening=await pickEvening(env.DB,env.USER_ID,date).catch(()=>null);const saved=await savePick(env.DB,env.USER_ID,{date,kind:String(body.kind||''),top:String(body.top||''),evening});if(saved.chosen!=='skip')env.USAGE?.firstStep();return Response.json(saved);}catch(error){return Response.json({message:error.message},{status:400})}
     }
     // "Vrátit" after Odmítnout.
     if(request.method==='DELETE'){
@@ -3365,7 +3370,7 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
     // The main goal as a key (athlete-focus.js withGoalType): leaving Lose weight resets an unchanged losing calorie goal to maintain.
     profile=withGoalType(profile,before,sent?.goalType);
     // Custom macros, own protein and own nutrient targets are Aurin Pro (diet.js); checked only when one is set.
-    if(profile.dietStyle==='custom'||profile.proteinPerKg!=null||Object.keys(profile.nutrientTargets).length){const pro=await subscriptionStatus(env).then(s=>s.plan==='ai').catch(()=>null);if(pro===false)profile=withoutProDiet(profile);else if(pro===null){const saved=await dashboardProfile(env).catch(()=>null);if(saved)profile={...profile,dietStyle:profile.dietStyle==='custom'&&saved.dietStyle!=='custom'?'balanced':profile.dietStyle,proteinPerKg:saved.proteinPerKg??null,nutrientTargets:saved.nutrientTargets||{}};}}if(profile.waterMode==='build'&&!profile.waterFrom)profile.waterFrom=localToday();await env.DB.prepare('INSERT INTO dashboard_profile(user_id,id,profile_json) VALUES(?,1,?) ON CONFLICT(user_id,id) DO UPDATE SET profile_json=excluded.profile_json').bind(env.USER_ID,JSON.stringify(profile)).run();await shareSavedDiet(env,profile).catch(error=>console.error('Household diet sync failed',error.message));return Response.json({status:'ok',profile});}const r=await env.DB.prepare('SELECT profile_json FROM dashboard_profile WHERE user_id=? AND id=1').bind(env.USER_ID).first();const suggestions=await refreshSuggestions(env,{googleToken}).catch(error=>{console.error('Profile suggestions failed',error.message);return null;});const profile=r?withCurrentAge(JSON.parse(r.profile_json)):null;
+    if(profile.dietStyle==='custom'||profile.proteinPerKg!=null||Object.keys(profile.nutrientTargets).length){const pro=await subscriptionStatus(env).then(s=>s.plan==='ai').catch(()=>null);if(pro===false)profile=withoutProDiet(profile);else if(pro===null){const saved=await dashboardProfile(env).catch(()=>null);if(saved)profile={...profile,dietStyle:profile.dietStyle==='custom'&&saved.dietStyle!=='custom'?'balanced':profile.dietStyle,proteinPerKg:saved.proteinPerKg??null,nutrientTargets:saved.nutrientTargets||{}};}}if(profile.waterMode==='build'&&!profile.waterFrom)profile.waterFrom=localToday();await env.DB.prepare('INSERT INTO dashboard_profile(user_id,id,profile_json) VALUES(?,1,?) ON CONFLICT(user_id,id) DO UPDATE SET profile_json=excluded.profile_json').bind(env.USER_ID,JSON.stringify(profile)).run();if((profile.sportGoal&&profile.sportGoal!==before.sportGoal)||(profile.goalType&&profile.goalType!==goalTypeOf(before))||(profile.eventDate&&profile.eventDate!==before.eventDate))env.USAGE?.goalSaved();await shareSavedDiet(env,profile).catch(error=>console.error('Household diet sync failed',error.message));return Response.json({status:'ok',profile});}const r=await env.DB.prepare('SELECT profile_json FROM dashboard_profile WHERE user_id=? AND id=1').bind(env.USER_ID).first();const suggestions=await refreshSuggestions(env,{googleToken}).catch(error=>{console.error('Profile suggestions failed',error.message);return null;});const profile=r?withCurrentAge(JSON.parse(r.profile_json)):null;
     // What "auto" resolves to with the saved goal and race (Settings shows it next to "automaticky").
     if(suggestions)suggestions.autoMainSport=effectiveProfile({...(profile||{}),mainSport:'auto'},suggestions).mainSport;
     return Response.json({profile,suggestions:suggestions&&{...suggestions,triathlonSplit:await profileTriathlonSplit(env,profile,suggestions.trainingHistory).catch(()=>null)}});}

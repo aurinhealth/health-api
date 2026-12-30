@@ -6,6 +6,9 @@
 // is set up, led by the findings worth a look (reportFindings).
 // "Navrhnout funkci" goes the same way with kind "idea": just the text and the
 // app version, no screenshot and no server snapshot; it shares the daily limit.
+// "How are your first days with Aurin?" on Today (kind "first_days"): the tapped
+// answer at once, the optional text after it, with the app version only. The
+// answer counts once per account and stays out of the reports' limits.
 // The e-mail opens with where the report came from (reportWhere): the device and
 // app, the screens before it, the Apple Watch and its app, the last requests;
 // also without diagnostics, from the request's own headers (client).
@@ -36,8 +39,23 @@ async function ensure(db) {
 
 const fail = (message, status = 400) => Object.assign(new Error(message), { status });
 
+// The answers of the first days question, in the operator's e-mail as on the button.
+const FIRST_DAYS = { lost: "Not sure where to start", broken: "Something didn't work", missing: "Something's missing", good: "Going well", other: "Something else" };
+const FIRST_DAYS_TEXTS = 3;
+const NOT_FIRST_DAYS = "COALESCE(json_extract(diagnostics_json,'$.kind'),'')<>'first_days'";
+
+function validateFirstDays(body) {
+  const answer = typeof body.answer === "string" && Object.hasOwn(FIRST_DAYS, body.answer) ? body.answer : null;
+  if (!answer) throw fail(L("Neplatná odpověď.", "Invalid answer."));
+  const text = typeof body.message === "string" ? body.message.trim() : "";
+  if (text.length > MAX_MESSAGE) throw fail(L("Popis je příliš dlouhý.", "The description is too long."));
+  const app = Object.fromEntries(["app", "ios", "language"].filter(key => typeof body.diagnostics?.[key] === "string").map(key => [key, body.diagnostics[key].replace(/[\x00-\x1f\x7f]+/g, " ").slice(0, 40)]));
+  return { message: FIRST_DAYS[answer] + (text ? `\n\n${text}` : ""), screenshot: null, diagnostics: JSON.stringify({ ...app, kind: "first_days", answer, ...(text ? { text: true } : {}) }), idea: true, firstDays: true, text: Boolean(text) };
+}
+
 // The checked report, or an error with its HTTP status.
 export function validateReport(body) {
+  if (body?.kind === "first_days") return validateFirstDays(body);
   const idea = body?.kind === "idea";
   const message = typeof body?.message === "string" ? body.message.trim() : "";
   if (message.length < 3) throw fail(idea ? L("Napiš svůj nápad.", "Describe your idea.") : L("Popiš, co se stalo.", "Describe what happened."));
@@ -57,13 +75,14 @@ export function validateReport(body) {
     if (diagnostics.length > MAX_DIAGNOSTICS) throw fail(L("Diagnostika je příliš velká.", "The diagnostics are too large."), 413);
   }
   // The kind is kept with the diagnostics, so the table needs no new column.
-  if (idea) diagnostics = JSON.stringify({ ...(diagnostics ? JSON.parse(diagnostics) : {}), kind: "idea" });
+  // Only the server names it: a sent one could pass a report off as the first days answer, which has no daily limit.
+  if (idea || diagnostics) diagnostics = JSON.stringify({ ...(diagnostics ? JSON.parse(diagnostics) : {}), kind: idea ? "idea" : undefined });
   return { message, screenshot, diagnostics, idea };
 }
 
 // A few reports a day per user, not two in a row.
 async function assertAllowed(db, idea) {
-  const row = await db.prepare("SELECT COUNT(*) AS n, SUM(CASE WHEN created_at>=datetime('now',?) THEN 1 ELSE 0 END) AS recent FROM support_reports WHERE user_id=? AND created_at>=datetime('now','-1 day')").bind(`-${MIN_GAP_SECONDS} seconds`, db.userId).first();
+  const row = await db.prepare("SELECT COUNT(*) AS n, SUM(CASE WHEN created_at>=datetime('now',?) THEN 1 ELSE 0 END) AS recent FROM support_reports WHERE user_id=? AND created_at>=datetime('now','-1 day') AND " + NOT_FIRST_DAYS).bind(`-${MIN_GAP_SECONDS} seconds`, db.userId).first();
   if (Number(row?.n || 0) >= DAILY_REPORTS) throw fail(L("Dnešní limit hlášení je vyčerpaný. Zkus to zítra, nebo napiš na podporu e-mailem.", "You've reached today's report limit. Try again tomorrow, or email support."), 429);
   if (Number(row?.recent || 0) > 0) throw fail(idea ? L("Před chvílí odešel návrh. Další pošli za pár sekund.", "An idea was sent a moment ago. Send another in a few seconds.") : L("Před chvílí odešlo hlášení. Další pošli za pár sekund.", "A report was sent a moment ago. Send another in a few seconds."), 429);
 }
@@ -179,10 +198,11 @@ export function reportWhere(diagnostics, client) {
 const escape = value => String(value).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
 function ideaEmail(env, { id, message, parsed, who }) {
+  const what = parsed?.kind === "first_days" ? "first days" : "feature idea";
   const app = [parsed?.app && `Aurin ${parsed.app}`, parsed?.ios && `iOS ${parsed.ios}`, parsed?.language].filter(Boolean).map(v => cut(v, 40)).join(", ");
-  const text = [`Aurin feature idea #${id}`, `From: ${who}`, ...(app ? [`App: ${app}`] : []), "", message].join("\n");
-  const html = `<!doctype html><html><body style="font-family:-apple-system,Segoe UI,Roboto,sans-serif"><p><strong>Aurin feature idea #${id}</strong><br>From: ${escape(who)}${app ? `<br>App: ${escape(app)}` : ""}</p><p style="white-space:pre-wrap">${escape(message)}</p></body></html>`;
-  return { subject: `Aurin: feature idea #${id} from ${env.USER_EMAIL || "user " + (env.USER_ID ?? "")}`, text, html };
+  const text = [`Aurin ${what} #${id}`, `From: ${who}`, ...(app ? [`App: ${app}`] : []), "", message].join("\n");
+  const html = `<!doctype html><html><body style="font-family:-apple-system,Segoe UI,Roboto,sans-serif"><p><strong>Aurin ${what} #${id}</strong><br>From: ${escape(who)}${app ? `<br>App: ${escape(app)}` : ""}</p><p style="white-space:pre-wrap">${escape(message)}</p></body></html>`;
+  return { subject: `Aurin: ${what} #${id} from ${env.USER_EMAIL || "user " + (env.USER_ID ?? "")}`, text, html };
 }
 
 // The e-mail carries what the user wrote and the hints, never the screenshot or
@@ -258,11 +278,20 @@ export function requestClient(request) {
 export async function saveSupportReport(env, body, client = null) {
   const report = validateReport(body);
   await ensure(env.DB);
-  await assertAllowed(env.DB, report.idea);
+  if (!report.firstDays) await assertAllowed(env.DB, report.idea);
   // The server's side goes with the app's, so the stored report is whole.
   const server = report.idea ? null : await serverSnapshot(env.DB).catch(() => null);
   if (server) report.diagnostics = JSON.stringify({ ...(report.diagnostics ? JSON.parse(report.diagnostics) : {}), server, ...(client ? { client } : {}) });
-  const result = await env.DB.prepare("INSERT INTO support_reports(user_id,message,screenshot_base64,diagnostics_json) VALUES(?,?,?,?)").bind(env.DB.userId, report.message, report.screenshot, report.diagnostics).run();
+  const insert = "INSERT INTO support_reports(user_id,message,screenshot_base64,diagnostics_json) ", values = [env.DB.userId, report.message, report.screenshot, report.diagnostics];
+  // The first days limit is checked by the insert itself, so taps sent side by side leave one row and one e-mail.
+  const result = await (report.firstDays
+    ? env.DB.prepare(insert + "SELECT ?,?,?,? WHERE (SELECT COUNT(*) FROM support_reports WHERE user_id=? AND NOT (" + NOT_FIRST_DAYS + ") AND COALESCE(json_extract(diagnostics_json,'$.text'),0)=?) < ?").bind(...values, env.DB.userId, report.text ? 1 : 0, report.text ? FIRST_DAYS_TEXTS : 1)
+    : env.DB.prepare(insert + "VALUES(?,?,?,?)").bind(...values)).run();
+  if (report.firstDays && !result?.meta?.changes) {
+    if (report.text) throw fail(L("Tvoje odpovědi už máme. Víc nám napiš v Nastavení → Pomoc.", "We already have your answers. Tell us more in Settings → Help."), 429);
+    // Tapped again (another phone, a lost answer): the first answer stands.
+    return { id: null, emailed: false };
+  }
   const id = Number(result?.meta?.last_row_id) || null;
   let emailed = false;
   const to = supportAddress(env);
@@ -288,7 +317,7 @@ export async function handleSupportReport(request, env, { signedIn, origin }) {
     if (!body || typeof body !== "object") return Response.json({ message: L("Neplatné hlášení.", "Invalid report.") }, { status: 400 });
     const saved = await saveSupportReport(env, body, requestClient(request));
     const idea = body.kind === "idea";
-    return Response.json({ status: "ok", ...saved, message: idea ? L("Díky, návrh odešel.", "Thanks, your idea has been sent.") : L("Díky, hlášení odešlo.", "Thanks, the report has been sent.") }, { headers: { "Cache-Control": "no-store" } });
+    return Response.json({ status: "ok", ...saved, message: body.kind === "first_days" ? L("Díky, odpověď odešla.", "Thanks, your answer has been sent.") : idea ? L("Díky, návrh odešel.", "Thanks, your idea has been sent.") : L("Díky, hlášení odešlo.", "Thanks, the report has been sent.") }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     if (error.status) return Response.json({ status: "error", message: error.message }, { status: error.status });
     console.error("Support report failed", error.message);

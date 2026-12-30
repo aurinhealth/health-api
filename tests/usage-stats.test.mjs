@@ -2,7 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createD1 } from "./helpers/d1.mjs";
-import { noteRequest, usageReport, usageStatements, forgetOldUsage, forgetSeen, NAMES } from "../src/usage-stats.js";
+import { noteRequest, usageReport, usageStatements, forgetOldUsage, forgetSeen, noteSetupDone, noteFirstStep, noteGoalSaved, SETUP_DONE, FIRST_STEP, NAMES } from "../src/usage-stats.js";
+import { serverSource } from "./helpers/server-source.mjs";
 
 function setup() {
   forgetSeen();
@@ -78,4 +79,76 @@ test("the owner's report hides cells under 10 accounts; cleanup after 180 days",
   await forgetOldUsage(db, day("2027-05-10"));
   assert.deepEqual(counts(db), []);
   assert.deepEqual(retention(db), []);
+});
+
+const at = iso => new Date(iso);
+const firstDay = db => Object.fromEntries(db.sqlite.prepare("SELECT day_n, SUM(users) AS n FROM usage_retention WHERE day_n < 0 GROUP BY day_n").all().map(r => [r.day_n, r.n]));
+
+test("a new account's finished setup and first step count once each, within 24 hours of signing up", async () => {
+  const db = setup();
+  await share(db, 1, true); await share(db, 2, true);
+  // Account 1 signed up 2026-11-02 10:00 UTC.
+  await noteSetupDone(db, null, user(1), at("2026-11-02T10:05:00Z"));
+  // Sent twice side by side from another isolate: still one.
+  forgetSeen();
+  await noteSetupDone(db, null, user(1), at("2026-11-02T10:05:01Z"));
+  await noteFirstStep(db, null, user(1), at("2026-11-02T23:50:00Z"));
+  // The next UTC day is still inside the 24 hours: a second step, another part of the app, a restarted server.
+  await noteRequest(db, null, user(1), "GET", "/app/api/today", at("2026-11-03T06:00:00Z"));
+  forgetSeen();
+  await noteFirstStep(db, null, user(1), at("2026-11-03T07:00:00Z"));
+  assert.deepEqual(firstDay(db), { [SETUP_DONE]: 1, [FIRST_STEP]: 1 });
+  assert.equal(db.sqlite.prepare("SELECT cohort_week FROM usage_retention WHERE day_n = ?").get(FIRST_STEP).cohort_week, "2026-11-02");
+  // Account 2 signed up 2026-11-04 10:00: too late for either.
+  await noteSetupDone(db, null, user(2), at("2026-11-05T10:00:01Z"));
+  await noteFirstStep(db, null, user(2), at("2026-11-05T10:00:01Z"));
+  assert.deepEqual(firstDay(db), { [SETUP_DONE]: 1, [FIRST_STEP]: 1 });
+});
+
+test("the mark of a counted first step is gone from the account by the second day after signing up", async () => {
+  const db = setup();
+  await share(db, 1, true);
+  const mask = () => db.sqlite.prepare("SELECT day_mask FROM usage_users WHERE user_id = 1").get().day_mask;
+  await noteFirstStep(db, null, user(1), at("2026-11-02T11:00:00Z"));
+  await noteRequest(db, null, user(1), "GET", "/app/api/today", at("2026-11-03T08:00:00Z"));
+  assert.ok(mask() >= 2 ** NAMES.length, "kept on the next day, so the step is not counted twice");
+  await noteRequest(db, null, user(1), "GET", "/app/api/today", at("2026-11-04T08:00:00Z"));
+  assert.ok(mask() < 2 ** NAMES.length);
+});
+
+test("first day counts: never without Share usage data, for the owner or App Review", async () => {
+  const db = setup(), now = at("2026-11-02T11:00:00Z");
+  await noteSetupDone(db, null, user(1), now); await noteFirstStep(db, null, user(1), now);
+  await share(db, 1, true); await share(db, 1, false);
+  await noteSetupDone(db, null, user(1), now); await noteFirstStep(db, null, user(1), now);
+  await share(db, 1, true);
+  for (const flag of [{ isOwner: true }, { isReview: true }]) { await noteSetupDone(db, null, { ...user(1), ...flag }, now); await noteFirstStep(db, null, { ...user(1), ...flag }, now); }
+  assert.deepEqual(firstDay(db), {});
+});
+
+test("the report adds up the first day over the sign-up weeks since the counts began and hides under 10", async () => {
+  const db = setup();
+  db.sqlite.exec(`INSERT INTO usage_retention VALUES ('2026-10-19', 0, 300), ('2026-10-26', 0, 30), ('2026-10-26', ${SETUP_DONE}, 12), ('2026-11-02', 0, 8), ('2026-11-09', 0, 7), ('2026-11-02', ${SETUP_DONE}, 6), ('2026-11-09', ${SETUP_DONE}, 5), ('2026-11-02', ${FIRST_STEP}, 4)`);
+  const report = await usageReport(db, { days: 30, now: day("2026-11-13") });
+  assert.deepEqual(report.firstDay, { accounts: 15, setup: 11, step: null });
+  assert.deepEqual(report.retention.map(r => r.size), [null, null, 30, 300]);
+});
+
+test("the routes count a finished setup, an accepted activity, a logged meal and a saved goal only once saved", () => {
+  const src = serverSource();
+  assert.match(src, /const saved=await savePick\([^;]+;if\(saved\.chosen!=='skip'\)env\.USAGE\?\.firstStep\(\)/);
+  assert.match(src, /INSERT INTO dashboard_profile[^\n]+env\.USAGE\?\.goalSaved\(\)/);
+  assert.match(src, /if\(!saved\.ok\)throw[^\n]+\n\s*env\.USAGE\?\.firstStep\(\)/);
+  assert.match(src, /if\(first\)env\.USAGE\?\.setupDone\(\)/);
+});
+
+test("the goal the setup itself saves is no first step, one saved after it is", async () => {
+  const db = setup(), now = at("2026-11-02T11:00:00Z");
+  await share(db, 1, true);
+  db.sqlite.exec("CREATE TABLE user_setup (user_id INTEGER PRIMARY KEY, completed_at TEXT)");
+  await noteGoalSaved(db, db, null, user(1), now);
+  assert.deepEqual(firstDay(db), {});
+  db.sqlite.exec("INSERT INTO user_setup VALUES (1, '2026-11-02 11:01:00')");
+  await noteGoalSaved(db, db, null, user(1), now);
+  assert.deepEqual(firstDay(db), { [FIRST_STEP]: 1 });
 });

@@ -157,7 +157,7 @@ export async function completeOnboarding(env,input={}){
   const db=env.DB;await ensureOnboarding(db);
   const oldProfile=await db.prepare('SELECT profile_json FROM dashboard_profile WHERE user_id=? AND id=1').bind(db.userId).first();
   const previous=JSON.parse(oldProfile?.profile_json||'{}');
-  const oldTraining=await db.prepare('SELECT training_json FROM user_setup WHERE user_id=?').bind(db.userId).first();
+  const oldTraining=await db.prepare('SELECT completed_at,training_json FROM user_setup WHERE user_id=?').bind(db.userId).first();
   // The diet's Pro fields (custom macros, own protein, own nutrient targets) are
   // set only in Settings, where POST /app/api/profile checks Pro; here they stay as saved.
   const {proteinPerKg:_ownProtein,nutrientTargets:_ownTargets,...given}=input.profile||{};
@@ -177,5 +177,6 @@ export async function completeOnboarding(env,input={}){
     ...(supplied?[db.prepare("INSERT INTO health_datapoints(user_id,source_family,data_type,external_id,sample_time,start_time,value_numeric,value_unit,payload_json) VALUES(?,'manual','weight',?,?,?,?, 'kg',?) ON CONFLICT(user_id,source_family,data_type,external_id) DO UPDATE SET value_numeric=excluded.value_numeric,payload_json=excluded.payload_json,updated_at=CURRENT_TIMESTAMP").bind(db.userId,'onboarding-weight:'+date,start,start,weight,payload)]:[]),
     db.prepare("INSERT INTO user_setup(user_id,completed_at,training_json) VALUES(?,CURRENT_TIMESTAMP,?) ON CONFLICT(user_id) DO UPDATE SET completed_at=COALESCE(user_setup.completed_at,excluded.completed_at),training_json=excluded.training_json").bind(db.userId,JSON.stringify(training))
   ]);
-  return {...await onboardingStatus(env),status:'ok',completed:true,baseline};
+  // first: the setup is finished for the first time (usage-stats.js noteSetupDone).
+  return {...await onboardingStatus(env),status:'ok',completed:true,baseline,first:!oldTraining?.completed_at};
 }
