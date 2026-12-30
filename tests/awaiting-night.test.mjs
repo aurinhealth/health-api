@@ -50,7 +50,7 @@ test("Aktivita dne says it waits for the night", () => {
 });
 
 test("Aktivita dne claims readiness only when there is one (5.7)", () => {
-  const green = { readiness: { status: "green", score: null, reasons: [] }, recommendation: { session: { kind: "endurance", durationMinutes: 60 } }, load: {} };
+  const green = { readiness: { status: "green", score: null, reasons: [], sleepMinutes: 450, ctl: 40 }, recommendation: { session: { kind: "endurance", durationMinutes: 60 } }, load: {} };
   const reason = (r, planned = []) => withLang("cs", () => rankOptions({ ride: r, run: r, mainSport: "cycling", sports: ["ride"], planned })).options.find(o => o.best).reason;
   assert.equal(reason(green), "Podle zátěže a spánku to dnes stačí v klidném tempu.");
   assert.equal(reason(green, ["ride"]), "Sedí to s plánem na dnešek.");
@@ -59,4 +59,28 @@ test("Aktivita dne claims readiness only when there is one (5.7)", () => {
   const scored = { ...green, readiness: { status: "green", score: 78, reasons: [] } };
   assert.equal(reason(scored, ["ride"]), "Sedí to s plánem na dnešek a připravenost na to máš.");
   assert.equal(reason(scored), "Tělo je odpočaté, dnes to stačí v klidném tempu.");
+});
+
+// 2026-12-30: an account without any data was told "Going by your load and sleep…".
+test("without a score and data Aktivita dne names no load, sleep or readiness", () => {
+  const claims = /zátěž|spán|připraven|odpočaté|load|sleep|readiness|rested|belastung|schlaf|tagesform|erholt|charge|sommeil|forme|carga|sueño|recuperado/i;
+  const none = { fitness: { wellness: [] }, health: { wellness: [], sleep: [] } };
+  const zero = { ...none, fitness: { wellness: [{ id: DATE, ctl: 0, atl: 0, tsb: 0 }] } };
+  for (const lang of ["cs", "en", "de", "fr", "es"]) for (const data of [none, zero]) for (const main of ["ride", "run", "swim", "strength", null]) withLang(lang, () => {
+    const of = sport => buildCyclingCoachV2({ date: DATE, today: DATE, week: { days: [] }, gym: { history: [] }, sport, ...data });
+    const day = rankOptions({ ride: of("ride"), run: of("run"), swim: main === "swim" ? of("swim") : null, mains: main ? [main] : [] });
+    const text = day.options[0].reason;
+    assert.ok(text.length > 10);
+    if (["de", "fr", "es"].includes(lang)) assert.ok(!/ today/.test(text), `${lang} is translated`);
+    assert.doesNotMatch(text, claims, `${lang} ${main}`);
+  });
+  const reason = (readiness, more = {}, kind = "endurance") => withLang("en", () => {
+    const coach = { readiness: { score: null, reasons: [], ...readiness }, recommendation: { session: { kind, durationMinutes: 60 } }, load: {} };
+    return rankOptions({ ride: coach, run: coach, mains: ["ride"], sports: ["ride"], ...more }).options[0].reason;
+  });
+  for (const status of ["green", "yellow", "red"]) for (const kind of ["endurance", "threshold"]) for (const tiredLegs of [false, true]) for (const mains of [["ride"], ["strength"]])
+    assert.doesNotMatch(reason({ status }, { tiredLegs, mains }, kind), claims, `${status} ${kind} ${tiredLegs}`);
+  // One of the two is not both.
+  assert.doesNotMatch(reason({ status: "green", sleepMinutes: 450 }), claims);
+  assert.doesNotMatch(reason({ status: "green", ctl: 40 }), claims);
 });
