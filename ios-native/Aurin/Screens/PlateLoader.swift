@@ -350,8 +350,9 @@ struct PlateLoaderSheet: View {
     private var summary: String {
         let side = plates.map(PlateLoad.text).joined(separator: " + ")
         let barText = PlateLoad.text(bar.weight)
-        if plates.isEmpty { return bar.weight > 0 ? L10n.f("Prázdná tyč %@ %@", barText, Units.weightUnit) : L10n.tr("Bez kotoučů") }
+        // First: 14 kg typed on a 20 kg bar is not an empty bar.
         if typed != nil { return L10n.tr("Zadáno číslem, kotouče ho přesně nesloží") }
+        if plates.isEmpty { return bar.weight > 0 ? L10n.f("Prázdná tyč %@ %@", barText, Units.weightUnit) : L10n.tr("Bez kotoučů") }
         if single(bar) { return L10n.f("%@, jedna strana, jen kotouče", side) }
         if bar == .machine { return L10n.f("%@ na stranu, jen kotouče", side) }
         return bar.weight > 0 ? L10n.f("%@ na stranu + tyč %@ %@", side, barText, Units.weightUnit) : L10n.f("%@ na stranu", side)
