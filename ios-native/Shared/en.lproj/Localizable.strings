@@ -6805,3 +6805,6 @@
 "Test FTP potřebuje hodinu. Ostatní dny zůstanou, jak je máš." = "The FTP test needs one hour. Your other daily settings stay the same.";
 "Nastavit %@" = "Set %@";
 "Test FTP" = "FTP test";
+"Odhad v letech" = "Estimate in years";
+"Je ti %@." = "You are %@.";
+"Co na to mělo vliv" = "See what contributed";

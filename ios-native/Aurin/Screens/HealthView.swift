@@ -94,6 +94,7 @@ struct HealthContent: View {
             // The top of the concept: "November ⌄" (the month calendar) and the
             // capsule, without the week strip (point 45); it stays put while
             // the day below is swiped, and a day drawn beside has none.
+            // Under it the tab's name (approved with `app-widgets`).
             if page == nil && !editing {
                 VStack(alignment: .leading, spacing: 0) {
                     TabHeader(date: model.headerDay(health.date), month: { showMonth = true }, coach: actions.coach, settings: actions.settings)
@@ -102,6 +103,10 @@ struct HealthContent: View {
                         Text(verbatim: Fmt.weekdayShort(day) + " " + Fmt.dayMonth(day)).font(Typo.caption).foregroundStyle(Palette.muted)
                             .padding(.top, 4)
                     }
+                    Text("Zdraví").font(Typo.heading(40, relativeTo: .largeTitle)).foregroundStyle(Palette.ink)
+                        .lineLimit(1).minimumScaleFactor(0.7)
+                        .accessibilityAddTraits(.isHeader)
+                        .padding(.top, 10)
                     // Stale or broken sources, as on Today (DATA-4: freshness and
                     // connection states stay).
                     if model.selectedDate == nil && !model.demo {

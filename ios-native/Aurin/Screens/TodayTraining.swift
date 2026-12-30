@@ -121,10 +121,10 @@ struct TodayTrainingRow: View {
             }
             if item.sport == "strength" {
                 NavigationLink(value: AppRoute.trainingMode(AppModel.localDate(Date()))) {
-                    // One Start on Today: ink, no icon, as in the Day card (TestFlight 604.1).
-                    Text("Začít").font(.footnote.weight(.semibold)).foregroundStyle(Palette.onButton).lineLimit(1).fixedSize()
+                    // Green starts a workout, on Today too (DESIGN.md); no icon, as in the Day card (TestFlight 604.1).
+                    Text("Začít").font(.footnote.weight(.semibold)).foregroundStyle(Palette.onAccent).lineLimit(1).fixedSize()
                         .padding(.horizontal, 14).frame(height: 30)
-                        .background(Palette.button, in: Capsule())
+                        .background(Palette.green, in: Capsule())
                         .tapTarget(width: 44, height: 30)
                 }
                 .buttonStyle(.plain)
