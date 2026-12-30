@@ -25,7 +25,7 @@ struct WeekSessionsList: View {
     @ViewBuilder private func link(_ session: WeekSession) -> some View {
         let after = session.after.flatMap { a in sessions.first { $0.eventId == a }?.sport }
         if let route = Self.destination(session) {
-            RouteButton(route: route) { SessionRow(session: session, today: today, afterSport: after) }.buttonStyle(.plain)
+            RouteButton(route: route, bare: true) { SessionRow(session: session, today: today, afterSport: after) }.buttonStyle(.plain)
         } else {
             SessionRow(session: session, today: today, afterSport: after)
         }

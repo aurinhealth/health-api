@@ -106,6 +106,8 @@ private struct DaySwipe: ViewModifier {
     /// week above and the numbers below never show two days (Petr, 2026-11-13).
     private var wanted: String { coming?.date ?? shown }
     private var waiting: Bool { date != wanted }
+    /// A page is open over this one: the finger that drags it back moves no day here.
+    private var covered: Bool { tabShown && !(model.paths[model.tab] ?? []).isEmpty }
     private var canGoForward: Bool { DayNavigator.canGoForward(model: model, date: shown, ahead: ahead) }
     private var before: String? { AppModel.shift(shown, by: -1) }
     private var after: String? { canGoForward ? AppModel.shift(shown, by: 1) : nil }
@@ -179,11 +181,16 @@ private struct DaySwipe: ViewModifier {
         // A day beside came or went (the day after on Food, midnight): the
         // pages moved under the offset.
         .onChange(of: [before ?? "", after ?? ""]) { _, _ in home(proxy) }
-        .scrollDisabled(!enabled || model.dayLocked)
+        .scrollDisabled(!enabled || model.dayLocked || covered)
+        .onChange(of: covered) { _, over in
+            guard !over else { return }
+            swiping = false
+            home(proxy)
+        }
         .onScrollPhaseChange { _, phase in
             // A finger, or a scroll of VoiceOver or the keyboard (animating);
             // home() and land() move the pages without an animation.
-            if phase == .interacting || phase == .animating { swiping = true }
+            if phase == .interacting || phase == .animating { swiping = !covered }
             guard phase == .idle else { return }
             if swiping {
                 swiping = false

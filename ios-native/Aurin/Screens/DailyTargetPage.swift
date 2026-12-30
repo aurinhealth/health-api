@@ -250,7 +250,7 @@ struct DailyTargetContent: View {
                 if part.id > 0 { OpenedLine() }
                 switch part.kind {
                 case .base:
-                    CardLink { TargetSourcePage(food: food) } label: { row(part, link: true) }
+                    CardLink(bare: true) { TargetSourcePage(food: food) } label: { row(part, link: true) }
                         .buttonStyle(.plain)
                 case .week:
                     RouteButton(route: .foodWeek) { row(part, link: true) }.buttonStyle(.plain)

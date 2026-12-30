@@ -389,10 +389,12 @@ struct RouteLink<Label: View>: View {
     let route: AppRoute
     /// What the page needs set before it opens.
     var before: (() -> Void)?
+    /// The label has no card of its own (zoomSource).
+    var bare = false
     @ViewBuilder var label: Label
 
     var body: some View {
-        RouteButton(route: route, before: before) { label }
+        RouteButton(route: route, before: before, bare: bare) { label }
             .buttonStyle(PressableCardStyle())
             // The smoke test (AurinUITests) finds a card by its route: "open.readiness".
             .accessibilityIdentifier("open.\(route)")

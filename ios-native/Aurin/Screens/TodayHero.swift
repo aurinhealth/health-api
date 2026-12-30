@@ -286,14 +286,14 @@ struct TodayDials: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(alignment: .top, spacing: 0) {
-                RouteLink(route: .sleep) { cell("Spánek", sleep) }
+                RouteLink(route: .sleep, bare: true) { cell("Spánek", sleep) }
                 Divider().overlay(Palette.hairline)
-                RouteLink(route: .strain) { cell("Námaha", strain) }
+                RouteLink(route: .strain, bare: true) { cell("Námaha", strain) }
                 Divider().overlay(Palette.hairline)
                 if model.noWearable {
-                    RouteLink(route: .steps) { cell("Kroky", steps) }
+                    RouteLink(route: .steps, bare: true) { cell("Kroky", steps) }
                 } else {
-                    RouteLink(route: .metric(.hrv)) { cell("HRV", hrv) }
+                    RouteLink(route: .metric(.hrv), bare: true) { cell("HRV", hrv) }
                 }
             }
             .fixedSize(horizontal: false, vertical: true)

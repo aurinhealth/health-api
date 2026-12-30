@@ -174,7 +174,7 @@ struct PillCard: View {
     /// The calendar behind `content` on Health; on the calendar only the content.
     @ViewBuilder private func linked(@ViewBuilder _ content: () -> some View) -> some View {
         if opensCalendar {
-            RouteButton(route: .cycle) {
+            RouteButton(route: .cycle, bare: true) {
                 content().frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -363,7 +363,7 @@ struct CycleWidget: View {
         Group {
             if asks && size != .small {
                 Card {
-                    RouteLink(route: .cycle) { face.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle()) }
+                    RouteLink(route: .cycle, bare: true) { face.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle()) }
                     CyclePeriodButtons(date: date) { logging = true }
                 }
             } else if past {

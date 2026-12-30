@@ -568,7 +568,7 @@ struct TrainingPlanCard: View {
         // never runs, so the plans never loaded and the card stayed hidden.
         VStack(spacing: 12) {
             if let plans, let active = plans.active {
-                CardLink { ActivePlanView(plans: plans) } label: { ActivePlanSummary(active: active) }
+                CardLink(zooms: false) { ActivePlanView(plans: plans) } label: { ActivePlanSummary(active: active) }
                     .buttonStyle(.plain)
             } else if let result = plans?.finished {
                 CardLink { PlanResultView(result: result, plans: plans) } label: { finishedCard(result) }
@@ -638,7 +638,7 @@ struct TrainingPlanTile: View {
     var body: some View {
         Group {
             if let plans, plans.active != nil || plans.activeGym != nil || plans.finished != nil || plans.finishedGym != nil {
-                CardLink { destination(plans) } label: { tile }
+                CardLink(zooms: plans.active == nil || plans.activeGym != nil) { destination(plans) } label: { tile }
                     .buttonStyle(PressableCardStyle())
             } else {
                 RouteButton(route: .choosePlan, before: keep) { tile }

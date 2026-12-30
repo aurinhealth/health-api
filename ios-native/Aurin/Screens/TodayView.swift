@@ -253,7 +253,7 @@ struct TodayContent: View {
 
     /// Readiness and, in the first two weeks, what fills Today.
     @ViewBuilder private var readiness: some View {
-        RouteLink(route: .readiness) {
+        RouteLink(route: .readiness, bare: true) {
             ReadinessHero(readiness: today.readiness, date: today.date, nightMissing: today.sleep == nil, isToday: isToday, noWearable: model.noWearable, learningInCard: journey)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(Rectangle())

@@ -79,7 +79,7 @@ struct DayTimeline: View {
     private func row(_ entry: DayTimelineRows.Entry, first: Bool, last: Bool, ahead: Bool) -> some View {
         switch entry {
         case .sleep(let sleep):
-            RouteLink(route: .sleep) {
+            RouteLink(route: .sleep, bare: true) {
                 DaySpanRow(color: Palette.indigo, start: sleep.start.map { ClockText.format($0) }, end: sleep.end.map { ClockText.format($0) }, first: first, last: last) {
                     sleepContent(sleep)
                 }
@@ -97,7 +97,7 @@ struct DayTimeline: View {
                 }
             }
         case .readiness(let score, let zone):
-            RouteLink(route: .readiness) {
+            RouteLink(route: .readiness, bare: true) {
                 DayPointRow(color: ReadinessText.pill(zone)?.1 ?? Palette.ink, time: nil, first: first, last: last) {
                     // No "v obvyklém rozmezí" label here: Readiness at the top of Today
                     // already says it, and next to the name it didn't fit (Petr, 2026-11-07).
@@ -110,7 +110,7 @@ struct DayTimeline: View {
         case .workout(let item):
             workoutRow(item, first: first, last: last).modifier(PlanRowMenu(item: item))
         case .strain(let time, let score, let added):
-            RouteLink(route: .strain) {
+            RouteLink(route: .strain, bare: true) {
                 // The dot in the strain bars' colour (Training); the number stays ink,
                 // so it never reads as a warning (Petr 2026-11-22, build 611).
                 DayPointRow(color: Palette.amberBar, time: time.map { ClockText.format(minutes: $0) }, first: first, last: last) {
@@ -124,7 +124,7 @@ struct DayTimeline: View {
                 }
             }
         case .steps(let steps, let time):
-            RouteLink(route: .steps) {
+            RouteLink(route: .steps, bare: true) {
                 DayPointRow(color: Palette.ink, time: time, first: first, last: last) {
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
                         Text(Fmt.int(steps)).font(Typo.number(22)).foregroundStyle(Palette.ink)
@@ -411,7 +411,7 @@ private struct WorkoutLink: ViewModifier {
         } else if item.sport == "strength", !item.done, item.status != "missed" {
             NavigationLink(value: AppRoute.trainingMode(day)) { content }.buttonStyle(.plain)
         } else if let session = item.session, let route = WeekSessionsList.destination(session) {
-            RouteButton(route: route) { content }.buttonStyle(.plain)
+            RouteButton(route: route, bare: true) { content }.buttonStyle(.plain)
         } else if item.sport == "strength", !item.done {
             NavigationLink(value: AppRoute.trainingMode(day)) { content }.buttonStyle(.plain)
         } else {

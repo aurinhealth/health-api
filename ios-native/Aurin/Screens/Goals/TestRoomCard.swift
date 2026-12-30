@@ -80,7 +80,7 @@ struct TestDaySheet: View {
                         if i > 0 { SettingsDivider() }
                         Button { dismiss(); choose(day) } label: {
                             SettingsRow(title: FreeTime.weekdayNames[day.day], subtitle: Self.now(day),
-                                        value: L10n.f("Nastavit %@", Fmt.duration(room.needed)), chevron: false)
+                                        value: L10n.f("Nastavit %@", Fmt.duration(room.needed)))
                         }
                         .buttonStyle(.plain)
                     }
