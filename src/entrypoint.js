@@ -89,7 +89,7 @@ import { explainWorkout, athleteSteps, athleteMinutes, fuelPlan, systemOfIntensi
 import { libraryBricks } from "./brick-workouts.js";
 import { aiWorkoutPick } from "./ai-workout-pick.js";
 import { composeWorkout, editWorkout, dailyOwnWorkout, fewMatches, composeKey, libraryKind, COMPOSE_VARIANTS } from "./ai-workout-compose.js";
-import { rankOptions, lateOptions, pickEvening, markEvening, eveningPhase, saunaSigns, dayChoice, recentKinds, sportReturns, pickState, savePick, undoSkip, lessKinds, setLess, pickSignature, storedDetails, storeDetails, claimDetails, finishDetails, AI_RETRY_MS, AI_BUDGET_MS, workoutLines, gymLines } from "./coach-pick.js";
+import { rankOptions, namedGym, lateOptions, pickEvening, markEvening, eveningPhase, saunaSigns, dayChoice, recentKinds, sportReturns, pickState, savePick, undoSkip, lessKinds, setLess, pickSignature, storedDetails, storeDetails, claimDetails, finishDetails, AI_RETRY_MS, AI_BUDGET_MS, workoutLines, gymLines } from "./coach-pick.js";
 import { activityKindOf } from "./activity-match.js";
 import { countCoachStart, warmPopularCoaches } from "./coach-warm.js";
 import { getWorkout, searchWorkoutLibrary, parseWorkoutSearchFilters, getCapabilities, capabilitiesWithLevel, trainingLevels, levelRise, getScheduledWorkouts, recordWorkoutFeedback, scheduleWorkoutInIntervals, generateWorkout, scheduledLink, stepRows } from "./workout-library.js";
@@ -1890,7 +1890,7 @@ async function pickBase(env,ctx,internalAuth,date,athleteRead,hour=null,call=nul
   // Tonight's bedtime as Today shows it, for the late card (only from 17:00 to 4:00: hour); false before a night shift.
   const signs=await signing;
   const bedtime=hour!=null?(()=>{try{const t=buildToday({date,hour,nightSigns:signs,daily:inputs.daily,health:inputs.health,fitness:inputs.fitness,sleep:{sessions:inputs.health?.sleep||[]},profile:eff,checkin:inputs.checkin}).tonight;return t?.nightShift?false:t?.bedtime||null;}catch{return null;}})():null;
-  const day=rankOptions({ride,run,swim,mainSport:eff.mainSport||'general',mains,allowed,sports:recent.sports,today:recent.today,declines:state.declines,less,planned,done:recent.done,athleteStatus:athlete?.status||'active',noSauna,paused:pausedSports(athlete),...(call||{})});
+  const day=rankOptions({ride,run,swim,mainSport:eff.mainSport||'general',mains,allowed,sports:recent.sports,today:recent.today,declines:state.declines,less,planned,done:recent.done,athleteStatus:athlete?.status||'active',noSauna,paused:pausedSports(athlete),gymRows:gym?.values||[],...(call||{})});
   return {day,planned,less,chosen:state.chosen,gym,forecast:place.forecast??null,bedtime,today:recent.today,done:recent.done,...(degraded?{degraded:true}:{})};
 }
 // A short fingerprint of a text for a cache key (FNV-1a).
@@ -2186,8 +2186,8 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
         const indoor=workout?.environment?workout.environment==='indoor':environmentFor(date,kind,forecast).environment==='indoor';
         return heatAdvice({sport:kind,weather:forecast,intervals:hard!==false,indoor})?.text||null;
       };
-      const options=ranked.options.filter(o=>o.best||!less.includes(o.kind)).map(o=>{
-        const d=details[o.kind],heat=heatFor(o.kind,d?.workout,o.hard);if(!d)return heat?{...o,heat}:o;
+      const options=ranked.options.filter(o=>o.best||!less.includes(o.kind)).map(option=>{
+        const d=details[option.kind],o=namedGym(option,d,ranked.lowerTired),heat=heatFor(o.kind,d?.workout,o.hard);if(!d)return heat?{...o,heat}:o;
         const detail=d.minutes?d.minutes+' min'+(o.detail.includes(', ')?o.detail.slice(o.detail.indexOf(', ')):''):o.detail;
         return {...o,detail,lines:d.lines,...(d.workout?{workout:d.workout}:{}),...(d.gym?{gym:d.gym}:{}),...(heat?{heat}:{})};
       });

@@ -12,6 +12,8 @@ import { activityFromRow, dedupeActivities } from "./coach-reflection.js";
 import { addRecovery, ensureRecoveryTable } from "./recovery-plan.js";
 import { returnAfterBreak, activityBefore } from "./threshold-check.js";
 import { localToday } from "./user-time.js";
+import { EXERCISES } from "./strength-generator.js";
+import { normalizeExerciseName } from "./strength-normalization.js";
 
 const TABLE = "CREATE TABLE IF NOT EXISTS coach_picks (user_id INTEGER NOT NULL, date TEXT NOT NULL, kind TEXT NOT NULL, top TEXT, created_at TEXT NOT NULL, PRIMARY KEY (user_id, date))";
 const KINDS = ["ride", "run", "swim", "gym", "sauna", "rest"];
@@ -45,7 +47,8 @@ const sentence = text => { const t = String(text || "").trim(); return t ? t[0].
 // steady or easy day turns a hard ride, run or swim into an endurance one and
 // ranks a green morning as a yellow one; a rest day, or an easy one on a
 // yellow or red morning, ranks as a red morning. tiredLegs: legs not rested (Trénink → Svaly).
-export function rankOptions({ ride, run, swim = null, mainSport = "general", mains = null, allowed = null, sports = [], today = [], declines = [], less = [], planned = [], done = [], athleteStatus = "active", noSauna = false, paused = [], cap = null, tiredLegs = false }) {
+// gymRows: the rows of the day's saved gym plan, if any; the gym is named by them.
+export function rankOptions({ ride, run, swim = null, mainSport = "general", mains = null, allowed = null, sports = [], today = [], declines = [], less = [], planned = [], done = [], athleteStatus = "active", noSauna = false, paused = [], cap = null, tiredLegs = false, gymRows = [] }) {
   if (athleteStatus && athleteStatus !== "active") return pausedOptions(athleteStatus, noSauna);
   // Nemoc ticked in Deník (cycling-coach-v2.js sickDay): rest, as with the status.
   if ([ride, run].some(c => c?.recommendation?.decisionRule === "journal_sick")) return pausedOptions("sick", noSauna, true);
@@ -55,6 +58,8 @@ export function rankOptions({ ride, run, swim = null, mainSport = "general", mai
   const capped = status !== own ? cap : null;
   const names = KIND_NAMES();
   const lowerTired = tiredLegs || (ride?.load?.lowerBodyGymSignals48h || 0) > 0;
+  // The gym's body part: the saved plan's own, else what will be asked of the generator.
+  const part = gymPart(gymRows) || (lowerTired ? "upper" : "full"), upperOnly = lowerTired && part === "upper";
   const asOption = k => k === "strength" ? "gym" : k;
   const practised = new Set([...sports, ...(Array.isArray(allowed) ? allowed : [])]), trainedToday = today.some(k => k !== "walk");
   const main = Array.isArray(mains) && mains.length ? mains.map(asOption) : MAIN[mainSport] || [];
@@ -70,7 +75,7 @@ export function rankOptions({ ride, run, swim = null, mainSport = "general", mai
   const options = [
     endurance("ride", ride),
     endurance("run", run),
-    { kind: "gym", title: lowerTired ? L("Posilovna na horní polovinu", "Upper-body gym") : L("Posilovna na celé tělo", "Full-body gym"), detail: lowerTired ? L("60 min, nohy nech odpočinout", "60 min, let the legs rest") : L("60 min", "60 min") },
+    { kind: "gym", title: gymTitle(part), detail: upperOnly ? L("60 min, nohy nech odpočinout", "60 min, let the legs rest") : L("60 min", "60 min") },
     swim ? endurance("swim", swim) : { kind: "swim", title: L("Technika plavání", "Swim technique"), detail: L("45 min, 1 800 m", "45 min, 1800 m"), lines: [[L("Rozplavání", "Warm-up"), "200 m"], [L("Technika", "Drills"), L("8 × 50 m, pauza 20 s", "8 × 50 m, 20 s rest")], [L("Plynule", "Steady"), L("1 000 m lehce", "1,000 m easy")], [L("Vyplavání", "Cool-down"), "200 m"]] },
     { kind: "sauna", title: L("Sauna", "Sauna"), detail: L("3 × 12 min", "3 × 12 min"), lines: [[L("3 kola", "3 rounds"), L("12 min v sauně", "12 min in the sauna")], [L("Mezi tím", "Between"), L("5 min venku nebo sprcha", "5 min outside or a shower")], [L("Pití", "Drink"), L("0,5 l vody", "0.5 l of water")]] },
     { kind: "rest", title: L("Volno", "Day off"), detail: L("Procházka 30 min a protažení", "A 30 min walk and stretching"), lines: [[L("Procházka", "Walk"), "30 min"], [L("Protažení", "Stretching"), "15 min"]] }
@@ -123,7 +128,7 @@ export function rankOptions({ ride, run, swim = null, mainSport = "general", mai
   const rest = options.find(o => o.kind === "rest");
   if (trainedToday && rest) { rest.title = L("Protažení", "Stretching"); rest.detail = L("15 min, večer procházka 30 min", "15 min, an evening walk of 30 min"); rest.lines = [[L("Protažení", "Stretching"), "15 min"], [L("Večer", "Evening"), L("procházka 30 min", "a 30 min walk")]]; }
   best.best = true;
-  best.reason = reasonFor(best, { status, ride, lowerTired, planned, trainedToday, done, capped });
+  best.reason = reasonFor(best, { status, ride, lowerTired, upperOnly, planned, trainedToday, done, capped });
   // Why the sauna is missing where it would be offered, without naming a cause.
   if (noSauna && best.kind === "rest" && (status === "red" || trainedToday)) best.reason += " " + L("Sauna je taky zátěž, dnes ne.", "Sauna adds load, so not today.");
   return { status, score: ride?.readiness?.score ?? null, lowerTired, ...(cap ? { cap } : {}), options: options.map(({ score, hard, rest, ...o }) => ({ ...o, action: o.kind === "ride" || o.kind === "run" || o.kind === "swim" && swim ? "library" : o.kind === "gym" ? "gym" : "accept" })) };
@@ -196,10 +201,10 @@ export function doneSentence(done = []) {
   return verb + (m > 0 ? ", " + length : "") + (s.tss > 0 ? ", " + Math.round(s.tss) + " TSS" : "") + ".";
 }
 
-function reasonFor(best, { status, ride, lowerTired, planned, trainedToday, done, capped = null }) {
+function reasonFor(best, { status, ride, lowerTired, upperOnly, planned, trainedToday, done, capped = null }) {
   // The day's call (day-decision.js), in the words of the option it picked.
   if (!trainedToday && capped) {
-    if (best.kind === "gym") return lowerTired ? L("Nohy se ještě zotavují, dnes horní polovina.", "Your legs are still recovering, so upper body today.") : L("Dnes je den s mírou, posilovna jen ve střední zátěži.", "Today is a steady day, so a moderate gym session.");
+    if (best.kind === "gym") return upperOnly ? L("Nohy se ještě zotavují, dnes horní polovina.", "Your legs are still recovering, so upper body today.") : L("Dnes je den s mírou, posilovna jen ve střední zátěži.", "Today is a steady day, so a moderate gym session.");
     if (best.kind === "rest" || best.kind === "sauna") return capped === "rest" ? L("Dnes je den na odpočinek: procházka a protažení.", "Today is a rest day: a walk and stretching.") : L("Dnes je lehký den: procházka a protažení stačí.", "Today is an easy day: a walk and stretching are enough.");
     return capped === "rest" || capped === "easy" ? L("Dnes je lehký den, tak jen v klidném tempu.", "Today is an easy day, so keep the pace easy.") : L("Dnes je den s mírou, tak v klidném tempu.", "Today is a steady day, so keep the pace easy.");
   }
@@ -216,7 +221,7 @@ function reasonFor(best, { status, ride, lowerTired, planned, trainedToday, done
   const scored = coach.score != null;
   if (planned.includes(best.kind)) return status === "green" ? (scored ? L("Sedí to s plánem na dnešek a připravenost na to máš.", "It fits today's plan and you're ready for it.") : L("Sedí to s plánem na dnešek.", "It fits today's plan."))
     : L("Sedí to s plánem, jen dnes klidněji.", "It fits today's plan, just take it easier today.");
-  if (best.kind === "gym" && lowerTired) return L("Nohy po posilovně ještě nejsou čerstvé, dnes horní polovina.", "Your legs aren't fresh after the gym yet, so upper body today.");
+  if (best.kind === "gym" && upperOnly) return L("Nohy po posilovně ještě nejsou čerstvé, dnes horní polovina.", "Your legs aren't fresh after the gym yet, so upper body today.");
   // The words follow the option: "quality" only when the pick is a hard session.
   if (status === "green" && scored) return lowerTired ? L("Tělo je odpočaté, jen nohy nech ještě odpočinout.", "You're rested, just let the legs recover a bit more.")
     : best.hard ? L("Tělo je odpočaté, dnes je prostor na kvalitu.", "You're rested, today there's room for quality.")
@@ -464,9 +469,33 @@ function swimLines(steps = []) {
   }).filter(Boolean);
 }
 
-// The table rows of a gym plan: each exercise with its work sets.
+// What a gym plan trains, by its exercises: "upper", "lower" or "full"; "other" for core only, null without
+// exercises. Core and the lower back belong to either half, and a half with under a fifth of the exercises
+// does not make the session a full body one.
+const LOWER = new Set(["quads", "hamstrings", "glutes", "adductors", "abductors", "calves"]), EITHER = new Set(["core", "lower_back"]);
+export function gymPart(rows = []) {
+  const names = [...new Set((rows || []).filter(r => r?.[0] === "WORK" && r[1]).map(r => normalizeExerciseName(r[1])))];
+  if (!names.length) return null;
+  const muscles = names.map(name => EXERCISES[name]?.muscle).filter(m => m && !EITHER.has(m));
+  if (!muscles.length) return "other";
+  const lower = muscles.filter(m => LOWER.has(m)).length / muscles.length;
+  return lower > 0.8 ? "lower" : lower < 0.2 ? "upper" : "full";
+}
+const gymTitle = part => part === "upper" ? L("Posilovna na horní polovinu", "Upper-body gym") : part === "lower" ? L("Posilovna na dolní polovinu", "Lower-body gym")
+  : part === "full" ? L("Posilovna na celé tělo", "Full-body gym") : L("Posilovna", "Gym");
+// The gym option named by the workout it carries. The ranking names it before the workout exists, and the
+// generator then decides: with four gym days a week it splits upper and lower body, so "Full-body gym" had
+// five leg exercises (Petr 2026-12-30). A saved plan is already named by its own rows (rankOptions gymRows);
+// without a workout the name promises no body part, unless the legs rest and the upper body is asked for.
+export function namedGym(option, details, lowerTired = false) {
+  if (option.kind !== "gym" || details?.gym?.planned) return option;
+  const part = gymPart(details?.gym?.rows);
+  return part || !lowerTired ? { ...option, title: gymTitle(part) } : option;
+}
+
+// The table rows of a gym plan: each exercise with its work sets. No weight (a band, body weight) is saved as "0" once a set was logged.
 export function gymLines(rows = []) {
   const by = new Map();
   for (const r of rows) if (r?.[0] === "WORK" && r[1]) { const e = by.get(r[1]) || { sets: 0, reps: r[4], kg: r[3] }; e.sets += 1; by.set(r[1], e); }
-  return [...by].slice(0, 10).map(([name, e]) => [name, [e.sets + " × " + (e.reps || ""), e.kg ? e.kg + " kg" : ""].filter(Boolean).join(", ")]);
+  return [...by].slice(0, 10).map(([name, e]) => [name, [e.sets + " × " + (e.reps || ""), parseFloat(String(e.kg).replace(",", ".")) > 0 ? e.kg + " kg" : ""].filter(Boolean).join(", ")]);
 }
