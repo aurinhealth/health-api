@@ -84,7 +84,7 @@ const TABLES = {
   'watch-forward.js': { NAME: 0 }
 };
 // Never shown through L: the website, sign-in pages and e-mails, the coach's test scenarios, workout names and the food catalogue.
-const NO_TABLES = ['site-pages.js', 'site-overview-copy.js', 'google-login.js', 'native-connect.js', 'email-sender.js', 'product-emails.js',
+const NO_TABLES = ['site-pages.js', 'site-overview-copy.js', 'site-home-copy.js', 'google-login.js', 'native-connect.js', 'email-sender.js', 'product-emails.js',
   'coach-eval.js', 'swimming-workouts.js', 'staples-data.js'];
 
 export function scanTables(code, name, add) {
