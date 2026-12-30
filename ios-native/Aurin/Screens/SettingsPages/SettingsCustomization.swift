@@ -31,7 +31,7 @@ struct CustomizationSettingsView: View {
             .buttonStyle(.plain)
 
             SettingsGroup(title: "Aplikace") {
-                NavigationLink { AppIconSettingsView() } label: {
+                NavigationLink { AppIconSettingsView(founder: store.founder) } label: {
                     SettingsRow(icon: SettingsIcon(systemImage: "app.badge.fill", color: Palette.amber, disc: true), title: "Ikona aplikace")
                 }
                 SettingsDivider()

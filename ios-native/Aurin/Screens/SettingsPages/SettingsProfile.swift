@@ -28,6 +28,19 @@ struct ProfileSettingsView: View {
     var body: some View {
         SettingsPage(title: "Účet") {
             AvatarEditor().padding(.top, 8)
+            if store.founder && !model.demo {
+                NavigationLink {
+                    AppIconSettingsView(founder: store.founder)
+                } label: {
+                    HStack {
+                        Image(AppIconChoice.firstLight.preview).resizable().frame(width: 26, height: 26)
+                            .clipShape(RoundedRectangle(cornerRadius: 6))
+                        Text(verbatim: "Founder").font(.subheadline.bold())
+                    }
+                    .padding(6).padding(.trailing, 8)
+                    .background(AurinMark.amber.opacity(0.16), in: Capsule())
+                }
+            }
             if let error = store.errorMessage { Text(error).font(Typo.small).foregroundStyle(Palette.rust) }
 
             SettingsGroup(title: "Osobní údaje") {

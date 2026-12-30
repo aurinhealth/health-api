@@ -5,7 +5,7 @@ import UIKit
 /// Settings → Ikona aplikace: every icon in the picker has its preview, and every
 /// style has the same sport, season and reward icons.
 final class AppIconTests: XCTestCase {
-    private var icons: [AppIconChoice] { [AppIconChoice.aurin] + AppIconChoice.sections.flatMap { $0.icons } }
+    private var icons: [AppIconChoice] { AppIconChoice.defaults + [AppIconChoice.firstLight] + AppIconChoice.sections.flatMap { $0.icons } }
 
     func testEveryIconHasAPreview() {
         for icon in icons {
@@ -41,6 +41,15 @@ final class AppIconTests: XCTestCase {
         XCTAssertTrue(unlock.isOpen(swim))
         XCTAssertFalse(unlock.isOpen(multi))
         XCTAssertEqual(unlock.progress(multi)?.done, 11)
+    }
+
+    func testFounderIsIndependentOfProAndStoredSports() {
+        var unlock = AppIconUnlock(milestones: Milestones(), hasPro: false, season: 0, earned: ["first-light"])
+        XCTAssertFalse(unlock.isOpen(.firstLight))
+        unlock.founder = true
+        XCTAssertTrue(unlock.isOpen(.firstLight))
+        XCTAssertEqual(AppIconChoice.firstLight.iconName, "AppIcon-first-light")
+        XCTAssertFalse(AppIconUnlock(milestones: Milestones(), hasPro: true, season: 0, earned: []).isOpen(.firstLight))
     }
 
     func testProIcons() {

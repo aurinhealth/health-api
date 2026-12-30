@@ -33,6 +33,7 @@ final class SettingsStore {
     private(set) var internalTester = ServerChoice.current == .staging
     /// The app's owner: Nastavení → Správa → Návrhy oprav potravin.
     private(set) var owner = false
+    private(set) var founder = false
     /// Food corrections waiting for the owner, for the row's badge.
     var pendingFoodSuggestions = 0
     /// What AI cost today (UTC day), for the owner's Útraty AI row.
@@ -122,6 +123,7 @@ final class SettingsStore {
             if let roles = try? await roles {
                 internalTester = roles.internalTester
                 owner = roles.owner
+                founder = roles.founder
                 if owner { pendingFoodSuggestions = (try? await api.foodSuggestions()).map { $0.pending.map { $0.values.reduce(0, +) } ?? $0.counts?["pending"] ?? 0 } ?? 0 }
                 if owner { pendingWaitlist = (try? await api.waitlist())?.pending.count ?? 0 }
                 if owner { aiSpentToday = (try? await api.aiSpending())?.today }
