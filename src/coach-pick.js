@@ -495,9 +495,9 @@ export function namedGym(option, details, lowerTired = false) {
   return part || !lowerTired ? { ...option, title: gymTitle(part) } : option;
 }
 
-// The table rows of a gym plan: each exercise with its work sets. No weight (a band, body weight) is saved as "0" once a set was logged.
+// The table rows of a gym plan: each exercise with its work sets (a saved plan has a left and a right row of one set). No weight (a band, body weight) is saved as "0" once a set was logged.
 export function gymLines(rows = []) {
   const by = new Map();
-  for (const r of rows) if (r?.[0] === "WORK" && r[1]) { const e = by.get(r[1]) || { sets: 0, reps: r[4], kg: r[3] }; e.sets += 1; by.set(r[1], e); }
-  return [...by].slice(0, 10).map(([name, e]) => [name, [e.sets + " × " + (e.reps || ""), parseFloat(String(e.kg).replace(",", ".")) > 0 ? e.kg + " kg" : ""].filter(Boolean).join(", ")]);
+  for (const r of rows) if (r?.[0] === "WORK" && r[1]) { const e = by.get(r[1]) || { sets: new Set(), reps: r[4], kg: r[3] }; e.sets.add(String(r[2])); by.set(r[1], e); }
+  return [...by].slice(0, 10).map(([name, e]) => [name, [e.sets.size + " × " + (e.reps || ""), parseFloat(String(e.kg).replace(",", ".")) > 0 ? e.kg + " kg" : ""].filter(Boolean).join(", ")]);
 }

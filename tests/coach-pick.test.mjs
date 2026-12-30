@@ -382,3 +382,8 @@ test("a band or body weight exercise shows no 0 kg", () => {
   assert.deepEqual(gymLines([["WORK", "Band Leg Curl", "1", "0", "10"], ["WORK", "Band Leg Curl", "2", "0", "10"], ["WORK", "Pull-Up", "1", "0,0", "6"], ["WORK", "Cable Curl", "1", "7,5", "12"]]),
     [["Band Leg Curl", "2 × 10"], ["Pull-Up", "1 × 6"], ["Cable Curl", "1 × 12, 7,5 kg"]]);
 });
+
+test("a saved plan's left and right rows are one set", () => {
+  const side = (set, s) => ["WORK", "Forward Lunge", set, "0", "8–12", "", "", "", "FALSE", "", "", "FALSE", "", s];
+  assert.deepEqual(gymLines([side("1", "L"), side("1", "P"), side("2", "L"), side("2", "P"), side("3", "L"), side("3", "P")]), [["Forward Lunge", "3 × 8–12"]]);
+});
