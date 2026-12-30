@@ -2170,7 +2170,7 @@ struct TrainingModeView: View {
         let exercise = day?.exercises.first(where: { $0.name == item.name })
         let left = exercise?.sets.contains(where: { !$0.done }) == true
         return TechniqueSheet(exercise: item.name, replace: left ? { Task { try? await Task.sleep(for: .milliseconds(450)); swapping = item.name } } : nil,
-                              showHistory: showHistory, plan: exercise.map { nextLoad($0) }, history: history, inWorkout: true,
+                              showHistory: showHistory, plan: exercise.map { nextLoad($0) }, history: history, inWorkout: true, rates: false,
                               remove: left ? { Task { await removeExercise(item.name) } } : nil)
     }
 

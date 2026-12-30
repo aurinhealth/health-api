@@ -163,9 +163,9 @@ struct GymDoneDetail: View {
         }
         .glassSheetBackground()
         .sheet(item: Binding(get: { historyFor.map { Named(name: $0) } }, set: { historyFor = $0?.name })) { item in
-            TechniqueSheet(exercise: item.name, showHistory: true, history: history)
+            TechniqueSheet(exercise: item.name, showHistory: true, history: history, rates: false)
         }
-        .sheet(item: Binding(get: { technique.map { Named(name: $0) } }, set: { technique = $0?.name })) { TechniqueSheet(exercise: $0.name, history: history) }
+        .sheet(item: Binding(get: { technique.map { Named(name: $0) } }, set: { technique = $0?.name })) { TechniqueSheet(exercise: $0.name, history: history, rates: false) }
     }
 
     // MARK: Stats
@@ -442,28 +442,46 @@ struct GymExerciseTable: View {
     var onHistory: (() -> Void)? = nil
     /// The "i": how the exercise is done (TechniqueSheet).
     var onTechnique: (() -> Void)? = nil
+    @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
+        let large = textSize.isAccessibilitySize
         Card {
-            HStack(alignment: .center, spacing: 10) {
+            // The largest text: the name on its own line, History and the "i" under it.
+            let title = large ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(alignment: .center, spacing: 10))
+            title {
                 Text(exercise.name).font(.headline).foregroundStyle(Palette.ink)
-                Spacer(minLength: 8)
-                if let onHistory {
-                    Button(action: onHistory) {
-                        Label("Historie", systemImage: "chart.bar.fill").labelStyle(TitleAndOptionalIcon(hasIcon: true))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                if onHistory != nil || onTechnique != nil {
+                    HStack(spacing: 10) {
+                        if let onHistory {
+                            Button(action: onHistory) {
+                                Label("Historie", systemImage: "chart.bar.fill").labelStyle(TitleAndOptionalIcon(hasIcon: true))
+                                    .lineLimit(1)
+                            }
+                            .font(Typo.small.weight(.semibold))
+                            .foregroundStyle(Palette.muted)
+                            .buttonStyle(.borderless)
+                        }
+                        if large { Spacer(minLength: 0) }
+                        if let onTechnique { SmallInfoButton(action: onTechnique) }
                     }
-                    .font(Typo.small.weight(.semibold))
-                    .foregroundStyle(Palette.muted)
-                    .buttonStyle(.borderless)
+                    .fixedSize(horizontal: !large, vertical: false)
                 }
-                if let onTechnique { SmallInfoButton(action: onTechnique) }
             }
             if let coachLine { GymCoachLine(text: coachLine) }
             HStack(spacing: 10) {
-                Text("#").frame(width: 22, alignment: .leading)
-                Text(verbatim: LiftWeight.unit().uppercased()).frame(width: 84, alignment: .leading)
-                Text("OPAK.").frame(width: 70, alignment: .leading)
-                Spacer()
+                Text("#").frame(width: GymSetTableRow.numberWidth(side: false, large: large), alignment: .leading)
+                Text(verbatim: LiftWeight.unit().uppercased())
+                    .frame(width: large ? nil : 84, alignment: .leading).frame(maxWidth: large ? .infinity : nil, alignment: .leading)
+                Text("OPAK.")
+                    .frame(width: large ? nil : 70, alignment: .leading).frame(maxWidth: large ? .infinity : nil, alignment: .leading)
+                if large {
+                    // As wide as the row's tick.
+                    Image(systemName: "circle").font(.system(size: 28)).hidden().accessibilityHidden(true)
+                } else {
+                    Spacer()
+                }
             }
             .scaledFont(11, weight: .medium)
             .tracking(1.2)
@@ -517,6 +535,10 @@ struct GymSetTableRow: View {
     var onEdit: (String, String) -> Void = { _, _ in }
     @State private var kg = ""
     @State private var reps = ""
+    @Environment(\.dynamicTypeSize) private var textSize
+
+    /// The column of the set's number.
+    static func numberWidth(side: Bool, large: Bool) -> CGFloat { large ? (side ? 76 : 40) : side ? 36 : 22 }
 
     var body: some View {
         HStack(spacing: 10) {
@@ -530,7 +552,7 @@ struct GymSetTableRow: View {
                     Text(verbatim: GymSides.letter(side)).font(.caption.weight(.bold)).foregroundStyle(Palette.muted)
                 }
             }
-            .frame(width: set.side == nil ? 22 : 36, alignment: .leading)
+            .frame(width: Self.numberWidth(side: set.side != nil, large: textSize.isAccessibilitySize), alignment: .leading)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(set.warmup ? L10n.tr("Rozcvičovací série") : L10n.f("Série %@", set.number))
             field($kg, placeholder: LiftWeight.shown(set.plannedKg) ?? "—", width: 84, keyboard: .decimalPad)
@@ -566,7 +588,9 @@ struct GymSetTableRow: View {
             .font(Typo.number(20))
             .foregroundStyle(Palette.ink)
             .padding(.horizontal, 12)
-            .frame(width: width, height: 40)
+            // The largest text takes the whole row, or the numbers are cut.
+            .frame(width: textSize.isAccessibilitySize ? nil : width, height: textSize.isAccessibilitySize ? nil : 40)
+            .frame(maxWidth: textSize.isAccessibilitySize ? .infinity : nil, minHeight: 40)
             .background(highlighted && !set.done ? Palette.amberSoft : Palette.track, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             .disabled(set.done && !editable)
     }

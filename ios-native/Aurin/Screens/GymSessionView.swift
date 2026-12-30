@@ -973,7 +973,7 @@ extension GymSessionView {
         let work = planned?.sets.filter(\.work) ?? []
         return TechniqueSheet(exercise: name, replace: { Task { try? await Task.sleep(for: .milliseconds(450)); alternativesFor = name } },
                               plan: planned.map(ExerciseCard.summary), planSets: work.isEmpty ? nil : work.count,
-                              planReps: work.first?.plannedReps)
+                              planReps: work.first?.plannedReps, rates: false)
     }
 }
 
@@ -1140,7 +1140,7 @@ struct ExerciseCard: View {
 }
 
 /// The one exercise sheet (concept a-knihovna 039) wherever an exercise opens:
-/// Like, Dislike and Swap, then How to (photos, video, muscles, steps) and
+/// Like and Dislike (from the library) and Swap, then How to (photos, video, muscles, steps) and
 /// History (records and sessions), and Remove from workout in a workout.
 struct TechniqueSheet: View {
     @Environment(AppModel.self) private var model
@@ -1158,6 +1158,8 @@ struct TechniqueSheet: View {
     var history: GymHistory?
     /// In a running workout: History without "Next time".
     var inWorkout: Bool
+    /// Like and Dislike belong to the exercise library, not to a workout (Petr 2026-12-22).
+    var rates: Bool
     /// "Odebrat z tréninku": only in a workout, for an exercise with sets left.
     var remove: (() -> Void)?
     @State private var technique: GymTechnique?
@@ -1171,10 +1173,11 @@ struct TechniqueSheet: View {
     @State private var writingNote = false
     /// The thumb: true, false or nil, saved at once (src/exercise-feedback.js).
     @State private var liked: Bool?
+    @Environment(\.dynamicTypeSize) private var textSize
 
     init(exercise: String, replace: (() -> Void)? = nil, showHistory: Bool = false, plan: String? = nil,
          planSets: Int? = nil, planReps: String? = nil,
-         history: GymHistory? = nil, inWorkout: Bool = false, remove: (() -> Void)? = nil) {
+         history: GymHistory? = nil, inWorkout: Bool = false, rates: Bool = true, remove: (() -> Void)? = nil) {
         self.exercise = exercise
         self.replace = replace
         self.plan = plan
@@ -1182,6 +1185,7 @@ struct TechniqueSheet: View {
         self.planReps = planReps
         self.history = history
         self.inWorkout = inWorkout
+        self.rates = rates
         self.remove = remove
         _page = State(initialValue: showHistory ? 1 : 0)
     }
@@ -1189,17 +1193,19 @@ struct TechniqueSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 4) {
-                HStack(alignment: .firstTextBaseline) {
-                    Text(exercise).font(Typo.heading(28, relativeTo: .title2)).foregroundStyle(Palette.ink)
-                    Spacer()
-                    Button("Zavřít") { dismiss() }.font(.subheadline).foregroundStyle(Palette.muted)
+                // The largest text: Close over the name, so the name keeps the whole line.
+                if textSize.isAccessibilitySize {
+                    close.frame(maxWidth: .infinity, alignment: .trailing)
+                    name
+                } else {
+                    HStack(alignment: .firstTextBaseline) { name; Spacer(); close }
                 }
                 if let plan = plan?.nilIfBlank {
                     Text(verbatim: plan).font(Typo.small).foregroundStyle(Palette.muted)
                 }
             }
             .padding(.horizontal, PageGrid.margin).padding(.top, 24)
-            taste.padding(.horizontal, PageGrid.margin)
+            if rates || replace != nil { taste.padding(.horizontal, PageGrid.margin) }
             Picker("Zobrazit", selection: $page) {
                 Text("Technika").tag(0)
                 Text("Historie").tag(1)
@@ -1263,29 +1269,30 @@ struct TechniqueSheet: View {
         }
     }
 
-    /// Líbí, Nelíbí and Nahradit under the name: a disliked exercise stays out
+    private var name: some View {
+        Text(exercise).font(Typo.heading(28, relativeTo: .title2)).foregroundStyle(Palette.ink)
+    }
+
+    private var close: some View {
+        Button("Zavřít") { dismiss() }.font(.subheadline).foregroundStyle(Palette.muted)
+    }
+
+    /// Líbí, Nelíbí (in the library) and Nahradit under the name: a disliked exercise stays out
     /// of the next plans, and Nahradit opens the swap sheet straight away.
     private var taste: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 8) {
-                tasteButton(up: true)
-                tasteButton(up: false)
-                if let replace {
-                    Spacer(minLength: 0)
-                    Button {
-                        dismiss()
-                        replace()
-                    } label: {
-                        Label("Nahradit", systemImage: "arrow.triangle.2.circlepath")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(liked == false ? Palette.onButton : Palette.ink)
-                            .padding(.horizontal, 14).frame(height: 38)
-                            .background(liked == false ? Palette.button : Palette.card, in: Capsule())
-                    }
-                    .buttonStyle(.plain)
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) {
+                    if rates { tasteButton(up: true); tasteButton(up: false) }
+                    if replace != nil { Spacer(minLength: 0) }
+                    replaceButton
+                }
+                VStack(alignment: .leading, spacing: 8) {
+                    if rates { tasteButton(up: true); tasteButton(up: false) }
+                    replaceButton
                 }
             }
-            if liked == false {
+            if rates, liked == false {
                 Text("V dalších plánech už nebude. Vrátit to jde v Nastavení → Posilovna → Cviky.")
                     .font(Typo.caption).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
             }
@@ -1294,13 +1301,30 @@ struct TechniqueSheet: View {
         }
     }
 
+    @ViewBuilder private var replaceButton: some View {
+        if let replace {
+            let strong = rates && liked == false
+            Button {
+                dismiss()
+                replace()
+            } label: {
+                Label("Nahradit", systemImage: "arrow.triangle.2.circlepath")
+                    .font(.subheadline.weight(.semibold)).lineLimit(1).fixedSize()
+                    .foregroundStyle(strong ? Palette.onButton : Palette.ink)
+                    .padding(.horizontal, 14).frame(minHeight: 38)
+                    .background(strong ? Palette.button : Palette.card, in: Capsule())
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
     private func tasteButton(up: Bool) -> some View {
         let on = liked == up
         let tint: Color = on ? (up ? Palette.green : Palette.rust) : Palette.ink
         return Button { Task { await rate(on ? nil : up) } } label: {
             Label(L10n.tr(up ? "Líbí" : "Nelíbí"), systemImage: up ? (on ? "hand.thumbsup.fill" : "hand.thumbsup") : (on ? "hand.thumbsdown.fill" : "hand.thumbsdown"))
-                .font(.subheadline.weight(.semibold)).foregroundStyle(tint)
-                .padding(.horizontal, 14).frame(height: 38)
+                .font(.subheadline.weight(.semibold)).lineLimit(1).fixedSize().foregroundStyle(tint)
+                .padding(.horizontal, 14).frame(minHeight: 38)
                 .background(on ? tint.opacity(0.16) : Palette.card, in: Capsule())
         }
         .buttonStyle(.plain)

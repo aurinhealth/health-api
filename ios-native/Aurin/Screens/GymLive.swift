@@ -96,10 +96,10 @@ struct LiveGymView: View {
             GymExerciseSearch(date: date, history: history, catalog: catalog, used: Set(day?.exercises.map(\.name) ?? [])) { name in Task { await add(name) } }
         }
         .sheet(item: Binding(get: { historyFor.map { Named(name: $0) } }, set: { historyFor = $0?.name })) { item in
-            TechniqueSheet(exercise: item.name, showHistory: true, history: history, inWorkout: true)
+            TechniqueSheet(exercise: item.name, showHistory: true, history: history, inWorkout: true, rates: false)
         }
         .sheet(item: Binding(get: { technique.map { Named(name: $0) } }, set: { technique = $0?.name })) {
-            TechniqueSheet(exercise: $0.name, history: history, inWorkout: true)
+            TechniqueSheet(exercise: $0.name, history: history, inWorkout: true, rates: false)
         }
         // After Dokončit, as after a planned session: thumbs for each exercise.
         .sheet(isPresented: $rating, onDismiss: { dismiss() }) {
