@@ -99,7 +99,7 @@ struct ProPage: View {
                         .frame(minHeight: 44)
                 }
                 StoreLinks(redeem: redeem, restore: restore)
-                if let error { Text(error).font(Typo.small).foregroundStyle(Palette.rust) }
+                if let error { Text(error).font(Typo.small).foregroundStyle(Palette.red) }
             }
             .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 40)
         }
@@ -563,7 +563,7 @@ struct ManageFreePage: View {
                 }
                 .modifier(LeavesUp(index: 1, leaving: spots.leaving))
                 StoreLinks(redeem: redeem, restore: restore).modifier(LeavesUp(index: 2, leaving: spots.leaving))
-                if let error { Text(error).font(Typo.small).foregroundStyle(Palette.rust) }
+                if let error { Text(error).font(Typo.small).foregroundStyle(Palette.red) }
             }
             .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 40)
         }

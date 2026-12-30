@@ -53,7 +53,8 @@ enum Palette {
     static let pink = Color(light: 0xB83A6E, dark: 0xF0A0C0)
     static let pinkSoft = Color(light: 0xF8E6ED, dark: 0x52303F)
     static let rust = Color(light: 0xB4532F, dark: 0xF0907A)
-    /// Past a limit (Týdenní kalorie over the week's target): redder than rust.
+    /// Past a limit (Týdenní kalorie over the week's target) and every error text: redder than rust,
+    /// which reads at 4.3:1 on the light paper.
     static let red = Color(light: Status.Hex.bad.light, dark: Status.Hex.bad.dark)
     /// The red readiness pill's fill: red text on it stays at 4.6:1 light, 5.2:1 dark.
     static let redSoft = Color(light: 0xFAE8E4, dark: 0x42262A)
@@ -64,8 +65,9 @@ enum Palette {
     /// Aurin Pro's text and outline (the Pro concept): deep gold, pale in dark.
     static let proGold = Color(light: 0x7A5310, dark: 0xF7E2A6)
     /// The macros in the web app's colours: protein blue, carbs amber, fat violet.
+    /// Light carbs are darker than on the web, so the thin bar reads on a card (Petr 2026-12-30).
     static let protein = Color(light: 0x2F7FD8, dark: 0x83C7FF)
-    static let carbs = Color(light: 0xD98A06, dark: 0xFFC274)
+    static let carbs = Color(light: 0xA86604, dark: 0xFFC274)
     static let fat = Color(light: 0x7C5CE0, dark: 0xB3A1FF)
 
     /// The soft tint at the top of a screen, one per section (redesign Z1,
@@ -102,8 +104,8 @@ enum Palette {
     enum Data {
         /// Steps, within the usual range, done, better than usual.
         static let good = Color(light: 0x17916A, dark: 0x2FA67E)
-        /// Load, worse than usual.
-        static let load = Color(light: 0xE07B16, dark: 0xD98324)
+        /// Load, worse than usual. At least 3:1 on every light surface and tint but its own bar.
+        static let load = Color(light: 0xB85F0A, dark: 0xD98324)
     }
 
     /// The Cycle page and widget (approved with `cycle-opened`, 23 Dec 2026):

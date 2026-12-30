@@ -83,7 +83,7 @@ struct GymRoutineSettingsView: View {
                 }
             }
             if on { gym }
-            if let error { Text(error).font(Typo.small).foregroundStyle(Palette.rust) }
+            if let error { Text(error).font(Typo.small).foregroundStyle(Palette.red) }
         }
         .task { await load() }
     }

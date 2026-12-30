@@ -244,7 +244,7 @@ struct ServiceConnectSheet: View {
                         .padding(.top, 8)
                     }
                     if let error {
-                        Text(error).font(Typo.small).foregroundStyle(Palette.rust).padding(.top, 14)
+                        Text(error).font(Typo.small).foregroundStyle(Palette.red).padding(.top, 14)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
@@ -287,7 +287,7 @@ struct ServiceConnectSheet: View {
             Text("Data se začínají stahovat. Můžeš zatím pokračovat.")
                 .font(Typo.small).foregroundStyle(Palette.muted).multilineTextAlignment(.center).padding(.top, 8)
             if let healthError {
-                Text(healthError).font(Typo.small).foregroundStyle(Palette.rust).multilineTextAlignment(.center)
+                Text(healthError).font(Typo.small).foregroundStyle(Palette.red).multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true).padding(.top, 10)
             }
             DownloadBar().padding(.horizontal, 40).padding(.top, 22)

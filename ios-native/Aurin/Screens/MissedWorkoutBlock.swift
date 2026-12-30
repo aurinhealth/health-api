@@ -26,7 +26,7 @@ struct MissedWorkoutBlock: View {
                 buttons
             }
             if let error {
-                Text(verbatim: error).font(Typo.small).foregroundStyle(Palette.rust)
+                Text(verbatim: error).font(Typo.small).foregroundStyle(Palette.red)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }

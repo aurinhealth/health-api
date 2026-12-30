@@ -82,7 +82,7 @@ struct GymRatingSheet: View {
                         .padding(12)
                         .background(Palette.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 }
-                if let error { Text(error).font(Typo.small).foregroundStyle(Palette.rust) }
+                if let error { Text(error).font(Typo.small).foregroundStyle(Palette.red) }
                 PrimaryButton(title: L10n.tr(saving ? "Ukládám…" : "Uložit"), busy: saving) { Task { await save() } }
                     .disabled(saving || (liked == before && fit == nil))
             }

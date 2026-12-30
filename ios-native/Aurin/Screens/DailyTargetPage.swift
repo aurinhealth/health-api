@@ -470,7 +470,7 @@ struct DailyPlate: View {
                 .shadow(color: Color(light: 0x1E463C, dark: 0x000000).opacity(0.10), radius: 2.5, y: 2)
             Circle().strokeBorder(Palette.ink.opacity(0.06), lineWidth: 2).padding(26)
             if target.plate.isEmpty {
-                Text(verbatim: L10n.pick("Zatím nic zapsaného", "Nothing logged yet")).scaledFont(14, cap: .denseCap).foregroundStyle(Palette.muted)
+                Text(verbatim: L10n.pick("Zatím nic zapsaného", "Nothing logged yet")).scaledFont(14, cap: .denseCap).foregroundStyle(Palette.onPlate)
                     .multilineTextAlignment(.center).padding(30)
             }
             GeometryReader { geo in
@@ -536,6 +536,8 @@ extension Palette {
     static let baseEnergy = Color(light: 0x8A857C, dark: 0x8C928F)
     /// The plate of Daily target.
     static let plate = Color(light: 0xFFFFFF, dark: 0x46524D)
+    /// Quiet text on it.
+    static let onPlate = Color(light: 0x5F5B54, dark: 0xDEDBD5).increased(ink)
     /// A sign on `Data.good`.
     static let onDataGood = Color(light: 0xFFFFFF, dark: 0x10201A)
 }

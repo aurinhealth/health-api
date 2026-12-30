@@ -20,7 +20,7 @@ struct AppleHealthConnectSheet: View {
                 AppleHealthCategoryList(chosen: $chosen)
                     .disabled(working)
                 if let message = health.message {
-                    Text(message).font(Typo.small).foregroundStyle(Palette.rust).fixedSize(horizontal: false, vertical: true)
+                    Text(message).font(Typo.small).foregroundStyle(Palette.red).fixedSize(horizontal: false, vertical: true)
                 }
                 PrimaryButton(title: working ? L10n.tr("Načítám data…") : L10n.tr("Povolit přístup"), systemImage: "heart.fill", busy: working) {
                     Task {
@@ -147,7 +147,7 @@ struct AppleHealthSettings: View {
                 }
             }
             if let message = health.message {
-                Text(message).font(Typo.small).foregroundStyle(Palette.rust).fixedSize(horizontal: false, vertical: true)
+                Text(message).font(Typo.small).foregroundStyle(Palette.red).fixedSize(horizontal: false, vertical: true)
             }
         }
     }

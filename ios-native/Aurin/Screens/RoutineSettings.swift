@@ -159,7 +159,7 @@ struct MealSlotsSettingsView: View {
                     .font(Typo.small).foregroundStyle(Palette.green)
             }
             if let error = store?.errorMessage {
-                Text(error).font(Typo.small).foregroundStyle(Palette.rust)
+                Text(error).font(Typo.small).foregroundStyle(Palette.red)
             }
         }
         .settingsSaveBar(enabled: store != nil && chosen != original, saving: store?.saving == true) { Task { await save() } }

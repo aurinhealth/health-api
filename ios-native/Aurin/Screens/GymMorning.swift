@@ -224,7 +224,7 @@ struct GymMorningCard: View {
     }
 
     @ViewBuilder private var errorLine: some View {
-        if let error { Text(verbatim: error).font(Typo.small).foregroundStyle(Palette.rust) }
+        if let error { Text(verbatim: error).font(Typo.small).foregroundStyle(Palette.red) }
     }
 
     private func load() async {

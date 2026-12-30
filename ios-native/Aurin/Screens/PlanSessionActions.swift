@@ -517,7 +517,7 @@ struct MovePlannedSheet: View {
                             .padding(.top, 18)
                     }
                     if let error {
-                        Text(verbatim: error).font(Typo.small).foregroundStyle(Palette.rust)
+                        Text(verbatim: error).font(Typo.small).foregroundStyle(Palette.red)
                             .fixedSize(horizontal: false, vertical: true)
                             .padding(.top, 10)
                     }

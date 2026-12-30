@@ -109,7 +109,7 @@ struct PasskeysSettingsView: View {
                 .buttonStyle(.plain)
                 .disabled(busy || !loaded)
             }
-            if let error { Text(error).font(Typo.small).foregroundStyle(Palette.rust) }
+            if let error { Text(error).font(Typo.small).foregroundStyle(Palette.red) }
         }
         .task { await load() }
         .confirmationDialog(L10n.f("Odebrat %@?", removing?.name ?? ""), isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), titleVisibility: .visible) {

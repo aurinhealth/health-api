@@ -59,7 +59,7 @@ struct ChangeRow: View {
                 }
                 .buttonStyle(.plain).disabled(busy)
             }
-            if failed { Text("Recept se nepodařilo upravit. Zkus to znovu.").scaledFont(14).foregroundStyle(Palette.rust) }
+            if failed { Text("Recept se nepodařilo upravit. Zkus to znovu.").scaledFont(14).foregroundStyle(Palette.red) }
         }
         .padding(.horizontal, 16).padding(.vertical, 4).cardSurface(cornerRadius: 22)
     }
@@ -123,7 +123,7 @@ struct MissingSheet: View {
                     case .review(let change): review(change, session)
                     case .done(let change): done(change, session)
                     }
-                    if failed { Text("Recept se nepodařilo upravit. Zkus to znovu.").scaledFont(14).foregroundStyle(Palette.rust) }
+                    if failed { Text("Recept se nepodařilo upravit. Zkus to znovu.").scaledFont(14).foregroundStyle(Palette.red) }
                 }
                 .padding(.bottom, 20)
             }

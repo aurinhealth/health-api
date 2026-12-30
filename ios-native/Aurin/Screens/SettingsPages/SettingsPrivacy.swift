@@ -31,7 +31,7 @@ struct PrivacySettingsView: View {
             if !model.healthPaused {
                 PrivacyConsentsGroup(ai: $ai, aiLoaded: aiLoaded, setAI: setAI, error: $consentError)
                 if let consentError {
-                    Text(consentError).font(Typo.small).foregroundStyle(Palette.rust)
+                    Text(consentError).font(Typo.small).foregroundStyle(Palette.red)
                         .onAppear { AccessibilityNotification.Announcement(consentError).post() }
                 }
             }
@@ -86,7 +86,7 @@ struct PrivacySettingsView: View {
                     .buttonStyle(.plain)
                     .disabled(model.demo)
             }
-            if let error { Text(error).font(Typo.small).foregroundStyle(Palette.rust) }
+            if let error { Text(error).font(Typo.small).foregroundStyle(Palette.red) }
         }
         .environment(\.inPrivacySettings, true)
         .sheet(isPresented: $pausing) { HealthPauseSheet { dismiss() } }

@@ -12,7 +12,7 @@ enum MealLook {
     static let plate = Color(light: 0xFFFFFF, dark: 0xE9ECE9)
     static let plateRim = Color(light: 0xEEF1EE, dark: 0xD5DAD6)
     /// Whose part of the dish: the user first.
-    static let people = [Color(light: 0x23946D, dark: 0x5FD3A6), Color(light: 0x3F80D8, dark: 0x7FB0F0), Palette.carbs, Palette.fat]
+    static let people = [Color(light: 0x23946D, dark: 0x5FD3A6), Color(light: 0x3F80D8, dark: 0x7FB0F0), Color(light: 0xD98A06, dark: 0xFFC274), Palette.fat]
 
     static func person(_ index: Int) -> Color { people[index % people.count] }
 

@@ -186,7 +186,7 @@ struct AvoidSheet: View {
                         .padding(.horizontal, 16).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                         .background(MealLook.mint, in: Capsule())
                 }
-                if let problem { Text(verbatim: problem).font(Typo.body).foregroundStyle(Palette.rust).fixedSize(horizontal: false, vertical: true) }
+                if let problem { Text(verbatim: problem).font(Typo.body).foregroundStyle(Palette.red).fixedSize(horizontal: false, vertical: true) }
                 AvoidChoice(chosen: chosen, toggle: toggle)
             }
             .padding(.bottom, 20)

@@ -212,7 +212,7 @@ struct ShareWorkoutButton: View {
                 Task { await share() }
             }
             .disabled(busy || model.demo || template.isEmpty)
-            if let error { Text(error).font(Typo.caption).foregroundStyle(Palette.rust) }
+            if let error { Text(error).font(Typo.caption).foregroundStyle(Palette.red) }
         }
     }
 
@@ -248,7 +248,7 @@ struct SaveWorkoutButton: View {
                 }
                 .disabled(busy || model.demo || template.isEmpty)
             }
-            if let error { Text(error).font(Typo.caption).foregroundStyle(Palette.rust) }
+            if let error { Text(error).font(Typo.caption).foregroundStyle(Palette.red) }
         }
     }
 

@@ -65,7 +65,7 @@ struct StepUpSheet: View {
                 .font(Typo.body).foregroundStyle(Palette.muted).multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
             if codeSent { codeEntry } else { choices }
-            if let error { Text(error).font(Typo.small).foregroundStyle(Palette.rust).multilineTextAlignment(.center) }
+            if let error { Text(error).font(Typo.small).foregroundStyle(Palette.red).multilineTextAlignment(.center) }
             Spacer(minLength: 0)
         }
         .padding(24)

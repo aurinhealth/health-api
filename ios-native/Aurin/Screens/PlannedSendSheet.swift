@@ -121,7 +121,7 @@ struct PlannedSendSheet: View {
                 }
             }
             if let error {
-                Text(error).font(Typo.small).foregroundStyle(Palette.rust).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 8)
+                Text(error).font(Typo.small).foregroundStyle(Palette.red).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 8)
             }
             Spacer(minLength: 0)
         }
@@ -246,7 +246,7 @@ struct PlannedSendSheet: View {
     }
 
     private func statusColor(_ status: String) -> Color {
-        status == "sent" || status == "origin" ? Palette.green : status == "failed" ? Palette.rust : Palette.muted
+        status == "sent" || status == "origin" ? Palette.green : status == "failed" ? Palette.red : Palette.muted
     }
 
     /// "dnes 8:12", "včera 18:40", or the date and time.

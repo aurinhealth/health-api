@@ -28,7 +28,7 @@ struct LoadAdviceCard: View {
             } else if let action = advice.action, !model.demo {
                 switch state {
                 case .failed(let message):
-                    Text(verbatim: message).font(Typo.small).foregroundStyle(Palette.rust)
+                    Text(verbatim: message).font(Typo.small).foregroundStyle(Palette.red)
                     addButton(action)
                 default:
                     addButton(action)

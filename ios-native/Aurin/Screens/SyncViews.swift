@@ -252,7 +252,7 @@ struct SyncSendGroup: View {
             }
             .disabled(sync.working == id)
             if let note { Text(note).font(Typo.small).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true) }
-            if let message = sync.message { Text(message).font(Typo.small).foregroundStyle(Palette.rust).fixedSize(horizontal: false, vertical: true) }
+            if let message = sync.message { Text(message).font(Typo.small).foregroundStyle(Palette.red).fixedSize(horizontal: false, vertical: true) }
         }
     }
 
@@ -782,7 +782,7 @@ struct SyncStatusSheet: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text(verbatim: SyncApp.name(row.destination)).font(.body).foregroundStyle(Palette.ink)
                 if row.status == .error, let message = row.message {
-                    Text(verbatim: message).font(Typo.caption).foregroundStyle(Palette.rust).fixedSize(horizontal: false, vertical: true)
+                    Text(verbatim: message).font(Typo.caption).foregroundStyle(Palette.red).fixedSize(horizontal: false, vertical: true)
                 }
             }
             Spacer(minLength: 8)

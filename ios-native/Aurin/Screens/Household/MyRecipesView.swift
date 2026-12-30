@@ -52,7 +52,7 @@ struct MyRecipesView: View {
                         ProgressView().frame(maxWidth: .infinity).padding(.top, 60)
                     }
                 }
-                if let problem { Text(verbatim: problem).font(Typo.body).foregroundStyle(Palette.rust).padding(.top, 14) }
+                if let problem { Text(verbatim: problem).font(Typo.body).foregroundStyle(Palette.red).padding(.top, 14) }
             }
         }
         .task { await load() }

@@ -87,7 +87,7 @@ struct MyWorkoutsView: View {
                     }
                 }
                 if let note { Text(note).font(Typo.small).foregroundStyle(Palette.green).padding(.top, 12) }
-                if let error { Text(error).font(Typo.small).foregroundStyle(Palette.rust).padding(.top, 12) }
+                if let error { Text(error).font(Typo.small).foregroundStyle(Palette.red).padding(.top, 12) }
             }
         }
         // Fresh from the server on every visit, on coming back to the app and on
@@ -292,7 +292,7 @@ struct WorkoutEditorSheet: View {
                                     .keyboardType(.numbersAndPunctuation)
                                     .multilineTextAlignment(.trailing)
                                     .frame(width: 70)
-                                    .foregroundStyle(TemplateExercise.validReps(e.reps) ? Palette.ink : Palette.rust)
+                                    .foregroundStyle(TemplateExercise.validReps(e.reps) ? Palette.ink : Palette.red)
                                     .accessibilityLabel("Opakování")
                             }
                         }
@@ -309,7 +309,7 @@ struct WorkoutEditorSheet: View {
                 } footer: {
                     Text("Opakování číslem, rozsahem (8–12) nebo časem (30 s). Váhy se neukládají: při plánování se spočítají podle tvých tréninků.")
                 }
-                if let error { Text(error).font(Typo.small).foregroundStyle(Palette.rust) }
+                if let error { Text(error).font(Typo.small).foregroundStyle(Palette.red) }
             }
             .navigationTitle(workout == nil ? "Nový trénink" : "Upravit trénink")
             .navigationBarTitleDisplayMode(.inline)
@@ -406,7 +406,7 @@ struct SharedWorkoutView: View {
         if !share.own {
             PrimaryButton(title: L10n.tr("Naplánovat"), systemImage: "calendar.badge.plus") { Task { await planEndurance() } }
                 .padding(.top, 22)
-            if let saveError { Text(saveError).font(Typo.small).foregroundStyle(Palette.rust).padding(.top, 8) }
+            if let saveError { Text(saveError).font(Typo.small).foregroundStyle(Palette.red).padding(.top, 8) }
         }
     }
 

@@ -326,7 +326,7 @@ struct GymSessionView: View {
                 .buttonStyle(.plain)
                 .padding(.top, 10)
             }
-            if let error { Text(error).font(Typo.small).foregroundStyle(Palette.rust).padding(.top, 12) }
+            if let error { Text(error).font(Typo.small).foregroundStyle(Palette.red).padding(.top, 12) }
         }
     }
 
@@ -1290,7 +1290,7 @@ struct TechniqueSheet: View {
                     .font(Typo.caption).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
             }
             // A thumb that did not save (a load error shows in the page itself).
-            if technique != nil, let error { Text(error).font(Typo.small).foregroundStyle(Palette.rust) }
+            if technique != nil, let error { Text(error).font(Typo.small).foregroundStyle(Palette.red) }
         }
     }
 
@@ -1333,7 +1333,7 @@ struct TechniqueSheet: View {
                 if let b = t.breathing, !b.isEmpty { list("Dýchání", [b]) }
                 list("Kde to cítit", t.feel)
             } else if let error {
-                Text(error).font(Typo.small).foregroundStyle(Palette.rust)
+                Text(error).font(Typo.small).foregroundStyle(Palette.red)
             } else {
                 ProgressView().frame(maxWidth: .infinity).padding(.top, 40)
             }

@@ -142,7 +142,7 @@ struct FoodEntryEditSheet: View {
                     }
                 }
 
-                if let error { Text(error).font(Typo.small).foregroundStyle(Palette.rust) }
+                if let error { Text(error).font(Typo.small).foregroundStyle(Palette.red) }
                 // A meal still waiting for signal (negative id) can only be deleted.
                 if entry.id >= 0 {
                 PrimaryButton(title: "Uložit", busy: working) { save() }

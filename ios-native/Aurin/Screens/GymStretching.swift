@@ -532,7 +532,7 @@ struct GymPreferencesGroup: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             group
-            if let error { Text(error).font(Typo.small).foregroundStyle(Palette.rust) }
+            if let error { Text(error).font(Typo.small).foregroundStyle(Palette.red) }
         }
         .task { await load() }
         .onChange(of: goal) { _, value in goalChanged(value) }

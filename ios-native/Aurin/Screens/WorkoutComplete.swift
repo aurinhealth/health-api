@@ -425,7 +425,7 @@ struct WorkoutFeelCard: View {
                 Text(verbatim: L10n.pick("Kouč s tím počítá v dalším tréninku.", "Your coach uses this for the next workout."))
                     .font(.footnote).foregroundStyle(TrainingLook.muted)
             }
-            if let error { Text(verbatim: error).font(.footnote).foregroundStyle(Palette.rust) }
+            if let error { Text(verbatim: error).font(.footnote).foregroundStyle(Palette.red) }
         }
         .trainingCard()
         .onChange(of: feel) { _, _ in Task { await save() } }

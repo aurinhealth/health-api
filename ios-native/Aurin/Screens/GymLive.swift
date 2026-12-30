@@ -57,7 +57,7 @@ struct LiveGymView: View {
             } else if let error {
                 // The day didn't load: nothing is saved over it, the way back or again.
                 VStack(spacing: 12) {
-                    Text(error).font(Typo.small).foregroundStyle(Palette.rust).multilineTextAlignment(.center)
+                    Text(error).font(Typo.small).foregroundStyle(Palette.red).multilineTextAlignment(.center)
                     SecondaryButton(title: "Zkusit znovu") { self.error = nil; loaded = false; Task { await load() } }
                     Button { dismiss() } label: {
                         Text("Zpět").font(Typo.bodyStrong).foregroundStyle(Palette.ink).frame(maxWidth: .infinity).frame(height: 46)
@@ -152,7 +152,7 @@ struct LiveGymView: View {
                         .padding(.top, 14)
                 }
             }
-            if let error { Text(error).font(Typo.small).foregroundStyle(Palette.rust).padding(.top, 12) }
+            if let error { Text(error).font(Typo.small).foregroundStyle(Palette.red).padding(.top, 12) }
         }
     }
 
@@ -322,7 +322,7 @@ struct LiveGymView: View {
                 }
                 .padding(.top, 14)
             }
-            if let error { Text(error).font(Typo.small).foregroundStyle(Palette.rust).padding(.top, 12) }
+            if let error { Text(error).font(Typo.small).foregroundStyle(Palette.red).padding(.top, 12) }
             PrimaryButton(title: L10n.tr("Uložit"), systemImage: "checkmark", busy: saving) { Task { await finish() } }
                 .disabled(saving)
                 .padding(.top, 22)

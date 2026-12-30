@@ -182,6 +182,15 @@ struct StrainCard: View {
     /// A wide window (iPhone Duo open) keeps the arc and the parts their phone size in the middle.
     private static let maxWidth: CGFloat = 440
 
+    /// In dark mode the horizon is bright right behind 0, 21 and "of 21" (2.7:1); this takes them over 4.9:1.
+    private static let dusk: [Gradient.Stop] = [
+        shade(0, at: 0.25), shade(0.16, at: 0.45), shade(0.32, at: 0.62), shade(0.32, at: 0.76), shade(0.12, at: 0.88), shade(0, at: 1)
+    ]
+
+    private static func shade(_ alpha: Double, at place: CGFloat) -> Gradient.Stop {
+        .init(color: Color(light: 0x000000, dark: 0x000000, alpha: 0, darkAlpha: alpha), location: place)
+    }
+
     private var still: Bool { !moves || reduceMotion || LowPower.shared.on }
 
     private func open() {
@@ -199,6 +208,7 @@ struct StrainCard: View {
             .fixedSize(horizontal: false, vertical: true)
             .background {
                 Image("StrainLandscape").resizable()
+                    .overlay { LinearGradient(stops: Self.dusk, startPoint: .top, endPoint: .bottom) }
                     .mask(LinearGradient(stops: [.init(color: .black, location: 0.79), .init(color: .clear, location: 1)],
                                          startPoint: .top, endPoint: .bottom))
             }

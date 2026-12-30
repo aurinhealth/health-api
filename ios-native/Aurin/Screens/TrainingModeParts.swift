@@ -606,7 +606,7 @@ struct GymSetRow: View {
             .accessibilityValue(binding?.wrappedValue.nilIfBlank ?? value)
             .accessibilityHint(L10n.pick("Vybrat váhu", "Choose the weight"))
         } else if let binding, state == .current {
-            TextField("–", text: keyboard == .decimalPad ? binding.weightTyped : binding, prompt: Text(verbatim: hint?.nilIfBlank ?? "–").foregroundStyle(fieldQuiet))
+            TextField("–", text: keyboard == .decimalPad ? binding.weightTyped : binding, prompt: Text(verbatim: hint?.nilIfBlank ?? "–").foregroundStyle(large ? TrainingLook.hint : Palette.faint))
                 .keyboardType(keyboard)
                 .multilineTextAlignment(.center)
                 .font(numberFont(binding.wrappedValue.nilIfBlank ?? hint ?? ""))
@@ -1054,7 +1054,7 @@ struct ExerciseNoteSheet: View {
                     .focused($focused)
                     .padding(14)
                     .background(Palette.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                if let error { Text(error).font(Typo.small).foregroundStyle(Palette.rust) }
+                if let error { Text(error).font(Typo.small).foregroundStyle(Palette.red) }
                 Spacer()
             }
             .padding(20)

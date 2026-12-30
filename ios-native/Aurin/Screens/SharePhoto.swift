@@ -56,7 +56,7 @@ struct SharePhotoFlow: View {
             }
         }
         .overlay(alignment: .bottom) {
-            if let error { Text(error).font(Typo.small).foregroundStyle(Palette.rust).padding(.bottom, 8) }
+            if let error { Text(error).font(Typo.small).foregroundStyle(Palette.red).padding(.bottom, 8) }
         }
         .photosPicker(isPresented: $picking, selection: $item, matching: .images)
         .onChange(of: item) {
@@ -194,7 +194,7 @@ struct ShareCameraView: View {
                 }
                 .padding(.horizontal, 36).padding(.top, 14)
 
-                if let error { Text(error).font(Typo.small).foregroundStyle(Palette.rust).padding(.top, 10) }
+                if let error { Text(error).font(Typo.small).foregroundStyle(Palette.red).padding(.top, 10) }
                 Spacer(minLength: 0)
             }
             .frame(maxWidth: .infinity)

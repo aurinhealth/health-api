@@ -60,7 +60,7 @@ struct RecoveryTipRows: View {
                     }
                 }
                 if let error {
-                    Text(error).font(Typo.caption).foregroundStyle(Palette.rust)
+                    Text(error).font(Typo.caption).foregroundStyle(Palette.red)
                 }
             }
             .navigationDestination(item: $routineItem) { item in
@@ -341,7 +341,7 @@ struct RecoveryRoutineView: View {
                         .padding(.top, 22)
                 }
                 if let error {
-                    Text(error).font(Typo.small).foregroundStyle(Palette.rust).padding(.top, 12)
+                    Text(error).font(Typo.small).foregroundStyle(Palette.red).padding(.top, 12)
                 }
             }
         }

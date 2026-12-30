@@ -96,7 +96,7 @@ struct MergeWorkoutsSheet: View {
                 ForEach(proposal.energy) { e in
                     choice(title: e.kcal.map { e.name + ", " + Fmt.int($0) + " kcal" } ?? e.name, detail: e.text, logo: e.logo ?? "", on: energy == e.key) { energy = e.key }
                 }
-                if let error { Text(error).font(Typo.small).foregroundStyle(Palette.rust).padding(.top, 12) }
+                if let error { Text(error).font(Typo.small).foregroundStyle(Palette.red).padding(.top, 12) }
                 PrimaryButton(title: L10n.tr("Sloučit"), busy: saving) { Task { await save() } }
                     .disabled(saving || energy.isEmpty)
                     .padding(.top, 22)

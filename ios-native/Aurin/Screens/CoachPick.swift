@@ -418,7 +418,7 @@ struct CoachPickCard: View {
         if let reason = best.reason {
             Text(verbatim: reason).font(Typo.coach(18)).foregroundStyle(Palette.secondary).fixedSize(horizontal: false, vertical: true)
         }
-        if let error { Text(error).font(Typo.small).foregroundStyle(Palette.rust) }
+        if let error { Text(error).font(Typo.small).foregroundStyle(Palette.red) }
         HStack(spacing: 10) {
             PrimaryButton(title: L10n.tr("Dát na dnes"), systemImage: "calendar", busy: busy) {
                 Task { await take(best, pick) }
@@ -460,7 +460,7 @@ struct CoachPickCard: View {
                 }
                 Spacer(minLength: 0)
             }
-            if let error { Text(error).font(Typo.small).foregroundStyle(Palette.rust) }
+            if let error { Text(error).font(Typo.small).foregroundStyle(Palette.red) }
             HStack(spacing: 10) {
                 SecondaryButton(title: busy ? "Měním…" : "Vyměnit") { Task { await swap(best, pick) } }
                 SecondaryButton(title: "Nechat plán") { Task { await decline(best) } }
@@ -549,10 +549,10 @@ struct CoachPickView: View {
             VStack(alignment: .leading, spacing: 10) {
                 if let pick {
                     ForEach(all ? pick.options : pick.others) { option in card(option, pick) }
-                    if let error { Text(error).font(Typo.small).foregroundStyle(Palette.rust) }
+                    if let error { Text(error).font(Typo.small).foregroundStyle(Palette.red) }
                     if let less = pick.less, !less.isEmpty { lessSection(less) }
                 } else if let error {
-                    Text(error).font(Typo.small).foregroundStyle(Palette.rust)
+                    Text(error).font(Typo.small).foregroundStyle(Palette.red)
                 } else {
                     ProgressView().frame(maxWidth: .infinity).padding(.top, 40)
                 }

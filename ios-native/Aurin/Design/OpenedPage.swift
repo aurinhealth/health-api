@@ -120,7 +120,7 @@ struct OpenedSegments: View {
                 Button { withMotion(.easeOut(duration: 0.2)) { selected = i } } label: {
                     Text(verbatim: title)
                         .scaledFont(14, weight: .semibold, cap: .denseCap)
-                        .foregroundStyle(on ? Palette.ink : Palette.muted)
+                        .foregroundStyle(on ? Palette.ink : Palette.secondary)
                         .lineLimit(1).minimumScaleFactor(0.7)
                         .frame(maxWidth: .infinity, minHeight: 44)
                         .background {

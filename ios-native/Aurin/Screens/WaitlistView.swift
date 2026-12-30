@@ -16,7 +16,7 @@ struct WaitlistView: View {
                 SettingsGroup {
                     SettingsRow(title: "Testeři", value: list.testers.map { "\($0) / \(list.limit)" } ?? "–", chevron: false)
                 }
-                if let error = error ?? list.error { Text(verbatim: error).font(Typo.small).foregroundStyle(Palette.rust) }
+                if let error = error ?? list.error { Text(verbatim: error).font(Typo.small).foregroundStyle(Palette.red) }
                 if list.pending.isEmpty && list.invited.isEmpty {
                     Text("Nic nečeká.").font(Typo.sentence(20)).foregroundStyle(Palette.muted)
                         .frame(maxWidth: .infinity).padding(.top, 24)
@@ -48,7 +48,7 @@ struct WaitlistView: View {
                     }
                 }
             } else if let error {
-                Text(verbatim: error).font(Typo.small).foregroundStyle(Palette.rust)
+                Text(verbatim: error).font(Typo.small).foregroundStyle(Palette.red)
             } else {
                 ProgressView().frame(maxWidth: .infinity).padding(.top, 24)
             }

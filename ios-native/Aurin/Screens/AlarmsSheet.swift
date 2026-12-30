@@ -63,7 +63,7 @@ struct AlarmsSheet: View {
                 if SystemAlarm.supported { ringing }
                 bedtime
                 if alarms.contains(where: { $0.kind == .other && $0.days == 0 }) {
-                    Text("Vyber budíku aspoň jeden den.").font(Typo.small).foregroundStyle(Palette.rust)
+                    Text("Vyber budíku aspoň jeden den.").font(Typo.small).foregroundStyle(Palette.red)
                 }
                 PrimaryButton(title: L10n.tr("Hotovo")) { Task { await save() } }
                     .disabled(saving || alarms.contains { $0.kind == .other && $0.days == 0 })
@@ -271,7 +271,7 @@ struct AlarmsSheet: View {
             }
             .cardSurface(cornerRadius: 18)
             Text(verbatim: note ?? ringSentence)
-                .font(Typo.small).foregroundStyle(note == nil ? Palette.muted : Palette.rust)
+                .font(Typo.small).foregroundStyle(note == nil ? Palette.muted : Palette.red)
                 .fixedSize(horizontal: false, vertical: true)
             if note != nil, SystemAlarm.denied { OpenSettingsLink() }
         }

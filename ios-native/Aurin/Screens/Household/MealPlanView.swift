@@ -44,7 +44,7 @@ struct MealPlanView: View {
                         }
                         .cardSurface(cornerRadius: 22)
                     }
-                    if let problem = plan.problem { Text(verbatim: problem).font(Typo.body).foregroundStyle(Palette.rust).fixedSize(horizontal: false, vertical: true) }
+                    if let problem = plan.problem { Text(verbatim: problem).font(Typo.body).foregroundStyle(Palette.red).fixedSize(horizontal: false, vertical: true) }
                     Text("Změny se ukládají hned.").scaledFont(14).foregroundStyle(Palette.muted).frame(maxWidth: .infinity)
                     PrimaryButton(title: L10n.tr("Jídla tento týden")) { model.showMealWeek() }
                 } else if plan.problem != nil {
@@ -304,7 +304,7 @@ struct PersonView: View {
                 MealTitle(text: person?.name ?? partner?.name ?? "")
                 if let person { portion(person) }
                 sharing
-                if let problem { Text(verbatim: problem).font(Typo.body).foregroundStyle(Palette.rust).fixedSize(horizontal: false, vertical: true) }
+                if let problem { Text(verbatim: problem).font(Typo.body).foregroundStyle(Palette.red).fixedSize(horizontal: false, vertical: true) }
                 Button { removing = true } label: {
                     Text(verbatim: L10n.tr(partner == nil ? "Odebrat osobu" : "Odpojit")).scaledFont(16, weight: .medium).foregroundStyle(Palette.rust)
                         .frame(maxWidth: .infinity, minHeight: 48).contentShape(Rectangle())
@@ -579,7 +579,7 @@ struct MoveCookDaySheet: View {
                     .padding(16).cardSurface(cornerRadius: 22)
                     .accessibilityElement(children: .combine)
                 }
-                if let problem { Text(verbatim: problem).font(Typo.body).foregroundStyle(Palette.rust).fixedSize(horizontal: false, vertical: true) }
+                if let problem { Text(verbatim: problem).font(Typo.body).foregroundStyle(Palette.red).fixedSize(horizontal: false, vertical: true) }
                 PrimaryButton(title: L10n.tr("Přesunout"), busy: busy) {
                     guard let from, let to else { return }
                     busy = true
@@ -638,7 +638,7 @@ struct MealPlanSetupView: View {
                     if !plan.ready, plan.problem != nil {
                         RetryRow(message: "Plán jídel se nepodařilo načíst") { await plan.load(model, store: store) }.padding(18).cardSurface(cornerRadius: 22)
                     } else if step == 1 { first } else { second }
-                    if plan.ready, let problem = plan.problem { Text(verbatim: problem).font(Typo.body).foregroundStyle(Palette.rust).fixedSize(horizontal: false, vertical: true) }
+                    if plan.ready, let problem = plan.problem { Text(verbatim: problem).font(Typo.body).foregroundStyle(Palette.red).fixedSize(horizontal: false, vertical: true) }
                 }
                 .padding(.horizontal, PageGrid.margin).padding(.top, 8).padding(.bottom, 24)
             }
@@ -752,7 +752,7 @@ struct HouseholdInviteView: View {
                 } else if problem == nil {
                     ProgressView().frame(maxWidth: .infinity).padding(.top, 80)
                 }
-                if let problem { Text(verbatim: problem).font(Typo.body).foregroundStyle(Palette.rust).fixedSize(horizontal: false, vertical: true) }
+                if let problem { Text(verbatim: problem).font(Typo.body).foregroundStyle(Palette.red).fixedSize(horizontal: false, vertical: true) }
             }
         }
         .task {

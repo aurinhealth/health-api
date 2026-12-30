@@ -214,7 +214,7 @@ struct AppIconSettingsView: View {
                 SettingsGroup(title: section.title) { grid(section.icons) }
             }
             if failed {
-                Text("Ikonu se nepodařilo změnit. Zkus to znovu.").font(Typo.small).foregroundStyle(Palette.rust)
+                Text("Ikonu se nepodařilo změnit. Zkus to znovu.").font(Typo.small).foregroundStyle(Palette.red)
             }
         }
         .sheet(item: $locked) { icon in

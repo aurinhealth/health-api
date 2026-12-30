@@ -72,7 +72,7 @@ struct SleepSettingsForm: View {
                 VStack(alignment: .leading, spacing: 16) {
                     planner
                     if let error = store.errorMessage {
-                        Text(error).font(Typo.small).foregroundStyle(Palette.rust)
+                        Text(error).font(Typo.small).foregroundStyle(Palette.red)
                     }
                 }
                 .padding(.top, 8)
@@ -135,7 +135,7 @@ struct SleepSettingsForm: View {
                     .font(Typo.small).foregroundStyle(Palette.green)
             }
             if let error = store.errorMessage {
-                Text(error).font(Typo.small).foregroundStyle(Palette.rust)
+                Text(error).font(Typo.small).foregroundStyle(Palette.red)
                 if SystemAlarm.denied { OpenSettingsLink() }
             }
         }

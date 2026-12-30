@@ -121,7 +121,7 @@ struct GoalsSettingsView: View {
             VStack(spacing: 10) {
                 // By the button, so it is seen from anywhere on the page.
                 if let message = store.errorMessage ?? error {
-                    Text(verbatim: message).font(Typo.small).foregroundStyle(Palette.rust).fixedSize(horizontal: false, vertical: true)
+                    Text(verbatim: message).font(Typo.small).foregroundStyle(Palette.red).fixedSize(horizontal: false, vertical: true)
                 }
                 PrimaryButton(title: L10n.tr("Uložit cíle"), busy: store.saving || savingDays) { Task { await save() } }
                     .disabled(!dirty || store.saving || savingDays)

@@ -300,7 +300,7 @@ struct JournalDayEditor: View {
                 } else {
                     content(JournalLists(day, asked: asked), day: day)
                 }
-                if let error { Text(error).font(Typo.small).foregroundStyle(Palette.rust).padding(.top, 12) }
+                if let error { Text(error).font(Typo.small).foregroundStyle(Palette.red).padding(.top, 12) }
             } else if let error {
                 Text(error).font(Typo.sentence(19)).foregroundStyle(Palette.secondary).padding(.top, 40)
             } else {
@@ -787,7 +787,7 @@ struct JournalValueSheet: View {
                     }
                 }
                 editor
-                if let error { Text(error).font(Typo.small).foregroundStyle(Palette.rust) }
+                if let error { Text(error).font(Typo.small).foregroundStyle(Palette.red) }
             }
             .padding(24)
         }

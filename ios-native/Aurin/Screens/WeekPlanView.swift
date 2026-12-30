@@ -344,7 +344,7 @@ struct WeekPlanView: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, 4)
                 if let error {
-                    Text(verbatim: error).font(Typo.small).foregroundStyle(Palette.rust).fixedSize(horizontal: false, vertical: true)
+                    Text(verbatim: error).font(Typo.small).foregroundStyle(Palette.red).fixedSize(horizontal: false, vertical: true)
                 }
             }
         } else {

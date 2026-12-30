@@ -148,7 +148,7 @@ struct FreeTimeForm: View {
             Text("Čas je strop. Plán využije tolik, kolik dovolí tvoje kondice, a k víc času se dopracuje postupně.")
                 .font(Typo.caption).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, 4)
-            if let error { Text(error).font(Typo.small).foregroundStyle(Palette.rust) }
+            if let error { Text(error).font(Typo.small).foregroundStyle(Palette.red) }
             PrimaryButton(title: L10n.tr("Uložit"), busy: busy) { Task { await save() } }
                 .disabled(busy || model.demo)
         }
@@ -230,7 +230,7 @@ struct TimeThisWeekSheet: View {
                 .padding(.horizontal, 4)
                 Text("Platí jen pro tento týden. Klíčové tréninky zůstanou, lehké se zkrátí nebo vypadnou.")
                     .font(Typo.caption).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 4)
-                if let error { Text(error).font(Typo.small).foregroundStyle(Palette.rust) }
+                if let error { Text(error).font(Typo.small).foregroundStyle(Palette.red) }
                 PrimaryButton(title: L10n.tr("Upravit týden"), busy: busy) { Task { await save(FreeTime.json(minutes)) } }
                     .disabled(busy || model.demo)
                 HStack(spacing: 20) {
@@ -317,7 +317,7 @@ struct DaysAndTimeSheet: View {
                     } label: { longRow }
                     .buttonStyle(.plain)
                 }
-                if let error { Text(error).font(Typo.small).foregroundStyle(Palette.rust) }
+                if let error { Text(error).font(Typo.small).foregroundStyle(Palette.red) }
                 PrimaryButton(title: L10n.tr("Uložit"), busy: busy) { Task { await save() } }
                     .disabled(busy || model.demo || !range.contains(days.count))
             }
@@ -507,7 +507,7 @@ struct PlanSportsSheet: View {
                     Text("Vyber dva nebo tři. Šest tréninků týdně se mezi ně rozdělí.")
                         .font(Typo.caption).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
                 }
-                if let error { Text(error).font(Typo.small).foregroundStyle(Palette.rust) }
+                if let error { Text(error).font(Typo.small).foregroundStyle(Palette.red) }
                 PrimaryButton(title: L10n.tr("Uložit"), busy: busy) { Task { await save() } }
                     .disabled(busy || model.demo || sports.count < 2 || sports == initial)
             }

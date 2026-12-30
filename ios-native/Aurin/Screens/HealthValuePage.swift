@@ -611,7 +611,7 @@ struct WeightGoalRow: View {
                 VStack(alignment: .leading, spacing: 0) { label.padding(.top, 8); button }
             }
             if let error = store?.errorMessage {
-                Text(verbatim: error).font(Typo.caption).foregroundStyle(Palette.rust)
+                Text(verbatim: error).font(Typo.caption).foregroundStyle(Palette.red)
             }
         }
         .confirmationDialog(L10n.f("Odebrat cíl %@?", goalText), isPresented: $asking, titleVisibility: .visible) {

@@ -110,7 +110,7 @@ struct LiveRoutineEditor: View {
                     textButton(warmup ? "Přidat vlastní pohyb" : "Přidat vlastní protažení") { writing = true }
                     textButton(saved ? "Uloženo" : warmup ? "Uložit jako moji rozcvičku" : "Uložit jako moje protažení") { Task { await saveAsMine() } }
                         .disabled(saved || draft.items.isEmpty || model.demo || !loadedMine)
-                    if let error { Text(error).font(Typo.small).foregroundStyle(Palette.rust) }
+                    if let error { Text(error).font(Typo.small).foregroundStyle(Palette.red) }
                 }
                 .listRowBackground(Color.clear)
                 .listRowSeparator(.hidden)

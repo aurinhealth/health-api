@@ -23,7 +23,10 @@ final class DrinkGoalShow {
         let start: Date
         var blooms: GoalBlooms?
 
-        static let quietLength = 1.22
+        /// Long enough to read the words (Petr 2026-12-30).
+        static let quietLength = 2.6
+        /// The words go in its last moment.
+        static let quietFade = 0.28
         var length: Double { quiet ? Self.quietLength : scene.length }
         func time(_ now: Date) -> Double { now.timeIntervalSince(start) }
     }

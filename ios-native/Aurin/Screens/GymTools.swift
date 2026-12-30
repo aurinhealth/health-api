@@ -419,7 +419,7 @@ struct GymBuilderView: View {
                     if let template { templateForm(template) }
                     else if quick && !showForm && error == nil { CoachThinking(text: L10n.tr("Kouč sestavuje trénink…")).padding(.top, 18) }
                     else { form }
-                    if let error { Text(error).font(Typo.small).foregroundStyle(Palette.rust).padding(.top, 12) }
+                    if let error { Text(error).font(Typo.small).foregroundStyle(Palette.red).padding(.top, 12) }
                 }
             }
         }
@@ -814,7 +814,7 @@ struct GymBuilderView: View {
         VStack(spacing: 10) {
             if let lastRemoved, lastRemoved.after == p { undoRow(lastRemoved) }
             if let error {
-                Text(error).font(Typo.small).foregroundStyle(Palette.rust)
+                Text(error).font(Typo.small).foregroundStyle(Palette.red)
                     .frame(maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true)
             }
             Button { Task { await confirm() } } label: {
@@ -1076,7 +1076,7 @@ struct EquipmentView: View {
                     .disabled(places.count >= Self.maxPlaces || (data == nil && !model.demo))
                     .padding(.top, 12)
 
-                if let error { Text(error).font(Typo.small).foregroundStyle(Palette.rust).padding(.top, 12) }
+                if let error { Text(error).font(Typo.small).foregroundStyle(Palette.red).padding(.top, 12) }
             }
         }
         .task { await load() }

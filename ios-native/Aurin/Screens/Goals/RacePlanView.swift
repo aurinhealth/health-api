@@ -148,7 +148,7 @@ struct RacePlanContent: View {
             }
             .padding(.top, 6)
             note(L10n.tr("Uložit jen závod ho přidá do kalendáře bez plánu."))
-            if let error { Text(verbatim: error).font(Typo.small).foregroundStyle(Palette.rust).fixedSize(horizontal: false, vertical: true) }
+            if let error { Text(verbatim: error).font(Typo.small).foregroundStyle(Palette.red).fixedSize(horizontal: false, vertical: true) }
         }
     }
 

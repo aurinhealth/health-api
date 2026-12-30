@@ -28,7 +28,7 @@ struct AISpendingView: View {
                     todayView(spending)
                 }
             } else if let error {
-                Text(verbatim: error).font(Typo.small).foregroundStyle(Palette.rust)
+                Text(verbatim: error).font(Typo.small).foregroundStyle(Palette.red)
             } else {
                 ProgressView().frame(maxWidth: .infinity).padding(.top, 24)
             }
@@ -46,7 +46,7 @@ struct AISpendingView: View {
             Text(verbatim: L10n.f("Včera %@, %@ %@", Self.usd(spending.yesterday), Self.monthName, Self.usd(spending.month)))
                 .font(Typo.small).foregroundStyle(Palette.muted).padding(.horizontal, 4)
         }
-        if let error { Text(verbatim: error).font(Typo.small).foregroundStyle(Palette.rust) }
+        if let error { Text(verbatim: error).font(Typo.small).foregroundStyle(Palette.red) }
         SettingsGroup {
             ForEach(Array(spending.groups.enumerated()), id: \.element.id) { index, group in
                 if index > 0 { SettingsDivider() }
@@ -72,7 +72,7 @@ struct AISpendingView: View {
             Text(verbatim: L10n.f("%@, %@ denně", L10n.plural("%lld dní", days), Self.usd(spending.month / Double(days))))
                 .font(Typo.small).foregroundStyle(Palette.muted).padding(.horizontal, 4)
         }
-        if let error { Text(verbatim: error).font(Typo.small).foregroundStyle(Palette.rust) }
+        if let error { Text(verbatim: error).font(Typo.small).foregroundStyle(Palette.red) }
         SettingsGroup {
             ForEach(Array(sorted.enumerated()), id: \.element.id) { index, group in
                 if index > 0 { SettingsDivider() }

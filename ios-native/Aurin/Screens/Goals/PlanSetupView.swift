@@ -52,7 +52,7 @@ private struct PlanSetupPage: View {
         .pinnedButton {
             VStack(spacing: 10) {
                 // By the button: under the first week nobody would see it.
-                if let error = setup.error { Text(verbatim: error).font(Typo.small).foregroundStyle(Palette.rust).fixedSize(horizontal: false, vertical: true) }
+                if let error = setup.error { Text(verbatim: error).font(Typo.small).foregroundStyle(Palette.red).fixedSize(horizontal: false, vertical: true) }
                 button
             }
         }
@@ -541,7 +541,7 @@ struct AddGymPlanSheet: View {
                 if let template = model.trainingPlans?.templates.first(where: { $0.id == Self.plan(for: sport) }) {
                     PlanPhoto(picture: .plan(template.id), title: PlanWords.name(template),
                               subtitle: [PlanWords.goal(template), PlanWords.length(template), L10n.tr("Den před klíčovým tréninkem bez těžkých nohou.")].joined(separator: "\n"))
-                    if let error { Text(verbatim: error).font(Typo.small).foregroundStyle(Palette.rust) }
+                    if let error { Text(verbatim: error).font(Typo.small).foregroundStyle(Palette.red) }
                     if chosen != nil {
                         PrimaryButton(title: L10n.tr("Odebrat plán posilovny")) { choose?(nil); dismiss() }
                     } else if template.locked == true { ProPlanOffer() } else {

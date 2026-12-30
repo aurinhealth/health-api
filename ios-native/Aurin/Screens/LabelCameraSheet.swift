@@ -109,7 +109,7 @@ struct LabelCameraSheet: View {
                 .padding(.top, 22)
             }
 
-            if let error { Text(error).font(Typo.small).foregroundStyle(Palette.rust).padding(.top, 14) }
+            if let error { Text(error).font(Typo.small).foregroundStyle(Palette.red).padding(.top, 14) }
             Spacer(minLength: 0)
         }
         .background { Palette.background.ignoresSafeArea() }

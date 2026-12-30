@@ -105,7 +105,7 @@ struct ReportProblemView: View {
         }
 
         if let error {
-            Text(error).font(Typo.small).foregroundStyle(Palette.rust).fixedSize(horizontal: false, vertical: true)
+            Text(error).font(Typo.small).foregroundStyle(Palette.red).fixedSize(horizontal: false, vertical: true)
         }
 
         PrimaryButton(title: sending ? "Odesílám…" : "Odeslat", busy: sending) { Task { await send() } }

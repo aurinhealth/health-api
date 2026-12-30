@@ -49,7 +49,7 @@ struct GymCardioSettingsView: View {
             Text("Stroj a délka platí i pro kardio, které přidáš během tréninku.")
                 .font(Typo.small).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, 4)
-            if let error { Text(error).font(Typo.small).foregroundStyle(Palette.rust) }
+            if let error { Text(error).font(Typo.small).foregroundStyle(Palette.red) }
         }
         .disabled(prefs == nil && !model.demo)
         .task { await load() }

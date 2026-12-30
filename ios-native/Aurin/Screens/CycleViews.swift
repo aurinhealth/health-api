@@ -499,7 +499,7 @@ struct CycleLogSheet: View {
                         }
                     }
                 }
-                if let error { Text(error).font(Typo.small).foregroundStyle(Palette.rust) }
+                if let error { Text(error).font(Typo.small).foregroundStyle(Palette.red) }
                 Button { save() } label: {
                     Text(saving ? "Ukládám…" : "Uložit").font(Typo.bodyStrong).foregroundStyle(Palette.onButton)
                         .frame(maxWidth: .infinity).frame(height: 50).background(Palette.button, in: Capsule())
@@ -740,7 +740,7 @@ struct CycleSettingsView: View {
                     if on { Task { await CycleHealth.requestAccess(); askingTrackingConsent = true } } else { turn(false) }
                 }), disabled: saving)
             }
-            if let error { Text(error).font(Typo.small).foregroundStyle(Palette.rust) }
+            if let error { Text(error).font(Typo.small).foregroundStyle(Palette.red) }
             if enabled, let settings {
                 SettingsGroup {
                     NavigationLink { LifeStagePicker() } label: {

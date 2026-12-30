@@ -63,6 +63,22 @@ final class DesignTokenTests: XCTestCase {
         }
     }
 
+    /// The nine readability changes Petr approved on 30 Dec 2026 (look-readability).
+    func testReadability() {
+        for (name, surface) in [("background", Palette.background), ("sheet", Palette.sheet), ("card", Palette.card), ("cardLift", Palette.cardLift)] {
+            XCTAssertGreaterThanOrEqual(contrast(Palette.carbs, surface, dark: false), 4, "carbs on \(name)")
+            XCTAssertGreaterThanOrEqual(contrast(Palette.Data.load, surface, dark: false), 3, "load on \(name)")
+        }
+        for dark in [false, true] {
+            XCTAssertGreaterThanOrEqual(contrast(Palette.onAccent, Palette.carbs, dark: dark), 4.5, "the letter on the carbs dot, dark \(dark)")
+            XCTAssertGreaterThanOrEqual(contrast(Palette.red, Palette.redSoft, dark: dark), 4.5, "a failed sign-in, dark \(dark)")
+            XCTAssertGreaterThanOrEqual(contrast(WeekLook.onWater, WeekLook.water, dark: dark), 4.5, "the tick in a full drop, dark \(dark)")
+            for field in [TrainingLook.restField, TrainingLook.nowField] {
+                XCTAssertGreaterThanOrEqual(contrast(TrainingLook.hint, field, dark: dark), 4.5, "a field's hint, dark \(dark)")
+            }
+        }
+    }
+
     /// A chip's text on its own soft fill (Edited, Kept, Sleep, Period).
     func testChipContrast() {
         let chips: [(String, Color, Color)] = [

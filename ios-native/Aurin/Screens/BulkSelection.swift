@@ -127,7 +127,7 @@ struct BulkMoveSheet: View {
                         }
                     }
                 }
-                if let error { Text(error).font(Typo.small).foregroundStyle(Palette.rust) }
+                if let error { Text(error).font(Typo.small).foregroundStyle(Palette.red) }
                 PrimaryButton(title: working ? "Ukládám…" : verb, busy: working) {
                     Task {
                         working = true

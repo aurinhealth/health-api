@@ -134,7 +134,7 @@ struct AvailabilityView: View {
                     RetryRow(message: "Nastavení se nepodařilo načíst.") { await load(initial: true) }.padding(.top, 24)
                 }
                 if let error {
-                    Text(verbatim: error).font(Typo.small).foregroundStyle(Palette.rust).fixedSize(horizontal: false, vertical: true).padding(.top, 14)
+                    Text(verbatim: error).font(Typo.small).foregroundStyle(Palette.red).fixedSize(horizontal: false, vertical: true).padding(.top, 14)
                 }
             }
         }

@@ -183,7 +183,7 @@ struct AvatarEditor: View {
                 }
                     .font(Typo.caption).foregroundStyle(Palette.muted)
             }
-            if let error { Text(error).font(Typo.caption).foregroundStyle(Palette.rust) }
+            if let error { Text(error).font(Typo.caption).foregroundStyle(Palette.red) }
         }
         .frame(maxWidth: .infinity)
         .onChange(of: item) { _, picked in

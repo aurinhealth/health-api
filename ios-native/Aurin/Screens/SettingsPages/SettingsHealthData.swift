@@ -198,10 +198,10 @@ struct HealthDataTypeView: View {
                     }
                 }
                 .disabled(sync.working != nil || store.demo)
-                if let message = sync.message { Text(message).font(Typo.small).foregroundStyle(Palette.rust).fixedSize(horizontal: false, vertical: true) }
+                if let message = sync.message { Text(message).font(Typo.small).foregroundStyle(Palette.red).fixedSize(horizontal: false, vertical: true) }
             }
             if let message = store.errorMessage ?? health.message {
-                Text(message).font(Typo.small).foregroundStyle(Palette.rust).fixedSize(horizontal: false, vertical: true)
+                Text(message).font(Typo.small).foregroundStyle(Palette.red).fixedSize(horizontal: false, vertical: true)
             }
         }
         .sheet(isPresented: $askingGoogle) {

@@ -133,7 +133,7 @@ struct LoginView: View {
                 // without an invite the way on is the waitlist on aurin.health.
                 VStack(alignment: .leading, spacing: 10) {
                     Label(message, systemImage: "exclamationmark.circle.fill")
-                        .font(Typo.small).foregroundStyle(Palette.rust)
+                        .font(Typo.small).foregroundStyle(Palette.red)
                         .fixedSize(horizontal: false, vertical: true)
                     if model.notInvited {
                         Link(destination: Self.waitlistURL) {
@@ -148,7 +148,7 @@ struct LoginView: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(12)
-                .background(Palette.rust.opacity(0.1), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .background(Palette.redSoft, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 .padding(.bottom, 12)
             }
             // Three ways in, the same size: Apple (App Store rule 4.8), Google, the e-mail code.
@@ -383,7 +383,7 @@ struct EmailLoginSheet: View {
                             if email.contains("@") && !busy { Task { await send() } } else { focused = .email }
                         }
                 }
-                if let error { Text(error).font(Typo.small).foregroundStyle(Palette.rust) }
+                if let error { Text(error).font(Typo.small).foregroundStyle(Palette.red) }
                 PrimaryButton(title: busy ? "Moment…" : sent ? "Přihlásit" : "Poslat kód", systemImage: sent ? "checkmark" : "envelope", busy: busy) {
                     Task { if sent { await verify() } else { await send() } }
                 }

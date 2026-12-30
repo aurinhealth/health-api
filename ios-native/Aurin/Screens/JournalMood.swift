@@ -54,7 +54,7 @@ struct JournalMoodSheet: View {
                 FlowLayout(spacing: 8) {
                     ForEach(Self.labelWords.indices, id: \.self) { i in chip(i) }
                 }
-                if let error { Text(error).font(Typo.small).foregroundStyle(Palette.rust) }
+                if let error { Text(error).font(Typo.small).foregroundStyle(Palette.red) }
             }
             .padding(24)
         }

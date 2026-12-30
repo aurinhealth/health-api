@@ -124,7 +124,7 @@ struct WeekCheckContent: View {
                 Text(note).font(Typo.small).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
             }
             if let error {
-                Text(error).font(Typo.small).foregroundStyle(Palette.rust).fixedSize(horizontal: false, vertical: true)
+                Text(error).font(Typo.small).foregroundStyle(Palette.red).fixedSize(horizontal: false, vertical: true)
             }
             if !applied {
                 // Two easy days say what the buttons do to the plan: Keep plan, Apply.

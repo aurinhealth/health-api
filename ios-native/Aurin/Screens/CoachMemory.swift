@@ -86,7 +86,7 @@ struct CoachMemoryView: View {
                 .disabled(model.demo)
             }
             if let error {
-                Text(error).font(Typo.small).foregroundStyle(Palette.rust).listRowBackground(Color.clear)
+                Text(error).font(Typo.small).foregroundStyle(Palette.red).listRowBackground(Color.clear)
             }
         }
         .scrollContentBackground(.hidden)

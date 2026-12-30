@@ -116,7 +116,7 @@ struct LevelsView: View {
                         .fixedSize(horizontal: false, vertical: true).padding(.top, 10)
                 } else if let error {
                     VStack(spacing: 16) {
-                        Text(error).font(Typo.small).foregroundStyle(Palette.rust).multilineTextAlignment(.center)
+                        Text(error).font(Typo.small).foregroundStyle(Palette.red).multilineTextAlignment(.center)
                         Button("Zkusit znovu") { Task { await load() } }.font(Typo.bodyStrong)
                     }
                     .frame(maxWidth: .infinity).padding(.top, 40)
