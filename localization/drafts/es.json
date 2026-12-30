@@ -13442,5 +13442,6 @@
 "aa7acc921362e07eae7b":["Mantén la duración de la tirada larga de hoy ({0} min), solo que sin el tempo.", "reviewed"],
 "7aa74621f6946596e9f9":["La competición te llevará alrededor de {0}, pero hasta entonces tu sesión más larga solo puede llegar a alrededor de {1}.", "reviewed"],
 "5b50d9cf551bd8df0487":[" {0} km en lugar de {1} km es más seguro; el día de la competición no cambia.", "reviewed"],
-"c1a604d52288d5224151":["Tu cuerpo está descansado y tienes tiempo libre, pero esta semana solo tiene el {0} % de la carga que mantiene tu forma física. Puedo alargar las sesiones suaves y largas, {1} min en total.", "reviewed"]
+"c1a604d52288d5224151":["Tu cuerpo está descansado y tienes tiempo libre, pero esta semana solo tiene el {0} % de la carga que mantiene tu forma física. Puedo alargar las sesiones suaves y largas, {1} min en total.", "reviewed"],
+"4da68b83f79614016bc9":["¿Moverlo {0}?", "reviewed"]
 }

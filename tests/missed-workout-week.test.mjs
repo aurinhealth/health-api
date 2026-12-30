@@ -179,8 +179,17 @@ test("two key rides missed: neither hides that the week has none", () => {
   assert.equal(view({ days, today: sat }).text, "On Thursday you missed VO2max 5x4 min. No other key ride this week, done or planned.");
 });
 
-test("languages without these sentences keep the short card, with the same proposal", () => {
-  const v = view({ days: his(), today: sat }, "de");
-  assert.equal(v.suggest, sat);
-  assert.doesNotMatch(v.text + v.advice, /workout for|Nothing|Swap/);
+test("German, French and Spanish get the whole card in their own words, with the same proposal", () => {
+  const de = view({ days: his(), today: sat }, "de");
+  assert.equal(de.suggest, sat);
+  assert.equal(de.text, "Du hattest Training für Rücken am Dienstag, und heute steht es wieder an. Für Beine gab es diese Woche noch nichts, und geplant ist auch nichts.");
+  assert.equal(de.advice, "Möchtest du Rücken gegen Beine heute tauschen?");
+  assert.equal(view({ days: his(), today: sat }, "fr").advice, "Remplacer la séance dos par une séance jambes aujourd’hui\u202f?");
+  assert.equal(view({ days: his(), today: sat }, "es").advice, "¿Cambiar espalda por piernas hoy?");
+  // Two body parts next to a day: the translation keeps them whole.
+  const pair = { eventId: null, gymDate: "2026-11-18", title: "Legs", sport: "gym", date: "2026-11-18", suggest: sat, replaces: [], days: [], gap: ["legs"], again: { title: "Back", parts: ["back", "shoulders"], date: "2026-11-17" } };
+  assert.match(withLang("de", () => missedWorkoutView(pair, sat)).text, /^Du hattest Training für Rücken und Schultern am Dienstag, und heute/);
+  // The free day's question reads as a question in each language.
+  const free = { ...pair, again: null, gap: [] };
+  assert.deepEqual(["de", "fr", "es"].map(code => withLang(code, () => missedWorkoutView(free, sat)).advice), ["Möchtest du es auf heute verschieben?", "La déplacer à aujourd’hui\u202f?", "¿Moverlo a hoy?"]);
 });
