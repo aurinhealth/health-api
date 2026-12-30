@@ -373,7 +373,8 @@ test("the gym option of the route goes through its workout's name", async () => 
   const src = (await import("node:fs")).readFileSync(new URL("../src/entrypoint.js", import.meta.url), "utf8");
   assert.match(src, /o=namedGym\(option,d,ranked\.lowerTired\)/);
   // The rows are written from the stored draft, so an earlier stored "0 kg" is not shown either.
-  assert.match(src, /lines:d\.gym\?\.rows\?gymLines\(d\.gym\.rows\):d\.lines/);
+  assert.match(src, /const rows=d\.gym\?\.rows\|\|\(d\.gym\?\.planned&&\(gym\?\.values\|\|\[\]\)\.length>7\?gym\.values:null\);/);
+  assert.match(src, /lines:rows\?gymLines\(rows\):d\.lines/);
   assert.match(src, /rankOptions\(\{[^\n]*gymRows:gym\?\.values\|\|\[\]/);
 });
 
