@@ -83,10 +83,11 @@ extension View {
     /// On a tab's NavigationStack: its cards zoom into their pages.
     func cardZoom(_ tab: AppTab) -> some View { modifier(CardZoomStack(tab: tab)) }
 
-    /// The place a page grows from.
+    /// The place a page grows from. No clip shape here: the system cuts the label to it at rest too, and
+    /// a text without a card of its own then loses its first letters. Cards round their own background.
     @ViewBuilder func zoomSource(_ id: UUID, in namespace: Namespace.ID?) -> some View {
         if #available(iOS 18.0, *), CardZoom.works, let namespace {
-            matchedTransitionSource(id: id, in: namespace) { $0.clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous)) }
+            matchedTransitionSource(id: id, in: namespace)
         } else {
             self
         }

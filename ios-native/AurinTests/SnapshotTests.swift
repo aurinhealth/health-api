@@ -1336,6 +1336,22 @@ final class SnapshotTests: XCTestCase {
         try render("training-rest-large-text", height: 700, width: 375, typeSize: .accessibility3, window: true) { long.padding(24) }
     }
 
+    /// A finished exercise and Technique in the largest text: the name on its own line (Grok 2026-12-30).
+    func testExerciseSheetLargeText() throws {
+        let exercise = GymExercise(name: "Close-Grip Lat Pulldown", superset: nil, sets: DemoData.gym.exercises[0].sets)
+        for (name, size) in [("exercise-sets", .large), ("exercise-sets-large-text", .accessibility5)] as [(String, DynamicTypeSize)] {
+            try render(name, height: size == .large ? 520 : 1100, typeSize: size, window: true) {
+                GymExerciseTable(exercise: exercise, onToggle: { _, _, _ in }, onEdit: { _, _, _ in }, onHistory: {}, onTechnique: {}).padding(16)
+            }
+        }
+        for (name, size, rates) in [("technique-library", .large, true), ("technique-library-large-text", .accessibility5, true), ("technique-workout-large-text", .accessibility5, false)]
+            as [(String, DynamicTypeSize, Bool)] {
+            try render(name, height: 900, typeSize: size, window: true) {
+                TechniqueSheet(exercise: "Close-Grip Lat Pulldown", replace: {}, rates: rates).environment(AppModel(demo: true))
+            }
+        }
+    }
+
     /// Each kind of bar and machine with plates on (approved screen training-weight).
     func testGearScenes() throws {
         for (name, plates, pounds) in [("empty", [], false), ("a", [20, 2.5], false), ("b", [25, 5], false), ("c", [25, 15, 10, 1.25], false),
