@@ -568,13 +568,20 @@ final class SnapshotTests: XCTestCase {
         XCTAssertEqual(day.planName, "Celé tělo")
         let exercises = day.exercises
         XCTAssertEqual(exercises.map(\.name), ["Dřep", "Tlak na lavici", "Přítahy", "Tlaky s jednoručkami nad hlavu", "Pallof Press"])
-        XCTAssertEqual(exercises[0].sets.count, 5)
+        XCTAssertEqual(exercises[0].sets.count, 3)
         XCTAssertTrue(exercises[0].sets[0].warmup)
         XCTAssertEqual(exercises[0].doneCount, 1)
-        XCTAssertEqual(exercises[0].workCount, 4)
+        XCTAssertEqual(exercises[0].workCount, 2)
         XCTAssertEqual(exercises[1].superset, "A")
 
         let second = exercises[0].sets[2]
+        // The sample sets carry the planned effort, as the server's do: a squat
+        // done as planned keeps the weight, an easy one adds one step.
+        XCTAssertEqual(exercises.map { $0.sets.last?.intensity }, ["M", "H", "H", "H", "H"])
+        XCTAssertNil(GymSessionMath.adjustment(second, after: exercises[0].sets[1]))
+        let easy = GymSet(row: 8, warmup: false, number: "1", plannedKg: "80", plannedReps: "3", kg: "80", reps: "3",
+                          rpe: "6", done: true, note: nil, intensity: "E")
+        XCTAssertEqual(GymSessionMath.adjustment(second, after: easy), GymSessionMath.Adjustment(kg: "82.5", lighter: false))
         day.complete(row: second.row, kg: "82.5", reps: "7", rpe: "10")
         XCTAssertEqual(day.exercises[0].doneCount, 2)
         XCTAssertEqual(day.values[second.row][5], .string("82.5"))
@@ -588,7 +595,7 @@ final class SnapshotTests: XCTestCase {
         let body = day.saveBody
         guard case .array(let rows) = body["values"], case .array(let full) = body["fullValues"] else { return XCTFail("body") }
         XCTAssertEqual(full.count, rows.count + 7)
-        XCTAssertEqual(rows.count, 19, "warm-up + 4 squat, 4 bench, 4 rows, 3 shoulder press, 3 Pallof")
+        XCTAssertEqual(rows.count, 17, "warm-up + 2 squat, 4 bench, 4 rows, 3 shoulder press, 3 Pallof")
     }
 
     func testTrainingSessionsDecode() {

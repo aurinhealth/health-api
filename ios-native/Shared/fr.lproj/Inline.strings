@@ -131,7 +131,7 @@
 "With an injury the plan waits today. Only movement that doesn't hurt, and see a doctor if it does." = "Avec une blessure, le plan attend aujourd’hui. Seulement des mouvements sans douleur, et consulte un médecin si ça fait mal.";
 "You're taking a break from training: the plan waits until you end it." = "Tu fais une pause dans l’entraînement : le plan attend que tu y mettes fin.";
 "Sleep 7 h 12 min, a little under your need. HRV is above your usual range for the third day." = "7 h 12 min de sommeil, un peu moins que ton besoin. La HRV est au-dessus de ta plage habituelle pour le troisième jour.";
-"Go all in on the upper body, keep the squat short." = "Donne tout sur le haut du corps, garde le squat court.";
+"Go all in on the upper body, keep 2 to 3 reps in reserve on the squats." = "Donne tout sur le haut du corps, garde 2 à 3 répétitions en réserve sur les squats.";
 "Sleep 7 h 38 min, a little under your need. HRV is below your usual range and resting heart rate above it." = "7 h 38 min de sommeil, un peu moins que ton besoin. La HRV est sous ta plage habituelle et la fréquence cardiaque au repos au-dessus.";
 "Swap today's tempo for an easy ride while your body catches up." = "Remplace le tempo du jour par une sortie facile, le temps que ton corps récupère.";
 "Strength training" = "Musculation";
@@ -146,7 +146,7 @@
 "usual" = "habituelle";
 "below usual" = "sous l’habituel";
 "Strength, full body" = "Musculation, corps entier";
-"Why today: high readiness and a rested upper body. Legs get only a short squat block after this morning's run, to stay fresh for Saturday's long run." = "Pourquoi aujourd’hui : bonne forme du jour et haut du corps reposé. Les jambes n’ont qu’un court bloc de squats après la course de ce matin, pour rester fraîches pour la sortie longue de samedi.";
+"Why today: high readiness and a rested upper body. You ran yesterday and this morning, so legs get just 2 sets of squats with 2 to 3 reps in reserve." = "Pourquoi aujourd’hui : bonne forme du jour et haut du corps reposé. Tu as couru hier et ce matin, donc les jambes n’ont que 2 séries de squats avec 2 à 3 répétitions en réserve.";
 "Shoulders" = "Épaules";
 "Quads" = "Quadriceps";
 "Chest" = "Pectoraux";
@@ -160,7 +160,7 @@
 "Recovery" = "Récupération";
 "harder than planned" = "plus dur que prévu";
 "Full body  •  Oct 8, 2026" = "Corps entier  •  8 oct. 2026";
-"Run this morning, long run on Saturday: squats kept short, 4×3." = "Course ce matin, sortie longue samedi : squats courts, 4×3.";
+"You ran yesterday and this morning: just 2 sets of squats, keep 2 to 3 reps in reserve." = "Tu as couru hier et ce matin : seulement 2 séries de squats, garde 2 à 3 répétitions en réserve.";
 "Training day: 350 kcal more. 1,270 kcal left, an afternoon snack of about 360 kcal." = "Jour d’entraînement : 350 kcal de plus. Il reste 1 270 kcal, avec une collation d’environ 360 kcal l’après-midi.";
 "Breakfast" = "Petit-déjeuner";
 "Morning snack" = "Collation du matin";
