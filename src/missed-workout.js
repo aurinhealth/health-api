@@ -10,7 +10,7 @@
 // already ("back again today, no legs this week"), before they take a free day.
 // Offered the day after the miss and once more the next day; later in the week
 // only on a day that repeats what was done while the missed one is still absent.
-import { L, previewLang } from "./lang.js";
+import { L } from "./lang.js";
 import { isHardSession, isQualityName } from "./session-intensity.js";
 import { shiftDate } from "./dashboard-shared.js";
 import { GROUPS, setMuscles } from "./muscle-fatigue.js";
@@ -178,9 +178,7 @@ const onDay = (date, today) => date === today ? L("dnes", "today") : lower(ON()[
 // What was missed and what the week looks like without it, then the key sentence on what to do.
 export function missedWorkoutView(m, today) {
   if (!m) return null;
-  const { gap: missing = [], again: repeated = null, next: later = null, parts = [], freshFor: fresh = null, easyDone = 0, ...out } = m;
-  // German, French and Spanish keep the short card they have words for (language-packs.js); the proposal is the same.
-  const own = !previewLang(), gap = own ? missing : [], again = own ? repeated : null, next = own ? later : null, freshFor = own ? fresh : null;
+  const { gap = [], again = null, next = null, parts = [], freshFor = null, easyDone = 0, ...out } = m;
   const youMissed = (shiftDate(today, -1) === m.date ? L("Včera", "Yesterday") : ON()[weekday(m.date)]) + L(" zůstal nesplněný trénink ", " you missed ") + m.title + ".";
   const from = FROM()[weekday(m.date)];
   if (again) {
@@ -195,11 +193,11 @@ export function missedWorkoutView(m, today) {
   const sportGap = gap.length > 0 && !gym(m) ? { ride: L("Jiná klíčová jízda tento týden nebyla a ani není v plánu.", "No other key ride this week, done or planned."), run: L("Jiný klíčový běh tento týden nebyl a ani není v plánu.", "No other key run this week, done or planned."), swim: L("Jiné klíčové plavání tento týden nebylo a ani není v plánu.", "No other key swim this week, done or planned.") }[m.sport] : null;
   const text = youMissed + (gymGap ? " " + L(`Na ${partNames(gap)} tento týden žádný jiný trénink není.`, `Nothing else trains ${partNames(gap)} this week.`) : sportGap ? " " + sportGap : "");
   const to = m.suggest === today ? L("na dnešek", "to today") : m.suggest ? TO()[weekday(m.suggest)] : null;
-  const advice = to ? L("Přesuň ho ", "Move it ") + to + "?"
+  const advice = to ? L(`Přesuň ho ${to}?`, `Move it ${to}?`)
     : next ? L(`Nech ho být, trénink na ${partNames(parts)} máš znovu ${onDay(next, today)}.`, `Let it go, you train ${partNames(parts)} again ${onDay(next, today)}.`)
     : freshFor ? L(`Nech ho být, nohy potřebuješ čerstvé na ${freshFor}.`, `Let it go, you need fresh legs for ${freshFor}.`)
     : L("Nech ho být, zbytek týdne zůstává podle plánu.", "Let it go, the rest of the week stays as planned.");
-  const replaced = [...m.replaces.map(r => r.title), ...(repeated ? [repeated.title] : [])];
+  const replaced = m.replaces.map(r => r.title);
   const detail = to ? from + (replaced.length ? L(", místo: ", ", replaces ") + replaced.join(", ") : "") : null;
   const move = to ? (m.suggest === today ? L("Přesunout na dnešek", "Move to today") : L("Přesunout ", "Move ") + to) : null;
   return { ...out, text, advice, detail, move };

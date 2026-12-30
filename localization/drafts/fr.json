@@ -13420,7 +13420,7 @@
 "8349b0ca10f2d9e58c65":["après un mois sans sortie vélo, commence par {0} min au maximum", "reviewed"],
 "0febb4e3bef6ed77d496":["ta plus longue sortie vélo en 30 jours a duré {0} min, donc {1} min au maximum aujourd’hui", "reviewed"],
 "83f5afca879cf6ca873c":["Tu as fait une séance {0} {1} et une autre est prévue {2}. Aucune séance {3} cette semaine, ni faite ni prévue.", "reviewed"],
-"dbb822b56eb0bb725a32":["Remplacer {0} par {1} {2} ?", "reviewed"],
+"dbb822b56eb0bb725a32":["Remplacer la séance {0} par une séance {1} {2} ?", "reviewed"],
 "6bca31c535ff40d74453":["Séance {0} {1}", "reviewed"],
 "d697eedf1f23090a1d47":["Aucune autre séance {0} cette semaine.", "reviewed"],
 "b6332751596a4625c9a2":["Laisse tomber, tu as une autre séance {0} {1}.", "reviewed"],
@@ -13442,5 +13442,6 @@
 "aa7acc921362e07eae7b":["Garde la même durée pour la sortie longue d’aujourd’hui ({0} min), juste sans le tempo.", "reviewed"],
 "7aa74621f6946596e9f9":["La compétition te prendra environ {0}, mais d’ici là ta séance la plus longue ne pourra atteindre qu’environ {1}.", "reviewed"],
 "5b50d9cf551bd8df0487":[" {0} km au lieu de {1} km, c’est plus sûr ; le jour de la compétition ne change pas.", "reviewed"],
-"c1a604d52288d5224151":["Ton corps est reposé et tu as du temps libre, mais cette semaine n’a que {0} % de la charge qui maintient ta condition. Je peux allonger les séances faciles et longues, de {1} min au total.", "reviewed"]
+"c1a604d52288d5224151":["Ton corps est reposé et tu as du temps libre, mais cette semaine n’a que {0} % de la charge qui maintient ta condition. Je peux allonger les séances faciles et longues, de {1} min au total.", "reviewed"],
+"4da68b83f79614016bc9":["La déplacer {0} ?", "reviewed"]
 }

@@ -1,4 +1,4 @@
-import { L, plural } from "./lang.js";
+import { L, num, plural } from "./lang.js";
 import { buildWorkout, step, MAX_MINUTES, swimMinutesAt } from "./workout-model.js";
 import { CYCLING_WORKOUTS } from "./cycling-workouts.js";
 import { RUNNING_WORKOUTS } from "./running-workouts.js";
@@ -2037,10 +2037,10 @@ export function proposalView(proposal, plan, today) {
       options: [{ id: "ok", label: L("Použít", "Apply"), recommended: true }], button: L("Použít", "Apply"), keep: L("Nechat", "Keep"), ...(h.values ? { chart: { values: h.values, low: h.low, high: h.high } } : {}) };
   }
   if (proposal.type === "race") {
-    const { km, to, minutes, longest } = proposal, number = v => L(String(v).replace(".", ","), String(v));
+    const { km, to, minutes, longest } = proposal;
     const why = L(`Závod ti zabere asi ${hours(minutes)}, ale do té doby stihneš nejdelší trénink kolem ${hours(longest)}.`, `The race will take you about ${hours(minutes)}, but until then your longest session can only reach about ${hours(longest)}.`);
     return { type: "race", title: L("Návrh plánu", "Plan suggestion"), headline: to ? L("Kratší trať?", "A shorter race?") : L("Na závod je málo času", "Little time to prepare"),
-      text: why + (to ? L(` Bezpečnější je ${number(to)} km místo ${number(km)} km, den závodu zůstává.`, ` ${number(to)} km instead of ${number(km)} km is safer; race day stays the same.`) : L(" Jeď ho v klidu a s rezervou, nebo zvaž kratší závod.", " Take it easy with plenty in reserve, or consider a shorter race.")),
+      text: why + (to ? L(` Bezpečnější je ${num(to, 2)} km místo ${num(km, 2)} km, den závodu zůstává.`, ` ${num(to, 2)} km instead of ${num(km, 2)} km is safer; race day stays the same.`) : L(" Jeď ho v klidu a s rezervou, nebo zvaž kratší závod.", " Take it easy with plenty in reserve, or consider a shorter race.")),
       options: [{ id: "ok", label: to ? L("Použít", "Apply") : "OK", recommended: true }], button: to ? L("Použít", "Apply") : "OK", keep: to ? L("Nechat", "Keep") : L("Zavřít", "Close") };
   }
   if (proposal.type === "hold") {

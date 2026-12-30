@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { packs, LanguagePack } from '../src/language-packs.js';
 import { L, withLang, withUnits, normalizeLang, previewLang, textLang, lang, num, plural } from '../src/lang.js';
 import { buildCyclingCoachV2, engineForAI } from '../src/cycling-coach-v2.js';
+import { proposalView } from '../src/training-plans.js';
 
 test('the server knows Czech, English, German, French and Spanish', () => {
   assert.deepEqual([...packs.keys()], ['de', 'fr', 'es']);
@@ -77,4 +78,14 @@ test('a table that points back to itself is translated once', () => {
   assert.equal(shown.title, 'Tag');
   assert.deepEqual(shown.rows, ['Tage']);
   assert.equal(shown.self, shown);
+});
+
+test('a race proposal writes 21,1 km with the comma of each language', () => {
+  const race = { type: 'race', km: 42.2, to: 21.1, minutes: 260, longest: 120 };
+  const text = code => withLang(code, () => proposalView(race, null, '2026-11-16')).text;
+  assert.match(text('en'), /21\.1 km instead of 42\.2 km/);
+  assert.match(text('cs'), /21,1 km místo 42,2 km/);
+  assert.match(text('de'), /21,1 km statt 42,2 km/);
+  assert.match(text('fr'), /21,1 km au lieu de 42,2 km/);
+  assert.match(text('es'), /21,1 km en lugar de 42,2 km/);
 });

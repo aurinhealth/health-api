@@ -13419,8 +13419,8 @@
 "9b2ae06e40fee1957517":["Einsteiger: deine längste Ausfahrt in 30 Tagen war {0} min, also höchstens {1} min (+10 %)", "reviewed"],
 "8349b0ca10f2d9e58c65":["nach einem Monat ohne Ausfahrt mit höchstens {0} min anfangen", "reviewed"],
 "0febb4e3bef6ed77d496":["deine längste Ausfahrt in 30 Tagen war {0} min, also heute höchstens {1} min", "reviewed"],
-"83f5afca879cf6ca873c":["Training für {0} hattest du {1}, und {2} steht es wieder an. Für {3} gab es diese Woche noch nichts, und geplant ist auch nichts.", "reviewed"],
-"dbb822b56eb0bb725a32":["{0} gegen {1} {2} tauschen?", "reviewed"],
+"83f5afca879cf6ca873c":["Du hattest Training für {0} {1}, und {2} steht es wieder an. Für {3} gab es diese Woche noch nichts, und geplant ist auch nichts.", "reviewed"],
+"dbb822b56eb0bb725a32":["Möchtest du {0} gegen {1} {2} tauschen?", "reviewed"],
 "6bca31c535ff40d74453":["{0} {1} trainieren", "reviewed"],
 "d697eedf1f23090a1d47":["Für {0} gibt es diese Woche sonst kein Training.", "reviewed"],
 "b6332751596a4625c9a2":["Lass es sein, {0} trainierst du {1} wieder.", "reviewed"],
@@ -13442,5 +13442,6 @@
 "aa7acc921362e07eae7b":["Lass den langen Lauf heute gleich lang ({0} min), nur ohne Tempo.", "reviewed"],
 "7aa74621f6946596e9f9":["Für den Wettkampf brauchst du etwa {0}, bis dahin kommst du mit deiner längsten Einheit aber nur auf etwa {1}.", "reviewed"],
 "5b50d9cf551bd8df0487":[" {0} km statt {1} km sind sicherer; der Wettkampftag bleibt gleich.", "reviewed"],
-"c1a604d52288d5224151":["Dein Körper ist erholt und du hast freie Zeit, aber diese Woche hat nur {0} % der Trainingslast, die deine Fitness erhält. Ich kann die lockeren und langen Einheiten verlängern, insgesamt um {1} min.", "reviewed"]
+"c1a604d52288d5224151":["Dein Körper ist erholt und du hast freie Zeit, aber diese Woche hat nur {0} % der Trainingslast, die deine Fitness erhält. Ich kann die lockeren und langen Einheiten verlängern, insgesamt um {1} min.", "reviewed"],
+"4da68b83f79614016bc9":["Möchtest du es {0} verschieben?", "reviewed"]
 }
