@@ -579,9 +579,8 @@ final class SnapshotTests: XCTestCase {
         // done as planned keeps the weight, an easy one adds one step.
         XCTAssertEqual(exercises.map { $0.sets.last?.intensity }, ["M", "H", "H", "H", "H"])
         XCTAssertNil(GymSessionMath.adjustment(second, after: exercises[0].sets[1]))
-        var easy = exercises[0].sets[1]
-        easy.intensity = "E"
-        easy.rpe = "6"
+        let easy = GymSet(row: 8, warmup: false, number: "1", plannedKg: "80", plannedReps: "3", kg: "80", reps: "3",
+                          rpe: "6", done: true, note: nil, intensity: "E")
         XCTAssertEqual(GymSessionMath.adjustment(second, after: easy), GymSessionMath.Adjustment(kg: "82.5", lighter: false))
         day.complete(row: second.row, kg: "82.5", reps: "7", rpe: "10")
         XCTAssertEqual(day.exercises[0].doneCount, 2)
