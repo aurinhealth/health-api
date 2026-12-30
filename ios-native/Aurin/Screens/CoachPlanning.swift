@@ -58,7 +58,7 @@ struct CoachCheckInCard: View {
                         SecondaryButton(title: "Vrátit původní") { Task { await restoreEased() } }
                     }
                     if let swapError {
-                        Text(swapError).font(Typo.small).foregroundStyle(Palette.rust).fixedSize(horizontal: false, vertical: true)
+                        Text(swapError).font(Typo.small).foregroundStyle(Palette.red).fixedSize(horizontal: false, vertical: true)
                     }
                 } else if advice.kind == "swap" || advice.kind == "easier_day", let from = advice.from, let to = advice.to {
                     let easier = advice.kind == "easier_day"
@@ -76,7 +76,7 @@ struct CoachCheckInCard: View {
                         SecondaryButton(title: easier ? "Nechat plán" : "Nechat") { Task { await answerSwap(advice, swap: false) } }
                     }
                     if let swapError {
-                        Text(swapError).font(Typo.small).foregroundStyle(Palette.rust).fixedSize(horizontal: false, vertical: true)
+                        Text(swapError).font(Typo.small).foregroundStyle(Palette.red).fixedSize(horizontal: false, vertical: true)
                     }
                 } else if advice.kind == "status_check" {
                     // Nemoc or Zranění for days without an end day: back to Active, or ask again in a few days.
@@ -85,7 +85,7 @@ struct CoachCheckInCard: View {
                         SecondaryButton(title: "Ještě ne") { Task { await dismiss(advice) } }
                     }
                     if let swapError {
-                        Text(swapError).font(Typo.small).foregroundStyle(Palette.rust).fixedSize(horizontal: false, vertical: true)
+                        Text(swapError).font(Typo.small).foregroundStyle(Palette.red).fixedSize(horizontal: false, vertical: true)
                     }
                 } else if advice.kind == "memory_check", let memory = advice.memory {
                     // A pain or an illness the coach remembers: still true, or forget it.
@@ -94,7 +94,7 @@ struct CoachCheckInCard: View {
                         SecondaryButton(title: "Pořád platí") { Task { await settle(memory, keep: true) } }
                     }
                     if let swapError {
-                        Text(swapError).font(Typo.small).foregroundStyle(Palette.rust).fixedSize(horizontal: false, vertical: true)
+                        Text(swapError).font(Typo.small).foregroundStyle(Palette.red).fixedSize(horizontal: false, vertical: true)
                     }
                 } else {
                     HStack(spacing: 10) {
@@ -212,7 +212,7 @@ struct WeekRevisionCard: View {
                 if let level = revision.level { levelBlock(level) }
                 ForEach(changes) { change in row(change, applied: applied) }
                 if let error {
-                    Text(error).font(Typo.small).foregroundStyle(Palette.rust).fixedSize(horizontal: false, vertical: true)
+                    Text(error).font(Typo.small).foregroundStyle(Palette.red).fixedSize(horizontal: false, vertical: true)
                 }
                 if applied {
                     if changes.contains(where: { $0.applied == true }) {
@@ -324,7 +324,7 @@ struct DayReviewView: View {
                 if loading {
                     CoachThinking(text: L10n.tr("Kouč čte tvůj den…")).padding(.top, 24)
                 } else if let error {
-                    Text(error).font(Typo.small).foregroundStyle(Palette.rust).padding(.top, 16)
+                    Text(error).font(Typo.small).foregroundStyle(Palette.red).padding(.top, 16)
                 } else if let review {
                     content(review)
                 }

@@ -149,7 +149,7 @@ struct RecipeEditorView: View {
                     }
                 }
 
-                if let error { Text(error).font(Typo.small).foregroundStyle(Palette.rust) }
+                if let error { Text(error).font(Typo.small).foregroundStyle(Palette.red) }
                 PrimaryButton(title: saving ? "Ukládám…" : "Uložit recept", systemImage: "checkmark", busy: saving) { Task { await save() } }
                     .disabled(saving || name.trimmingCharacters(in: .whitespaces).isEmpty || items.isEmpty || items.contains { $0.value <= 0 })
             }

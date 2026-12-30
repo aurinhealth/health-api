@@ -26,6 +26,9 @@ enum WeekLook {
     static let track = Color(light: 0xD9E3DD, dark: 0x3A4B46)
     static let waterInk = Color(light: 0x153B51, dark: 0xE5F7FF)
     static let water = Color(light: 0x1874A1, dark: 0x4FB3DD)
+    /// The tick in a full drop, and a day that stands out on the water card.
+    static let onWater = Color(light: 0xFFFFFF, dark: 0x0A2230)
+    static let waterDay = Color(light: 0xFFFFFF, dark: 0xFFFFFF, alpha: 0.3, darkAlpha: 0.16)
     static let waterCard = [Color(light: 0xDDF2F2, dark: 0x183346), Color(light: 0xA8DAE9, dark: 0x154C5F)]
     static let waterPanel = Color(light: 0xDCEEF5, dark: 0x18364A)
 

@@ -24,7 +24,7 @@ struct GymExerciseTasteView: View {
                 if !disliked.isEmpty { group("Nebaví mě", disliked, footer: "Plány je vynechají.") }
                 if !liked.isEmpty { group("Baví mě", liked, footer: "Plány je dají o něco častěji.") }
             }
-            if let error { Text(error).font(Typo.small).foregroundStyle(Palette.rust) }
+            if let error { Text(error).font(Typo.small).foregroundStyle(Palette.red) }
         }
         .task { await load() }
     }

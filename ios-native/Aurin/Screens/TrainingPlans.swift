@@ -861,7 +861,7 @@ struct PlanDetailView: View {
                 .disabled(busy || model.demo)
                 }
             }
-            if let error { Text(error).font(Typo.small).foregroundStyle(Palette.rust) }
+            if let error { Text(error).font(Typo.small).foregroundStyle(Palette.red) }
         }
         .confirmationDialog("Ukončit plán?", isPresented: $confirmStop, titleVisibility: .visible) {
             Button("Ukončit plán", role: .destructive) { Task { await act(["action": .string("stop"), "sport": .string(template.sport)]) } }
@@ -996,7 +996,7 @@ struct PlanProposalCard: View {
                 }
                 .disabled(busy || model.demo)
             }
-            if let error { Text(error).font(Typo.small).foregroundStyle(Palette.rust) }
+            if let error { Text(error).font(Typo.small).foregroundStyle(Palette.red) }
         }
         .sheet(isPresented: $picking) {
             PlanDayPicker(title: proposal.text, days: proposal.days ?? []) { date in

@@ -671,7 +671,7 @@ struct WeightEntrySheet: View {
                     .font(Typo.small).foregroundStyle(Palette.muted)
                     .frame(maxWidth: .infinity)
             }
-            if let error { Text(error).font(Typo.small).foregroundStyle(Palette.rust) }
+            if let error { Text(error).font(Typo.small).foregroundStyle(Palette.red) }
             PrimaryButton(title: saving ? "Ukládám…" : "Uložit", busy: saving) { Task { await save() } }
                 .disabled(saving || value == nil)
         }

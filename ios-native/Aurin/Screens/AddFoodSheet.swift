@@ -143,7 +143,7 @@ struct AddFoodSheet: View {
                     }
 
                     if let message {
-                        Text(message).font(Typo.small).foregroundStyle(Palette.rust).padding(.top, 14)
+                        Text(message).font(Typo.small).foregroundStyle(Palette.red).padding(.top, 14)
                     }
 
                     if query.isEmpty {
@@ -784,7 +784,7 @@ struct FoodAmountView: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 MissingMacrosLine(missing: current.missingMacros)
-                if let error { Text(error).font(Typo.small).foregroundStyle(Palette.rust) }
+                if let error { Text(error).font(Typo.small).foregroundStyle(Palette.red) }
                 if product.canSuggestNew && !model.demo && pick == nil {
                     SettingsGroup { SettingsToggle(title: "Navrhnout pro všechny", isOn: $suggestNew) }
                 }
@@ -992,7 +992,7 @@ struct ManualFoodView: View {
                     SettingsDivider()
                     SettingsField(title: "Tuky", text: $fat, unit: "g")
                 }
-                if let error { Text(error).font(Typo.small).foregroundStyle(Palette.rust) }
+                if let error { Text(error).font(Typo.small).foregroundStyle(Palette.red) }
                 if pick == nil { MealDayRow(selection: Binding(get: { target }, set: { chosenMeal = $0 })) }
                 Button { Task { await save() } } label: {
                     Text(saving ? L10n.tr("Ukládám…") : pick != nil ? L10n.tr("Hotovo") : MealSlot.addText(target)).font(Typo.bodyStrong).foregroundStyle(Palette.onButton)
@@ -1130,7 +1130,7 @@ struct FoodReportSheet: View {
             TextField("Poznámka, nepovinné", text: $note, axis: .vertical)
                 .lineLimit(2...4).font(.body)
                 .padding(14).background(Palette.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-            if let error { Text(error).font(Typo.small).foregroundStyle(Palette.rust) }
+            if let error { Text(error).font(Typo.small).foregroundStyle(Palette.red) }
             Button { Task { await send() } } label: {
                 Text(sending ? L10n.tr("Odesílám…") : L10n.tr("Nahlásit")).font(Typo.bodyStrong).foregroundStyle(Palette.onButton)
                     .frame(maxWidth: .infinity).frame(height: 50).background(Palette.button, in: Capsule())

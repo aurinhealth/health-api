@@ -234,7 +234,7 @@ struct AthleteStatusSheet: View {
                     .background(Palette.card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                 }
 
-                if let error { Text(error).font(Typo.small).foregroundStyle(Palette.rust) }
+                if let error { Text(error).font(Typo.small).foregroundStyle(Palette.red) }
                 PrimaryButton(title: saving ? "Ukládám…" : "Uložit", busy: saving) { Task { await save() } }
                     .disabled(saving || !changed)
                     .padding(.top, 4)

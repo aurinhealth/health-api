@@ -30,7 +30,7 @@ struct ExperienceGroup: View {
                     row(Self.sports[i].0, title: Self.sports[i].1)
                 }
             }
-            if let error { Text(error).font(Typo.small).foregroundStyle(Palette.rust) }
+            if let error { Text(error).font(Typo.small).foregroundStyle(Palette.red) }
         }
         .task { await load() }
     }

@@ -32,7 +32,7 @@ struct JournalEditorView: View {
                         ProgressView().frame(maxWidth: .infinity).padding(.top, 60)
                     }
                     if let error, catalog != nil {
-                        Text(error).font(Typo.small).foregroundStyle(Palette.rust)
+                        Text(error).font(Typo.small).foregroundStyle(Palette.red)
                     }
                 }
                 .padding(.horizontal, 20)
@@ -285,7 +285,7 @@ struct JournalCustomItemView: View {
                     }
                     .padding(.horizontal, 16).frame(minHeight: 50)
                 }
-                if let error { Text(error).font(Typo.small).foregroundStyle(Palette.rust) }
+                if let error { Text(error).font(Typo.small).foregroundStyle(Palette.red) }
                 PrimaryButton(title: L10n.tr("Uložit"), busy: busy) { Task { await save() } }
                     .disabled(busy || name.trimmingCharacters(in: .whitespaces).isEmpty)
             }

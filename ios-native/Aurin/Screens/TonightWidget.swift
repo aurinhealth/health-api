@@ -94,7 +94,7 @@ struct NightDial: View {
                     .padding(w * (0.5 - radius))
                 NightTicks().stroke(.white.opacity(0.4), lineWidth: 1)
                 knob(at: from, w) { Image(systemName: "moon.fill").font(.system(size: w * 0.07)).foregroundStyle(Palette.Cycle.violet.resolved(dark: false)) }
-                knob(at: to, w) { Circle().fill(Palette.Data.load.resolved(dark: false)).frame(width: w * 0.05, height: w * 0.05) }
+                knob(at: to, w) { Circle().fill(Color(light: 0xE07B16, dark: 0xE07B16)).frame(width: w * 0.05, height: w * 0.05) }
                 VStack(spacing: 0) {
                     Text(verbatim: ClockText.format(minutes: bed)).font(Typo.number(29)).kerning(-0.4).foregroundStyle(.white)
                     Text(verbatim: String(format: L10n.pick("Budík %@", "Wake %@"), ClockText.format(minutes: wake))).font(Typo.caption).foregroundStyle(TonightWidget.soft)

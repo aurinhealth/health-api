@@ -103,7 +103,7 @@ final class DrinkGoalTests: XCTestCase {
         try await wait("the words show") { show.party != nil }
         XCTAssertEqual(show.party?.quiet, true)
         XCTAssertFalse(show.figureAway, "the figure stays on its card")
-        XCTAssertEqual(try XCTUnwrap(show.party).length, 1.22, accuracy: 0.001)
+        XCTAssertEqual(try XCTUnwrap(show.party).length, 2.6, accuracy: 0.001)
         _ = await model.deleteDrink(id: id)
     }
 

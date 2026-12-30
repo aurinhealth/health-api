@@ -336,7 +336,7 @@ struct CoachWorkoutProposal: View {
                     if adjusting != nil { CoachThinkingRow(text: L10n.tr("Kouč upravuje trénink…")) }
                 }
                 if let failure {
-                    Text(failure).font(Typo.small).foregroundStyle(Palette.rust).fixedSize(horizontal: false, vertical: true)
+                    Text(failure).font(Typo.small).foregroundStyle(Palette.red).fixedSize(horizontal: false, vertical: true)
                         .padding(.horizontal, 4).padding(.top, 6)
                 }
             }

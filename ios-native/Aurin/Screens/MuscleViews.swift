@@ -235,7 +235,7 @@ struct MusclesView: View {
                     content(data)
                 } else if let error {
                     VStack(spacing: 16) {
-                        Text(error).font(Typo.small).foregroundStyle(Palette.rust).multilineTextAlignment(.center)
+                        Text(error).font(Typo.small).foregroundStyle(Palette.red).multilineTextAlignment(.center)
                         Button("Zkusit znovu") { Task { await load() } }.font(Typo.bodyStrong)
                     }
                     .frame(maxWidth: .infinity)
@@ -495,7 +495,7 @@ struct MuscleDetailView: View {
                     recent(detail)
                     best(detail)
                 } else if let error {
-                    Text(error).font(Typo.small).foregroundStyle(Palette.rust).padding(.top, 20)
+                    Text(error).font(Typo.small).foregroundStyle(Palette.red).padding(.top, 20)
                 } else if !model.demo {
                     ProgressView().frame(maxWidth: .infinity).padding(.top, 30)
                 }

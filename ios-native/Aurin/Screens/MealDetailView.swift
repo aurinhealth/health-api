@@ -312,7 +312,7 @@ struct FoodEntryCard: View {
                 }
             }
             HStack(spacing: 6) {
-                value(L10n.pick("S", "C"), "Sacharidy", entry.carbs, Palette.carbs, letter: Self.darkLetter)
+                value(L10n.pick("S", "C"), "Sacharidy", entry.carbs, Palette.carbs, letter: Palette.onAccent)
                 value(L10n.pick("B", "P"), "Bílkoviny", entry.protein, Palette.protein, letter: Self.darkLetter)
                 value(L10n.pick("T", "F"), "Tuky", entry.fat, Palette.fat, letter: Palette.onAccent)
             }
@@ -325,8 +325,8 @@ struct FoodEntryCard: View {
         .accessibilityAddTraits(.isButton)
     }
 
-    /// The letter on the light carbs and protein dots: white read at 2.8:1 and
-    /// 4.1:1 there in light mode, near black reads at 7.1:1 and 4.8:1 (audit 20.d1).
+    /// The letter on the light protein dot: white read at 4.1:1 there in light
+    /// mode, near black reads at 4.8:1 (audit 20.d1).
     private static let darkLetter = Color(hex: 0x0A0B0C)
 
     private func value(_ text: String, _ name: String, _ grams: Double?, _ color: Color, letter: Color) -> some View {

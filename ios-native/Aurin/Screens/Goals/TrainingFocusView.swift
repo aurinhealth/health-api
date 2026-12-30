@@ -29,7 +29,7 @@ struct TrainingFocusView: View {
                 TrainingFocusContent(goal: .init(plans: plans, profile: profile), sports: $sports, level: $level, swims100: $swims100, prefs: prefs,
                                      change: { model.push(.choosePlan) }, time: { model.push(.trainingTime) })
                     .disabled(saving)
-                if let error { Text(verbatim: error).font(Typo.small).foregroundStyle(Palette.rust).fixedSize(horizontal: false, vertical: true).padding(.top, 14) }
+                if let error { Text(verbatim: error).font(Typo.small).foregroundStyle(Palette.red).fixedSize(horizontal: false, vertical: true).padding(.top, 14) }
             } else if failed {
                 RetryRow(message: "Nastavení se nepodařilo načíst.") { await load() }.padding(.top, 24)
             } else {

@@ -28,7 +28,7 @@ struct ProfileSettingsView: View {
     var body: some View {
         SettingsPage(title: "Účet") {
             AvatarEditor().padding(.top, 8)
-            if let error = store.errorMessage { Text(error).font(Typo.small).foregroundStyle(Palette.rust) }
+            if let error = store.errorMessage { Text(error).font(Typo.small).foregroundStyle(Palette.red) }
 
             SettingsGroup(title: "Osobní údaje") {
                 SettingsField(title: "Jméno", text: $name, keyboard: .default, placeholder: accountName.isEmpty ? "tvé jméno" : accountName)
@@ -217,7 +217,7 @@ struct EmailChangeView: View {
                         // Set when the field is there: in the same step as `sent` it doesn't exist yet.
                         .onAppear { focused = .code }
                         .onChange(of: code) { _, value in code = String(value.filter(\.isNumber).prefix(6)) }
-                    if let error { Text(error).font(Typo.small).foregroundStyle(Palette.rust) }
+                    if let error { Text(error).font(Typo.small).foregroundStyle(Palette.red) }
                     PrimaryButton(title: L10n.tr(busy ? "Moment…" : "Změnit"), systemImage: "checkmark", busy: busy) { Task { await verify() } }
                         .disabled(busy || code.count != 6)
                     HStack {
@@ -239,7 +239,7 @@ struct EmailChangeView: View {
                             .onAppear { focused = .email }
                             .padding(.horizontal, 16).padding(.vertical, 12).frame(minHeight: 50)
                     }
-                    if let error { Text(error).font(Typo.small).foregroundStyle(Palette.rust) }
+                    if let error { Text(error).font(Typo.small).foregroundStyle(Palette.red) }
                     PrimaryButton(title: L10n.tr(busy ? "Moment…" : "Poslat kód"), systemImage: "envelope", busy: busy) { Task { await send() } }
                         .disabled(busy || !address.contains("@"))
                 }

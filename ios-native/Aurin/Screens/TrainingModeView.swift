@@ -762,7 +762,7 @@ struct TrainingModeView: View {
                 card(exercise, offset: index, running: true).id(Self.runningID)
             }
             if let note = GymSides.note(exercise), viewing == nil { CoachNote(text: note) }
-            if let error { Text(error).font(Typo.small).foregroundStyle(Palette.rust) }
+            if let error { Text(error).font(Typo.small).foregroundStyle(Palette.red) }
             exerciseRow(day)
         }
         .padding(.top, 12)
@@ -1865,7 +1865,7 @@ struct TrainingModeView: View {
             .frame(maxWidth: .infinity)
             .padding(.top, 22)
             .padding(.bottom, 8)
-            if let error { Text(error).font(Typo.small).foregroundStyle(Palette.rust) }
+            if let error { Text(error).font(Typo.small).foregroundStyle(Palette.red) }
             addExerciseButton
             // What comes after the exercises, before the session is closed (GymDayParts).
             let parts = GymDayParts.resolved(day, stored: dayParts, date: date)
@@ -1900,7 +1900,7 @@ struct TrainingModeView: View {
             swapsCard
             // Only what failed to send: the rest is quiet (Close's line says it goes on).
             if shownSendRows.contains(where: { $0.status == .error }) { sendCard }
-            if let error { Text(error).font(Typo.small).foregroundStyle(Palette.rust) }
+            if let error { Text(error).font(Typo.small).foregroundStyle(Palette.red) }
             if !reopened {
                 Button(role: .destructive) { confirmDiscard = true } label: {
                     Text("Zahodit trénink").font(Typo.bodyStrong).foregroundStyle(Palette.rust)
@@ -2258,7 +2258,7 @@ struct TrainingModeView: View {
                     Label(row.destination == "apple" ? L10n.tr("Uloženo") : L10n.tr("Odesláno"), systemImage: "checkmark")
                         .foregroundStyle(Palette.green)
                 case .error:
-                    Label(L10n.tr("Neodesláno"), systemImage: "exclamationmark.circle.fill").foregroundStyle(Palette.rust)
+                    Label(L10n.tr("Neodesláno"), systemImage: "exclamationmark.circle.fill").foregroundStyle(Palette.red)
                 case .pending:
                     if sendRows == nil {
                         HStack(spacing: 6) {
@@ -2284,7 +2284,7 @@ struct TrainingModeView: View {
     private func loadFailed(_ message: String) -> some View {
         VStack(spacing: 12) {
             Spacer()
-            Text(message).font(Typo.small).foregroundStyle(Palette.rust).multilineTextAlignment(.center)
+            Text(message).font(Typo.small).foregroundStyle(Palette.red).multilineTextAlignment(.center)
             SecondaryButton(title: "Zkusit znovu") { error = nil; Task { await load() } }
             Button { dismiss() } label: {
                 Text("Zpět").font(Typo.bodyStrong).foregroundStyle(Palette.ink).frame(maxWidth: .infinity).frame(height: 46)

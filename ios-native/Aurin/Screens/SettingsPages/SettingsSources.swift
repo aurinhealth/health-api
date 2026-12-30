@@ -105,7 +105,7 @@ struct SourcesSettingsView: View {
             }
 
             if let message = store.errorMessage, !store.syncing {
-                Text(message).font(Typo.small).foregroundStyle(Palette.rust).fixedSize(horizontal: false, vertical: true)
+                Text(message).font(Typo.small).foregroundStyle(Palette.red).fixedSize(horizontal: false, vertical: true)
             }
             if let message = actions.message {
                 Text(message).font(Typo.small).foregroundStyle(Palette.secondary).fixedSize(horizontal: false, vertical: true)

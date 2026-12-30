@@ -68,7 +68,7 @@ struct SettingsMenu: View {
                     .font(Typo.small).foregroundStyle(Palette.muted)
             }
             if let error = store.errorMessage {
-                Text(error).font(Typo.small).foregroundStyle(Palette.rust)
+                Text(error).font(Typo.small).foregroundStyle(Palette.red)
             }
 
             // Without Pro the offer leads, above the profile; with it, the Pro card follows the profile (audit 27).

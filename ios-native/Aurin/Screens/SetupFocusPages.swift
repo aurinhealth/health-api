@@ -249,7 +249,7 @@ struct SetupTimePage: View {
                                 .font(Typo.caption).foregroundStyle(Palette.muted)
                                 .fixedSize(horizontal: false, vertical: true).padding(.horizontal, 4)
                             if let error {
-                                Text(verbatim: error).font(Typo.small).foregroundStyle(Palette.rust)
+                                Text(verbatim: error).font(Typo.small).foregroundStyle(Palette.red)
                                     .fixedSize(horizontal: false, vertical: true)
                             }
                         }

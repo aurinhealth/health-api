@@ -91,7 +91,7 @@ struct DietSettingsView: View {
                 DietTodayCells(macros: macros, kcal: model.food?.target)
             }
             if let error = store?.errorMessage {
-                Text(error).font(Typo.small).foregroundStyle(Palette.rust)
+                Text(error).font(Typo.small).foregroundStyle(Palette.red)
             }
         }
         .sheet(item: $sheet, onDismiss: { save() }) { which in

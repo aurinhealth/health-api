@@ -84,7 +84,7 @@ struct GoalRebuildSheet: View {
                     .font(Typo.caption).foregroundStyle(Palette.muted)
                     .fixedSize(horizontal: false, vertical: true).padding(.top, 10)
                 if failed {
-                    Text("Přestavění se nepovedlo. Zkus to znovu.").font(Typo.small).foregroundStyle(Palette.rust)
+                    Text("Přestavění se nepovedlo. Zkus to znovu.").font(Typo.small).foregroundStyle(Palette.red)
                         .fixedSize(horizontal: false, vertical: true).padding(.top, 10)
                 }
                 Button { Task { await rebuild() } } label: {

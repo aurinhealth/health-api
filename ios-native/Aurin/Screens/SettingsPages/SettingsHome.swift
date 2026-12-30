@@ -304,7 +304,7 @@ struct JournalSettingsView: View {
                 // The consents (sensitive items for the coach, sexual activity from Apple Health) live in Soukromí a data.
                 PrivacyLinkRow(subtitle: "Citlivé položky a sexuální aktivita")
             }
-            if let failure { Text(failure).font(Typo.small).foregroundStyle(Palette.rust).fixedSize(horizontal: false, vertical: true) }
+            if let failure { Text(failure).font(Typo.small).foregroundStyle(Palette.red).fixedSize(horizontal: false, vertical: true) }
         }
         .sheet(isPresented: $tracking, onDismiss: { Task { await load() } }) { JournalEditorView() }
         .task { await load() }

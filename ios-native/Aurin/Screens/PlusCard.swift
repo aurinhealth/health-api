@@ -526,7 +526,7 @@ struct PeriodLogSheet: View {
                     .accessibilityAddTraits(on ? .isSelected : [])
                 }
             }
-            if let error { Text(error).font(Typo.small).foregroundStyle(Palette.rust) }
+            if let error { Text(error).font(Typo.small).foregroundStyle(Palette.red) }
             PrimaryButton(title: saving ? "Ukládám…" : "Uložit", busy: saving) { Task { await save() } }
                 .disabled(saving)
             Spacer(minLength: 0)

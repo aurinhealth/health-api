@@ -773,7 +773,7 @@ struct BrickLibrarySection: View {
             .padding(.top, 12)
             if let error {
                 // The demo has no library: a plain note, not an error.
-                Text(error).font(Typo.small).foregroundStyle(model.demo ? Palette.muted : Palette.rust).padding(.top, 16)
+                Text(error).font(Typo.small).foregroundStyle(model.demo ? Palette.muted : Palette.red).padding(.top, 16)
             } else if loading && bricks.isEmpty {
                 ProgressView().frame(maxWidth: .infinity).padding(.top, 30)
             } else {
@@ -977,7 +977,7 @@ struct LibraryBrickSheet: View {
                         PrimaryButton(title: saving ? "Plánuji…" : "Naplánovat", systemImage: "calendar.badge.plus", busy: saving) { Task { await schedule() } }
                             .disabled(saving || model.demo)
                     }
-                    if let error { Text(error).font(Typo.small).foregroundStyle(Palette.rust) }
+                    if let error { Text(error).font(Typo.small).foregroundStyle(Palette.red) }
                 }
                 Text("Spojený brick pošleš z dne v týdnu do Apple Watch jako jeden multisport trénink.")
                     .font(Typo.caption).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
@@ -1133,7 +1133,7 @@ struct WorkoutLibrarySection: View {
                 ProgressView().frame(maxWidth: .infinity).padding(.top, 40)
             } else if let error {
                 // The demo has no library: a plain note, not an error.
-                Text(error).font(Typo.small).foregroundStyle(model.demo ? Palette.muted : Palette.rust).padding(.top, 16)
+                Text(error).font(Typo.small).foregroundStyle(model.demo ? Palette.muted : Palette.red).padding(.top, 16)
             } else if workouts.isEmpty {
                 Text("V knihovně tomuto výběru nic neodpovídá.")
                     .font(Typo.small).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true).padding(.top, 20)
@@ -1192,7 +1192,7 @@ struct WorkoutLibrarySection: View {
                     CoachThinking(text: L10n.tr("Hledám…"))
                 }
                 if let message = proposalError ?? (proposal?.workout == nil ? proposal?.message : nil) {
-                    Text(message).font(Typo.small).foregroundStyle(Palette.rust).fixedSize(horizontal: false, vertical: true)
+                    Text(message).font(Typo.small).foregroundStyle(Palette.red).fixedSize(horizontal: false, vertical: true)
                 }
                 if composeShown {
                     if let composed, !composing {
@@ -1577,7 +1577,7 @@ struct LibraryWorkoutSheet: View {
                         PrimaryButton(title: saving ? "Plánuji…" : "Naplánovat", systemImage: "calendar.badge.plus", busy: saving) { Task { await schedule() } }
                             .disabled(saving || model.demo)
                     }
-                    if let error { Text(error).font(Typo.small).foregroundStyle(Palette.rust) }
+                    if let error { Text(error).font(Typo.small).foregroundStyle(Palette.red) }
                 }
                 if !workout.id.hasPrefix("own-") {
                     if kept {
@@ -1745,7 +1745,7 @@ struct ExerciseCatalog: View {
                 ProgressView().frame(maxWidth: .infinity).padding(.top, 40)
             } else if let error {
                 // The demo has no library: a plain note, not an error.
-                Text(error).font(Typo.small).foregroundStyle(model.demo ? Palette.muted : Palette.rust).padding(.top, 16)
+                Text(error).font(Typo.small).foregroundStyle(model.demo ? Palette.muted : Palette.red).padding(.top, 16)
             } else {
                 Text(L10n.plural("%lld cviků", filtered.count))
                     .font(Typo.caption).foregroundStyle(Palette.faint).padding(.top, 16)

@@ -300,7 +300,7 @@ struct MealsWeekContent: View {
     private func notice(_ title: String, _ text: String, button: String, action: @escaping () -> Void) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             tint(L10n.tr("Plán jídel"), title, text)
-            if let problem { Text(verbatim: problem).scaledFont(14).foregroundStyle(Palette.rust).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 18).padding(.bottom, 12) }
+            if let problem { Text(verbatim: problem).scaledFont(14).foregroundStyle(Palette.red).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 18).padding(.bottom, 12) }
             PrimaryButton(title: button, action: action).padding(.horizontal, 18).padding(.bottom, 18)
         }
         .background(MealLook.mint, in: RoundedRectangle(cornerRadius: 22, style: .continuous))

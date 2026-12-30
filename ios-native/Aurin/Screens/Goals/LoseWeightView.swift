@@ -30,7 +30,7 @@ struct LoseWeightView: View {
                 } else {
                     ProgressView().frame(maxWidth: .infinity).padding(.top, 40)
                 }
-                if let error { Text(verbatim: error).font(Typo.small).foregroundStyle(Palette.rust).fixedSize(horizontal: false, vertical: true) }
+                if let error { Text(verbatim: error).font(Typo.small).foregroundStyle(Palette.red).fixedSize(horizontal: false, vertical: true) }
             }
         }
         .pinnedButton {

@@ -72,7 +72,7 @@ struct ActivityTypeSheet: View {
                     group(found, title: nil)
                 }
                 if let footer { Text(footer).font(Typo.caption).foregroundStyle(Palette.muted) }
-                if let error { Text(error).font(Typo.small).foregroundStyle(Palette.rust) }
+                if let error { Text(error).font(Typo.small).foregroundStyle(Palette.red) }
             }
         }
         .glassSheetBackground()

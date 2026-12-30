@@ -195,7 +195,7 @@ struct SetupFlowView: View {
     /// Under the page: an error, why "Pokračovat" is grey, and the button.
     @ViewBuilder
     private var bottomBar: some View {
-        if let error { Text(error).font(Typo.small).foregroundStyle(Palette.rust).padding(.bottom, 8) }
+        if let error { Text(error).font(Typo.small).foregroundStyle(Palette.red).padding(.bottom, 8) }
         if let hint = disabledHint {
             // Why "Pokračovat" is grey, right above it, on its own ground so it
             // never reads as part of the card over it (617 test, C17 and C18).
@@ -439,7 +439,7 @@ struct SetupFlowView: View {
             }
         }
         if let message = health.message {
-            Text(message).font(Typo.small).foregroundStyle(Palette.rust).fixedSize(horizontal: false, vertical: true)
+            Text(message).font(Typo.small).foregroundStyle(Palette.red).fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -695,7 +695,7 @@ struct SetupFlowView: View {
 
     private func fieldHint(_ text: String) -> some View {
         Label(text, systemImage: "info.circle")
-            .font(Typo.small.weight(.medium)).foregroundStyle(Palette.rust)
+            .font(Typo.small.weight(.medium)).foregroundStyle(Palette.red)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 16).padding(.bottom, 12)
     }

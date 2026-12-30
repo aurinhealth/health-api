@@ -2009,7 +2009,7 @@ struct ActionCard: View {
                     Text(verbatim: redFlag).font(Typo.caption).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
                 }
                 if let failure {
-                    Text(failure).font(Typo.caption).foregroundStyle(Palette.rust).fixedSize(horizontal: false, vertical: true)
+                    Text(failure).font(Typo.caption).foregroundStyle(Palette.red).fixedSize(horizontal: false, vertical: true)
                 }
             }
         }

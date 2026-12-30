@@ -52,7 +52,7 @@ struct ZonesSettingsView: View {
 
     var body: some View {
         SettingsPage(title: "Zóny", hero: SettingsHero(systemImage: "chart.bar.fill", color: Palette.rust, text: "Tvoje zóny pro každý sport.")) {
-            if let error = store.errorMessage { Text(error).font(Typo.small).foregroundStyle(Palette.rust) }
+            if let error = store.errorMessage { Text(error).font(Typo.small).foregroundStyle(Palette.red) }
             SettingsGroup(title: "Tep") {
                 SettingsField(title: "Maximální tep", text: $hrmax, unit: "bpm", keyboard: .numberPad, placeholder: suggested("hrmax"), note: heartNote)
                 SettingsDivider()
@@ -278,7 +278,7 @@ struct ZonesSettingsView: View {
             case "needs-permission":
                 VStack(alignment: .leading, spacing: 10) {
                     Text("Intervals.icu zápis odmítlo. Připoj ho znovu a ulož zóny ještě jednou.")
-                        .font(Typo.small).foregroundStyle(Palette.rust)
+                        .font(Typo.small).foregroundStyle(Palette.red)
                         .fixedSize(horizontal: false, vertical: true)
                     Button { reconnecting = ConnectTarget(id: "intervals") } label: {
                         Text("Připojit znovu").font(.subheadline.weight(.semibold)).foregroundStyle(Palette.onButton)
@@ -288,7 +288,7 @@ struct ZonesSettingsView: View {
                 }
             case "error":
                 Text(result.message.map { L10n.f("Do Intervals.icu se nepodařilo zapsat: %@", $0) } ?? L10n.tr("Do Intervals.icu se nepodařilo zapsat."))
-                    .font(Typo.small).foregroundStyle(Palette.rust)
+                    .font(Typo.small).foregroundStyle(Palette.red)
             default:
                 EmptyView()
             }
@@ -312,7 +312,7 @@ struct ZonesSettingsView: View {
             case "needs-permission":
                 VStack(alignment: .leading, spacing: 10) {
                     Text("Wahoo zápis odmítlo. Připoj ho znovu a ulož zóny ještě jednou.")
-                        .font(Typo.small).foregroundStyle(Palette.rust)
+                        .font(Typo.small).foregroundStyle(Palette.red)
                         .fixedSize(horizontal: false, vertical: true)
                     Button { reconnecting = ConnectTarget(id: "wahoo") } label: {
                         Text("Připojit znovu").font(.subheadline.weight(.semibold)).foregroundStyle(Palette.onButton)
@@ -322,7 +322,7 @@ struct ZonesSettingsView: View {
                 }
             case "error":
                 Text("Do Wahoo se nepodařilo zapsat.")
-                    .font(Typo.small).foregroundStyle(Palette.rust)
+                    .font(Typo.small).foregroundStyle(Palette.red)
             default:
                 EmptyView()
             }
@@ -1001,7 +1001,7 @@ struct ZoneStartRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(name).font(.subheadline).foregroundStyle(Palette.ink).lineLimit(1).minimumScaleFactor(0.8)
                 if warning {
-                    Text("Musí navazovat na zónu před ní.").font(Typo.caption).foregroundStyle(Palette.rust)
+                    Text("Musí navazovat na zónu před ní.").font(Typo.caption).foregroundStyle(Palette.red)
                 } else if let detail {
                     Text(detail).font(Typo.caption).foregroundStyle(Palette.faint).lineLimit(1).minimumScaleFactor(0.8)
                 }
@@ -1015,8 +1015,8 @@ struct ZoneStartRow: View {
                     .foregroundStyle(Palette.ink)
                     .padding(.horizontal, 8).padding(.vertical, 3)
                     .frame(width: 64)
-                    .background(warning ? Palette.rust.opacity(0.08) : Palette.cardLift, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                    .overlay { RoundedRectangle(cornerRadius: 8, style: .continuous).stroke(warning ? Palette.rust : Palette.hairline, lineWidth: warning ? 1.5 : 1) }
+                    .background(warning ? Palette.red.opacity(0.08) : Palette.cardLift, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    .overlay { RoundedRectangle(cornerRadius: 8, style: .continuous).stroke(warning ? Palette.red : Palette.hairline, lineWidth: warning ? 1.5 : 1) }
                     .accessibilityLabel(L10n.f("Začátek zóny %@", name))
             } else if let fixedStart {
                 Text(fixedStart).font(fixedStart == "0" ? Typo.number(19) : .subheadline).foregroundStyle(Palette.muted)

@@ -178,7 +178,7 @@ struct GymPlanActionsSheet: View {
                 }
                 if working { ProgressView().frame(maxWidth: .infinity) }
                 if let error {
-                    Text(error).font(Typo.small).foregroundStyle(Palette.rust).fixedSize(horizontal: false, vertical: true)
+                    Text(error).font(Typo.small).foregroundStyle(Palette.red).fixedSize(horizontal: false, vertical: true)
                 }
             }
         }

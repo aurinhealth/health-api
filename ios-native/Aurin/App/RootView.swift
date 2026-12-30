@@ -738,7 +738,7 @@ struct SyncPill: View {
                 }
             }
             .font(.footnote.weight(.semibold))
-            .foregroundStyle(status == .failed ? Palette.rust : Palette.ink)
+            .foregroundStyle(status == .failed ? Palette.red : Palette.ink)
             .padding(.horizontal, 14)
             .frame(height: 36)
             .contentShape(Capsule())
@@ -781,7 +781,7 @@ struct OutboxNote: View {
         Button(action: dismiss) {
             Label(text, systemImage: "exclamationmark.circle")
                 .font(.footnote.weight(.medium))
-                .foregroundStyle(Palette.rust)
+                .foregroundStyle(Palette.red)
                 .multilineTextAlignment(.leading)
                 .padding(.horizontal, 14).padding(.vertical, 8)
                 .chromeGlass(in: Capsule())

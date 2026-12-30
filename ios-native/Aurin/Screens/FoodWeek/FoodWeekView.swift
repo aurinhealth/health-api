@@ -728,7 +728,7 @@ private struct WeekWater: View {
                 .padding(.vertical, 5).padding(.horizontal, large ? 8 : 1)
                 .frame(maxWidth: .infinity, minHeight: 60, alignment: large ? .leading : .top)
                 .background {
-                    if today || isShort(drop) { RoundedRectangle(cornerRadius: 14, style: .continuous).fill(.white.opacity(0.3)) }
+                    if today || isShort(drop) { RoundedRectangle(cornerRadius: 14, style: .continuous).fill(WeekLook.waterDay) }
                 }
                 .contentShape(Rectangle())
             }
@@ -773,7 +773,7 @@ private struct WeekDrop: View {
             }
             shape.stroke(WeekLook.waterInk, style: StrokeStyle(lineWidth: 1.25, dash: drop == .ahead ? [3, 3] : []))
             if drop == .met {
-                Image(systemName: "checkmark").font(.system(size: 9, weight: .bold)).foregroundStyle(.white).offset(y: 4)
+                Image(systemName: "checkmark").font(.system(size: 9, weight: .bold)).foregroundStyle(WeekLook.onWater).offset(y: 4)
             }
         }
     }

@@ -338,7 +338,7 @@ struct LiveRestCell: View {
 
     private func field(_ text: Binding<String>, unit: String, hint: String, keyboard: UIKeyboardType, label: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 4) {
-            TextField("–", text: text, prompt: Text(verbatim: hint).foregroundStyle(TrainingLook.muted))
+            TextField("–", text: text, prompt: Text(verbatim: hint).foregroundStyle(TrainingLook.hint))
                 .keyboardType(keyboard).multilineTextAlignment(.trailing)
                 .font(.title3.weight(.semibold)).monospacedDigit().foregroundStyle(TrainingLook.ink)
                 .minimumScaleFactor(0.6)

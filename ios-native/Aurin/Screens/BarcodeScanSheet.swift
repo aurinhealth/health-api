@@ -205,7 +205,7 @@ struct BarcodeScanSheet: View {
                             .buttonStyle(.plain)
                         }
                     }
-                    if let error { Text(error).font(Typo.small).foregroundStyle(Palette.rust).multilineTextAlignment(.center) }
+                    if let error { Text(error).font(Typo.small).foregroundStyle(Palette.red).multilineTextAlignment(.center) }
                 }
             }
         }
@@ -468,7 +468,7 @@ struct BarcodeScanSheet: View {
             case .scanning:
                 EmptyView()
             }
-            if let error { Text(error).font(Typo.small).foregroundStyle(Palette.rust) }
+            if let error { Text(error).font(Typo.small).foregroundStyle(Palette.red) }
         }
         .padding(20)
         .frame(maxWidth: .infinity, alignment: .leading)

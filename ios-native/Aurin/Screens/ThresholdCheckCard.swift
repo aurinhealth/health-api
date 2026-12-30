@@ -131,7 +131,7 @@ struct ThresholdCheckCard: View {
                     if let o = check.offers.first(where: { $0.sport == sport }) { offer(o) }
                 }
             }
-            if let error { Text(error).font(Typo.small).foregroundStyle(Palette.rust) }
+            if let error { Text(error).font(Typo.small).foregroundStyle(Palette.red) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }

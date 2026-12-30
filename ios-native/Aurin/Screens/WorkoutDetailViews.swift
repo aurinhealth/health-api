@@ -99,7 +99,7 @@ struct WeekSessionsList: View {
                 }
                 if index < shown.count - 1 { Rectangle().fill(Palette.hairline).frame(height: 1) }
             }
-            if let error { Text(error).font(Typo.small).foregroundStyle(Palette.rust).padding(.top, 8) }
+            if let error { Text(error).font(Typo.small).foregroundStyle(Palette.red).padding(.top, 8) }
         }
         .sheet(item: $changing) { s in
             GymPlanActionsSheet(date: s.date, title: s.title, eventId: s.eventId)
@@ -390,7 +390,7 @@ struct ActivityDetailView: View {
                 } else if basicOnly {
                     BasicActivityNumbers(session: model.liveSession(session), kcal: countedKcal)
                 } else if let error {
-                    Text(error).font(Typo.small).foregroundStyle(Palette.rust).padding(.top, 16)
+                    Text(error).font(Typo.small).foregroundStyle(Palette.red).padding(.top, 16)
                 } else {
                     ProgressView().frame(maxWidth: .infinity).padding(.top, 50)
                 }
@@ -1273,7 +1273,7 @@ struct PlannedWorkoutView: View {
                 .padding(.top, 10)
                 if let error {
                     Label(error, systemImage: "exclamationmark.circle")
-                        .font(Typo.small).foregroundStyle(Palette.rust)
+                        .font(Typo.small).foregroundStyle(Palette.red)
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.top, 8)
                 }
@@ -1665,7 +1665,7 @@ struct FeedbackSheet: View {
                             .background(Palette.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                             .disabled(saved)
                     }
-                    if let error { Text(error).font(Typo.small).foregroundStyle(Palette.rust) }
+                    if let error { Text(error).font(Typo.small).foregroundStyle(Palette.red) }
                     if let status { Text(status).font(Typo.small).foregroundStyle(Palette.muted) }
                     if saved {
                         PrimaryButton(title: "Hotovo") { dismiss() }
@@ -1870,7 +1870,7 @@ struct ManualWorkoutSheet: View {
                 }
                 watchCard
                 heartCard
-                if let error { Text(error).font(Typo.small).foregroundStyle(Palette.rust) }
+                if let error { Text(error).font(Typo.small).foregroundStyle(Palette.red) }
                 PrimaryButton(title: saving ? "Ukládám…" : "Uložit", busy: saving) { Task { await save() } }
                     .disabled(saving)
                     .accessibilityIdentifier("log.save")

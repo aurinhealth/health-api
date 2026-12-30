@@ -330,7 +330,7 @@ struct KcalCheck: View {
                 .padding(.top, 18)
             }
             if let error = store.error {
-                Text(error).font(Typo.small).foregroundStyle(Palette.rust).padding(.top, 8)
+                Text(error).font(Typo.small).foregroundStyle(Palette.red).padding(.top, 8)
             }
         }
     }
@@ -1197,7 +1197,7 @@ struct ExerciseDayView: View {
                     .buttonStyle(.plain).padding(.top, 18)
                 }
             } else if let error {
-                Text(verbatim: error).font(Typo.small).foregroundStyle(Palette.rust).padding(.top, 18)
+                Text(verbatim: error).font(Typo.small).foregroundStyle(Palette.red).padding(.top, 18)
             } else {
                 ProgressView().frame(maxWidth: .infinity).padding(.top, 40)
             }

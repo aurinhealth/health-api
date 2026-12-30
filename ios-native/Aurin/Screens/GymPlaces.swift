@@ -422,7 +422,7 @@ struct StationSheet: View {
                     .cardSurface(cornerRadius: 18)
                     .padding(.top, 10)
                 }
-                if let error { Text(error).font(Typo.small).foregroundStyle(Palette.rust).padding(.top, 12) }
+                if let error { Text(error).font(Typo.small).foregroundStyle(Palette.red).padding(.top, 12) }
             }
             .padding(.horizontal, 20).padding(.bottom, 28)
         }
@@ -740,7 +740,7 @@ struct AddGymSheet: View {
                 PrimaryButton(title: L10n.tr(busy ? "Poznávám…" : "Poznat"), busy: busy) { Task { await detect() } }
                     .disabled(busy || model.demo || (photos.isEmpty && !cleanUrl.hasPrefix("http")))
                 if busy { CoachThinkingLine(text: L10n.tr("AI poznává vybavení…")) }
-                if let error { Text(error).font(Typo.small).foregroundStyle(Palette.rust).fixedSize(horizontal: false, vertical: true) }
+                if let error { Text(error).font(Typo.small).foregroundStyle(Palette.red).fixedSize(horizontal: false, vertical: true) }
             }
             .padding(16)
             .cardSurface(cornerRadius: 22)

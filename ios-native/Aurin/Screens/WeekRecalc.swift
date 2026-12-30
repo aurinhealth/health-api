@@ -163,7 +163,7 @@ struct WeekRecalcCard: View {
                 if let error {
                     Text(verbatim: error)
                         .font(Typo.small)
-                        .foregroundStyle(Palette.rust)
+                        .foregroundStyle(Palette.red)
                         .fixedSize(horizontal: false, vertical: true)
                 }
 
@@ -325,7 +325,7 @@ struct WeekRecalcSheet: View {
                     if let error {
                         Text(verbatim: error)
                             .font(Typo.small)
-                            .foregroundStyle(Palette.rust)
+                            .foregroundStyle(Palette.red)
                             .fixedSize(horizontal: false, vertical: true)
                     }
 

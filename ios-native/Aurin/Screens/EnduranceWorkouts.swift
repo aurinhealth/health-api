@@ -142,7 +142,7 @@ struct EnduranceEditorSheet: View {
                 } footer: {
                     Text(sport == "swim" ? "Intenzita je v procentech CSS, kamarádovi se přepočte na jeho tempo na 100 m." : sport == "run" ? "Intenzita je v procentech prahového tempa, kamarádovi se přepočte na jeho tempo." : "Intenzita je v procentech FTP, kamarádovi se přepočte na jeho watty.")
                 }
-                if let error { Text(error).font(Typo.small).foregroundStyle(Palette.rust) }
+                if let error { Text(error).font(Typo.small).foregroundStyle(Palette.red) }
             }
             .navigationTitle(workout == nil ? "Nový trénink" : "Upravit trénink")
             .navigationBarTitleDisplayMode(.inline)
@@ -454,7 +454,7 @@ struct SavedEnduranceSheet: View {
                         PrimaryButton(title: saving ? "Plánuji…" : "Naplánovat", systemImage: "calendar.badge.plus", busy: saving) { Task { await schedule() } }
                             .disabled(saving || model.demo)
                     }
-                    if let error { Text(error).font(Typo.small).foregroundStyle(Palette.rust) }
+                    if let error { Text(error).font(Typo.small).foregroundStyle(Palette.red) }
                 }
             }
         }

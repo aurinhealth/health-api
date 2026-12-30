@@ -58,7 +58,7 @@ struct HealthPauseSheet: View {
                 .disabled(pausing || exporting || model.demo)
                 .padding(.top, 10)
                 if let error {
-                    Text(error).font(Typo.small).foregroundStyle(Palette.rust)
+                    Text(error).font(Typo.small).foregroundStyle(Palette.red)
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.top, 10)
                 }

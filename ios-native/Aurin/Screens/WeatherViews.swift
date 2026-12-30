@@ -817,7 +817,7 @@ struct WeatherPlaceView: View {
             }
 
             if let error {
-                Text(error).font(Typo.small).foregroundStyle(Palette.rust)
+                Text(error).font(Typo.small).foregroundStyle(Palette.red)
                 if DeviceLocation.denied { OpenSettingsLink() }
             }
 

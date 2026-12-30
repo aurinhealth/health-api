@@ -142,7 +142,7 @@ struct DrinkGoalView: View {
 @MainActor
 enum DrinkGoalWords {
     /// How visible the words without a scene are.
-    static func quiet(_ t: Double) -> Double { ramp(0, 0.12, t) * (1 - ramp(0.94, 1.22, t)) }
+    static func quiet(_ t: Double) -> Double { ramp(0, 0.12, t) * (1 - ramp(DrinkGoalShow.Party.quietLength - DrinkGoalShow.Party.quietFade, DrinkGoalShow.Party.quietLength, t)) }
 
     /// "4,850 ml", or "164 fl oz" in imperial units.
     static func amount(_ ml: Double, size: Double) -> some View {
@@ -183,8 +183,8 @@ struct DrinkGoalCardWords: ViewModifier {
                     return
                 }
                 withAnimation(.easeOut(duration: 0.12)) { shown = true }
-                try? await Task.sleep(for: .seconds(0.94))
-                withAnimation(.easeInOut(duration: 0.28)) { shown = false }
+                try? await Task.sleep(for: .seconds(DrinkGoalShow.Party.quietLength - DrinkGoalShow.Party.quietFade))
+                withAnimation(.easeInOut(duration: DrinkGoalShow.Party.quietFade)) { shown = false }
             }
     }
 }

@@ -97,7 +97,7 @@ struct LiftSetupView: View {
                          value: home.stations.isEmpty ? L10n.tr("Zatím nic") : count(home)) { editingHome = true }
                         .cardSurface(cornerRadius: 18).padding(.top, 8)
                 }
-                if let error { Text(error).font(Typo.small).foregroundStyle(Palette.rust).padding(.top, 12) }
+                if let error { Text(error).font(Typo.small).foregroundStyle(Palette.red).padding(.top, 12) }
             }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {

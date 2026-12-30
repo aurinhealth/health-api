@@ -324,7 +324,7 @@ struct ActivePlanContent: View {
             }
         }
         .padding(.top, 10)
-        if let error { Text(error).font(Typo.small).foregroundStyle(Palette.rust).padding(.top, 12) }
+        if let error { Text(error).font(Typo.small).foregroundStyle(Palette.red).padding(.top, 12) }
         // Another plan and the end as quiet links, not tiles: their words fit in any language.
         VStack(spacing: 14) {
             Button(action: choose) { Text("Jiný plán").font(Typo.bodyStrong).foregroundStyle(Palette.amber) }
@@ -616,7 +616,7 @@ struct ReschedulePlanSheet: View {
             DatePicker("Začátek", selection: $day, in: Date()...(Calendar.current.date(byAdding: .day, value: 120, to: Date()) ?? Date()), displayedComponents: .date)
                 .datePickerStyle(.graphical)
                 .environment(\.locale, Fmt.locale)
-            if let error { Text(error).font(Typo.small).foregroundStyle(Palette.rust) }
+            if let error { Text(error).font(Typo.small).foregroundStyle(Palette.red) }
             PrimaryButton(title: L10n.f("Začít znovu %@", Fmt.dayMonth(AppModel.localDate(day))), busy: busy) {
                 Task {
                     busy = true
@@ -767,7 +767,7 @@ struct PlanWeekContent: View {
                         PlanSessionList(detail: detail, sport: sport, changed: reload).padding(.top, 16)
                     }
                 } else if let error {
-                    Text(error).font(Typo.small).foregroundStyle(Palette.rust).padding(.top, 18)
+                    Text(error).font(Typo.small).foregroundStyle(Palette.red).padding(.top, 18)
                 } else {
                     ProgressView().padding(.top, 30).frame(maxWidth: .infinity)
                 }
@@ -808,7 +808,7 @@ struct PlanSessionList: View {
                         .contextMenu { if s.editable == true { actions(s) } }
                 }
             }
-            if let error { Text(error).font(Typo.small).foregroundStyle(Palette.rust) }
+            if let error { Text(error).font(Typo.small).foregroundStyle(Palette.red) }
         }
         if detail.sessions.contains(where: { $0.change != nil }) {
             Text("Každá změna v plánu říká proč. Klepni na trénink a uvidíš původní.")
@@ -1049,7 +1049,7 @@ struct WeekDaysSheet: View {
                     }
                 }
                 Text("Klíčové tréninky zůstanou.").font(Typo.small).foregroundStyle(Palette.secondary)
-                if let error { Text(error).font(Typo.small).foregroundStyle(Palette.rust) }
+                if let error { Text(error).font(Typo.small).foregroundStyle(Palette.red) }
                 PrimaryButton(title: L10n.tr("Upravit týden"), busy: busy) { Task { await save(days >= usual ? nil : days) } }
                     .disabled(busy || model.demo)
             }

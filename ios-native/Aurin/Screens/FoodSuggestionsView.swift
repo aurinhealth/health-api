@@ -32,7 +32,7 @@ struct FoodSuggestionsView: View {
             }
             .padding(12)
             .cardSurface(cornerRadius: 22)
-            if let error { Text(error).font(Typo.small).foregroundStyle(Palette.rust) }
+            if let error { Text(error).font(Typo.small).foregroundStyle(Palette.red) }
             if let list {
                 if list.suggestions.isEmpty {
                     Text(status == "pending" ? "Nic nečeká." : "Zatím nic.").font(Typo.sentence(20)).foregroundStyle(Palette.muted)
@@ -135,7 +135,7 @@ struct FoodSuggestionDetail: View {
                 SettingsRow(title: L10n.f("Uživatel %d", suggestion.userId),
                             value: suggestion.fromUser.map { L10n.f("návrhy %d, schválené %d", $0.sent, $0.approved) }, chevron: false)
             }
-            if let error { Text(error).font(Typo.small).foregroundStyle(Palette.rust) }
+            if let error { Text(error).font(Typo.small).foregroundStyle(Palette.red) }
             if suggestion.status == "pending" {
                 HStack(spacing: 10) {
                     Button { Task { await decide("reject") } } label: {
@@ -235,7 +235,7 @@ struct FoodReportDetail: View {
                     SettingsRow(title: field.title, value: FoodSuggestionDetail.text(report.before[field.key], field.unit), chevron: false)
                 }
             }
-            if let error { Text(error).font(Typo.small).foregroundStyle(Palette.rust) }
+            if let error { Text(error).font(Typo.small).foregroundStyle(Palette.red) }
             if report.status == "pending" {
                 HStack(spacing: 10) {
                     Button { Task { await reject() } } label: {

@@ -6,6 +6,8 @@ import SwiftUI
 enum TrainingLook {
     static let ink = Color(light: 0x0C2824, dark: 0xF3FFF9)
     static let muted = Color(light: 0x47635A, dark: 0xA9C5BC)
+    /// The hint in an empty field: 4.7:1 on the dark rest and set fields.
+    static let hint = Color(light: 0x47635A, dark: 0xB4CFC6)
     static let green = Color(light: 0x00694F, dark: 0x97EFD0)
     /// The big word beside the score.
     static let title = Color(light: 0x095C48, dark: 0x97EFD0)

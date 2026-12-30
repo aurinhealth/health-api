@@ -70,7 +70,7 @@ struct FoodProductEditor: View {
                 if save == nil && product.canSuggest && !product.canSuggestNew && !product.perPortion {
                     SettingsGroup { SettingsToggle(title: "Navrhnout opravu pro všechny", isOn: $suggest) }
                 }
-                if let error { Text(error).font(Typo.small).foregroundStyle(Palette.rust) }
+                if let error { Text(error).font(Typo.small).foregroundStyle(Palette.red) }
                 Button { Task { await save() } } label: {
                     Text(saving ? L10n.tr("Ukládám…") : L10n.tr("Uložit")).font(Typo.bodyStrong).foregroundStyle(Palette.onButton)
                         .frame(maxWidth: .infinity).frame(height: 50).background(Palette.button, in: Capsule())

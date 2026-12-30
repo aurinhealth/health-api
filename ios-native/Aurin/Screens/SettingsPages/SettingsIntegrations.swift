@@ -151,7 +151,7 @@ struct IntegrationDetailView: View {
                 IntegrationIcon(id: current.id, size: 56)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(verbatim: current.name ?? current.id).font(.title3.weight(.semibold)).foregroundStyle(Palette.ink)
-                    Text(verbatim: state).font(Typo.small).foregroundStyle(current.needsAttention || appleNotHere ? Palette.rust : Palette.green)
+                    Text(verbatim: state).font(Typo.small).foregroundStyle(current.needsAttention || appleNotHere ? Palette.red : Palette.green)
                 }
             }
 
@@ -202,8 +202,8 @@ struct IntegrationDetailView: View {
                 }
                 if let line = syncLine {
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Circle().fill(line.problem ? Palette.rust : Palette.green).frame(width: 7, height: 7)
-                        Text(verbatim: line.text).font(Typo.small).foregroundStyle(line.problem ? Palette.rust : Palette.ink)
+                        Circle().fill(line.problem ? Palette.red : Palette.green).frame(width: 7, height: 7)
+                        Text(verbatim: line.text).font(Typo.small).foregroundStyle(line.problem ? Palette.red : Palette.ink)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     .padding(.horizontal, 6)

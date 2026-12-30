@@ -310,7 +310,7 @@ struct NutrientDetailView: View {
                     if let detail {
                         NutrientDetailContent(detail: detail, date: date, editTarget: { editing = detail })
                         if let error {
-                            Text(error).font(Typo.small).foregroundStyle(Palette.rust).padding(.top, 16)
+                            Text(error).font(Typo.small).foregroundStyle(Palette.red).padding(.top, 16)
                         }
                     } else if let error {
                         Text(error).font(Typo.body).foregroundStyle(Palette.muted).padding(.top, 24)
