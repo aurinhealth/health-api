@@ -69,8 +69,8 @@ extension DemoData {
             "Nothing in your numbers holds you back today.",
         "Trénink je pozastavený kvůli tvému stavu.":
             "Training is paused because of your status.",
-        "Horní polovinu těla dej naplno, dřep jen krátce.":
-            "Go all in on the upper body, keep the squat short.",
+        "Horní polovinu těla dej naplno, u dřepů si nech 2 až 3 opakování v rezervě.":
+            "Go all in on the upper body, keep 2 to 3 reps in reserve on the squats.",
         "Silový trénink": "Strength training",
         "45 min, celé tělo": "45 min, full body",
         "Do postele": "Bedtime",
@@ -85,8 +85,8 @@ extension DemoData {
         "obvyklá": "usual",
         "pod obvyklou": "below usual",
         "Silový trénink, celé tělo": "Strength, full body",
-        "Proč dnes: vysoká připravenost a odpočatá horní polovina těla. Nohy jen krátký dřep po ranním běhu, ať jsou v sobotu čerstvé na dlouhý běh.":
-            "Why today: high readiness and a rested upper body. Legs get only a short squat block after this morning's run, to stay fresh for Saturday's long run.",
+        "Proč dnes: vysoká připravenost a odpočatá horní polovina těla. Včera i dnes ráno byl běh, nohy proto mají jen 2 série dřepů a 2 až 3 opakování v rezervě.":
+            "Why today: high readiness and a rested upper body. You ran yesterday and this morning, so legs get just 2 sets of squats with 2 to 3 reps in reserve.",
         "Dřep": "Squat",
         "Tlak na lavici": "Bench press",
         "Přítahy": "Rows",
@@ -123,8 +123,8 @@ extension DemoData {
         // Gym
         "Celé tělo": "Full body",
         "Celé tělo  •  08. 10. 2026": "Full body  •  Oct 8, 2026",
-        "Ráno běh, v sobotu dlouhý běh: dřep jen krátce, 4×3.":
-            "Run this morning, long run on Saturday: squats kept short, 4×3.",
+        "Včera i dnes ráno byl běh: dřepy jen 2 série a 2 až 3 opakování nech v rezervě.":
+            "You ran yesterday and this morning: just 2 sets of squats, keep 2 to 3 reps in reserve.",
         // Food
         "Tréninkový den: o 350 kcal víc. Zbývá 1 270 kcal, odpolední svačina kolem 360 kcal.":
             "Training day: 350 kcal more. 1,270 kcal left, an afternoon snack of about 360 kcal.",
