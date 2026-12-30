@@ -2688,8 +2688,8 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       const today=localToday(),keptGyms=(strengthContext?.strength?.plannedSessions||[]).filter(s=>open.started.has(s.date)||!open.dates.includes(s.date)&&s.date>=today);
       const gyms=items.filter(x=>x.sport==='gym'),gymDays=gyms.map(x=>x.date);
       const perWeek=weeklyGymDays(gymDays[0],[],[...gymDays,...open.started,...(strengthContext?.strength?.recentCompletedSets||[]).map(r=>r.workout_date)]);
-      // A split only when the days that may load the legs cover all its parts: the others are upper body, so a single such day stays full body and keeps the week's legs.
-      const splitDays=gyms.filter(x=>x.role!=='gym_upper').length>=(splitParts(perWeek)?.length||0)?perWeek:undefined;
+      // Upper body days (gym_upper) never load the legs: next to them a split needs a leg day for each of its parts, or the days that may load the legs stay full body and keep the week's legs.
+      const legDays=gyms.filter(x=>x.role!=='gym_upper').length,splitDays=legDays===gyms.length||legDays>=(splitParts(perWeek)?.length||0)?perWeek:undefined;
       // The old sessions are gone from here on: their backups are stored first, so Undo works even if a write below fails.
       await saveWeekDraft(env.DB,{...draft,status:'confirming',backups});
       for(const item of items){
