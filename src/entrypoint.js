@@ -134,7 +134,7 @@ import { listRecovery, addRecovery, updateRecovery, recoveryRoutine, describeRec
 import { checkWeek, checkSummary, checkChips, checkSignature, strainOf, overloadOf, withLoadSigns, kindOfPlanned, readWeekCheck, saveWeekCheck, decideWeekCheck, shownWeekCheck } from './week-check.js';
 import { buildWeekRecalc, recalcDecided, fitRecalcGymDays, readWeekRecalcState, saveWeekRecalcState, appendWeekRecalcApplied, settleWeekRecalcUndo } from './week-recalc.js';
 import { undoRecalcBackups } from './week-recalc-undo.js';
-import { generateStrengthPlan, plannedSessionFromRows } from './strength-generator.js';
+import { generateStrengthPlan, plannedSessionFromRows, weeklyGymDays } from './strength-generator.js';
 import { gymPlanSets } from './gym-plan-sets.js';
 import { normalizeExerciseName, parseRenamed } from './strength-normalization.js';
 import { writeStrengthPlanToIntervals } from './intervals-strength.js';
@@ -2684,14 +2684,17 @@ async function handleDashboardApi(request, env, ctx, url, session = {}) {
       // Back up & clear any Aurin-managed local planned sessions in that week so rest days and moves match 1:1.
       await clearDraftWeek(env,open,backups);
       const items=draft.items.filter(x=>open.dates.includes(x.date)&&!(x.sport==='gym'&&open.started.has(x.date)));
+      // The gyms that stay (the ones just cleared are gone) and the week's gym days, as the gym builder counts them: four and more make a split.
+      const keptGyms=(strengthContext?.strength?.plannedSessions||[]).filter(s=>!open.dates.includes(s.date)||open.started.has(s.date));
+      const gymDays=items.filter(x=>x.sport==='gym').map(x=>x.date),otherGymDays=[...open.started,...keptGyms.map(s=>s.date),...(strengthContext?.strength?.recentCompletedSets||[]).map(r=>r.workout_date)];
       // The old sessions are gone from here on: their backups are stored first, so Undo works even if a write below fails.
       await saveWeekDraft(env.DB,{...draft,status:'confirming',backups});
       for(const item of items){
         try{
         if(item.sport==='gym'){
           if(!strengthContext||strengthContext.status!=='ok'){skipped++;continue;}
-          const ctxForDay={...strengthContext,date:item.date,strength:{...strengthContext.strength,plannedSessions:[...(strengthContext.strength?.plannedSessions||[]).filter(s=>s.date!==item.date),...builtGyms]}};
-          const plan=generateStrengthPlan(ctxForDay,{durationMinutes:item.minutes||45,...(item.role==='gym_upper'?{focus:'upper',focusSource:'week'}:{}),likedExercises:taste.liked,dislikedExercises:taste.disliked});
+          const ctxForDay={...strengthContext,date:item.date,strength:{...strengthContext.strength,plannedSessions:[...keptGyms,...builtGyms]}};
+          const plan=generateStrengthPlan(ctxForDay,{durationMinutes:item.minutes||45,weeklyGymDays:weeklyGymDays(item.date,[],[...gymDays,...otherGymDays]),blockDates:gymDays,...(item.role==='gym_upper'?{focus:'upper',focusSource:'week'}:{}),likedExercises:taste.liked,dislikedExercises:taste.disliked});
           await writeStrengthPlanToDb(env.DB,plan);
           await markGymForMorning(env,plan.date).catch(error=>console.error('Gym morning mark failed',error.message));
           const startTime=prefs?parseTimeWindow(availabilityOn(prefs,item.date).window)?.start||'00:00':'00:00';

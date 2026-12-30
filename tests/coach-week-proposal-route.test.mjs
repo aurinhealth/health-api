@@ -257,6 +257,28 @@ test('the gym with lighter legs is named and saved as such', async () => {
   assert.match(JSON.stringify((await a.call('gym?date=' + day.date)).values), /Full Body with reserve/);
 });
 
+// Saves the week with these gym days and returns the names of the saved gyms.
+async function savedGyms(a, days) {
+  const { week } = await card(a), row = env.DB.sqlite.prepare('SELECT items_json FROM coach_week_drafts WHERE id=?').get(week.draftId);
+  const items = JSON.parse(row.items_json), gym = items.find(x => x.sport === 'gym');
+  const made = [...items.filter(x => x.sport !== 'gym' && !days.includes(x.date)), ...days.map(date => ({ ...gym, date, role: 'gym_full', minutes: 60 }))].sort((x, y) => x.date.localeCompare(y.date));
+  env.DB.sqlite.prepare('UPDATE coach_week_drafts SET items_json=? WHERE id=?').run(JSON.stringify(made), week.draftId);
+  assert.equal((await a.call('coach/week-summary/confirm', { draftId: week.draftId })).week.status, 'confirmed');
+  return Promise.all(days.map(async date => String((await a.call('gym?date=' + date)).values?.[2]?.[3])));
+}
+
+test('a saved week with four gyms alternates upper and lower body, with three it stays full body', async () => {
+  at('2027-01-17T19:30:00Z');
+  const four = await savedGyms(await athlete(), [0, 1, 3, 4].map(n => shiftDate(NEXT, n)));
+  const parts = four.map(name => /^(Upper|Lower) Body/.exec(name)?.[1]);
+  assert.equal(parts.filter(p => p === 'Upper').length, 2, four.join(' | '));
+  assert.equal(parts.filter(p => p === 'Lower').length, 2, four.join(' | '));
+  assert.notEqual(parts[0], parts[1]);
+  assert.notEqual(parts[2], parts[3]);
+  const three = await savedGyms(await athlete(), [0, 2, 4].map(n => shiftDate(NEXT, n)));
+  for (const name of three) assert.match(name, /Full Body/);
+});
+
 test('a plan\'s session cut to the week\'s load is saved at the length the proposal shows', async () => {
   at('2027-01-17T19:30:00Z');
   const a = await athlete();
