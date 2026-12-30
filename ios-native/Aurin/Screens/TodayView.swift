@@ -1093,7 +1093,7 @@ struct ReadinessHero: View {
         Group {
             if readiness.score == nil, learningInCard {
                 // The First days card right under it says the rest.
-                RouteLink(route: .readiness, part: true) {
+                RouteLink(route: .readiness) {
                     Text("Připravenost").font(Typo.heading(26, relativeTo: .title2)).foregroundStyle(Palette.ink)
                         .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                         .contentShape(Rectangle())
@@ -1117,17 +1117,17 @@ struct ReadinessHero: View {
                 VStack(alignment: .leading, spacing: 0) {
                     let halves = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 14)) : AnyLayout(HStackLayout(spacing: 12))
                     halves {
-                        RouteLink(route: .readiness, part: true) { scoreHalf(score) }
+                        RouteLink(route: .readiness) { scoreHalf(score) }
                         if let recovery = recovery?.short(zone: readiness.zone, sample: sample) {
                             if !stacked { Rectangle().fill(Palette.hairline).frame(width: 1, height: 56) }
-                            RouteLink(route: .recoveryTime, part: true) { recoveryHalf(recovery) }
+                            RouteLink(route: .recoveryTime) { recoveryHalf(recovery) }
                         }
                     }
-                    if noteLine != nil || !extraNotes.isEmpty { RouteLink(route: .readiness, part: true) { notes } }
+                    if noteLine != nil || !extraNotes.isEmpty { RouteLink(route: .readiness) { notes } }
                 }
                 .padding(.horizontal, 14).padding(.vertical, 14)
             } else {
-                RouteLink(route: .readiness, part: true) { waiting }
+                RouteLink(route: .readiness) { waiting }
                     .padding(16)
             }
         }

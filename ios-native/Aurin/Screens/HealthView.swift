@@ -336,7 +336,7 @@ struct ReadinessDetailContent: View {
                     ForEach(Array(parts.enumerated()), id: \.element.id) { i, part in
                         if i > 0 { Rectangle().fill(Palette.hairline).frame(height: 1) }
                         if let route = Self.route(part.key) {
-                            RouteLink(route: route, part: true) { partRow(part).contentShape(Rectangle()) }
+                            RouteLink(route: route) { partRow(part).contentShape(Rectangle()) }
                         } else {
                             partRow(part)
                         }

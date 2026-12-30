@@ -110,7 +110,7 @@ struct FirstDaysCard: View {
                 }
                 VStack(spacing: 0) {
                     if !history {
-                        RouteLink(route: .readiness, part: true) {
+                        RouteLink(route: .readiness) {
                             // One true line: readiness needs 14 nights of its own (no promise of tomorrow).
                             row("Nos každou noc hodinky nebo prsten", LocalizedStringKey(L10n.plural("Připravenost za %lld nocí", nightsLeft)), done: night)
                         }

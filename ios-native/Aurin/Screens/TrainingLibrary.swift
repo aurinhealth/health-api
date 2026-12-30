@@ -118,7 +118,7 @@ struct LibraryHome: View {
                         .opacity(off ? 0.5 : 1)
                         .accessibilityHint(Text(verbatim: L10n.tr(off ? "Ukázat v Knihovně" : "Skrýt v Knihovně")))
                     } else {
-                        RouteLink(route: .workoutLibrary(sport.id), part: true) {
+                        RouteLink(route: .workoutLibrary(sport.id)) {
                             LibrarySportRow(sport: sport, week: week(sport.id), today: today)
                         }
                     }

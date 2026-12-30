@@ -10,11 +10,6 @@ import SwiftUI
 /// - `RouteCard(route:) { open in … }`: a card with buttons of its own inside,
 /// - `CardLink { page } label: { card }`: a card whose page is not an AppRoute.
 ///
-/// The system cuts the place a page grows from to its rounded shape, also while
-/// nothing moves. On a row or a part of a card that shape would cut the letters
-/// and rings in its corners, so there it is a little larger: `part: true` on
-/// RouteLink and CardLink, the default on RouteButton.
-///
 /// A page opened by a link, a notification or `AppModel.push` has no card to
 /// grow from and slides in as before.
 struct CardZoom {
@@ -89,11 +84,9 @@ extension View {
     func cardZoom(_ tab: AppTab) -> some View { modifier(CardZoomStack(tab: tab)) }
 
     /// The place a page grows from.
-    @ViewBuilder func zoomSource(_ id: UUID, in namespace: Namespace.ID?, part: Bool = false) -> some View {
+    @ViewBuilder func zoomSource(_ id: UUID, in namespace: Namespace.ID?) -> some View {
         if #available(iOS 18.0, *), CardZoom.works, let namespace {
-            padding(part ? 10 : 0)
-                .matchedTransitionSource(id: id, in: namespace) { $0.clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous)) }
-                .padding(part ? -10 : 0)
+            matchedTransitionSource(id: id, in: namespace) { $0.clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous)) }
         } else {
             self
         }
@@ -136,16 +129,13 @@ struct RouteButton<Label: View>: View {
     let route: AppRoute
     /// What the page needs set before it opens.
     let before: (() -> Void)?
-    /// false for a whole card with its own surface.
-    let part: Bool
     let label: Label
     /// Its own id: the same route can stand on a page twice.
     @State private var card = UUID()
 
-    init(route: AppRoute, before: (() -> Void)? = nil, part: Bool = true, @ViewBuilder label: () -> Label) {
+    init(route: AppRoute, before: (() -> Void)? = nil, @ViewBuilder label: () -> Label) {
         self.route = route
         self.before = before
-        self.part = part
         self.label = label()
     }
 
@@ -155,7 +145,7 @@ struct RouteButton<Label: View>: View {
                 before?()
                 zoom.open(route, from: card, reduceMotion: reduceMotion, in: model)
             } label: { label }
-                .zoomSource(card, in: zoom.namespace, part: part)
+                .zoomSource(card, in: zoom.namespace)
         } else if let before {
             Button { before(); model?.push(route) } label: { label }
         } else {
@@ -187,18 +177,16 @@ struct CardLink<Page: View, Label: View>: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Namespace private var namespace
     @State private var card = UUID()
-    let part: Bool
     let page: () -> Page
     let label: Label
 
-    init(part: Bool = false, @ViewBuilder page: @escaping () -> Page, @ViewBuilder label: () -> Label) {
-        self.part = part
+    init(@ViewBuilder page: @escaping () -> Page, @ViewBuilder label: () -> Label) {
         self.page = page
         self.label = label()
     }
 
     var body: some View {
         NavigationLink { page().zoomsFrom(reduceMotion ? nil : card, in: namespace) } label: { label }
-            .zoomSource(card, in: namespace, part: part)
+            .zoomSource(card, in: namespace)
     }
 }

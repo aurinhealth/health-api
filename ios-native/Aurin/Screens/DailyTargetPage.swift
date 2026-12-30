@@ -250,7 +250,7 @@ struct DailyTargetContent: View {
                 if part.id > 0 { OpenedLine() }
                 switch part.kind {
                 case .base:
-                    CardLink(part: true) { TargetSourcePage(food: food) } label: { row(part, link: true) }
+                    CardLink { TargetSourcePage(food: food) } label: { row(part, link: true) }
                         .buttonStyle(.plain)
                 case .week:
                     RouteButton(route: .foodWeek) { row(part, link: true) }.buttonStyle(.plain)
@@ -335,7 +335,7 @@ struct DailyTargetContent: View {
         if let goal = week.target, let page = WeekPage(week, live: [food.date: food], answers: answers, today: model.demo ? nil : AppModel.localDate(Date())) {
             let eaten = page.balance.days.reduce(0) { $0 + $1.eaten }, left = page.balance.leftThisWeek
             let over = left > 0 ? 0 : max(0, eaten - goal)
-            RouteButton(route: .foodWeek, part: false) {
+            RouteButton(route: .foodWeek) {
                 OpenedCard {
                     linkTitle(L10n.tr("Tento týden"))
                     big(Fmt.int(over > 0 ? over : left), "kcal " + (over > 0 ? L10n.pick("navíc", "over") : L10n.pick("zbývá", "left"))).padding(.top, 4)

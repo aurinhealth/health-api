@@ -306,7 +306,7 @@ struct SleepDebtContent: View {
     private func tonight(_ t: HealthSnapshot.Tonight) -> some View {
         Card {
             Text(verbatim: L10n.tr("Dnes v noci")).font(Typo.heading(24, relativeTo: .title3)).foregroundStyle(Palette.ink)
-            RouteLink(route: .sleepSettings, part: true) {
+            RouteLink(route: .sleepSettings) {
                 line(L10n.pick("Večerka a budík", "Bedtime and alarm"),
                      [t.bedtime, t.wake].compactMap { $0 }.map { ClockText.format($0) }.joined(separator: " – "), link: true)
             }

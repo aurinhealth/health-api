@@ -161,7 +161,7 @@ struct TrainingContent: View {
     }
 
     private var choosePlanLink: some View {
-        RouteLink(route: .choosePlan, part: true) { SectionLink(text: "Vybrat plán", color: Palette.Tab.training) }
+        RouteLink(route: .choosePlan) { SectionLink(text: "Vybrat plán", color: Palette.Tab.training) }
             .accessibilityIdentifier("training.choosePlan")
     }
 
@@ -572,7 +572,7 @@ struct NextSession: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             if let route {
-                RouteLink(route: route, part: true) { info }
+                RouteLink(route: route) { info }
             } else {
                 info
             }

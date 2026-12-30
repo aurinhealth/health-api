@@ -256,7 +256,7 @@ struct StepsContent: View {
                 }
                 ForEach(Array(s.walks.enumerated()), id: \.element.id) { i, walk in
                     if i > 0 || s.hourly != nil { OpenedLine() }
-                    RouteLink(route: .activity(walk.session), part: true) { walkRow(walk) }
+                    RouteLink(route: .activity(walk.session)) { walkRow(walk) }
                 }
                 if let other = s.otherSteps, other > 0 {
                     OpenedLine()
@@ -391,7 +391,7 @@ struct StepsContent: View {
             }
             if let energy = model.training?.activeCalories?.today {
                 OpenedLine()
-                RouteLink(route: .activeEnergy, part: true) {
+                RouteLink(route: .activeEnergy) {
                     HStack(spacing: 10) {
                         Text("Aktivní energie").scaledFont(16).foregroundStyle(Palette.ink)
                         Spacer(minLength: 12)

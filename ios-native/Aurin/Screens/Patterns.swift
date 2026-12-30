@@ -275,7 +275,7 @@ struct PatternsCurve: View {
     @ViewBuilder private func link(_ item: JournalImpact.Ranked, @ViewBuilder _ label: () -> some View) -> some View {
         let spoken = item.name + ", " + JournalText.percent(item.effect) + ", " + Self.counts(item)
         if counts {
-            RouteLink(route: .journalItem(item.key, metric), part: true) { label().contentShape(Rectangle()) }
+            RouteLink(route: .journalItem(item.key, metric)) { label().contentShape(Rectangle()) }
                 .accessibilityLabel(Text(verbatim: spoken))
         } else {
             label().accessibilityElement(children: .ignore).accessibilityLabel(Text(verbatim: spoken))

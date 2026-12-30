@@ -582,7 +582,7 @@ struct TrainingPlanCard: View {
                     .buttonStyle(.plain)
             }
             if tried && plans?.active == nil && plans?.activeGym == nil && plans?.finished == nil && plans?.finishedGym == nil {
-                RouteButton(route: .choosePlan, before: keep, part: false) { choose }.buttonStyle(.plain)
+                RouteButton(route: .choosePlan, before: keep) { choose }.buttonStyle(.plain)
             }
         }
         .task {
@@ -641,7 +641,7 @@ struct TrainingPlanTile: View {
                 CardLink { destination(plans) } label: { tile }
                     .buttonStyle(PressableCardStyle())
             } else {
-                RouteButton(route: .choosePlan, before: keep, part: false) { tile }
+                RouteButton(route: .choosePlan, before: keep) { tile }
                     .buttonStyle(PressableCardStyle())
             }
         }

@@ -256,7 +256,7 @@ struct SleepDetailContent: View {
                 }
             }
             Rectangle().fill(Palette.hairline).frame(height: 1)
-            RouteLink(route: .sleepSettings, part: true) {
+            RouteLink(route: .sleepSettings) {
                 HStack {
                     Text("Naplánovat noc").font(.body).foregroundStyle(Palette.ink)
                     Spacer()

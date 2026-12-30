@@ -242,7 +242,7 @@ struct AurinAgeHero: View {
             if !pro {
                 locked
             } else if let age = health.aurinAge {
-                RouteLink(route: .aurinAge, part: true) { estimate(age) }
+                RouteLink(route: .aurinAge) { estimate(age) }
             } else {
                 collecting
             }
@@ -690,7 +690,7 @@ struct HealthMonitorCard: View {
                     .fixedSize(horizontal: false, vertical: true)
                 if let shown = readinessText {
                     Rectangle().fill(Palette.hairline).frame(height: 1)
-                    RouteLink(route: .readiness, part: true) {
+                    RouteLink(route: .readiness) {
                         HStack(alignment: .firstTextBaseline) {
                             Text("Připravenost").font(Typo.body).foregroundStyle(Palette.ink)
                             Spacer()
@@ -721,7 +721,7 @@ struct HealthMonitorCard: View {
         // Large text: the bar goes under the name and the number.
         let large = typeSize.isAccessibilitySize
         let layout = large ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 12))
-        return RouteLink(route: d.id == .temperature ? AppRoute.metric(.temperature) : AppRoute.metric(HealthMetric(rawValue: d.id.rawValue) ?? .hrv), part: true) {
+        return RouteLink(route: d.id == .temperature ? AppRoute.metric(.temperature) : AppRoute.metric(HealthMetric(rawValue: d.id.rawValue) ?? .hrv)) {
             layout {
                 Text(verbatim: L10n.tr(d.label)).scaledFont(15).foregroundStyle(Palette.ink)
                     .lineLimit(2).minimumScaleFactor(0.8).frame(maxWidth: .infinity, alignment: .leading)
@@ -772,7 +772,7 @@ struct SleepNightCard: View {
 
     var body: some View {
         Card {
-            RouteLink(route: .sleep, part: true) {
+            RouteLink(route: .sleep) {
                 VStack(alignment: .leading, spacing: 10) {
                     WidgetHeader(title: "Spánek", color: Palette.Sleep.color)
                     SleepNightFace(sleep: sleep)
@@ -780,7 +780,7 @@ struct SleepNightCard: View {
                 .contentShape(Rectangle())
             }
             Rectangle().fill(Palette.hairline).frame(height: 1)
-            RouteLink(route: .sleepSettings, part: true) {
+            RouteLink(route: .sleepSettings) {
                 HStack(alignment: .firstTextBaseline) {
                     Text("Dnes v noci").font(Typo.body).foregroundStyle(Palette.ink)
                     Spacer(minLength: 8)
@@ -864,7 +864,7 @@ struct BodyCard: View {
                             .accessibilityAddTraits(v == shown ? .isSelected : [])
                         }
                     }
-                    RouteLink(route: shown == .weight ? .weight : .metric(shown == .bodyFat ? .bodyFat : .muscle), part: true) {
+                    RouteLink(route: shown == .weight ? .weight : .metric(shown == .bodyFat ? .bodyFat : .muscle)) {
                         VStack(alignment: .leading, spacing: 8) {
                             line(series(shown)).frame(height: 110)
                             Text(verbatim: summary(shown)).font(Typo.caption).foregroundStyle(Palette.muted)

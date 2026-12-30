@@ -210,7 +210,7 @@ struct FoodContent: View {
                             .padding(16)
                             .cardSurface(cornerRadius: 22)
                     }
-                    CardLink(part: true) { NutrientsView(date: food.date) } label: {
+                    CardLink { NutrientsView(date: food.date) } label: {
                         HStack(spacing: 10) {
                             Text(verbatim: L10n.tr("Vitamíny a minerály")).scaledFont(14, weight: .semibold)
                             Image(systemName: "chevron.right").scaledFont(12, weight: .semibold, cap: .denseCap)
@@ -559,7 +559,7 @@ struct DrinksCard: View {
             if panel != .food { WidgetHeader(title: "Pití a hydratace", color: Palette.blue) }
             HStack(alignment: .top, spacing: 14) {
                 if figure == .line {
-                    CardLink(part: true) { DrinkHistoryView() } label: {
+                    CardLink { DrinkHistoryView() } label: {
                         VStack(alignment: .leading, spacing: 10) {
                             amountText
                             ProgressLine(fraction: fraction, color: Palette.blue, height: 5)
@@ -579,7 +579,7 @@ struct DrinksCard: View {
                         .accessibilityLabel(quickLabel)
                         .accessibilityAction { Task { await quickAdd() } }
                         .accessibilityAction(named: "Vybrat postavičku") { choosing = true }
-                    CardLink(part: true) { DrinkHistoryView() } label: { amountText.padding(.top, 14) }
+                    CardLink { DrinkHistoryView() } label: { amountText.padding(.top, 14) }
                         .buttonStyle(.plain)
                         .accessibilityHint("Otevře dnešní pití")
                 }
@@ -793,14 +793,14 @@ struct MealRow: View {
                 if let quick {
                     quickSummary(quick)
                 } else {
-                    CardLink(part: true) { MealDetailView(type: meal.type) } label: { summary }
+                    CardLink { MealDetailView(type: meal.type) } label: { summary }
                         .buttonStyle(.plain)
                         .accessibilityValue(showTargets ? macrosSpoken : "")
                 }
                 addButton
             }
             if showTargets {
-                CardLink(part: true) { MealDetailView(type: meal.type) } label: {
+                CardLink { MealDetailView(type: meal.type) } label: {
                     HStack(alignment: .top, spacing: 14) {
                         column("Sacharidy", sum(\.carbs), goal?.carbs, Palette.carbs)
                         column("Bílkoviny", sum(\.protein), goal?.protein, Palette.protein)
@@ -840,13 +840,13 @@ struct MealRow: View {
         let layout = large ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(alignment: .center, spacing: 10))
         return layout {
             VStack(alignment: .leading, spacing: 2) {
-                CardLink(part: true) { MealDetailView(type: meal.type) } label: { title.contentShape(Rectangle()) }
+                CardLink { MealDetailView(type: meal.type) } label: { title.contentShape(Rectangle()) }
                     .buttonStyle(.plain)
                     .accessibilityValue(quickSpoken)
                 quickLink(quick)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            CardLink(part: true) { MealDetailView(type: meal.type) } label: { numbers(large ? .leading : .trailing).contentShape(Rectangle()) }
+            CardLink { MealDetailView(type: meal.type) } label: { numbers(large ? .leading : .trailing).contentShape(Rectangle()) }
                 .buttonStyle(.plain)
                 .accessibilityHidden(true)
         }
