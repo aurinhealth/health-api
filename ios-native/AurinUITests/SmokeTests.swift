@@ -222,25 +222,25 @@ final class SmokeTests: XCTestCase {
         // coach card down to its workout's Start, scrolled in short drags.
         english("-tab", "today")
         pause(6)
-        // The month and the week strip go; the Readiness row (Active, weather)
+        // The month, the week strip and the greeting go; the Readiness card
         // sits right under the date pill, so the whole 78, the tiles and the coach
         // card down to Start show (the approved App Store slide 1). A drag's length
-        // varies, so short slow drags until that row is at 122 to 138 pt,
+        // varies, so short slow drags until its number is at 136 to 152 pt,
         // so the week rings sit wholly under the date pill (promo slide 1).
         let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6))
-        let row = app.descendants(matching: .any)["today-weather.capsule"].firstMatch
+        let row = app.descendants(matching: .any)["open.readiness"].firstMatch
         from.press(forDuration: 0.1, thenDragTo: from.withOffset(CGVector(dx: 0, dy: -130)), withVelocity: .slow, thenHoldForDuration: 0.5)
         // Each drag by the distance still to go plus about 10 pt the scroll view
         // keeps as touch slop (a 10 pt drag alone did not move it, light run of #1419).
-        for _ in 0..<10 where row.exists && !(122...138).contains(row.frame.minY) {
-            let left = 130 - row.frame.minY
+        for _ in 0..<10 where row.exists && !(136...152).contains(row.frame.minY) {
+            let left = 144 - row.frame.minY
             let dy: CGFloat = max(-150, min(150, left + (left < 0 ? -10 : 10)))
             from.press(forDuration: 0.1, thenDragTo: from.withOffset(CGVector(dx: 0, dy: dy)), withVelocity: .slow, thenHoldForDuration: 0.5)
         }
         // Until the scroll indicator fades.
         pause(2)
         shot("dnes-78-kouc")
-        let start = app.buttons["Start"].firstMatch
+        let start = app.buttons["Start workout"].firstMatch
         for _ in 0..<6 where !(start.exists && start.isHittable && start.frame.maxY < app.frame.maxY * 0.8) {
             app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7))
                 .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.55)))

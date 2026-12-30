@@ -187,6 +187,14 @@ enum Fmt {
         return L10n.f("%@, týden %lld", month, calendar.component(.weekOfYear, from: date))
     }
 
+    /// "2026, week 41": after a spoken date that already names its month.
+    static func yearWeekSpoken(_ isoDate: String) -> String {
+        guard let date = parse(isoDate) else { return "" }
+        var calendar = Calendar(identifier: .iso8601)
+        calendar.timeZone = utc
+        return L10n.f("%@, týden %lld", String(isoDate.prefix(4)), calendar.component(.weekOfYear, from: date))
+    }
+
     /// "14": the day of the month.
     static func dayNumber(_ isoDate: String) -> String {
         guard let day = Int(isoDate.suffix(2)) else { return "" }

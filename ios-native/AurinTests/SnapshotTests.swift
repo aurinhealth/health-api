@@ -36,7 +36,7 @@ final class SnapshotTests: XCTestCase {
             VStack(alignment: .leading, spacing: 28) {
                 ForEach(states.indices, id: \.self) { i in
                     let state = states[i]
-                    ReadinessHero(readiness: state.1, date: "2026-11-12", nightMissing: state.2, isToday: state.3, noWearable: state.4)
+                    ReadinessHero(readiness: state.1, date: "2026-11-12", nightMissing: state.2, isToday: state.3, noWearable: state.4, recovery: DemoData.today.recoveryTime, sample: true)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
@@ -46,12 +46,7 @@ final class SnapshotTests: XCTestCase {
         model.athleteStatus = AthleteStatus(status: "injured", note: "Left knee", statusUntil: nil)
         try render("today-hero-parts", height: 620) {
             VStack(alignment: .leading, spacing: 20) {
-                HStack {
-                    Text("Připravenost").font(Typo.body).foregroundStyle(Palette.muted)
-                    Spacer()
-                    AthleteStatusRow { WeatherCapsule(weather: DemoData.today.weather) }
-                }
-                .padding(.bottom, 24)
+                TodayGreeting(weather: DemoData.today.weather)
                 TodayMorningQuestion(date: "2026-11-12", feeling: nil)
                 TodayDials(today: DemoData.today)
             }
@@ -347,6 +342,23 @@ final class SnapshotTests: XCTestCase {
         }
         try render("today-recovery-yellow", glow: Palette.Glow.today) {
             RecoveryTimeContent(time: time, today: today.date, zone: "yellow", now: RecoveryTime.date("2026-10-08T08:00:00Z") ?? Date()).padding(24).padding(.top, 30)
+        }
+    }
+
+    /// The 1.2 goal card (a race, a long name, a plan without a race) and the card without a plan.
+    func testGoalCards() throws {
+        let race = try XCTUnwrap(DemoData.training.event.flatMap(PlanCardData.init(event:)))
+        let long = PlanCardData(name: "Half marathon in the mountains with a very long name", line: "week 3 of 20, Base", daysLeft: 120, raceDate: "2027-02-05",
+                                phases: [.init(weeks: 8, state: "now", week: 3), .init(weeks: 10, state: "next"), .init(weeks: 2, state: "next")])
+        let open = PlanCardData(name: "Stronger in 8 weeks", line: "week 1 of 8", phases: [.init(weeks: 8, state: "now", week: 1)])
+        try render("training-goal-cards", glow: Palette.Glow.training, height: 1100) {
+            VStack(spacing: 20) {
+                PlanCardBody(card: race)
+                PlanCardBody(card: long)
+                PlanCardBody(card: open)
+                OwnPaceCard(start: {}, choose: {}, close: {})
+            }
+            .padding(20)
         }
     }
 

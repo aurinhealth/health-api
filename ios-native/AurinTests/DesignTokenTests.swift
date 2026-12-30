@@ -101,6 +101,18 @@ final class DesignTokenTests: XCTestCase {
         XCTAssertEqual(hex(Palette.cardLift, dark: true), 0x2C3034)
     }
 
+    func testOpenTabContrast() {
+        /// The capsule under the open tab: a tenth of its colour on the card.
+        func mix(_ card: Double, _ tab: Double) -> Double { card * 0.9 + tab * 0.1 }
+        for dark in [false, true] {
+            for tab in [AppTab.today, .training, .food, .health] {
+                let text = rgb(TabBar.color(tab), dark: dark), card = rgb(Palette.card, dark: dark)
+                let pill = Color(red: mix(card.0, text.0), green: mix(card.1, text.1), blue: mix(card.2, text.2))
+                XCTAssertGreaterThanOrEqual(contrast(TabBar.color(tab), pill, dark: dark), 4.5, "\(tab), dark \(dark)")
+            }
+        }
+    }
+
     func testSectionTints() {
         XCTAssertEqual(hex(Palette.Glow.today, dark: true), 0x24423A)
         XCTAssertEqual(hex(Palette.Glow.training, dark: false), 0xF4DEBE)
