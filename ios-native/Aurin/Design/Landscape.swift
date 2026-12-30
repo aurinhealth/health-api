@@ -16,6 +16,9 @@ struct Landscape: View {
         let dark = scheme == .dark
         let hex = Self.colors(tone, dark: dark)
         Canvas { context, size in
+            // The hills reach below the frame. Cut here, not with .clipped(): inside a rounded card
+            // that rounded the picture's lower corners too.
+            context.clip(to: Path(CGRect(origin: .zero, size: size)))
             // Fills the frame without stretching, held at the bottom right, where the sun is.
             let scale = max(size.width / Self.width, size.height / (band.upperBound - band.lowerBound))
             context.translateBy(x: size.width - Self.width * scale, y: size.height - band.upperBound * scale)

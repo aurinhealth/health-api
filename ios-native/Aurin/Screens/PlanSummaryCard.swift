@@ -206,7 +206,6 @@ struct OwnPaceCard: View {
                 .saturation(0.4)
                 .overlay(LinearGradient(colors: [Palette.card.opacity(0), Palette.card], startPoint: .init(x: 0.5, y: 0.6), endPoint: .bottom))
                 .frame(height: 122)
-                .clipped()
             VStack(alignment: .leading, spacing: 6) {
                 Text(verbatim: L10n.tr("Vlastním tempem")).font(Typo.heading(34, relativeTo: .title)).foregroundStyle(Palette.ink)
                     .fixedSize(horizontal: false, vertical: true)
