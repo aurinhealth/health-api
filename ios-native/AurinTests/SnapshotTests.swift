@@ -1352,10 +1352,13 @@ final class SnapshotTests: XCTestCase {
     /// Weights held in the hand, light to heavy, in kilos and pounds (approved screen training-gear-hand).
     func testGearInTheHand() throws {
         try render("training-gear-hand", height: 560, width: 1000) {
-            LazyVGrid(columns: Array(repeating: GridItem(), count: 4), spacing: 8) {
+            // Rows, not a lazy grid: there the same weights of the next kind counted as already shown.
+            VStack(spacing: 8) {
                 ForEach([HandWeight.dumbbell, .kettlebell, .ball], id: \.self) { hand in
-                    ForEach([4.0, 10, 28], id: \.self) { GearHandView(hand: hand, weight: $0, pounds: false).frame(height: 160) }
-                    GearHandView(hand: hand, weight: 15, pounds: true).frame(height: 160)
+                    HStack(spacing: 8) {
+                        ForEach([4.0, 10, 28], id: \.self) { GearHandView(hand: hand, weight: $0, pounds: false).frame(maxWidth: .infinity).frame(height: 160) }
+                        GearHandView(hand: hand, weight: 15, pounds: true).frame(maxWidth: .infinity).frame(height: 160)
+                    }
                 }
             }
             .background(Color(red: 0.13, green: 0.16, blue: 0.16))

@@ -363,7 +363,7 @@ struct CycleWidget: View {
         Group {
             if asks && size != .small {
                 Card {
-                    RouteLink(route: .cycle) { face.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle()) }
+                    RouteLink(route: .cycle, part: true) { face.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle()) }
                     CyclePeriodButtons(date: date) { logging = true }
                 }
             } else if past {

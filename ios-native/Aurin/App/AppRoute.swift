@@ -389,10 +389,12 @@ struct RouteLink<Label: View>: View {
     let route: AppRoute
     /// What the page needs set before it opens.
     var before: (() -> Void)?
+    /// A row or a part of a card, not a card with its own surface.
+    var part = false
     @ViewBuilder var label: Label
 
     var body: some View {
-        RouteButton(route: route, before: before) { label }
+        RouteButton(route: route, before: before, part: part) { label }
             .buttonStyle(PressableCardStyle())
             // The smoke test (AurinUITests) finds a card by its route: "open.readiness".
             .accessibilityIdentifier("open.\(route)")

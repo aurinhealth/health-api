@@ -180,6 +180,8 @@ struct PlanCardBody: View {
 
     var body: some View {
         PlanPhoto(picture: card.picture, title: card.name, subtitle: when, top: card.line, style: .running, weeks: card.weeks)
+            // In the two columns of a wide window it would take all the height offered.
+            .fixedSize(horizontal: false, vertical: true)
     }
 
     /// "Nov 1, 24 days to go", "race today".
@@ -204,6 +206,7 @@ struct OwnPaceCard: View {
                 .saturation(0.4)
                 .overlay(LinearGradient(colors: [Palette.card.opacity(0), Palette.card], startPoint: .init(x: 0.5, y: 0.6), endPoint: .bottom))
                 .frame(height: 122)
+                .clipped()
             VStack(alignment: .leading, spacing: 6) {
                 Text(verbatim: L10n.tr("Vlastním tempem")).font(Typo.heading(34, relativeTo: .title)).foregroundStyle(Palette.ink)
                     .fixedSize(horizontal: false, vertical: true)

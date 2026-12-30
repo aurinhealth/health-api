@@ -192,7 +192,7 @@ struct MealsWeekRow: View {
     }
 
     var body: some View {
-        RouteButton(route: food.cooking?.days == nil ? .mealPlanSetup : .mealWeek) {
+        RouteButton(route: food.cooking?.days == nil ? .mealPlanSetup : .mealWeek, part: false) {
             HStack(spacing: 14) {
                 FoodCluster(names: dinner.map(MealLook.foods) ?? [], size: 48)
                 VStack(alignment: .leading, spacing: 3) {
