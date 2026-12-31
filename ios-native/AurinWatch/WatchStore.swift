@@ -40,6 +40,7 @@ final class WatchStore: NSObject, ObservableObject {
     /// until noon the home page says "Waiting for last night" with "–" for
     /// readiness, sleep and HRV, never the day before's (Today audit 20).
     var nightPending: Bool {
+        if WatchDemo.on { return snapshot?.awaitingNight ?? false }
         guard let snapshot, snapshot.date == Self.localDate(Date()), snapshot.awaitingNight else { return false }
         return Date() < Self.noon()
     }

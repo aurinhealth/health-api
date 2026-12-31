@@ -186,7 +186,7 @@ struct WatchRoot: View {
         guard url.scheme == "aurinwatch", !gym.openedFromPhone else { return }
         path = NavigationPath()
         let target = url.lastPathComponent
-        let details: [String: ReadinessHome.Page] = ["sleep": .sleep, "restingHR": .restingHR, "hrv": .hrv, "strain": .strain, "alarm": .alarm]
+        let details: [String: ReadinessHome.Page] = ["why": .why, "sleep": .sleep, "restingHR": .restingHR, "hrv": .hrv, "strain": .strain, "alarm": .alarm]
         let detail = details[target]
         let pages = store.settings.pages
         if target == "training" || target == "food", pages.contains(target) {

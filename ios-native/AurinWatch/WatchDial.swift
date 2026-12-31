@@ -13,6 +13,10 @@ struct WatchDial: View {
     var number: String
     var unit: String?
     var size: CGFloat = 50
+    /// Today by 1.2: the arc filled up to the value in this colour, no dot
+    /// (the night, the strain), or a dot over a lighter track (HRV).
+    var fill: Color?
+    var light = false
 
     private static let sweep = 0.75
     private var line: CGFloat { max(3, size * 0.07) }
@@ -26,12 +30,16 @@ struct WatchDial: View {
     var body: some View {
         let radius = size / 2 - line * 1.25
         ZStack {
-            arc(0, Self.sweep, radius).stroke(W.track, style: StrokeStyle(lineWidth: line, lineCap: .round))
+            arc(0, Self.sweep, radius).stroke(light ? Color.white.opacity(0.22) : W.track, style: StrokeStyle(lineWidth: line, lineCap: .round))
             if let band {
                 arc(part(band.lowerBound), part(band.upperBound), radius)
-                    .stroke(W.band, style: StrokeStyle(lineWidth: line, lineCap: .round))
+                    .stroke(light ? W.bandLight : W.band, style: StrokeStyle(lineWidth: line, lineCap: .round))
             }
-            if let value {
+            if let value, let fill {
+                if value > scale.lowerBound {
+                    arc(0, part(value), radius).stroke(fill, style: StrokeStyle(lineWidth: line, lineCap: .round))
+                }
+            } else if let value {
                 let angle = (135 + 360 * part(value)) * .pi / 180
                 Circle().fill(dot)
                     .overlay(Circle().stroke(W.rim, lineWidth: line * 0.5))
@@ -40,7 +48,7 @@ struct WatchDial: View {
             }
             VStack(spacing: 1) {
                 Text(verbatim: number)
-                    .font(W.serif(size * 0.34))
+                    .font(W.serif(size * (light ? 0.37 : 0.34)))
                     .foregroundStyle(number == "–" ? W.muted : W.num)
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)

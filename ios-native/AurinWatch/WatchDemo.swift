@@ -7,6 +7,8 @@ import Foundation
 /// the server. -language en|cs picks the language (English without it);
 /// -page training|food opens that page (training with -week scrolled to its week), -open sleep|hrv|restingHR|strain a
 /// detail, -gym the gym session (with -rest, its rest), -face the watch face;
+/// -state worse|waiting|learning|restday shows Today on a worse morning, before
+/// last night comes and for a new athlete, and Training on a rest day;
 /// -race makes today a race day: a sprint duathlon (run 5 km, bike 20 km,
 /// run 2.5 km) instead of the morning run and the gym, ready to open in Workout.
 enum WatchDemo {
@@ -50,15 +52,47 @@ enum WatchDemo {
     }
 
     static var snapshot: WatchSnapshot {
+        var s = sample
+        switch value("-state") {
+        case "worse":
+            s.readiness = 52
+            s.zone = "yellow"
+            s.numbersLine = "steady"
+            s.numbersOff = ["sleep", "hrv"]
+            s.ready = now.addingTimeInterval(41 * 3600)
+            s.sleep?.minutes = 320
+            s.hrv?.value = 47
+            s.restingHR?.value = 55
+        case "waiting":
+            s.readiness = nil
+            s.zone = nil
+            s.sleep?.minutes = nil
+        case "learning":
+            s.readiness = nil
+            s.zone = nil
+            s.learningDays = 5
+            s.hrv?.low = nil
+            s.hrv?.high = nil
+        case "restday":
+            s.week = s.week?.filter { $0.date != s.date }
+        default: break
+        }
+        return s
+    }
+
+    private static var sample: WatchSnapshot {
         let rhr = (0..<29).map { [53.0, 50, 51, 52][$0 % 4] } + [48]
         let hrv = (0..<27).map { [55.0, 62, 60, 58, 56, 54, 61, 59, 57][$0 % 9] } + [62, 62, 64]
         return WatchSnapshot(
             date: day(0), updated: now, language: english ? "en" : "cs", readiness: 78, zone: "green", numbersLine: "hard",
+            yesterday: 74, ready: now.addingTimeInterval(28 * 3600),
+            plan: WatchSnapshot.Plan(name: "New York City Marathon", line: tr("týden 9 z 12, Rozvoj", "week 9 of 12, Build"), raceDate: day(24),
+                                     weeks: Array(repeating: "done", count: 8) + ["now"] + Array(repeating: "next", count: 3), picture: "newyork"),
             headline: tr("Dobrý den na tvrdý trénink", "Good day for a hard workout"),
             summary: tr("Spánek 7 h 12 min, kousek pod potřebou. HRV je třetí den nad obvyklým rozmezím.",
                         "Sleep 7 h 12 min, a little under your need. HRV is above your usual range for the third day."),
             sleep: WatchSnapshot.Sleep(minutes: 432, need: 485, start: "23:33", end: "7:02", deep: 83, rem: 94, light: 255,
-                                       nights: series([442, 455, 468, 411, 424, 437, 432])),
+                                       nights: series([442, 455, 468, 411, 424, 437, 432]), timeline: night),
             restingHR: WatchSnapshot.Metric(value: 48, low: 49.5, high: 53.5, series: series(rhr)),
             hrv: WatchSnapshot.Metric(value: 64, low: 55, high: 61, series: series(hrv)),
             strain: WatchSnapshot.Strain(score: 8.4, low: 11.4, high: 14.4, training: 5.1, movement: 3.3, planned: 0,
@@ -72,6 +106,18 @@ enum WatchDemo {
                                      water: 1500, waterTarget: 2600),
             alarm: WatchSnapshot.Alarm(work: "07:15", weekend: "08:00", evening: day(0), wake: "07:15", wakeOnce: false,
                                        bedtime: "22:10", inBed: 545, sleep: 510))
+    }
+
+    /// The sample night's stages: 83 min deep, 94 REM, 255 light and 17 awake.
+    private static var night: [WatchSnapshot.Sleep.Stage] {
+        let parts: [(String, Double)] = [("LIGHT", 18), ("DEEP", 35), ("LIGHT", 30), ("REM", 12), ("AWAKE", 5), ("LIGHT", 35), ("DEEP", 28),
+                                         ("LIGHT", 30), ("REM", 20), ("LIGHT", 40), ("DEEP", 20), ("LIGHT", 32), ("AWAKE", 6), ("REM", 30),
+                                         ("LIGHT", 40), ("REM", 32), ("LIGHT", 30), ("AWAKE", 6)]
+        var at = 0.0
+        return parts.map { part in
+            defer { at += part.1 }
+            return WatchSnapshot.Sleep.Stage(type: part.0, from: at, to: at + part.1)
+        }
     }
 
     /// The sample week around today: done before it, planned after it (only

@@ -300,6 +300,9 @@ targets:
         buildPhase: resources
       - path: Aurin/Resources/Fonts/InstrumentSerif-Italic.ttf
         buildPhase: resources
+      # The plan's picture on Training, as on the iPhone's plan card.
+      - path: Aurin/Resources/Plans
+        buildPhase: resources
       - path: AurinWatchWidgets/ComplicationShelf.swift
       # The complications' views, for the sample day's watch face in the
       # screenshots (AurinWatch/DemoFace.swift); the widgets stay out (AURIN_WATCH_APP).

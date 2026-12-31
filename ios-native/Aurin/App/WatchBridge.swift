@@ -14,6 +14,9 @@ final class WatchBridge: NSObject {
     private var today: TodaySnapshot?
     private var health: HealthSnapshot?
     private var training: TrainingSnapshot?
+    /// The plans for the watch's plan page, and last night's stages by their day.
+    private var plans: TrainingPlans?
+    private var night: (date: String, detail: NightDetail)?
     /// When the watch last got Today, for Settings → Apple Watch.
     private(set) var lastSent: Date?
     /// The profile's wake times for the watch's alarm (Settings → Sleep).
@@ -56,6 +59,13 @@ final class WatchBridge: NSObject {
         send()
     }
 
+    /// The plans after Training or a plan's page loaded or changed them.
+    func update(_ plans: TrainingPlans) {
+        guard plans != self.plans else { return }
+        self.plans = plans
+        send()
+    }
+
     /// Stav sportovce after it loaded or changed: Sick and Injured take the
     /// watch's own gym away.
     func update(status: AthleteStatus?) {
@@ -78,6 +88,8 @@ final class WatchBridge: NSObject {
         today = nil
         health = nil
         training = nil
+        plans = nil
+        night = nil
         healthLoaded = nil
         gymDays = [:]
         lastContext = nil
@@ -121,12 +133,20 @@ final class WatchBridge: NSObject {
             // yet), the wake times and health: at once, not one after another.
             async let profileLoad = api.profile()
             async let healthLoad = api.health()
+            let needsPlans = plans == nil, needsNight = night?.date != date
+            async let plansLoad = needsPlans ? try? await api.trainingPlans() : nil
+            // The night's stages once a day, only once Health has the night.
+            async let nightLoad = needsNight ? try? await api.night(date: date) : nil
             let week = training == nil ? try? await api.training() : nil
+            let loadedPlans = await plansLoad
+            let loadedNight = await nightLoad
             let loadedProfile = try? await profileLoad
             let loaded = try? await healthLoad
             // Signed out meanwhile: nothing of that account goes to the watch or the widgets.
             guard started == account, api.hasSession else { return }
             if let week { training = week }
+            if let loadedPlans { plans = loadedPlans }
+            if let loadedNight, loadedNight.night?.segments?.isEmpty == false { night = (date, loadedNight) }
             if let loadedProfile { profile = loadedProfile }
             guard let loaded else { send(); return }
             update(loaded)
@@ -137,7 +157,7 @@ final class WatchBridge: NSObject {
 
     /// The wake times as the watch has them.
     var currentAlarm: WatchSnapshot.Alarm? {
-        today.flatMap { Self.snapshot($0, health: health, training: training, profile: profile).alarm }
+        today.flatMap { Self.snapshot($0, health: health, training: training, profile: profile, plans: plans, night: stages(on: $0.date)).alarm }
     }
 
     /// Today, health and the week come one after another on a refresh: sent
@@ -199,7 +219,7 @@ final class WatchBridge: NSObject {
         var alarm: WatchSnapshot.Alarm?
         var sentSnapshot: WatchSnapshot?
         if let today {
-            let snapshot = Self.snapshot(today, health: health, training: training, profile: profile)
+            let snapshot = Self.snapshot(today, health: health, training: training, profile: profile, plans: plans, night: stages(on: today.date))
             alarm = snapshot.alarm
             sentSnapshot = snapshot
             if let data = snapshot.encoded() { context[WatchSnapshot.contextKey] = data }
@@ -321,14 +341,25 @@ final class WatchBridge: NSObject {
         }
     }
 
-    static func snapshot(_ today: TodaySnapshot, health: HealthSnapshot?, training: TrainingSnapshot? = nil, profile: JSONObject? = nil) -> WatchSnapshot {
+    private func stages(on date: String) -> NightDetail? { night.flatMap { $0.date == date ? $0.detail : nil } }
+
+    /// The plan's card on the iPhone: the running plan, else the saved race.
+    static func plan(_ plans: TrainingPlans?, event: TrainingSnapshot.Event?) -> WatchSnapshot.Plan? {
+        let card = (plans?.active ?? plans?.activeGym).map { PlanCardData(active: $0, event: event) }
+            ?? event.flatMap { plans == nil ? PlanCardData(event: $0, sample: false) : PlanCardData(saved: $0) }
+        return card.map { WatchSnapshot.Plan(name: $0.name, line: $0.line, raceDate: $0.raceDate, weeks: $0.weeks, picture: $0.picture.rawValue) }
+    }
+
+    static func snapshot(_ today: TodaySnapshot, health: HealthSnapshot?, training: TrainingSnapshot? = nil, profile: JSONObject? = nil,
+                         plans: TrainingPlans? = nil, night detail: NightDetail? = nil) -> WatchSnapshot {
         let day = { (points: [Point]) in points.map { WatchSnapshot.Day(date: $0.date, value: $0.value) } }
         let night = health?.sleep.night.flatMap { $0.date == today.date ? $0 : nil }
         let sleep = today.sleep.map { s in
             WatchSnapshot.Sleep(minutes: s.minutes, need: s.need.map { Double($0) } ?? health.map { Double($0.sleep.need) },
                                 start: s.start.map(clock), end: s.end.map(clock),
                                 deep: night?.stages?.deep, rem: night?.stages?.rem, light: night?.stages?.light,
-                                nights: day(health?.sleep.week ?? []))
+                                nights: day(health?.sleep.week ?? []),
+                                timeline: detail?.night?.segments.map { $0.map { WatchSnapshot.Sleep.Stage(type: $0.type, from: $0.s, to: $0.e) } })
         }
         // Health's newest value only when it is today's: another day's would read as this morning's.
         let sameDay = health?.date == today.date ? health : nil
@@ -364,9 +395,14 @@ final class WatchBridge: NSObject {
             evening: tonight?.date, wake: tonight?.wake.map(clock), wakeOnce: tonight?.wakeOnce,
             bedtime: tonight?.bedtime.map(clock), inBed: tonight?.inBed, sleep: tonight?.sleep ?? tonight?.need,
             others: OtherAlarm.list(profile?["wakeAlarms"]).map { .init(time: $0.time, days: $0.days) }) : nil
+        let before = ISODay.shift(today.date, -1)
+        let yesterday = health?.readiness.history.last { $0.date == before }.map { Int($0.value.rounded()) }
+        // Whole seconds: a fraction can come back a hair different from JSON.
+        let ready = today.recoveryTime?.ready.map { Date(timeIntervalSince1970: $0.timeIntervalSince1970.rounded()) }
         return WatchSnapshot(date: today.date, updated: Date(), language: L10n.watchLanguage,
                              readiness: today.readiness.score, zone: today.readiness.zone, learningDays: today.readiness.learningDays,
                              numbersLine: today.readiness.numbersLine, numbersOff: today.readiness.numbersOff,
+                             yesterday: yesterday, ready: ready, plan: plan(plans, event: training?.event),
                              headline: today.summary?.headline, summary: today.summary?.text,
                              sleep: sleep, restingHR: restingHR, hrv: hrv, strain: strain, steps: today.steps.today,
                              week: week, food: food, alarm: alarm, imperial: Units.imperial, drinks: watchDrinks())
@@ -559,7 +595,7 @@ extension WatchBridge: WCSessionDelegate {
             // In the morning the iPhone may not have opened Aurin yet: it
             // loads today itself, so the watch doesn't wait on yesterday.
             if today?.date != AppModel.localDate(Date()) { await loadTodayForWatch() }
-            if let today, let data = Self.snapshot(today, health: health, training: training, profile: profile).encoded() {
+            if let today, let data = Self.snapshot(today, health: health, training: training, profile: profile, plans: plans, night: stages(on: today.date)).encoded() {
                 replyHandler([WatchSnapshot.contextKey: data])
             } else {
                 replyHandler([:])

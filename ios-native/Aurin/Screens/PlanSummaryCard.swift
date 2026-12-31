@@ -68,6 +68,7 @@ struct PlanSummaryCard: View {
     private func load() async {
         if let fresh = try? await model.api.trainingPlans() {
             plans = fresh
+            WatchBridge.shared.update(fresh)
             // Choose a plan opens with them, also from the title row.
             keep()
             lastPicture = card?.picture.rawValue ?? ""

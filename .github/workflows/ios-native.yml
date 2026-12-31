@@ -372,7 +372,9 @@ jobs:
             dir=watch locale=en_US; [ "$lang" = cs ] && dir=watch-cs locale=cs_CZ
             set -- -language $lang -AppleLanguages "($lang)" -AppleLocale $locale -units metric
             shoot $dir 1-morning "$@"
+            for state in worse waiting learning; do shoot $dir 1-morning-$state "$@" -state $state; done
             shoot $dir 2-training "$@" -page training -week
+            shoot $dir 2-training-restday "$@" -page training -state restday
             shoot $dir 3-food "$@" -page food
             shoot $dir 4-gym "$@" -gym
             shoot $dir 4-gym-superset "$@" -gym -superset
@@ -390,6 +392,8 @@ jobs:
             shoot $dir 5-rest-rating "$@" -gym -rest -rated
             shoot $dir 6-face "$@" -face
             shoot $dir 7-sleep "$@" -open sleep
+            shoot $dir 7-why "$@" -open why
+            shoot $dir 7-hrv "$@" -open hrv
             shoot $dir 8-strain "$@" -open strain
             # Race day: a sprint duathlon as one card with Open in Workout (WatchDemo -race).
             shoot $dir 9-race "$@" -page training -race

@@ -46,6 +46,51 @@ final class WatchSnapshotTests: XCTestCase {
         XCTAssertEqual(WatchSnapshot.decode(data), s)
     }
 
+    /// The watch's Today by 1.2: the hours until hard effort as the iPhone's
+    /// card counts them, yesterday's number, the night's stages and the race.
+    @MainActor
+    func testTheNewToday() throws {
+        let today = DemoData.today
+        let s = WatchBridge.snapshot(today, health: DemoData.health, training: DemoData.training, night: DemoData.night)
+        let time = try XCTUnwrap(today.recoveryTime)
+        let ready = try XCTUnwrap(time.ready)
+        XCTAssertEqual(try XCTUnwrap(s.ready).timeIntervalSince(ready), 0, accuracy: 1)
+        for left in [27.5, 1, 0.2] {
+            let now = ready.addingTimeInterval(-left * 3600)
+            let hours = try XCTUnwrap(s.recoveryHours(now: now))
+            XCTAssertEqual(time.short(zone: s.zone, now: now)?.value, "≈\(hours)\u{00A0}h", "\(left)")
+        }
+        // Nothing left on a green morning; a worse one still waits for a greener one.
+        let after = ready.addingTimeInterval(60)
+        XCTAssertNil(s.recoveryHours(now: after))
+        XCTAssertNil(time.short(zone: s.zone, now: after))
+        var worse = s
+        worse.zone = "yellow"
+        XCTAssertEqual(worse.recoveryHours(now: after), 0)
+        XCTAssertNotNil(time.short(zone: "yellow", now: after))
+        // No number yet: no hours either.
+        worse.readiness = nil
+        XCTAssertNil(worse.recoveryHours(now: ready.addingTimeInterval(-3600)))
+
+        let before = ISODay.shift(today.date, -1)
+        XCTAssertEqual(s.yesterday, DemoData.health.readiness.history.last { $0.date == before }.map { Int($0.value.rounded()) })
+        XCTAssertNotNil(s.yesterday)
+        XCTAssertEqual(s.sleep?.timeline?.count, DemoData.night.night?.segments?.count)
+        XCTAssertGreaterThan(s.sleep?.timeline?.count ?? 0, 1)
+        // The race from the training answer until the plans load.
+        XCTAssertEqual(s.plan?.name, DemoData.training.event?.name)
+        XCTAssertEqual(s.plan?.raceDate, DemoData.training.event?.date)
+        XCTAssertEqual(s.plan?.picture, "newyork")
+        // Loaded and none runs: the saved race without weeks.
+        let none = TrainingPlans(templates: [], active: nil, activeGym: nil, started: nil)
+        XCTAssertEqual(WatchBridge.plan(none, event: DemoData.training.event)?.weeks, [])
+        XCTAssertNil(WatchBridge.plan(none, event: nil))
+        // An older iPhone sends none of it.
+        let old = try XCTUnwrap(WatchSnapshot.decode(Data(#"{"date":"2026-10-08","updated":0,"language":"en","strain":{}}"#.utf8)))
+        XCTAssertNil(old.ready)
+        XCTAssertNil(old.plan)
+    }
+
     /// The watch's line under the readiness number says what the iPhone's says, word for word.
     func testNumbersLineMatchesIPhone() {
         let english = L10n.language == "en"

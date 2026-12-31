@@ -21,6 +21,13 @@ struct WatchSnapshot: Codable, Equatable, Sendable {
     /// and what is off on a yellow or red day (NUMBERS_OFF_KEYS); nil from an older iPhone.
     var numbersLine: String? = nil
     var numbersOff: [String]? = nil
+    /// Yesterday's readiness, shown while last night is awaited.
+    var yesterday: Int? = nil
+    /// When the last days' sessions are recovered from (TodaySnapshot.recoveryTime
+    /// readyAt): the watch counts the hours left itself. Nil from an older iPhone.
+    var ready: Date? = nil
+    /// The running training plan or the saved race (Training on the iPhone).
+    var plan: Plan? = nil
     /// Today's summary from the server (src/app-today.js), in the app's language.
     var headline: String?
     var summary: String?
@@ -34,6 +41,19 @@ struct WatchSnapshot: Codable, Equatable, Sendable {
     var week: [Session]? = nil
     /// Today's food and drink (Food on the iPhone), for the watch's Food page.
     var food: Food? = nil
+
+    /// The plan's picture card on the iPhone (PlanCardData), its words in the app's language.
+    struct Plan: Codable, Equatable, Sendable {
+        var name: String
+        /// "week 9 of 12, Build".
+        var line: String
+        /// The race's day, yyyy-MM-dd; the watch counts the days left.
+        var raceDate: String? = nil
+        /// Every week as "done", "now" or "next".
+        var weeks: [String] = []
+        /// PlanPicture's raw value.
+        var picture: String
+    }
 
     struct Food: Codable, Equatable, Sendable {
         var kcal: Double?
@@ -174,6 +194,16 @@ struct WatchSnapshot: Codable, Equatable, Sendable {
         var light: Double?
         /// The last nights' sleep in minutes, oldest first.
         var nights: [Day]
+        /// The night's stages in order (GET /app/api/night); nil until the iPhone has them.
+        var timeline: [Stage]? = nil
+
+        struct Stage: Codable, Equatable, Sendable {
+            /// "DEEP", "LIGHT", "REM" or "AWAKE".
+            var type: String
+            /// Minutes after falling asleep.
+            var from: Double
+            var to: Double
+        }
     }
 
     /// Resting HR or HRV: today's value, the athlete's normal and the history.
@@ -228,6 +258,18 @@ struct WatchSnapshot: Codable, Equatable, Sendable {
         guard readiness == nil, learningDays == nil, (sleep?.minutes ?? 0) <= 0 else { return false }
         return !(hrv?.series.isEmpty ?? true) || !(restingHR?.series.isEmpty ?? true)
     }
+
+    /// The hours until hard training, as the iPhone's card says them
+    /// (RecoveryTime.short): rounded up, 0 on a yellow or red morning with no
+    /// hours left (a greener one has to come first), nil when nothing is left
+    /// to say or readiness has no number.
+    func recoveryHours(now: Date) -> Int? {
+        guard readiness != nil, let ready else { return nil }
+        let left = Int((ready.timeIntervalSince(now) / 3600).rounded(.up))
+        return left > 0 ? left : waitsForGreener ? 0 : nil
+    }
+
+    var waitsForGreener: Bool { zone == "yellow" || zone == "red" }
 
     func encoded() -> Data? {
         let encoder = JSONEncoder()
