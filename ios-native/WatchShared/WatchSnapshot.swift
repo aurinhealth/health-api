@@ -65,6 +65,16 @@ struct WatchSnapshot: Codable, Equatable, Sendable {
         /// Drunk today and the day's goal, ml.
         var water: Double?
         var waterTarget: Double?
+        /// What today's workouts add to the goal, already in `target`: the
+        /// done ones, then the planned ones (FoodSnapshot.targetParts).
+        var work: [Work]? = nil
+
+        struct Work: Codable, Equatable, Sendable {
+            /// ride, run, swim, strength or walk; nil for more of them together.
+            var sport: String?
+            var kcal: Double
+            var planned: Bool
+        }
     }
 
     struct Macro: Codable, Equatable, Sendable {
@@ -81,6 +91,9 @@ struct WatchSnapshot: Codable, Equatable, Sendable {
     /// Food → Drinks on the iPhone: the favourite drinks in their usual
     /// glasses, for the watch's list under the drop.
     var drinks: [Drink]? = nil
+    /// The drink figure that celebrates the water goal (DrinkFigureKind on the iPhone), and whether it moves.
+    var figure: String? = nil
+    var figureMoves: Bool? = nil
 
     struct Drink: Codable, Equatable, Sendable, Identifiable {
         var kind: String
@@ -90,6 +103,8 @@ struct WatchSnapshot: Codable, Equatable, Sendable {
         var symbol: String
         /// How much of it counts as water (coffee 0.9).
         var factor: Double
+        /// Resources/Drinks/drink-<picture>.webp; nil from an older iPhone.
+        var picture: String? = nil
         var id: String { kind + "." + String(ml) }
     }
 

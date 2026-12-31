@@ -16,6 +16,7 @@ final class WatchBridge: NSObject {
     private var training: TrainingSnapshot?
     /// The plans for the watch's plan page, and last night's stages by their day.
     private var plans: TrainingPlans?
+    private var foodWork: (date: String, work: [WatchSnapshot.Food.Work])?
     private var night: (date: String, detail: NightDetail)?
     /// When the watch last got Today, for Settings → Apple Watch.
     private(set) var lastSent: Date?
@@ -59,6 +60,26 @@ final class WatchBridge: NSObject {
         send()
     }
 
+    /// Food's split of the day's goal; only today's goes to the watch.
+    func update(_ food: FoodSnapshot) {
+        guard food.date == (today?.date ?? AppModel.localDate(Date())) else { return }
+        let work = Self.work(food.targetParts)
+        guard foodWork?.date != food.date || foodWork?.work != work else { return }
+        foodWork = (food.date, work)
+        send()
+    }
+
+    /// The workouts' part of the goal, one row done and one planned; the sport when it is one (as FoodHero names them).
+    static func work(_ parts: FoodSnapshot.TargetParts?) -> [WatchSnapshot.Food.Work] {
+        guard let parts else { return [] }
+        return [("done", parts.workouts), ("planned", parts.planned)].compactMap { kind, kcal in
+            guard kcal > 0 else { return nil }
+            let sports = Set((parts.items ?? []).filter { $0.kind == kind }.map { FoodWeek.Day.Workout(kind: kind, type: $0.type).sport })
+            let keys = ["Jízda": "ride", "Běh": "run", "Plavání": "swim", "Posilovna": "strength", "Chůze": "walk"]
+            return WatchSnapshot.Food.Work(sport: sports.count == 1 ? sports.first.flatMap { keys[$0] } : nil, kcal: kcal, planned: kind == "planned")
+        }
+    }
+
     /// The plans after Training or a plan's page loaded or changed them.
     func update(_ plans: TrainingPlans) {
         guard plans != self.plans else { return }
@@ -89,6 +110,7 @@ final class WatchBridge: NSObject {
         health = nil
         training = nil
         plans = nil
+        foodWork = nil
         night = nil
         healthLoaded = nil
         gymDays = [:]
@@ -157,7 +179,7 @@ final class WatchBridge: NSObject {
 
     /// The wake times as the watch has them.
     var currentAlarm: WatchSnapshot.Alarm? {
-        today.flatMap { Self.snapshot($0, health: health, training: training, profile: profile, plans: plans, night: stages(on: $0.date)).alarm }
+        today.flatMap { Self.snapshot($0, health: health, training: training, profile: profile, plans: plans, night: stages(on: $0.date), work: work(on: $0.date)).alarm }
     }
 
     /// Today, health and the week come one after another on a refresh: sent
@@ -208,7 +230,8 @@ final class WatchBridge: NSObject {
     static func watchDrinks() -> [WatchSnapshot.Drink] {
         DrinkPrefs.shelf().compactMap { preset in
             guard let kind = DrinkKind.find(preset.kind) else { return nil }
-            return WatchSnapshot.Drink(kind: preset.kind, ml: preset.ml, name: L10n.tr(preset.label), symbol: kind.symbol, factor: kind.factor)
+            return WatchSnapshot.Drink(kind: preset.kind, ml: preset.ml, name: L10n.tr(preset.label), symbol: kind.symbol, factor: kind.factor,
+                                       picture: DrinkChoice.find(preset.drink)?.picture)
         }
     }
 
@@ -219,7 +242,7 @@ final class WatchBridge: NSObject {
         var alarm: WatchSnapshot.Alarm?
         var sentSnapshot: WatchSnapshot?
         if let today {
-            let snapshot = Self.snapshot(today, health: health, training: training, profile: profile, plans: plans, night: stages(on: today.date))
+            let snapshot = Self.snapshot(today, health: health, training: training, profile: profile, plans: plans, night: stages(on: today.date), work: work(on: today.date))
             alarm = snapshot.alarm
             sentSnapshot = snapshot
             if let data = snapshot.encoded() { context[WatchSnapshot.contextKey] = data }
@@ -341,6 +364,7 @@ final class WatchBridge: NSObject {
         }
     }
 
+    private func work(on date: String) -> [WatchSnapshot.Food.Work]? { foodWork.flatMap { $0.date == date ? $0.work : nil } }
     private func stages(on date: String) -> NightDetail? { night.flatMap { $0.date == date ? $0.detail : nil } }
 
     /// The plan's card on the iPhone: the running plan, else the saved race.
@@ -351,7 +375,7 @@ final class WatchBridge: NSObject {
     }
 
     static func snapshot(_ today: TodaySnapshot, health: HealthSnapshot?, training: TrainingSnapshot? = nil, profile: JSONObject? = nil,
-                         plans: TrainingPlans? = nil, night detail: NightDetail? = nil) -> WatchSnapshot {
+                         plans: TrainingPlans? = nil, night detail: NightDetail? = nil, work: [WatchSnapshot.Food.Work]? = nil) -> WatchSnapshot {
         let day = { (points: [Point]) in points.map { WatchSnapshot.Day(date: $0.date, value: $0.value) } }
         let night = health?.sleep.night.flatMap { $0.date == today.date ? $0 : nil }
         let sleep = today.sleep.map { s in
@@ -385,7 +409,10 @@ final class WatchBridge: NSObject {
         let n = today.nutrition
         let macro = { (m: TodaySnapshot.Macro) in WatchSnapshot.Macro(eaten: m.eaten, target: m.target, limit: m.limit) }
         let food = WatchSnapshot.Food(kcal: n.kcal, target: n.target, carbs: macro(n.carbs), protein: macro(n.protein), fat: macro(n.fat),
-                                      water: n.water.ml, waterTarget: n.water.target)
+                                      water: n.water.ml, waterTarget: n.water.target,
+                                      // Until Food loads, the workouts as one sum.
+                                      work: work ?? n.trainingBonus.flatMap { $0 > 0 ? [WatchSnapshot.Food.Work(sport: nil, kcal: $0, planned: false)] : nil })
+        let figure = DrinkFigureKind.from(UserDefaults.standard.string(forKey: DrinkFigureKind.storageKey) ?? "")
         let tonight = health?.sleep.tonight
         let wakeText = { (key: String) in profile?[key]?.string.flatMap { $0.isEmpty ? nil : $0 } }
         let alarm = (profile != nil || tonight != nil) ? WatchSnapshot.Alarm(
@@ -405,7 +432,8 @@ final class WatchBridge: NSObject {
                              yesterday: yesterday, ready: ready, plan: plan(plans, event: training?.event),
                              headline: today.summary?.headline, summary: today.summary?.text,
                              sleep: sleep, restingHR: restingHR, hrv: hrv, strain: strain, steps: today.steps.today,
-                             week: week, food: food, alarm: alarm, imperial: Units.imperial, drinks: watchDrinks())
+                             week: week, food: food, alarm: alarm, imperial: Units.imperial, drinks: watchDrinks(),
+                             figure: figure.rawValue, figureMoves: UserDefaults.standard.object(forKey: DrinkFigureKind.animateKey) as? Bool ?? true)
     }
 
     /// "23:05" from an ISO time or a clock time.
@@ -595,7 +623,7 @@ extension WatchBridge: WCSessionDelegate {
             // In the morning the iPhone may not have opened Aurin yet: it
             // loads today itself, so the watch doesn't wait on yesterday.
             if today?.date != AppModel.localDate(Date()) { await loadTodayForWatch() }
-            if let today, let data = Self.snapshot(today, health: health, training: training, profile: profile, plans: plans, night: stages(on: today.date)).encoded() {
+            if let today, let data = Self.snapshot(today, health: health, training: training, profile: profile, plans: plans, night: stages(on: today.date), work: work(on: today.date)).encoded() {
                 replyHandler([WatchSnapshot.contextKey: data])
             } else {
                 replyHandler([:])

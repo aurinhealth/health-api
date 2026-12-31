@@ -34,7 +34,7 @@ enum WatchToday {
         struct Summary: Decodable { var headline: String?; var text: String? }
         struct Macro: Decodable { var eaten: Double?; var target: Double?; var limit: Bool? }
         struct Water: Decodable { var ml: Double?; var target: Double? }
-        struct Nutrition: Decodable { var kcal: Double?; var target: Double?; var protein: Macro?; var carbs: Macro?; var fat: Macro?; var water: Water? }
+        struct Nutrition: Decodable { var kcal: Double?; var target: Double?; var protein: Macro?; var carbs: Macro?; var fat: Macro?; var water: Water?; var trainingBonus: Double? }
         struct PlanItem: Decodable { var kind: String?; var time: String?; var title: String?; var done: Bool?; var steady: String? }
         struct Steps: Decodable { var today: Double? }
     }
@@ -86,7 +86,8 @@ enum WatchToday {
         let n = today.nutrition
         let food = n.map {
             WatchSnapshot.Food(kcal: $0.kcal, target: $0.target, carbs: macro($0.carbs), protein: macro($0.protein), fat: macro($0.fat),
-                               water: $0.water?.ml, waterTarget: $0.water?.target)
+                               water: $0.water?.ml, waterTarget: $0.water?.target,
+                               work: (sameDay ? last?.food?.work : nil) ?? $0.trainingBonus.flatMap { $0 > 0 ? [WatchSnapshot.Food.Work(sport: nil, kcal: $0, planned: false)] : nil })
         }
         return WatchSnapshot(date: today.date, updated: Date(), language: last?.language ?? WatchAPI.session?.language ?? "en",
                              readiness: today.readiness?.score, zone: today.readiness?.zone, learningDays: today.readiness?.learningDays,
@@ -96,7 +97,8 @@ enum WatchToday {
                              headline: today.summary?.headline, summary: today.summary?.text,
                              sleep: sleep, restingHR: metric(today.restingHR, last?.restingHR, 2), hrv: metric(today.hrv, last?.hrv, 0),
                              strain: strain, steps: today.steps?.today, week: week, food: food,
-                             alarm: last?.alarm, imperial: last?.imperial ?? WatchAPI.session?.imperial)
+                             alarm: last?.alarm, imperial: last?.imperial ?? WatchAPI.session?.imperial,
+                             drinks: last?.drinks, figure: last?.figure, figureMoves: last?.figureMoves)
     }
 
     private static func isYesterday(_ date: String, of today: String) -> Bool {

@@ -337,9 +337,9 @@ jobs:
       - name: Screenshot the Apple Watch
         if: github.event_name != 'pull_request'
         continue-on-error: true
-        # Usually 5 minutes. A stuck simulator call must not hold the whole run
+        # Usually 15 minutes. A stuck simulator call must not hold the whole run
         # past its time limit (a cancelled run keeps no log); the log names each shot.
-        timeout-minutes: 15
+        timeout-minutes: 35
         run: |
           watch=$(xcrun simctl list devices available -j | python3 -c '
           import json, sys
@@ -366,16 +366,21 @@ jobs:
             sleep 6
             xcrun simctl io "$watch" screenshot "$out/$name.png"
           }
-          for lang in en cs; do
+          round() {
+            local lang=$1 folder=$2
             # The system's own texts (the time to the next workout, the clock) in
             # the shot's language too, not the simulator's English.
-            dir=watch locale=en_US; [ "$lang" = cs ] && dir=watch-cs locale=cs_CZ
+            dir=$folder locale=en_US; if [ "$lang" = cs ]; then locale=cs_CZ; fi
             set -- -language $lang -AppleLanguages "($lang)" -AppleLocale $locale -units metric
             shoot $dir 1-morning "$@"
             for state in worse waiting learning; do shoot $dir 1-morning-$state "$@" -state $state; done
             shoot $dir 2-training "$@" -page training -week
             shoot $dir 2-training-restday "$@" -page training -state restday
             shoot $dir 3-food "$@" -page food
+            shoot $dir 3-water "$@" -page food -food water
+            shoot $dir 3-water-added "$@" -page food -food water -poured
+            shoot $dir 3-drinks "$@" -page food -food drinks
+            for goal in "drop 2.4" "whale 1.5" "octopus 2.2" "flower 2.5" "bottle 1.6" "aquarium 1.6" "glass 1.6"; do shoot $dir "3-goal-${goal% *}" "$@" -goal $goal; done
             shoot $dir 4-gym "$@" -gym
             shoot $dir 4-gym-superset "$@" -gym -superset
             shoot $dir 4-gym-adjust "$@" -gym -adjust
@@ -396,8 +401,27 @@ jobs:
             shoot $dir 7-hrv "$@" -open hrv
             shoot $dir 8-strain "$@" -open strain
             # Race day: a sprint duathlon as one card with Open in Workout (WatchDemo -race).
+            shoot $dir 7-alarm "$@" -open alarm
+            shoot $dir 7-alarm-ringing "$@" -ringing
+            shoot $dir 7-coach "$@" -open coach
+            shoot $dir 7-coach-answer "$@" -open coach -answer
+            shoot $dir 7-dimmed-set "$@" -gym -dimmed
+            shoot $dir 7-dimmed-rest "$@" -gym -rest -dimmed
             shoot $dir 9-race "$@" -page training -race
-          done
+          }
+          round en watch
+          round cs watch-cs
+          xcrun simctl shutdown "$watch" || true
+          # The small watch, where a line too many falls off the screen.
+          watch=$(xcrun simctl list devices available -j | python3 -c '
+          import json, sys
+          devices = json.load(sys.stdin)["devices"]
+          print(next((d["udid"] for r in sorted(devices, reverse=True) if "watchOS" in r for d in devices[r] if "(42mm)" in d["name"]), ""))')
+          if [ -z "$watch" ]; then echo "No 42 mm watch on this image"; exit 0; fi
+          xcrun simctl boot "$watch" || true
+          xcrun simctl bootstatus "$watch" -b
+          xcrun simctl install "$watch" "$app"
+          round en watch-42
           xcrun simctl shutdown "$watch" || true
 
       # The App Store preview videos: the simulator's screen recorded while

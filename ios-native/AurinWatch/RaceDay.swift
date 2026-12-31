@@ -111,14 +111,10 @@ struct RaceDetail: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                HStack(spacing: 5) {
-                    Image(systemName: "flag.fill").watchFont(12)
-                    Text(when.uppercased()).watchFont(12, .semibold)
-                }
-                .foregroundStyle(W.amber)
+                Text(W.tr("Závod, ", "Race, ") + when).watchFont(14, .semibold).foregroundStyle(W.lightAmber)
                 Text(race.name)
-                    .font(W.news(21))
-                    .foregroundStyle(W.ink)
+                    .font(W.serif(26))
+                    .foregroundStyle(W.num)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, 2)
                 VStack(spacing: 0) {
@@ -138,7 +134,7 @@ struct RaceDetail: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .onAppear { for leg in race.legs { plans.load(leg, shelf: false) } }
-        .containerBackground(W.glow(W.Glow.strain), for: .navigation)
+        .containerBackground(for: .navigation) { WatchSilk.training }
     }
 
     /// "dnes, 9:00".
@@ -158,7 +154,7 @@ struct RaceDetail: View {
             Spacer(minLength: 4)
             if let target = RaceDay.target(plan, sport: leg.sport) {
                 HStack(alignment: .firstTextBaseline, spacing: 2) {
-                    Text(target.value).font(W.news(17)).foregroundStyle(W.ink).lineLimit(1).minimumScaleFactor(0.7)
+                    Text(target.value).font(W.serif(19)).foregroundStyle(W.ink).lineLimit(1).minimumScaleFactor(0.7)
                     Text(target.unit).watchFont(12).foregroundStyle(W.muted)
                 }
             }

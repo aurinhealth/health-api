@@ -660,8 +660,7 @@ struct TrainingPage: View {
         }
         .padding(.horizontal, 11).padding(.vertical, 7)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.white.opacity(0.14), in: RoundedRectangle(cornerRadius: 19))
-        .overlay { RoundedRectangle(cornerRadius: 19).strokeBorder(.white.opacity(0.14), lineWidth: 0.7) }
+        .glassCard(radius: 19)
         .accessibilityElement(children: .combine)
     }
 

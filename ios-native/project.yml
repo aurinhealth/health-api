@@ -300,6 +300,15 @@ targets:
         buildPhase: resources
       - path: Aurin/Resources/Fonts/InstrumentSerif-Italic.ttf
         buildPhase: resources
+      # The favourite drinks' pictures and the celebration of the water goal, the iPhone's own.
+      - path: Aurin/Resources/Drinks
+        buildPhase: resources
+      - path: Aurin/Resources/DrinkGoal
+        buildPhase: resources
+      - path: Aurin/Design/DrinkGoal
+        excludes:
+          - DrinkGoalShow.swift
+          - DrinkGoalView.swift
       # The plan's picture on Training, as on the iPhone's plan card.
       - path: Aurin/Resources/Plans
         buildPhase: resources

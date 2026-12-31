@@ -502,6 +502,7 @@ extension AppModel {
             foodScreen.show(snapshot, data: data, settled: settled)
             // The meal nudges ask only about meals not logged yet (Reminders).
             Reminders.noteLoggedMeals(snapshot)
+            WatchBridge.shared.update(snapshot)
             // The day's food and water to Apple Health when switched on in Zdroje dat (Aurin posílá).
             Task { await AppleHealthExport.shared.saveFoodDay(snapshot) }
             fetched[.food] = (Date(), shownDay)
@@ -626,6 +627,7 @@ extension AppModel {
         if case .success(let (snapshot, data))? = f {
             foodScreen.show(snapshot, data: data, settled: settledFood)
             Reminders.noteLoggedMeals(snapshot)
+            WatchBridge.shared.update(snapshot)
             fetched[.food] = (Date(), date)
             Task { await AppleHealthExport.shared.saveFoodDay(snapshot) }
         }

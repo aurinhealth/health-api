@@ -91,6 +91,39 @@ final class WatchSnapshotTests: XCTestCase {
         XCTAssertNil(old.plan)
     }
 
+    /// Food by 1.2: what the workouts add to the goal, done and planned apart, and the drinks with their pictures.
+    @MainActor
+    func testFoodAndDrinksForTheWatch() throws {
+        let work = [WatchSnapshot.Food.Work(sport: "run", kcal: 200, planned: false), WatchSnapshot.Food.Work(sport: "strength", kcal: 150, planned: true)]
+        XCTAssertEqual(WatchBridge.work(nil), [])
+        let s = WatchBridge.snapshot(DemoData.today, health: DemoData.health, work: work)
+        XCTAssertEqual(s.food?.work, work)
+        XCTAssertNotNil(s.figure.flatMap(DrinkFigureKind.init(rawValue:)))
+        XCTAssertEqual(try XCTUnwrap(WatchSnapshot.decode(JSONEncoder().encode(s))).food?.work, work)
+        // Each drink's picture is one the watch has with it.
+        for drink in s.drinks ?? [] {
+            let picture = try XCTUnwrap(drink.picture)
+            XCTAssertNotNil(Bundle.main.url(forResource: "drink-" + picture, withExtension: "webp"), picture)
+        }
+    }
+
+    /// The coach's first sentence stands large on the watch, the rest under it.
+    func testCoachAnswerOnTheWatch() {
+        let two = CoachAnswer.split("Keep 65 kg for the next set. You got all 8 reps with 2 more in reserve.")
+        XCTAssertEqual(two.lead, "Keep 65 kg for the next set.")
+        XCTAssertEqual(two.rest, "You got all 8 reps with 2 more in reserve.")
+        // A decimal, a short form and a Czech date end no sentence.
+        XCTAssertEqual(CoachAnswer.split("Run 6.5 km easy. Then rest.").lead, "Run 6.5 km easy.")
+        XCTAssertEqual(CoachAnswer.split("Závod máš 8. října. Dnes odpočívej.").lead, "Závod máš 8. října.")
+        XCTAssertEqual(CoachAnswer.split("Yes").lead, "Yes")
+        XCTAssertEqual(CoachAnswer.split("Rest today\n- sleep\n- eat").lead, "Rest today")
+        XCTAssertEqual(CoachAnswer.split("Rest today\n- sleep\n- eat").rest, "- sleep\n- eat")
+        let long = String(repeating: "word ", count: 20) + "end. Next."
+        XCTAssertNil(CoachAnswer.split(long).lead)
+        XCTAssertEqual(CoachAnswer.split(long).rest, long)
+        XCTAssertNil(CoachAnswer.split("").lead)
+    }
+
     /// The watch's line under the readiness number says what the iPhone's says, word for word.
     func testNumbersLineMatchesIPhone() {
         let english = L10n.language == "en"

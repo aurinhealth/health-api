@@ -21,6 +21,12 @@ struct WatchSilk: View {
     static let why = WatchSilk(top: Color(hex: 0x10251F), bottom: Color(hex: 0x0A1613), fold: .clear)
     /// Training: the warm brown of its evening on the iPhone.
     static let training = WatchSilk(top: Color(hex: 0x4A3018), bottom: Color(hex: 0x0D1211), fold: .clear)
+    static let food = WatchSilk(top: Color(hex: 0x1F5A4B), bottom: Color(hex: 0x091614), fold: .clear)
+    /// The alarm: the iPhone's sleep violet.
+    static let night = WatchSilk(top: Color(hex: 0x2B2A52), bottom: Color(hex: 0x0B0E18), fold: .clear)
+    /// The coach's answer.
+    static let coach = WatchSilk(top: Color(hex: 0x214A3E), bottom: Color(hex: 0x070F0D), fold: .clear)
+    static let water = WatchSilk(top: Color(hex: 0x1D4F63), bottom: Color(hex: 0x08151B), fold: .clear)
     /// The cardio: mint in the zone, amber too fast, blue too slow, as on the iPhone.
     static let within = WatchSilk(top: Color(hex: 0x7FF0CB), bottom: Color(hex: 0x2DB98C), fold: .white)
     static let over = WatchSilk(top: Color(hex: 0xFFCB85), bottom: Color(hex: 0xEE8A2F), fold: .white)

@@ -1,11 +1,12 @@
 import SwiftUI
 import AVFoundation
 
-/// The coach, from the button at the top right of Readiness (and the rest
-/// screen of the gym): a big microphone to say the question (the keyboard and
-/// scribble are in the same input), a few questions to tap under it, then
-/// what the coach is doing and its answer in large type with Read aloud. The
-/// chat is the one in the app on the iPhone.
+/// The coach by 1.2, from the button at the top right of Today (and the rest
+/// of the gym): a big microphone to say the question (the keyboard and
+/// scribble are in the same input) and a few questions to tap; then what the
+/// coach is doing, its answer with the first sentence in the serif, and Read
+/// aloud with the microphone at the bottom. The chat is the one in the app on
+/// the iPhone.
 struct CoachView: View {
     var view = "today"
     @ObservedObject private var coach = CoachStore.shared
@@ -23,31 +24,30 @@ struct CoachView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 10) {
                     ForEach(coach.turns) { turn in
-                        TurnView(turn: turn, speaker: speaker).id(turn.id)
+                        TurnView(turn: turn).id(turn.id)
                     }
                     if coach.waiting {
                         WaitRow(text: coach.progress ?? W.tr("Kouč přemýšlí…", "The coach is thinking…"), since: coach.askedAt)
                             .id("waiting")
-                    } else {
-                        input
-                        if coach.turns.isEmpty {
-                            // Who answers (App Review 5.1.2, EU AI Act art. 50), as on the iPhone.
-                            Text(W.tr("Odpovídá AI, ne člověk.", "Answers come from AI, not a person."))
-                                .watchFont(12)
-                                .foregroundStyle(W.muted)
-                                .frame(maxWidth: .infinity)
-                            ForEach(ideas, id: \.self) { idea in
-                                Button { coach.ask(idea, view: view) } label: {
-                                    Text(idea)
-                                        .watchFont(13)
-                                        .foregroundStyle(W.ink)
-                                        .frame(maxWidth: .infinity, alignment: .leading)
-                                        .padding(.horizontal, 10)
-                                        .padding(.vertical, 8)
-                                        .background(W.tile, in: RoundedRectangle(cornerRadius: 12))
-                                }
-                                .buttonStyle(.plain)
+                    } else if coach.turns.isEmpty {
+                        input(big: true)
+                        // Who answers (App Review 5.1.2, EU AI Act art. 50), as on the iPhone.
+                        Text(W.tr("Odpovídá AI, ne člověk.", "Answers come from AI, not a person."))
+                            .watchFont(12)
+                            .foregroundStyle(W.onLandMuted)
+                            .frame(maxWidth: .infinity)
+                        ForEach(ideas, id: \.self) { idea in
+                            Button { coach.ask(idea, view: view) } label: {
+                                Text(idea)
+                                    .watchFont(14, .medium)
+                                    .foregroundStyle(.white)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .padding(.horizontal, 12)
+                                    .padding(.vertical, 10)
+                                    .glassCard(radius: 18)
+                                    .contentShape(Rectangle())
                             }
+                            .buttonStyle(.plain)
                         }
                     }
                 }
@@ -58,73 +58,91 @@ struct CoachView: View {
                 withAnimation { proxy.scrollTo(last.id, anchor: .top) }
             }
         }
+        .safeAreaInset(edge: .bottom, spacing: 4) {
+            if let last = coach.turns.last, !coach.waiting { bottom(last) }
+        }
         .navigationTitle(W.tr("Kouč", "Coach"))
-        .containerBackground(W.glow(W.Glow.coach), for: .navigation)
+        .containerBackground(for: .navigation) { WatchSilk.coach }
         .onDisappear { speaker.stop() }
+    }
+
+    /// Under the last answer: Read aloud (Try again after a failure) and the next question.
+    private func bottom(_ turn: CoachStore.Turn) -> some View {
+        HStack(spacing: 6) {
+            if turn.failed {
+                // Watch audit G3: the question again, without dictating it anew.
+                Button { CoachStore.shared.retry(turn.id) } label: {
+                    Label(W.tr("Zkusit znovu", "Try again"), systemImage: "arrow.clockwise")
+                }
+                .buttonStyle(.watch(.glass))
+            } else if let answer = turn.answer {
+                Button { speaker.read(answer) } label: {
+                    Label(W.tr("Přečíst", "Read aloud"), systemImage: "speaker.wave.2")
+                }
+                .buttonStyle(.watch(.glass))
+            }
+            input(big: false)
+        }
     }
 
     /// The microphone: a tap opens the watch's input (dictation first, then
     /// scribble or the keyboard), and the question goes when it closes.
-    private var input: some View {
+    private func input(big: Bool) -> some View {
         TextFieldLink(prompt: Text(W.tr("Zeptej se kouče", "Ask Coach"))) {
-            VStack(spacing: 4) {
-                Image(systemName: "mic.fill")
-                    .watchFont(24, .semibold)
-                    .foregroundStyle(.black)
-                    .frame(width: 58, height: 58)
-                    .background(W.indigo, in: Circle())
-                Text(coach.turns.isEmpty ? W.tr("Zeptej se kouče", "Ask Coach") : W.tr("Další otázka", "Ask again"))
-                    .watchFont(12)
-                    .foregroundStyle(W.muted)
+            VStack(spacing: 5) {
+                Image(systemName: big ? "mic.fill" : "mic")
+                    .font(.system(size: big ? 24 : 18, weight: .semibold))
+                    .foregroundStyle(W.onMint)
+                    .frame(width: big ? 60 : 46, height: big ? 60 : 44)
+                    .background(Color(hex: 0xF1EFEA), in: Capsule())
+                if big {
+                    Text(W.tr("Zeptej se kouče", "Ask Coach")).watchFont(14, .semibold).foregroundStyle(.white)
+                }
             }
-            .frame(maxWidth: .infinity)
+            .frame(maxWidth: big ? .infinity : nil)
         } onSubmit: { text in
             let question = text.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !question.isEmpty else { return }
             coach.ask(question, view: view)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(W.tr("Zeptej se kouče", "Ask Coach"))
+        .accessibilityLabel(big ? W.tr("Zeptej se kouče", "Ask Coach") : W.tr("Další otázka", "Ask again"))
     }
 }
 
 private struct TurnView: View {
     let turn: CoachStore.Turn
-    let speaker: CoachSpeaker
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(turn.question)
-                .watchFont(12)
-                .foregroundStyle(W.muted)
-            if let answer = turn.answer {
-                if let seconds = turn.seconds, !turn.failed {
-                    Text(W.tr("Odpověď za \(seconds) s", "Answered in \(seconds) s"))
-                        .watchFont(12)
-                        .foregroundStyle(W.muted)
-                }
-                Text(answer)
-                    .font(W.news(17))
-                    .foregroundStyle(turn.failed ? W.amber : W.ink)
+            HStack(alignment: .top, spacing: 7) {
+                WatchCoachLights(size: 24).padding(.top, 1)
+                Text(turn.question).watchFont(14, .semibold).foregroundStyle(.white)
                     .fixedSize(horizontal: false, vertical: true)
-                if turn.proposal {
-                    Label(W.tr("Návrh potvrdíš v iPhonu u kouče.", "Confirm the proposal on your iPhone."), systemImage: "iphone")
-                        .watchFont(12)
-                        .foregroundStyle(W.secondary)
-                }
+            }
+            .accessibilityElement(children: .combine)
+            if let answer = turn.answer {
                 if turn.failed {
-                    // Watch audit G3: the question again, without dictating it anew.
-                    Button { CoachStore.shared.retry(turn.id) } label: {
-                        Label(W.tr("Zkusit znovu", "Try again"), systemImage: "arrow.clockwise")
-                            .watchFont(13, .medium)
-                    }
-                    .buttonStyle(.bordered)
+                    Text(answer).watchFont(15).foregroundStyle(W.lightAmber).fixedSize(horizontal: false, vertical: true)
                 } else {
-                    Button { speaker.read(answer) } label: {
-                        Label(W.tr("Přečíst", "Read aloud"), systemImage: "speaker.wave.2.fill")
-                            .watchFont(13, .medium)
+                    let parts = CoachAnswer.split(answer)
+                    if let lead = parts.lead {
+                        Text(lead).font(W.serifItalic(W.small ? 24 : 28)).foregroundStyle(W.lightMint)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
-                    .tint(W.indigo)
+                    if !parts.rest.isEmpty {
+                        Text(parts.rest).watchFont(15).foregroundStyle(W.ink).fixedSize(horizontal: false, vertical: true)
+                    }
+                    if turn.proposal {
+                        Label(W.tr("Návrh potvrdíš v iPhonu u kouče.", "Confirm the proposal on your iPhone."), systemImage: "iphone")
+                            .watchFont(13)
+                            .foregroundStyle(W.onLandMuted)
+                    }
+                    if let seconds = turn.seconds {
+                        Text(W.tr("Odpověď za \(seconds) s", "Answered in \(seconds) s"))
+                            .watchFont(12)
+                            .foregroundStyle(W.onLandMuted)
+                    }
                 }
             }
         }

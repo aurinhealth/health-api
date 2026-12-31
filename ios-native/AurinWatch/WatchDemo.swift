@@ -9,6 +9,9 @@ import Foundation
 /// detail, -gym the gym session (with -rest, its rest), -face the watch face;
 /// -state worse|waiting|learning|restday shows Today on a worse morning, before
 /// last night comes and for a new athlete, and Training on a rest day;
+/// -food water|drinks opens them, -poured with a glass just added, -goal <figure> [seconds]
+/// the celebration of the water goal, still at that moment;
+/// -ringing the alarm, -answer the coach's answer (with -open coach), -dimmed Always-On;
 /// -race makes today a race day: a sprint duathlon (run 5 km, bike 20 km,
 /// run 2.5 km) instead of the morning run and the gym, ready to open in Workout.
 enum WatchDemo {
@@ -103,10 +106,24 @@ enum WatchDemo {
                                      carbs: WatchSnapshot.Macro(eaten: 177, target: 330),
                                      protein: WatchSnapshot.Macro(eaten: 84, target: 150),
                                      fat: WatchSnapshot.Macro(eaten: 36, target: 80),
-                                     water: 1500, waterTarget: 2600),
+                                     water: 1500, waterTarget: 2600,
+                                     work: [.init(sport: "run", kcal: 200, planned: false), .init(sport: "strength", kcal: 150, planned: true)]),
             alarm: WatchSnapshot.Alarm(work: "07:15", weekend: "08:00", evening: day(0), wake: "07:15", wakeOnce: false,
-                                       bedtime: "22:10", inBed: 545, sleep: 510))
+                                       bedtime: "22:10", inBed: 545, sleep: 510),
+            drinks: [WatchSnapshot.Drink(kind: "water", ml: 330, name: tr("Voda", "Water"), symbol: "drop.fill", factor: 1, picture: "water"),
+                     WatchSnapshot.Drink(kind: "water", ml: 750, name: tr("Voda", "Water"), symbol: "drop.fill", factor: 1, picture: "water"),
+                     WatchSnapshot.Drink(kind: "coffee", ml: 200, name: tr("Káva", "Coffee"), symbol: "mug.fill", factor: 0.9, picture: "coffee"),
+                     WatchSnapshot.Drink(kind: "tea", ml: 250, name: tr("Zelený čaj", "Green tea"), symbol: "cup.and.saucer.fill", factor: 1, picture: "green-tea")],
+            figure: "drop")
     }
+
+    /// -goal drop 2.4: the figure's celebration 2.4 s in.
+    @MainActor static let party: (party: WaterParty, at: Double)? = {
+        let arguments = ProcessInfo.processInfo.arguments
+        guard on, let at = arguments.firstIndex(of: "-goal"), at + 2 < arguments.count,
+              let scene = GoalScene(rawValue: arguments[at + 1]), let seconds = Double(arguments[at + 2]) else { return nil }
+        return (WaterParty(scene: scene, moves: true, ml: 2680, from: 0.9), seconds)
+    }()
 
     /// The sample night's stages: 83 min deep, 94 REM, 255 light and 17 awake.
     private static var night: [WatchSnapshot.Sleep.Stage] {

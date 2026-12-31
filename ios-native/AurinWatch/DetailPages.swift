@@ -498,8 +498,7 @@ struct WhyDetail: View {
         .padding(.horizontal, 12)
         .padding(.vertical, 6)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.white.opacity(0.12), in: RoundedRectangle(cornerRadius: 18))
-        .overlay { RoundedRectangle(cornerRadius: 18).strokeBorder(.white.opacity(0.14), lineWidth: 0.7) }
+        .glassCard(radius: 18)
         .accessibilityElement(children: .combine)
     }
 }

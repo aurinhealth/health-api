@@ -16,19 +16,15 @@ struct DemoFace: View {
 
     var body: some View {
         let entry = DayEntry(date: WatchDemo.now, snapshot: s)
-        // As the concept's Modular face (watch concept 01): readiness by the
-        // clock, today's workout with the coach's sentence, then sleep, strain
-        // and HRV. The date row belongs to the watch.
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 8) {
-                small(.readiness, entry)
-                Text(Self.day)
-                    .watchFont(15, .semibold, design: .rounded)
-                    .textCase(.uppercase)
-                    .foregroundStyle(W.ink)
-            }
+        // As the face approved with 1.2: the date by the clock, today with the
+        // readiness and the workout, then sleep, strain and HRV. The date row
+        // belongs to the watch.
+        VStack(alignment: .leading, spacing: 8) {
+            Text(Self.day)
+                .watchFont(14, .semibold)
+                .foregroundStyle(W.lightAmber)
             WideView(kind: .today, entry: entry)
-                .frame(maxWidth: .infinity, minHeight: 50, alignment: .leading)
+                .frame(maxWidth: .infinity, minHeight: 60, alignment: .leading)
             HStack(spacing: 0) {
                 small(.sleep, entry)
                 Spacer(minLength: 0)

@@ -44,6 +44,13 @@ final class CoachStore: ObservableObject {
         }
     }
 
+    /// The sample day's answer, for the screenshots (WatchDemo -answer).
+    func showSample() {
+        turns = [Turn(id: "sample", question: W.tr("Mám přidat váhu?", "Should I add weight?"), view: "gym",
+                      answer: W.tr("Příští sérii nech na 65 kg. Dal jsi všech 8 opakování a 2 ti zbývala.",
+                                   "Keep 65 kg for the next set. You got all 8 reps with 2 more in reserve."))]
+    }
+
     func ask(_ text: String, view: String = "today") {
         let question = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !question.isEmpty, !waiting else { return }

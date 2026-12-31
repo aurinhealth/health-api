@@ -468,15 +468,15 @@ struct GymSessionView: View {
                 } label: {
                     HStack(spacing: 4) {
                         Text(ex.title).font(.system(size: W.small ? 18 : 20, weight: .bold)).lineLimit(1).minimumScaleFactor(0.7)
-                        Image(systemName: "chevron.right").font(.system(size: 11, weight: .bold)).accessibilityHidden(true)
+                        if !dimmed { Image(systemName: "chevron.right").font(.system(size: 11, weight: .bold)).accessibilityHidden(true) }
                     }
-                    .foregroundStyle(.white)
+                    .foregroundStyle(dimmed ? W.secondary : .white)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityHint(W.tr("Technika a poznámka", "Technique and note"))
-                if !dimmed { segments(lift, in: ex) }
+                segments(lift, in: ex).opacity(dimmed ? 0.6 : 1)
                 // "Exercise 1 of 5 ›": the exercises, in place of the ≡ button (watch concept 06, point 1).
                 HStack(spacing: 4) {
                     Button { list = true } label: {
@@ -913,6 +913,7 @@ struct GymSessionView: View {
                 }
                 .watchFont(13, .semibold)
             }
+            if dimmed, let doneLine { Text(doneLine).watchFont(14, .semibold).foregroundStyle(W.lightMint.opacity(0.65)).lineLimit(1) }
             Text(GymText.elapsed(left.rounded(.up)))
                 .font(.system(size: W.small ? 46 : 54, weight: .bold)).monospacedDigit()
                 .foregroundStyle(dimmed ? W.secondary : .white)

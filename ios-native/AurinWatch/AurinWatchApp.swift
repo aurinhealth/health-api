@@ -80,6 +80,11 @@ struct WatchRoot: View {
         Group {
             if WatchDemo.flag("-face"), let s = store.snapshot {
                 DemoFace(s: s)
+            } else if WatchDemo.flag("-ringing") {
+                NavigationStack { AlarmRinging() }
+            } else if WatchDemo.flag("-dimmed") {
+                // Always-On, which the simulator can't be put in.
+                pages.environment(\.isLuminanceReduced, true)
             } else {
                 pages
             }
@@ -129,6 +134,7 @@ struct WatchRoot: View {
             .onChange(of: path.count) { _, count in if count == 0 { WatchReport.visit(page) } }
             .fullScreenCover(isPresented: $gym.openedFromPhone, onDismiss: { WatchReport.visit(page) }) {
                 GymSessionView().onAppear { WatchReport.visit("gym") }
+                    .transformEnvironment(\.isLuminanceReduced) { if WatchDemo.flag("-dimmed") { $0 = true } }
             }
             // Here, not inside a page: the vertical pages are lazy, and a
             // destination declared in one was never found by the stack.
@@ -169,6 +175,13 @@ struct WatchRoot: View {
                                               set: { if !$0 { if alarm.ringing { alarm.stop() } else { alarm.hideSnoozed() } } })) {
             AlarmRinging().onAppear { WatchReport.visit("alarmRinging") }
         }
+        .overlay {
+            if let demo = WatchDemo.party {
+                WaterPartyView(party: demo.party, still: demo.at) {}
+            } else if let party = store.party {
+                WaterPartyView(party: party) { store.endParty() }.id(party.start)
+            }
+        }
         .task { openDemo() }
     }
 
@@ -178,6 +191,9 @@ struct WatchRoot: View {
         guard WatchDemo.on else { return }
         if let target = WatchDemo.value("-open"), let url = URL(string: "aurinwatch://open/" + target) { open(url) }
         if WatchDemo.flag("-gym") { gym.openedFromPhone = true }
+        if let food: FoodPage.Page = ["water": .water, "drinks": .drinks][WatchDemo.value("-food") ?? ""] { path.append(food) }
+        if WatchDemo.flag("-answer") { CoachStore.shared.showSample() }
+        if WatchDemo.flag("-poured") { store.addWater(ml: 330, name: W.tr("Voda", "Water")) }
     }
 
     /// A tap on a complication (aurinwatch://open/<page>, AurinWatchWidgets Link):
@@ -187,6 +203,7 @@ struct WatchRoot: View {
         path = NavigationPath()
         let target = url.lastPathComponent
         let details: [String: ReadinessHome.Page] = ["why": .why, "sleep": .sleep, "restingHR": .restingHR, "hrv": .hrv, "strain": .strain, "alarm": .alarm]
+            .merging(WatchDemo.on ? ["coach": .coach] : [:]) { first, _ in first }
         let detail = details[target]
         let pages = store.settings.pages
         if target == "training" || target == "food", pages.contains(target) {
@@ -243,11 +260,10 @@ struct WaitingView: View {
                     .foregroundStyle(W.secondary)
                     .multilineTextAlignment(.center)
                 Button(W.tr("Zkusit znovu", "Try again")) { store.ask() }
-                    .buttonStyle(.bordered)
+                    .buttonStyle(.watch(.glass))
             }
         }
         .padding(.horizontal, 6)
-        .containerBackground(W.glow(W.Glow.readiness), for: .navigation)
-        .containerBackground(W.glow(W.Glow.readiness), for: .tabView)
+        .watchBackground { WatchLand() }
     }
 }
