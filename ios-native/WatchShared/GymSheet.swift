@@ -842,6 +842,9 @@ extension GymDay {
         case .move:
             guard let to = change.to else { return }
             moveExercise(from: change.exercise, to: to)
+        case .undoSet:
+            guard let row = change.row, exercises[change.exercise].sets.contains(where: { $0.row == row && $0.done }) else { return }
+            undo(row: row)
         case .parts:
             return
         case .cable:

@@ -161,8 +161,8 @@ enum WatchDemo {
         var gym = WatchGym(
             date: day(0), title: tr("Celé tělo", "Full body"), minutes: 45, restExercises: 120,
             exercises: [
-                WatchGym.Exercise(name: "Dřep", shown: tr("Dřep", "Squat"), lifts: squat),
-                WatchGym.Exercise(name: "Tlak na lavici", shown: tr("Tlak na lavici", "Bench press"), lifts: sets(10, 4, 62.5, 6, "6", rest: 90)),
+                WatchGym.Exercise(name: "Dřep", shown: tr("Dřep", "Squat"), lifts: squat, bar: 20, straightBar: true),
+                WatchGym.Exercise(name: "Tlak na lavici", shown: tr("Tlak na lavici", "Bench press"), lifts: sets(10, 4, 62.5, 6, "6", rest: 90), bar: 20, straightBar: true),
                 WatchGym.Exercise(name: "Přítahy", shown: tr("Přítahy", "Rows"), lifts: sets(14, 4, 50, 8, "8", rest: 90)),
                 WatchGym.Exercise(name: "Tlaky s jednoručkami nad hlavu", shown: tr("Tlaky s jednoručkami nad hlavu", "Seated Dumbbell Shoulder Press"), lifts: sets(18, 3, 16, 10, "10", rest: 75)),
                 WatchGym.Exercise(name: "Pallof Press", shown: "Pallof Press", lifts: sets(21, 3, 10, 10, "10", rest: 60))])

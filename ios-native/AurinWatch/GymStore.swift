@@ -230,16 +230,33 @@ final class GymStore: ObservableObject {
         write([WatchGym.doneKey: data], lift: gym.liftKeys[row])
     }
 
-    /// How a set went (mockup 8B), tapped during the rest: the letter goes
-    /// to the iPhone's sheet.
-    func rate(row: Int, letter: String) {
-        guard var gym else { return }
+    /// How a set went, tapped during the rest: its reps in reserve go to the iPhone's sheet.
+    func rate(row: Int, rir: Int) {
+        guard var gym, let letter = GymIntensity.from(rpe: GymRIR.rpe(rir)) else { return }
         gym.update(row: row) { $0.intensity = letter }
         self.gym = gym
-        editSheet { $0.setIntensity(row: row, letter) }
+        let rated = WatchGym.Rated(date: gym.date, row: row, letter: letter, rir: rir)
+        editSheet { $0.apply(rated) }
         save()
-        guard let data = WatchGym.Rated(date: gym.date, row: row, letter: letter).encoded() else { return }
+        guard let data = rated.encoded() else { return }
         write([WatchGym.ratedKey: data])
+    }
+
+    /// The reps in reserve of a set: picked, else the plan's; nil for a warm-up or a drop set.
+    func rir(row: Int) -> Int? {
+        if let set = sheetDay?.exercises.flatMap(\.sets).first(where: { $0.row == row }) { return GymRIR.of(set) }
+        // A plan without its sheet: from the letter, M (7.5) reads 2.
+        guard let lift = gym?.lift(row: row), lift.work, let rpe = lift.intensity.flatMap(GymIntensity.rpe).flatMap(Double.init) else { return nil }
+        return min(4, max(0, Int((10 - rpe).rounded(.down))))
+    }
+
+    /// Set done tapped by mistake: the set is open again, here and in the iPhone's sheet.
+    func undo(row: Int) {
+        guard var gym, let e = gym.exercises.firstIndex(where: { $0.lifts.contains { $0.row == row && $0.done } }) else { return }
+        // Not done here first, or the answer's plan would get it back from this one (keepDone).
+        gym.update(row: row) { $0.done = false; $0.doneHere = nil; $0.waiting = nil }
+        self.gym = gym
+        change(.undoSet, exercise: e, row: row)
     }
 
     /// A set or its letter to the iPhone while it writes the day; else (out of
@@ -461,9 +478,9 @@ final class GymStore: ObservableObject {
     /// swapped): the iPhone writes it into the sheet and answers with the new
     /// plan; out of its reach the watch changes the sheet itself.
     func change(_ kind: WatchGym.Change.Kind, exercise: Int, option: WatchGym.Option? = nil, to: Int? = nil, parts: GymDayParts? = nil,
-                cable: WatchGym.CableAnswer? = nil) {
+                cable: WatchGym.CableAnswer? = nil, row: Int? = nil) {
         guard let gym else { return }
-        let change = WatchGym.Change(date: gym.date, kind: kind, exercise: exercise, option: option, to: to, parts: parts, cable: cable)
+        let change = WatchGym.Change(date: gym.date, kind: kind, exercise: exercise, option: option, to: to, parts: parts, cable: cable, row: row)
         guard phoneWrites, let session = phone, let data = change.encoded() else {
             changeHere(change)
             return

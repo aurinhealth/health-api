@@ -51,7 +51,7 @@ final class PlateLoadTests: XCTestCase {
         XCTAssertEqual(PlateLoad.perSide(225, bar: 45, sizes: PlateLoad.lbSizes), "45 + 45")
     }
 
-    /// The watch's rest line (GymText.plates) and the chip in the iPhone's rest: Smith 15 kg at 60 kg.
+    /// The watch's rest line (GymText.plateList) and the chip in the iPhone's rest: Smith 15 kg at 60 kg.
     func testExactPlatesForTheRest() {
         XCTAssertEqual(PlateLoad.exact(60, bar: 15), [20, 2.5])
         XCTAssertEqual(PlateLoad.exact(100, bar: 0), [25, 25])

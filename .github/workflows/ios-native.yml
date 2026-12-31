@@ -376,7 +376,10 @@ jobs:
             shoot $dir 3-food "$@" -page food
             shoot $dir 4-gym "$@" -gym
             shoot $dir 4-gym-superset "$@" -gym -superset
+            shoot $dir 4-gym-adjust "$@" -gym -adjust
+            shoot $dir 4-gym-paused "$@" -gym -paused
             shoot $dir 5-rest "$@" -gym -rest
+            shoot $dir 5-rest-rating "$@" -gym -rest -rated
             shoot $dir 6-face "$@" -face
             shoot $dir 7-sleep "$@" -open sleep
             shoot $dir 8-strain "$@" -open strain

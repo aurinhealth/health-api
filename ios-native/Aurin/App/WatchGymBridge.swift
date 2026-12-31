@@ -47,7 +47,10 @@ extension WatchBridge {
         // The bar as Training mode loads it; a machine in pounds has no plates there either.
         for e in gym.exercises.indices where gym.exercises[e].pounds != true {
             let name = gym.exercises[e].name
-            if let usual = PlateBar.known[name] { gym.exercises[e].bar = (PlateBar.saved(name) ?? usual).weight }
+            guard let usual = PlateBar.known[name] else { continue }
+            let bar = PlateBar.saved(name) ?? usual
+            gym.exercises[e].bar = bar.weight
+            gym.exercises[e].straightBar = GearScene.Kind(bar, stations: []) == .barbell
         }
         return gym
     }
@@ -214,7 +217,7 @@ extension WatchBridge {
     /// How a set went, tapped on the watch during the rest.
     func applyGym(_ rated: WatchGym.Rated, kept: () -> Void = {}) async {
         guard var day = await gymDay(rated.date) else { kept(); return }
-        day.setIntensity(row: rated.row, rated.letter)
+        day.apply(rated)
         await save(day, date: rated.date, kept: kept)
     }
 

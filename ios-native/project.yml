@@ -263,6 +263,37 @@ targets:
       # and coach messages it sends to the server.
       - path: Privacy/Watch/PrivacyInfo.xcprivacy
         buildPhase: resources
+      # The bar with its plates while the weight of a set is turned, the iPhone's picture (GearScene).
+      - path: Aurin/Screens/GearScene.swift
+      - path: Aurin/Screens/GearSprites.swift
+      - path: Aurin/Resources/Gear/gear-barbell-bg.webp
+        buildPhase: resources
+      - path: Aurin/Resources/Gear/gear-main-kg10.webp
+        buildPhase: resources
+      - path: Aurin/Resources/Gear/gear-main-kg15.webp
+        buildPhase: resources
+      - path: Aurin/Resources/Gear/gear-main-kg1_25.webp
+        buildPhase: resources
+      - path: Aurin/Resources/Gear/gear-main-kg20.webp
+        buildPhase: resources
+      - path: Aurin/Resources/Gear/gear-main-kg25.webp
+        buildPhase: resources
+      - path: Aurin/Resources/Gear/gear-main-kg2_5.webp
+        buildPhase: resources
+      - path: Aurin/Resources/Gear/gear-main-kg5.webp
+        buildPhase: resources
+      - path: Aurin/Resources/Gear/gear-main-lb10.webp
+        buildPhase: resources
+      - path: Aurin/Resources/Gear/gear-main-lb25.webp
+        buildPhase: resources
+      - path: Aurin/Resources/Gear/gear-main-lb2_5.webp
+        buildPhase: resources
+      - path: Aurin/Resources/Gear/gear-main-lb35.webp
+        buildPhase: resources
+      - path: Aurin/Resources/Gear/gear-main-lb45.webp
+        buildPhase: resources
+      - path: Aurin/Resources/Gear/gear-main-lb5.webp
+        buildPhase: resources
       - path: Aurin/Resources/Fonts/InstrumentSerif-Regular.ttf
         buildPhase: resources
       - path: Aurin/Resources/Fonts/Newsreader-Regular.ttf

@@ -226,13 +226,23 @@ struct GearScene {
         let share: CGFloat = 0.25, room: CGFloat = 40
         if shadows.object(forKey: name as NSString) == nil, let picture = image(name) {
             let size = CGSize(width: (place.width + room * 2) * share, height: (place.height + room * 2) * share)
-            let format = UIGraphicsImageRendererFormat()
-            format.scale = 1
-            let shadow = UIGraphicsImageRenderer(size: size, format: format).image { context in
-                // Only the shadow is wanted: the plate itself is drawn outside the picture.
-                context.cgContext.setShadow(offset: CGSize(width: size.width * 2, height: 0), blur: 26 * share, color: UIColor.black.withAlphaComponent(0.55).cgColor)
+            // Only the shadow is wanted: the plate itself is drawn outside the picture.
+            func cast(_ context: CGContext) {
+                context.setShadow(offset: CGSize(width: size.width * 2, height: 0), blur: 26 * share, color: UIColor.black.withAlphaComponent(0.55).cgColor)
                 picture.draw(in: CGRect(x: room * share - size.width * 2, y: room * share, width: place.width * share, height: place.height * share))
             }
+            #if os(watchOS)
+            // No image renderer on the watch.
+            UIGraphicsBeginImageContextWithOptions(size, false, 1)
+            defer { UIGraphicsEndImageContext() }
+            guard let context = UIGraphicsGetCurrentContext() else { return }
+            cast(context)
+            guard let shadow = UIGraphicsGetImageFromCurrentImageContext() else { return }
+            #else
+            let format = UIGraphicsImageRendererFormat()
+            format.scale = 1
+            let shadow = UIGraphicsImageRenderer(size: size, format: format).image { cast($0.cgContext) }
+            #endif
             shadows.setObject(shadow, forKey: name as NSString)
         }
         guard let shadow = shadows.object(forKey: name as NSString) else { return }

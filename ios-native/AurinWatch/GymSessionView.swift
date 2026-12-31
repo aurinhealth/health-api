@@ -77,8 +77,12 @@ struct GymSessionView: View {
 
     struct Rated {
         let row: Int
-        var letter: String?
+        var rir: Int?
     }
+    /// The numbers when a tile was tapped, for the ✕ that takes the turn back.
+    @State private var adjusting: [Double]?
+    /// The set just done, its weight and reps open for a correction.
+    @State private var fixing = false
     private let tick = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
     var body: some View {
@@ -123,8 +127,13 @@ struct GymSessionView: View {
                     // took its place (and closed the screen with the workout running).
                     // During the rest too (watch audit B4); the coach is under ≡.
                     ToolbarItem(placement: .cancellationAction) {
-                        Button { workout.pause() } label: { Image(systemName: "pause.fill") }
-                            .accessibilityLabel(W.tr("Pauza", "Pause"))
+                        if let adjusting, restEnd == nil {
+                            Button { cancelAdjusting(adjusting) } label: { Image(systemName: "xmark") }
+                                .accessibilityLabel(W.tr("Zrušit změnu", "Cancel the change"))
+                        } else {
+                            Button { workout.pause() } label: { Image(systemName: "pause.fill") }
+                                .accessibilityLabel(W.tr("Pauza", "Pause"))
+                        }
                     }
                 }
                 if autoSaved == nil, !discarding, !summary, workout.pausedAt == nil, store.gym?.allDone != true || shownPart != nil {
@@ -188,8 +197,14 @@ struct GymSessionView: View {
                 if WatchDemo.flag("-rest") {
                     restTotal = 150
                     restEnd = Date().addingTimeInterval(84)
-                    rated = Rated(row: 8, letter: "M")
+                    rated = Rated(row: 8, rir: store.rir(row: 8))
                 }
+                // -adjust: the weight being turned, with the plates. -paused: the pause.
+                if WatchDemo.flag("-adjust") {
+                    try? await Task.sleep(for: .milliseconds(300))
+                    adjusting = [kg, reps]
+                }
+                if WatchDemo.flag("-paused") { workout.pause() }
                 return
             }
             await workout.begin()
@@ -219,7 +234,7 @@ struct GymSessionView: View {
         .onChange(of: exercise) { _, _ in workout.worked() }
         .onChange(of: kg) { _, _ in workout.worked(); if crown { holdCrown() } }
         .onChange(of: reps) { _, _ in workout.worked(); if crown { holdCrown() } }
-        .onChange(of: dimmed) { _, dimmed in if dimmed { crown = false } }
+        .onChange(of: dimmed) { _, dimmed in if dimmed { crown = false; adjusting = nil } }
         // No set and no answer for 30 min: saved, ended at the last set.
         .onChange(of: workout.idleEnd) { _, idle in
             guard let idle, autoSaved == nil else { return }
@@ -367,24 +382,17 @@ struct GymSessionView: View {
         // scroll starts at the bottom, so the tiles and Set done always show and
         // the lines above them go up off the top when the set is long.
         return ScrollView {
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: adjusting == nil ? 5 : 8) {
                 setStack(gym, lift, ex, e)
-                if !dimmed {
-                    // The crown turns a tile only after a tap (Petr 2026-11-12): said in the first three workouts,
-                    // in the live line's place.
-                    if hintWorkouts <= 3, !crown {
-                        Text(W.tr("Klepni na číslo, pak otoč korunkou", "Tap a number, then turn the crown"))
-                            .watchFont(12).foregroundStyle(W.secondary)
-                            .lineLimit(1).minimumScaleFactor(0.7)
-                            .padding(.horizontal, 2)
-                            .padding(.top, 4)
-                    } else {
-                        liveLine.padding(.horizontal, 2).padding(.top, 4)
-                    }
+                if adjusting != nil {
+                    Button(W.tr("Hotovo", "Done")) { crown = false; adjusting = nil }
+                        .buttonStyle(.watch(.light))
+                } else if !dimmed {
                     setDone(gym, lift)
                 }
             }
         }
+        .background { (adjusting == nil ? WatchSilk.set : WatchSilk.gear).ignoresSafeArea() }
         .defaultScrollAnchor(.bottom)
         // The crown starts on the weight, also when the tiles come back after a rest.
         .defaultFocus($crown, true)
@@ -407,19 +415,9 @@ struct GymSessionView: View {
             done(lift, in: gym)
         } label: {
             Label(W.tr("Série hotová", "Set done"), systemImage: "checkmark")
-                .watchFont(15, .semibold)
-                .foregroundStyle(.black)
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
-                .frame(maxWidth: .infinity)
-                // Big enough with gloves on (watch review KRIT-18); 44 pt pushed the tiles under it.
-                .frame(height: 40)
-                .background(W.ink, in: Capsule())
-                .contentShape(Capsule())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.watch(.go))
         .doubleTap()
-        .padding(.horizontal, 4)
     }
 
     private func cableQuestion(_ ask: WatchGym.CableAsk, _ e: Int, machineLb: Bool) -> some View {
@@ -441,61 +439,50 @@ struct GymSessionView: View {
 
     private func setStack(_ gym: WatchGym, _ lift: WatchGym.Lift, _ ex: WatchGym.Exercise, _ e: Int) -> some View {
         let lb = gym.machineLb(row: lift.row)
-        return VStack(alignment: .leading, spacing: 2) {
-            if let line = supersetLine(gym, lift, e) {
-                // The superset's violet tag, as on the iPhone.
-                Text(line).watchFont(12, .semibold).foregroundStyle(W.indigo)
-                    .lineLimit(1).minimumScaleFactor(0.6)
-                    .padding(.horizontal, 6).padding(.vertical, 1)
-                    .background(W.indigo.opacity(0.18), in: Capsule())
-            }
-            // A tap on the name: its technique, the record and my note (mockup "u cviku" 5).
-            Button {
-                info = Info(exercise: ex, index: e)
-            } label: {
-                HStack(spacing: 4) {
-                    Text(ex.title).font(W.serif(W.small ? 17 : 19)).foregroundStyle(W.num)
-                        .lineLimit(1).minimumScaleFactor(0.7)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    // Its own time, running on by itself (the screen stays still between taps).
-                    if let time = workout.earlier(GymWorkout.exerciseKey(ex)) {
-                        Text(timerInterval: time.since.addingTimeInterval(-Double(time.seconds))...Date.distantFuture, countsDown: false)
-                            .watchFont(12, .semibold).monospacedDigit().foregroundStyle(W.amber)
-                            .lineLimit(1).fixedSize()
+        return VStack(alignment: .leading, spacing: 5) {
+            if adjusting == nil {
+                // A tap on the name: its technique, the record and my note (mockup "u cviku" 5).
+                Button {
+                    info = Info(exercise: ex, index: e)
+                } label: {
+                    HStack(spacing: 4) {
+                        Text(ex.title).font(.system(size: W.small ? 18 : 20, weight: .bold)).lineLimit(1).minimumScaleFactor(0.7)
+                        Image(systemName: "chevron.right").font(.system(size: 11, weight: .bold)).accessibilityHidden(true)
                     }
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityHint(W.tr("Technika a poznámka", "Technique and note"))
-            // "Exercise 1 of 7, set 2 of 4 ›": the exercises, in place of the ≡ button (watch concept 06, point 1).
-            HStack(spacing: 4) {
-                Button { list = true } label: {
-                    HStack(spacing: 3) {
-                        Text(progress(gym, lift, ex, e)).lineLimit(1).minimumScaleFactor(0.7)
-                        Image(systemName: "chevron.right").font(.system(size: 9, weight: .bold))
-                    }
-                    .watchFont(12, .medium).foregroundStyle(W.secondary)
-                    .frame(minHeight: 18)
-                    // A 28 pt tap area (watchOS's minimum) without making the row taller.
-                    .padding(.vertical, 5)
+                    .foregroundStyle(.white)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                     .contentShape(Rectangle())
-                    .padding(.vertical, -5)
                 }
                 .buttonStyle(.plain)
-                .accessibilityHint(W.tr("Seznam cviků", "The exercises"))
-                if lift.side != nil { sides(lift, in: gym, e) }
-                if lift.work, let letter = lift.intensity { GymText.intensityPill(letter) }
-            }
-            .disabled(store.changing)
-            // "last time 57.5 kg × 8".
-            if !dimmed, let line = GymText.info(lift, machineLb: lb) {
-                Text(line).watchFont(12).foregroundStyle(W.muted)
-                    .lineLimit(1).minimumScaleFactor(0.7)
-            }
-            // The last session's cable is not known (GymCable): asked as on the iPhone.
-            if !dimmed, let ask = store.cableAsk(ex) {
-                cableQuestion(ask, e, machineLb: lb)
+                .accessibilityHint(W.tr("Technika a poznámka", "Technique and note"))
+                if !dimmed { segments(lift, in: ex) }
+                // "Exercise 1 of 5 ›": the exercises, in place of the ≡ button (watch concept 06, point 1).
+                HStack(spacing: 4) {
+                    Button { list = true } label: {
+                        HStack(spacing: 3) {
+                            Text(W.tr("Cvik \(e + 1) z \(gym.exercises.count)", "Exercise \(e + 1) of \(gym.exercises.count)"))
+                                .lineLimit(1).minimumScaleFactor(0.7)
+                            Image(systemName: "chevron.right").font(.system(size: 9, weight: .bold)).accessibilityHidden(true)
+                        }
+                        .watchFont(13, .semibold).foregroundStyle(W.ink)
+                        .frame(minHeight: 18)
+                        // A 28 pt tap area (watchOS's minimum) without making the row taller.
+                        .padding(.vertical, 5)
+                        .contentShape(Rectangle())
+                        .padding(.vertical, -5)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(progress(gym, lift, ex, e))
+                    .accessibilityHint(W.tr("Seznam cviků", "The exercises"))
+                    Spacer(minLength: 4)
+                    if lift.side != nil { sides(lift, in: gym, e) }
+                    if !dimmed { heart }
+                }
+                .disabled(store.changing)
+                // The last session's cable is not known (GymCable): asked as on the iPhone.
+                if !dimmed, let ask = store.cableAsk(ex) {
+                    cableQuestion(ask, e, machineLb: lb)
+                }
             }
             // One crown for both fields, turning the one tapped last. A focusable
             // tile each (build 380) left the reps out of reach: a tap never
@@ -503,11 +490,10 @@ struct GymSessionView: View {
             // Detents: the value moves only by whole steps (0.5 kg or 1 lb, one rep),
             // never through the in-between values the plain rotation shows.
             // `kg` holds the weight as shown, in pounds with imperial units or on a machine in lb.
-            HStack(spacing: 6) {
-                tile(GymText.kg(kg), unit: lb ? "lb" : W.weightUnit, extra: lb ? nil : perSide(ex.bar),
-                     field: .kg, value: $kg, step: lb ? 1 : W.weightStep, top: Self.topKg(lb))
-                tile("\(Int(reps))", unit: Self.repsUnit(lift.plannedReps), extra: nil,
-                     field: .reps, value: $reps, step: 1, top: 100)
+            GymNumberTiles {
+                tile(GymText.kg(kg), unit: lb ? "lb" : W.weightUnit, field: .kg, value: $kg, step: lb ? 1 : W.weightStep, top: Self.topKg(lb))
+            } reps: {
+                tile("× \(Int(reps))", unit: nil, field: .reps, value: $reps, step: 1, top: 100)
             }
             .focusable(true)
             .focused($crown)
@@ -515,8 +501,97 @@ struct GymSessionView: View {
             .digitalCrownRotation(detent: crownValue, from: 0, through: selected == .kg ? Self.topKg(lb) : 100,
                                   by: selected == .kg ? (lb ? 1 : W.weightStep) : 1, sensitivity: selected == .kg ? .medium : .low,
                                   isContinuous: false, isHapticFeedbackEnabled: true)
+            if adjusting != nil {
+                loadPicture(ex, lift, machineLb: lb)
+            } else if !dimmed, let line = underTiles(gym, lift, ex, e, machineLb: lb) {
+                Text(line).watchFont(13, .medium).foregroundStyle(W.onSilk)
+                    .lineLimit(1).minimumScaleFactor(0.65)
+                    .frame(maxWidth: .infinity)
+            }
         }
         .padding(.top, 2)
+    }
+
+    /// The exercise's work sets: done mint, the one at hand amber.
+    private func segments(_ lift: WatchGym.Lift, in ex: WatchGym.Exercise) -> some View {
+        let work = ex.lifts.filter(\.work)
+        let numbers = work.map(\.number).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
+        return HStack(spacing: 4) {
+            ForEach(numbers, id: \.self) { number in
+                let done = work.filter { $0.number == number }.allSatisfy(\.done)
+                Capsule().fill(done ? W.lightMint : lift.work && number == lift.number ? W.lightAmber : Color.white.opacity(0.24))
+                    .frame(height: 5)
+            }
+        }
+        .accessibilityHidden(true)
+    }
+
+    private var heart: some View {
+        HStack(spacing: 3) {
+            Image(systemName: "heart.fill").foregroundStyle(Color(hex: 0xFF8992)).accessibilityHidden(true)
+            // A bare dash told nothing (Petr 2026-11-09).
+            Text(workout.heartRate.map { W.number($0) } ?? (workout.noHealth ? W.tr("Povol ve Zdraví", "Allow in Health") : "–"))
+                .foregroundStyle(W.ink).monospacedDigit()
+                .accessibilityLabel(W.tr("Tep", "Heart rate"))
+                .accessibilityValue(workout.heartRate.map { W.number($0) + " bpm" } ?? "–")
+        }
+        .watchFont(13, .semibold)
+        .lineLimit(1).minimumScaleFactor(0.7)
+    }
+
+    /// The one line under the tiles: what a tile does in the first workouts,
+    /// what this set is, what follows in a superset, else the plan and last time.
+    private func underTiles(_ gym: WatchGym, _ lift: WatchGym.Lift, _ ex: WatchGym.Exercise, _ e: Int, machineLb: Bool) -> String? {
+        // The crown turns a tile only after a tap (Petr 2026-11-12): said in the first three workouts.
+        if hintWorkouts <= 3 { return W.tr("Klepni na číslo, pak otoč korunkou", "Tap a number, then turn the crown") }
+        if !lift.work { return label(lift, in: ex) }
+        if let line = supersetLine(gym, lift, e) { return line }
+        var parts: [String] = []
+        if let rir = store.rir(row: lift.row) { parts.append("RIR " + GymRIR.text(rir)) }
+        if let last = lift.last {
+            parts.append(W.tr("minule ", "last time ") + GymText.lift(last, machineLb: machineLb))
+        } else if Self.repsUnit(lift.plannedReps).contains("–") {
+            parts.append(Self.repsUnit(lift.plannedReps))
+        }
+        let line = parts.joined(separator: ", ")
+        return line.isEmpty ? nil : line.prefix(1).uppercased() + String(line.dropFirst())
+    }
+
+    /// While a number is being set: what goes on each side of the bar, or the plan's reps.
+    @ViewBuilder private func loadPicture(_ ex: WatchGym.Exercise, _ lift: WatchGym.Lift, machineLb: Bool) -> some View {
+        let plates = ex.bar.map { PlateLoad.plates(for: kg, bar: $0, sizes: W.imperial ? PlateLoad.lbSizes : PlateLoad.kgSizes) } ?? []
+        if selected == .kg, !machineLb, let bar = ex.bar {
+            let exact = PlateLoad.exact(kg, bar: bar, sizes: W.imperial ? PlateLoad.lbSizes : PlateLoad.kgSizes)
+            let side = VStack(alignment: .leading, spacing: 1) {
+                Text(W.tr("Na každou stranu", "Each side")).watchFont(12, .medium)
+                Text(exact.map(GymText.plateList) ?? "–").watchFont(14, .bold)
+            }
+            .foregroundStyle(W.ink)
+            .lineLimit(1).minimumScaleFactor(0.6)
+            .accessibilityElement(children: .combine)
+            if ex.straightBar == true {
+                ZStack(alignment: .topLeading) {
+                    GymBarPicture(plates: plates)
+                    side.frame(maxWidth: 64, alignment: .leading)
+                    Text(W.tr("Osa ", "Bar ") + GymText.kg(bar) + " " + W.weightUnit).watchFont(12, .medium).foregroundStyle(W.ink)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+                }
+                .frame(height: W.small ? 68 : 82)
+            } else {
+                side.frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            }
+        } else if selected == .reps {
+            Text(Self.repsUnit(lift.plannedReps)).watchFont(14, .semibold).foregroundStyle(W.ink)
+                .frame(maxWidth: .infinity, minHeight: 28)
+        }
+    }
+
+    private func cancelAdjusting(_ before: [Double]) {
+        crown = false
+        adjusting = nil
+        guard before.count == 2 else { return }
+        kg = before[0]
+        reps = before[1]
     }
 
     /// "Exercise 1 of 7, set 2 of 4".
@@ -526,28 +601,15 @@ struct GymSessionView: View {
         return W.tr("Cvik \(e + 1) z \(gym.exercises.count), ", "Exercise \(e + 1) of \(gym.exercises.count), ") + lower
     }
 
-    /// "20 per side": the load on each side of the bar, under the kg (watch concept 06, M-4).
-    private func perSide(_ bar: Double?) -> String? {
-        guard let bar else { return nil }
-        let side = (kg - bar) / 2
-        guard side > 0 else { return nil }
-        return GymText.kg(side) + W.tr(" na stranu", " per side")
-    }
-
-    /// Mockup "supersérie": "SUPERSET A, 1/2, then Seated row", or after the
-    /// round's last exercise the rest that follows it; nil outside a superset.
+    /// "Then Seated row, no rest", or after the round's last exercise the rest
+    /// that follows it; nil outside a superset.
     private func supersetLine(_ gym: WatchGym, _ lift: WatchGym.Lift, _ e: Int) -> String? {
-        guard !lift.warmup, let group = gym.superset(of: e), let letter = gym.exercises[e].superset,
-              let at = group.firstIndex(of: e) else { return nil }
-        var text = W.tr("SUPERSÉRIE", "SUPERSET") + " \(letter), \(at + 1)/\(group.count)"
-        if let next = gym.next(after: lift.row), next.exercise != e || next.turn != nil {
-            switch next.turn {
-            case .partner?: text += W.tr(", pak ", ", then ") + gym.exercises[next.exercise].title
-            case .round?: text += W.tr(", pak pauza \(lift.rest) s", ", rest \(lift.rest) s after")
-            case nil: text += W.tr(", pak pauza \(gym.restBefore(next.exercise)) s", ", rest \(gym.restBefore(next.exercise)) s after")
-            }
+        guard !lift.warmup, gym.superset(of: e) != nil, let next = gym.next(after: lift.row), next.exercise != e || next.turn != nil else { return nil }
+        switch next.turn {
+        case .partner?: return W.tr("Pak \(gym.exercises[next.exercise].title), bez pauzy", "Then \(gym.exercises[next.exercise].title), no rest")
+        case .round?: return W.tr("Pak pauza \(lift.rest) s", "Then rest \(lift.rest) s")
+        case nil: return W.tr("Pak pauza \(gym.restBefore(next.exercise)) s", "Then rest \(gym.restBefore(next.exercise)) s")
         }
-        return text
     }
 
     /// LEFT / RIGHT of a one-sided set: the side at hand lit, a tap takes the
@@ -623,60 +685,21 @@ struct GymSessionView: View {
                 set: { if selected == .kg { kg = $0 } else { reps = $0 } })
     }
 
-    private func tile(_ value: String, unit: String, extra: String?, field: Field, value number: Binding<Double>, step: Double, top: Double) -> some View {
-        // The field the crown turns has the green rim (watch concept 06, point 2); Always-On only rims.
-        let on = selected == field && !dimmed
-        let shape = RoundedRectangle(cornerRadius: 14)
-        return VStack(spacing: 0) {
-            Text(value).font(W.serif(W.small ? 21 : 23)).foregroundStyle(dimmed ? W.muted : W.num).lineLimit(1).minimumScaleFactor(0.6)
-            Text(unit).watchFont(12).foregroundStyle(W.muted).lineLimit(1).minimumScaleFactor(0.7)
-            if let extra, !dimmed {
-                Text(extra).watchFont(12).foregroundStyle(W.secondary).lineLimit(1).minimumScaleFactor(0.6)
+    private func tile(_ value: String, unit: String?, field: Field, value number: Binding<Double>, step: Double, top: Double) -> some View {
+        GymNumberTile(place: field == .kg ? .left : .right, value: value, unit: unit, selected: selected == field && adjusting != nil)
+            .onTapGesture {
+                selected = field
+                if adjusting == nil { adjusting = [kg, reps] }
+                focusCrown()
             }
-        }
-        .frame(maxWidth: .infinity, minHeight: W.small ? 40 : 44)
-        .padding(.vertical, 1)
-        .background(dimmed ? AnyShapeStyle(Color.clear) : AnyShapeStyle(W.card), in: shape)
-        .overlay { shape.stroke(on ? W.green : W.hair, lineWidth: on ? 2 : 1) }
-        .contentShape(shape)
-        .onTapGesture {
-            selected = field
-            focusCrown()
-        }
-        // VoiceOver: one element that a swipe up or down changes, as the crown does.
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(field == .kg ? W.tr("Váha", "Weight") : W.tr("Opakování", "Reps"))
-        .accessibilityValue(value + " " + unit)
-        .accessibilityAdjustableAction { direction in
-            let next = number.wrappedValue + (direction == .increment ? step : -step)
-            number.wrappedValue = min(top, max(0, next))
-        }
-    }
-
-    /// The workout's time and heart rate in one short line, inside rows the
-    /// set and the rest already have (no row of its own where the screen is short).
-    private var liveLine: some View {
-        HStack(spacing: 5) {
-            // The workout's time, not the time of day beside it at the top (QA-24): marked as a stopwatch.
-            Image(systemName: "stopwatch").foregroundStyle(W.secondary).accessibilityHidden(true)
-            clock.foregroundStyle(W.secondary)
-            Image(systemName: "heart.fill").foregroundStyle(W.pink).padding(.leading, 3).accessibilityHidden(true)
-            // As the Heart tile said it: a bare dash told nothing (Petr 2026-11-09).
-            Text(workout.heartRate.map { W.number($0) + " bpm" } ?? (workout.noHealth ? W.tr("Povol ve Zdraví", "Allow in Health") : "–"))
-                .foregroundStyle(W.secondary)
-                .accessibilityLabel(W.tr("Tep", "Heart rate"))
-        }
-        .watchFont(12, .medium).monospacedDigit()
-        .lineLimit(1).minimumScaleFactor(0.7)
-    }
-
-    /// The workout's time, running on its own.
-    @ViewBuilder private var clock: some View {
-        if let start = workout.clockStart {
-            Text(timerInterval: start...Date.distantFuture, countsDown: false)
-        } else {
-            Text("0:00")
-        }
+            // VoiceOver: one element that a swipe up or down changes, as the crown does.
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(field == .kg ? W.tr("Váha", "Weight") : W.tr("Opakování", "Reps"))
+            .accessibilityValue(field == .kg ? value + " " + (unit ?? "") : "\(Int(number.wrappedValue))")
+            .accessibilityAdjustableAction { direction in
+                let next = number.wrappedValue + (direction == .increment ? step : -step)
+                number.wrappedValue = min(top, max(0, next))
+            }
     }
 
     /// The set at hand as it is now, to the iPhone; not what came from it.
@@ -705,6 +728,7 @@ struct GymSessionView: View {
         // changed the weight unasked (Petr 2026-11-12).
         selected = .kg
         crown = false
+        adjusting = nil
     }
 
     /// The crown onto the tiles. Asked for while the screen before (the
@@ -728,7 +752,7 @@ struct GymSessionView: View {
         crownUntil = until
         Task { @MainActor in
             try? await Task.sleep(for: .seconds(5))
-            if crownUntil == until { crown = false }
+            if crownUntil == until { crown = false; adjusting = nil }
         }
     }
 
@@ -737,7 +761,8 @@ struct GymSessionView: View {
         picked = nil
         let done = GymText.kgOf(kg, machineLb: gym.machineLb(row: lift.row))
         store.complete(row: lift.row, kg: done, reps: Int(reps))
-        rated = lift.work ? Rated(row: lift.row) : nil
+        rated = lift.work ? Rated(row: lift.row, rir: store.rir(row: lift.row)) : nil
+        adjusting = nil
         WKInterfaceDevice.current().play(.success)
         guard let next else {
             // The cardio or stretching after the exercises first, then the summary.
@@ -763,140 +788,199 @@ struct GymSessionView: View {
 
     // MARK: The pause
 
-    /// Watch concept 06, point 11: Paused with the time standing still, then
-    /// Resume, End workout and Discard (asked again) under each other.
+    /// Paused with the time standing still and the sets so far, then Resume,
+    /// End workout and Discard (asked again) under each other.
     private var paused: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 6) {
-                VStack(alignment: .leading, spacing: 0) {
-                    Text(W.tr("Pozastaveno", "Paused")).watchFont(13, .semibold).foregroundStyle(W.amber)
-                    Text(GymText.elapsed(workout.elapsed)).font(W.serif(40)).foregroundStyle(W.num).monospacedDigit()
-                        .lineLimit(1).minimumScaleFactor(0.7)
+        let sets = store.gym.map { ($0.setsDone, $0.setsDone + $0.setsLeft) }
+        return ScrollView {
+            VStack(spacing: 5) {
+                VStack(spacing: 2) {
+                    Text(W.tr("Pozastaveno", "Paused")).font(.system(size: 20, weight: .bold)).foregroundStyle(.white)
+                    HStack(spacing: 8) {
+                        Text(GymText.elapsed(workout.elapsed)).monospacedDigit()
+                        if let sets { Text(W.tr("\(sets.0) z \(sets.1) sérií", "\(sets.0) of \(sets.1) sets")) }
+                    }
+                    .watchFont(13, .medium).foregroundStyle(W.ink)
                 }
-                .padding(.horizontal, 4)
+                .padding(.bottom, 4)
                 .accessibilityElement(children: .combine)
-                Button {
-                    workout.resume()
-                } label: {
-                    Text(W.tr("Pokračovat", "Resume")).watchFont(15, .semibold).foregroundStyle(.black)
-                        .frame(maxWidth: .infinity)
+                Button(W.tr("Pokračovat", "Resume")) { workout.resume() }
+                    .buttonStyle(.watch(.go))
+                    .doubleTap()
+                Button(W.tr("Ukončit trénink", "End workout")) { summary = true }
+                    .buttonStyle(.watch(.glass))
+                Button(role: .destructive) { discarding = true } label: {
+                    Text(W.tr("Zahodit", "Discard")).foregroundStyle(W.discard)
                 }
-                .mainButton()
-                .padding(.top, 4)
-                Button {
-                    summary = true
-                } label: {
-                    Text(W.tr("Ukončit trénink", "End workout")).watchFont(15, .semibold).foregroundStyle(W.ink)
-                        .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.bordered)
-                Button(role: .destructive) {
-                    discarding = true
-                } label: {
-                    Text(W.tr("Zahodit", "Discard")).watchFont(15, .semibold).foregroundStyle(W.red)
-                        .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.bordered)
-                .tint(W.red)
+                .buttonStyle(.watch(.bare, height: 38))
             }
         }
+        .background { WatchSilk.plain.ignoresSafeArea() }
     }
 
     // MARK: The rest
 
-    /// Watch concept 06, points 6 to 8: the countdown big in the middle, the
-    /// next set under it, the time and heart rate, then −15 s, Start set 3 and
-    /// +15 s in one row; below, how the set went in words. Always-On: only the countdown.
+    /// The countdown read from a bench away, the next set and its plates, then
+    /// −15, Start set 3 and +15; below, how many reps were left and Undo.
+    /// Always-On: the countdown and the next set.
     private func rest(until end: Date) -> some View {
         let left = max(0, end.timeIntervalSince(now))
         let gym = store.gym
         let lift = gym.flatMap { currentLift(in: $0) }
         let e = lift.flatMap { lift in gym?.exercises.first { $0.lifts.contains { $0.row == lift.row } } }
-        let size: CGFloat = W.small ? 76 : 88
         return ScrollView {
             VStack(spacing: 6) {
-                ZStack {
-                    Circle().stroke(W.track, lineWidth: 6)
-                    Circle().trim(from: 0, to: restTotal > 0 ? left / restTotal : 0)
-                        .stroke(dimmed ? W.muted : W.amber, style: StrokeStyle(lineWidth: 6, lineCap: .round))
-                        .rotationEffect(.degrees(-90))
-                        .animation(.linear(duration: 1), value: left)
-                    VStack(spacing: 0) {
-                        Text(GymText.elapsed(left.rounded(.up))).font(W.serif(size * 0.34)).foregroundStyle(dimmed ? W.muted : W.num)
-                            .monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
-                        Text(W.tr("pauza", "rest")).watchFont(12).foregroundStyle(W.muted)
+                countdown(left)
+                if let gym, let lift, let e { nextUp(lift, in: e, gym) }
+                if !dimmed {
+                    HStack(spacing: 4) {
+                        Button("−15") { shift(-15) }
+                            .buttonStyle(.watch(.glass, size: 14)).frame(width: 46)
+                            .accessibilityLabel(W.tr("O 15 sekund méně", "15 seconds less"))
+                        Button(startLabel(lift, in: e)) { restEnd = nil }
+                            .buttonStyle(.watch(.go, size: 15))
+                            .doubleTap()
+                        Button("+15") { shift(15) }
+                            .buttonStyle(.watch(.glass, size: 14)).frame(width: 46)
+                            .accessibilityLabel(W.tr("O 15 sekund víc", "15 seconds more"))
                     }
+                    if let rated, let done = gym?.lift(row: rated.row), done.done { rating(rated, done, left) }
                 }
-                .frame(width: size, height: size)
-                .accessibilityElement(children: .ignore)
+            }
+        }
+        // -rated: the picture of the rating under the countdown.
+        .defaultScrollAnchor(WatchDemo.flag("-rated") ? .bottom : .top)
+        .background { WatchSilk.rest.ignoresSafeArea() }
+    }
+
+    private func countdown(_ left: TimeInterval) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 24, style: .continuous)
+        let part: Double = restTotal > 0 ? min(1, left / restTotal) : 0
+        return VStack(spacing: 2) {
+            if !dimmed {
+                HStack(spacing: 4) {
+                    if let line = doneLine {
+                        Image(systemName: "checkmark").foregroundStyle(W.lightMint).accessibilityHidden(true)
+                        Text(line).foregroundStyle(W.onSilk).lineLimit(1).minimumScaleFactor(0.7)
+                    } else {
+                        Text(W.tr("Pauza", "Rest")).foregroundStyle(W.onSilk)
+                    }
+                    Spacer(minLength: 4)
+                    heart
+                }
+                .watchFont(13, .semibold)
+            }
+            Text(GymText.elapsed(left.rounded(.up)))
+                .font(.system(size: W.small ? 46 : 54, weight: .bold)).monospacedDigit()
+                .foregroundStyle(dimmed ? W.secondary : .white)
+                .lineLimit(1).minimumScaleFactor(0.6)
                 .accessibilityLabel(W.tr("Pauza", "Rest"))
                 .accessibilityValue(W.tr("zbývá ", "") + W.spoken(seconds: left.rounded(.up)) + W.tr("", " left"))
-                if !dimmed { restDetails(gym, lift, e) }
-            }
-            .frame(maxWidth: .infinity)
-        }
-    }
-
-    /// Under the countdown: the next set, the time and heart rate, the row of buttons and the rating.
-    @ViewBuilder private func restDetails(_ gym: WatchGym?, _ lift: WatchGym.Lift?, _ e: WatchGym.Exercise?) -> some View {
-        if let gym, let lift, let e {
-            Text(nextLine(lift, in: e, gym))
-                .watchFont(13, .medium).foregroundStyle(W.ink)
-                .multilineTextAlignment(.center)
-                .lineLimit(2).minimumScaleFactor(0.7)
-            // The plates to put on while resting, as the iPhone's loader has them.
-            if let bar = e.bar, e.pounds != true, let kg = lift.kg, let plates = GymText.plates(kg, bar: bar) {
-                Text(plates).watchFont(12, .semibold).foregroundStyle(W.amber)
-                    .lineLimit(1).minimumScaleFactor(0.7)
-            }
-        }
-        liveLine
-        HStack(spacing: 4) {
-            Button { shift(-15) } label: { Text("−15 s").frame(height: 40) }
-                .buttonStyle(.bordered)
-                .fixedSize()
-            Button {
-                restEnd = nil
-            } label: {
-                Text(startLabel(lift, in: e)).foregroundStyle(.black)
-                    .lineLimit(1).minimumScaleFactor(0.7)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 40)
-            }
-            .mainButton()
-            .doubleTap()
-            Button { shift(15) } label: { Text("+15 s").frame(height: 40) }
-                .buttonStyle(.bordered)
-                .fixedSize()
-        }
-        .watchFont(12, .semibold)
-        .lineLimit(1)
-        if rated != nil {
-            Text(W.tr("Jak šla série?", "How was the set?")).watchFont(12, .medium).foregroundStyle(W.muted)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.top, 4)
-                .accessibilityAddTraits(.isHeader)
-            LazyVGrid(columns: [GridItem(.flexible(), spacing: 5), GridItem(.flexible(), spacing: 5)], spacing: 5) {
-                ForEach(Self.ratings, id: \.letter) { rating in
-                    ratingButton(rating)
+            if !dimmed {
+                GeometryReader { space in
+                    Capsule().fill(.white.opacity(0.19))
+                    Capsule().fill(W.lightMint).frame(width: space.size.width * part)
+                        .animation(.linear(duration: 1), value: left)
                 }
+                .frame(height: 7)
+                .accessibilityHidden(true)
+            }
+        }
+        .padding(.horizontal, 12).padding(.vertical, 8)
+        .frame(maxWidth: .infinity)
+        .background {
+            if !dimmed {
+                shape.fill(LinearGradient(colors: [Color(hex: 0x2B8468), Color(hex: 0x1C5A47)], startPoint: .topLeading, endPoint: .bottomTrailing))
             }
         }
     }
 
-    /// "Next, set 3 of 4, 60 kg × 8".
-    private func nextLine(_ lift: WatchGym.Lift, in e: WatchGym.Exercise, _ gym: WatchGym) -> String {
-        let set = label(lift, in: e)
+    /// "Set 2 done".
+    private var doneLine: String? {
+        guard let rated, let at = setNumber(row: rated.row) else { return nil }
+        return W.tr("Série \(at) hotová", "Set \(at) done")
+    }
+
+    /// Which work set of its exercise a row is, from 1.
+    private func setNumber(row: Int) -> Int? {
+        guard let e = store.gym?.exercises.first(where: { $0.lifts.contains { $0.row == row } }), let lift = e.lifts.first(where: { $0.row == row }) else { return nil }
+        let numbers = e.lifts.filter(\.work).map(\.number).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
+        return numbers.firstIndex(of: lift.number).map { $0 + 1 }
+    }
+
+    /// "Next 65 kg × 8", with the exercise's name when it is another one, and the plates to put on.
+    @ViewBuilder private func nextUp(_ lift: WatchGym.Lift, in e: WatchGym.Exercise, _ gym: WatchGym) -> some View {
         // A bodyweight set or one without a weight: its reps alone, never "0 kg × 0".
-        let weight: String? = if let kg = lift.kg, kg > 0 {
+        let set: String = if let kg = lift.kg, kg > 0 {
             GymText.weight(kg, machineLb: e.pounds == true) + (lift.reps.map { " × \($0)" } ?? "")
         } else {
-            lift.reps.map { "\($0) " + Self.repsUnit(nil) }
+            lift.reps.map { "\($0) " + Self.repsUnit(nil) } ?? label(lift, in: e)
         }
-        let sameExercise = gym.exercises.indices.contains(exercise) && gym.exercises[exercise].name == e.name
-        var what: String = e.title
-        if sameExercise { what = set.prefix(1).lowercased() + String(set.dropFirst()) }
-        return W.tr("Další, ", "Next, ") + what + (weight.map { ", " + $0 } ?? "")
+        let before = rated.flatMap { rated in gym.exercises.first { $0.lifts.contains { $0.row == rated.row } } }
+        let side: String = lift.side.map { ", " + ($0 == "L" ? W.tr("levá", "left") : W.tr("pravá", "right")) } ?? ""
+        VStack(spacing: 2) {
+            if before?.name != e.name {
+                Text(W.tr("Další ", "Next ") + e.title).watchFont(14, .bold)
+                Text(set + side).watchFont(14, .medium)
+            } else {
+                (Text(W.tr("Další ", "Next ")) + Text(set).bold() + Text(side)).watchFont(15)
+            }
+            // The plates to put on while resting, as the iPhone's loader has them.
+            if let bar = e.bar, e.pounds != true, let kg = lift.kg,
+               let plates = PlateLoad.exact(W.weight(kg), bar: bar, sizes: W.imperial ? PlateLoad.lbSizes : PlateLoad.kgSizes) {
+                Text(W.tr("Na každou stranu ", "Each side ") + GymText.plateList(plates)).watchFont(13, .medium).foregroundStyle(W.onSilk)
+            }
+        }
+        .foregroundStyle(dimmed ? W.secondary : W.ink)
+        .lineLimit(1).minimumScaleFactor(0.7)
+        .accessibilityElement(children: .combine)
+    }
+
+    /// The set just done: its numbers to put right, the reps left in reserve, and Undo.
+    private func rating(_ rated: Rated, _ done: WatchGym.Lift, _ left: TimeInterval) -> some View {
+        let lb = store.gym?.machineLb(row: rated.row) == true
+        let numbers = GymText.lift(WatchGym.Last(kg: done.kg, reps: done.reps ?? 0), machineLb: lb)
+        let title = W.tr("Série ", "Set ") + (setNumber(row: rated.row).map { "\($0): " } ?? "") + numbers
+        return VStack(spacing: 8) {
+            HStack(spacing: 4) {
+                Button { fixing = true } label: {
+                    HStack(spacing: 4) {
+                        Text(title).lineLimit(1).minimumScaleFactor(0.7)
+                        Image(systemName: "chevron.right").font(.system(size: 10, weight: .bold)).accessibilityHidden(true)
+                    }
+                    .foregroundStyle(.white)
+                    .frame(minHeight: 28)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint(W.tr("Opravit váhu a opakování", "Correct the weight and reps"))
+                Spacer(minLength: 4)
+                Text(GymText.elapsed(left.rounded(.up))).monospacedDigit().foregroundStyle(W.lightMint).fixedSize().accessibilityHidden(true)
+            }
+            .watchFont(15, .bold)
+            GymRIRPicker(selected: rated.rir) { rate($0) }
+            Button(W.tr("Vrátit sérii", "Undo set") + (setNumber(row: rated.row).map { " \($0)" } ?? "")) { undo(rated.row) }
+                .buttonStyle(.watch(.glass))
+                .disabled(store.changing)
+        }
+        .padding(.top, 14)
+        .sheet(isPresented: $fixing) {
+            GymDoneSetEdit(title: title, unit: lb ? "lb" : W.weightUnit, step: lb ? 1 : W.weightStep, top: Self.topKg(lb),
+                           kg: GymText.shown(done.kg ?? 0, machineLb: lb), reps: Double(done.reps ?? 0)) { kg, reps in
+                store.complete(row: rated.row, kg: GymText.kgOf(kg, machineLb: lb), reps: reps)
+            }
+        }
+    }
+
+    /// Ticked by mistake: back to that set, the rest over.
+    private func undo(_ row: Int) {
+        guard let at = store.gym?.exercises.firstIndex(where: { $0.lifts.contains { $0.row == row } }) else { return }
+        WKInterfaceDevice.current().play(.click)
+        exercise = at
+        picked = row
+        rated = nil
+        restEnd = nil
+        store.undo(row: row)
     }
 
     /// "Start set 3", or "Start" before a warm-up or a drop set.
@@ -907,50 +991,15 @@ struct GymSessionView: View {
         return W.tr("Začít sérii \(at)", "Start set \(at)")
     }
 
-    private struct Rating {
-        let letter: String
-        let cs: String
-        let en: String
-        let color: Color
-    }
-
-    /// The letters of the iPhone's sheet (GymIntensity): Easy, Medium, Hard, Failure.
-    private static let ratings = [
-        // The letter's colour, as on the set's pill and the iPhone (watch audit B6).
-        Rating(letter: "E", cs: "Snadná", en: "Easy", color: GymText.intensityColor("E")),
-        Rating(letter: "M", cs: "Střední", en: "Medium", color: GymText.intensityColor("M")),
-        Rating(letter: "H", cs: "Těžká", en: "Hard", color: GymText.intensityColor("H")),
-        Rating(letter: "F", cs: "Selhání", en: "Failure", color: GymText.intensityColor("F"))
-    ]
-
-    private func ratingButton(_ rating: Rating) -> some View {
-        let on = rated?.letter == rating.letter
-        let shape = RoundedRectangle(cornerRadius: 14)
-        return Button {
-            rate(rating.letter)
-        } label: {
-            Text(W.tr(rating.cs, rating.en))
-                .watchFont(14, .semibold)
-                .foregroundStyle(W.ink)
-                .lineLimit(1).minimumScaleFactor(0.7)
-                .frame(maxWidth: .infinity, minHeight: 40)
-                .background(on ? W.green.opacity(0.16) : Color.white.opacity(0.09), in: shape)
-                .overlay { shape.stroke(on ? W.green : .clear, lineWidth: 2) }
-                .contentShape(shape)
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(on ? .isSelected : [])
-    }
-
-    /// A tap rates the set, another letter changes it. The weight of the next
+    /// A tap rates the set, another number changes it. The weight of the next
     /// set stays as planned: no step up or down without an approved method
-    /// (watch review 2026-11-25), and the iPhone's sheet keeps the same.
-    private func rate(_ letter: String) {
-        guard var current = rated, current.letter != letter else { return }
-        current.letter = letter
+    /// (watch review 2026-11-25).
+    private func rate(_ rir: Int) {
+        guard var current = rated else { return }
+        current.rir = rir
         rated = current
         WKInterfaceDevice.current().play(.click)
-        store.rate(row: current.row, letter: letter)
+        store.rate(row: current.row, rir: rir)
     }
 
     /// The rest to Training mode on the iPhone, unless it came from there.

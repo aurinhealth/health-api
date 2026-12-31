@@ -834,12 +834,9 @@ enum GymText {
         W.number(value, digits: value.rounded() == value ? 0 : 1)
     }
 
-    /// "20 + 2,5 / stranu": the plates per side on a bar (in the chosen unit,
-    /// WatchGym.Exercise.bar), only when they make the weight exactly.
-    static func plates(_ kg: Double, bar: Double) -> String? {
-        guard let side = PlateLoad.exact(W.weight(kg), bar: bar, sizes: W.imperial ? PlateLoad.lbSizes : PlateLoad.kgSizes) else { return nil }
-        let text = side.map { W.number($0, digits: $0.rounded() == $0 ? 0 : ($0 * 2).rounded() == $0 * 2 ? 1 : 2) }
-        return text.joined(separator: " + ") + W.tr(" / stranu", " / side")
+    /// "20 + 2,5": plates of one side.
+    static func plateList(_ plates: [Double]) -> String {
+        plates.map { W.number($0, digits: $0.rounded() == $0 ? 0 : ($0 * 2).rounded() == $0 * 2 ? 1 : 2) }.joined(separator: " + ")
     }
 
     /// "77,5 kg" or "171 lb", by Settings → Units on the iPhone, or "75 lb"
@@ -871,52 +868,6 @@ enum GymText {
     static func lift(_ set: WatchGym.Last, machineLb: Bool = false) -> String {
         guard let kg = set.kg, kg > 0 else { return W.tr("\(set.reps) op.", "\(set.reps) reps") }
         return Self.kg(shown(kg, machineLb: machineLb)) + " × \(set.reps)"
-    }
-
-    /// Under the exercise's name: "Minule 97,5 × 6, cíl: těžká" (Training
-    /// mode's "Minule" and the set's planned letter); nil with neither.
-    /// "Last time 97.5 × 6"; the aim is the letter's pill beside the set (watch audit B5).
-    static func info(_ lift: WatchGym.Lift, machineLb: Bool = false) -> String? {
-        guard lift.work, let last = lift.last else { return nil }
-        return W.tr("Minule ", "Last time ") + Self.lift(last, machineLb: machineLb)
-    }
-
-    /// The planned letter in words (GymIntensity.name on the iPhone); none for a warm-up or drop set.
-    static func aim(_ letter: String) -> String? {
-        switch letter {
-        case "T": return W.tr("technika", "technique")
-        case "E": return W.tr("snadná", "easy")
-        case "M": return W.tr("střední", "medium")
-        case "H": return W.tr("těžká", "hard")
-        case "F": return W.tr("selhání", "failure")
-        case "PR": return W.tr("osobní rekord", "personal record")
-        default: return nil
-        }
-    }
-
-    /// The colour of a letter, as on the iPhone (GymIntensity.color).
-    static func intensityColor(_ letter: String) -> Color {
-        switch letter {
-        case "T": return W.blue
-        case "E": return W.green
-        case "M": return W.indigo
-        case "H": return W.amber
-        case "F": return W.red
-        case "PR": return Color(hex: 0xE8C25A)
-        case "D": return W.pink
-        default: return W.muted
-        }
-    }
-
-    /// The set's planned letter in a dashed box, as the iPhone's table shows a plan's letter.
-    static func intensityPill(_ letter: String) -> some View {
-        let color = intensityColor(letter)
-        return Text(letter).watchFont(12, .bold).foregroundStyle(color)
-            .lineLimit(1).fixedSize()
-            .padding(.horizontal, 4)
-            .frame(minWidth: 18, minHeight: 18)
-            .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(color, style: StrokeStyle(lineWidth: 1.2, dash: [2.5, 2])))
-            .accessibilityLabel(W.tr("Cíl: ", "Aim: ") + (aim(letter) ?? letter))
     }
 
     static func elapsed(_ seconds: TimeInterval) -> String {
