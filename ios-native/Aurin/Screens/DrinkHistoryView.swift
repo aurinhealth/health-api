@@ -106,7 +106,7 @@ struct DrinkHistoryView: View {
 
     private var settings: some View {
         VStack(spacing: 0) {
-            RouteButton(route: .foodWeek) {
+            RouteButton(route: .foodWeek, bare: true) {
                 DrinkRow(title: "Historie pití", value: drinkWeek?.spoken ?? "") {
                     if let drinkWeek { DrinkWeekBars(week: drinkWeek) }
                 }
