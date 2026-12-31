@@ -257,7 +257,8 @@ extension AppModel {
         // The next account looks for its own kept settings.
         SettingsBackup.forget()
         for key in [Self.displayNameKey, "coach.defaultGhost", "coach.followUpsOn", "coach.stepsOpen",
-                    JournalSwitch.sexKey, JournalSwitch.sexHistoryKey, WorkoutCoachChat.key, MissedPillCard.snoozedKey, DrinkGoalRule.storageKey] { UserDefaults.standard.removeObject(forKey: key) }
+                    JournalSwitch.sexKey, JournalSwitch.sexHistoryKey, WorkoutCoachChat.key, MissedPillCard.snoozedKey, DrinkGoalRule.storageKey,
+                    "training.ownPaceClosed", "training.planPicture"] { UserDefaults.standard.removeObject(forKey: key) }
         PendingDrinks.account = nil
     }
 

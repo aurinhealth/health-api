@@ -80,8 +80,9 @@ enum PlanPicture: String, CaseIterable {
 /// and, on the big one, a line above. Grows with the text.
 struct PlanPhoto: View {
     /// Where it stands: a goal to choose, a card in a list, the narrow card on
-    /// top of a list (your own race) or the picture on top of a page.
-    enum Style { case goal, card, own, hero }
+    /// top of a list (your own race), the picture on top of a page or the
+    /// running plan on Training (approved look-training).
+    enum Style { case goal, card, own, hero, running }
 
     let picture: PlanPicture
     let title: String
@@ -92,20 +93,32 @@ struct PlanPhoto: View {
     /// A plan of Aurin Pro: said on its card.
     var pro: Bool? = nil
     var style: Style = .card
+    /// The running plan's weeks, a bar each: "done", "now" or "next".
+    var weeks: [String] = []
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             Spacer(minLength: 0)
             if let top {
-                Text(verbatim: style == .hero ? top.uppercased(with: Fmt.locale) : top)
-                    .font(.footnote.weight(.semibold)).tracking(style == .hero ? 0.8 : 0)
+                Text(verbatim: capitals ? top.uppercased(with: Fmt.locale) : top)
+                    .font(.footnote.weight(.semibold)).tracking(capitals ? 0.8 : 0)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             Text(verbatim: title).font(Typo.heading(titleSize, relativeTo: .title)).lineLimit(3).minimumScaleFactor(0.75)
                 .fixedSize(horizontal: false, vertical: true)
             if let subtitle {
                 Text(verbatim: subtitle).font(style == .goal ? Typo.body : .footnote.weight(.medium))
                     .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+            }
+            if !weeks.isEmpty {
+                HStack(spacing: weeks.count > 16 ? 2 : 4) {
+                    ForEach(Array(weeks.enumerated()), id: \.offset) { _, state in
+                        Capsule().fill(Self.week(state)).frame(height: 4)
+                    }
+                }
+                .padding(.top, 10).padding(.bottom, 4)
+                .accessibilityHidden(true)
             }
         }
         .foregroundStyle(Color(light: 0xFFFAF0, dark: 0xFFFAF0))
@@ -134,12 +147,23 @@ struct PlanPhoto: View {
         .accessibilityElement(children: .combine)
     }
 
+    private var capitals: Bool { style == .hero || style == .running }
+
+    /// Done amber, the current one white, the rest pale.
+    private static func week(_ state: String) -> Color {
+        switch state {
+        case "done": Color(light: 0xF3BE81, dark: 0xF3BE81)
+        case "now": .white
+        default: .white.opacity(0.34)
+        }
+    }
+
     private var terrain: [CGFloat] { style == .goal ? [] : picture.terrain }
     private var titleSize: CGFloat { style == .hero ? 36 : style == .own ? 26 : 30 }
     private var height: CGFloat {
         switch style {
         case .goal: 128
-        case .card: 156
+        case .card, .running: 156
         case .own: 94
         case .hero: 228
         }

@@ -118,7 +118,7 @@ struct LoadSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            SectionLabel(text: "Zátěž")
+            SectionTitle(text: "Zátěž")
             HStack(alignment: .top, spacing: 12) {
                 ForEach(Self.kinds(training), id: \.self) { kind in
                     RouteLink(route: .load(kind.rawValue)) { LoadTile(kind: kind, view: kind.view(training)) }

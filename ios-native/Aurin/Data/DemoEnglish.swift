@@ -98,7 +98,6 @@ extension DemoData {
         "Přední stehna": "Quads",
         "Hrudník": "Chest",
         "Záda": "Back",
-        "Maraton New York": "New York Marathon",
         "Maraton pod 3:30": "Marathon under 3:30",
         "Základ": "Base",
         "Rozvoj": "Build",

@@ -3293,7 +3293,6 @@
 "Bez kotoučů" = "Sin discos";
 "%@ na stranu + tyč %@ kg" = "%@ por lado + barra de %@ kg";
 "%@ na stranu" = "%@ por lado";
-"Sundat kotouč %@ %@" = "Quitar el disco de %@ %@";
 "Přidat kotouče" = "Añadir discos";
 "Přidat kotouč %@ %@" = "Añadir un disco de %@ %@";
 "Tyč" = "Barra";
@@ -6519,3 +6518,14 @@
 "Odhad v letech" = "Estimación en años";
 "Je ti %@." = "Tienes %@ años.";
 "Co na to mělo vliv" = "Qué ha influido";
+"Vlastním tempem" = "A tu ritmo";
+"Začni trénink, kdykoli chceš. Nepotřebuješ plán ani hodinky." = "Empieza un entreno cuando quieras. No necesitas plan ni reloj.";
+"Začít cvičit" = "Empezar un entreno";
+"Zavřít nabídku plánu" = "Cerrar la oferta de plan";
+"Odhad, kam dnešní námahu posune tenhle trénink, a tvůj cíl na dnešek." = "Una estimación de hasta dónde lleva este entreno tu esfuerzo de hoy y tu objetivo para hoy.";
+"Dobré ráno" = "Buenos días";
+"Dobré odpoledne" = "Buenas tardes";
+"Dobrý večer" = "Buenas noches";
+"do tvrdého tréninku" = "hasta un esfuerzo duro";
+"do tvrdého tréninku, při zelené" = "hasta un esfuerzo duro, si está en verde";
+"po zelenějším ránu" = "tras una mañana más verde";
