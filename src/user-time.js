@@ -214,10 +214,10 @@ async function limitZone(env, at) {
 export async function limitToday(env, at = new Date()) {
   return current.run(await limitZone(env, at), () => localToday(at));
 }
-// The start of that zone's month as UTC "YYYY-MM-DD HH:MM:SS", the bound for
+// Midnight of a day in that zone as UTC "YYYY-MM-DD HH:MM:SS", the bound for
 // rows stamped with CURRENT_TIMESTAMP.
-export async function limitMonthStartUtc(env, at = new Date()) {
-  return current.run(await limitZone(env, at), () => dayStartUtc(localToday(at).slice(0, 7) + "-01").replace("T", " "));
+export async function limitDayStartUtc(env, date, at = new Date()) {
+  return current.run(await limitZone(env, at), () => dayStartUtc(date).replace("T", " "));
 }
 
 export function _resetTimeZonesForTest() { known.clear(); limitZones.clear(); }

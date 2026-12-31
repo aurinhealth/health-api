@@ -15,7 +15,7 @@
 // Days and months are the account's own (limitToday, user-time.js), not the
 // zone a single request names.
 import { L } from './lang.js';
-import { limitMonthStartUtc, limitToday } from "./user-time.js";
+import { limitDayStartUtc, limitToday } from "./user-time.js";
 import { isReviewAccount, REVIEW_AI_MONTHLY_LIMIT_USD } from "./app-review.js";
 import { aiLimitShare, aiPlan } from "./ai-limit-share.js";
 import { mondayOfDate } from "./dashboard-shared.js";
@@ -130,21 +130,27 @@ export async function aiSpentUtcDay(env, day, { exceptId = 0 } = {}) {
   return Math.round(Number(row?.spent || 0) * 1e5) / 1e5;
 }
 
-// since: an earlier first day (the free week that began last month, aiPlan).
+// The first day the monthly cap counts. since: an earlier first day (the free
+// week that began last month, aiPlan).
+const monthFrom = (today, since) => { const first = today.slice(0, 7) + "-01"; return since && since < first ? since : first; };
+// The first day the weekly cap counts. since: a later first day than Monday
+// (the plan's newest paid record, aiPlan).
+const weekFrom = (today, since) => { const monday = mondayOfDate(today); return since && since > monday ? since : monday; };
+
 export async function aiSpentThisMonth(env, { exceptId = 0, since = null } = {}) {
   if (!tracked(env)) return 0;
   await ensureAiUsage(env.DB);
-  const month = (await limitToday(env)).slice(0, 7), from = since && since < month + "-01" ? since : month + "-01";
-  const row = await env.DB.prepare("SELECT COALESCE(SUM(cost_usd), 0) AS spent FROM ai_usage WHERE user_id = ? AND day >= ? AND day <= ? AND id != ?").bind(env.USER_ID, from, month + "-31", Number(exceptId) || 0).first();
+  const today = await limitToday(env), from = monthFrom(today, since);
+  const row = await env.DB.prepare("SELECT COALESCE(SUM(cost_usd), 0) AS spent FROM ai_usage WHERE user_id = ? AND day >= ? AND day <= ? AND id != ?").bind(env.USER_ID, from, today.slice(0, 7) + "-31", Number(exceptId) || 0).first();
   return Math.round(Number(row?.spent || 0) * 1e5) / 1e5;
 }
 
 // Everything the account's AI cost since Monday (its own days), the coach chat
-// included; since: a later first day (the plan's newest paid record, aiPlan).
+// included; since as in weekFrom.
 export async function aiSpentThisWeek(env, { exceptId = 0, since = null } = {}) {
   if (!tracked(env)) return 0;
   await ensureAiUsage(env.DB);
-  const today = await limitToday(env), monday = mondayOfDate(today), from = since && since > monday ? since : monday;
+  const today = await limitToday(env), from = weekFrom(today, since);
   const row = await env.DB.prepare("SELECT COALESCE(SUM(cost_usd), 0) AS spent FROM ai_usage WHERE user_id = ? AND day >= ? AND day <= ? AND id != ?").bind(env.USER_ID, from, today, Number(exceptId) || 0).first();
   return Math.round(Number(row?.spent || 0) * 1e5) / 1e5;
 }
@@ -171,26 +177,27 @@ export async function assertAiAllowance(env, feature = null, { exceptId = 0 } = 
   const failed = error => { console.error("AI usage read failed", error?.message || error); return 0; };
   const [monthSpent, weekSpent, daySpent] = await Promise.all([monthLimit == null ? 0 : aiSpentThisMonth(env, { exceptId, since: plan.since }).catch(failed), weekLimit == null ? 0 : aiSpentThisWeek(env, { exceptId, since: plan.paidSince }).catch(failed), dayLimit == null ? 0 : aiSpentToday(env, { exceptId }).catch(failed)]);
   // The App Review account keeps its small fixed budget: bought packs (a Sandbox pack counts for it) never raise its cap (B4).
-  const raise = !isReviewAccount(env) && ((monthLimit != null && monthSpent >= monthLimit) || (weekLimit != null && weekSpent >= weekLimit)) ? await packRaise(env) : 0;
-  if (monthLimit != null && monthSpent >= monthLimit + raise) throw limitError(await monthLimitMessage(env));
-  if (weekLimit != null && weekSpent >= weekLimit + raise) throw limitError(L("Tento týden jsi vyčerpal týdenní limit AI. Kouč a AI funkce budou zase k dispozici v pondělí.", "You've used this week's AI allowance. The coach and AI features are back on Monday."));
+  const today = await limitToday(env), month = monthFrom(today, plan.since), week = weekFrom(today, plan.paidSince), raise = from => isReviewAccount(env) ? 0 : packRaise(env, from);
+  if (monthLimit != null && monthSpent >= monthLimit && monthSpent >= monthLimit + await raise(month)) throw limitError(await monthLimitMessage(env));
+  if (weekLimit != null && weekSpent >= weekLimit && weekSpent >= weekLimit + await raise(week < month ? week : month)) throw limitError(L("Tento týden jsi vyčerpal týdenní limit AI. Kouč a AI funkce budou zase k dispozici v pondělí.", "You've used this week's AI allowance. The coach and AI features are back on Monday."));
   if (dayLimit != null && daySpent >= dayLimit) throw limitError(L("Pro dnešek toho bylo s AI hodně. Pokračovat můžeš zítra.", "That's a lot of AI for today. You can carry on tomorrow."));
 }
 
 // Bought coach messages (coach-packs.js) never stop at the monthly or weekly cap: each
 // rises by PACK_NET_USD_PER_MESSAGE for every bought message still left and
-// every one used this month (coach_messages kind 'pack'), so it does not
-// shrink as they are used. 0.05 USD keeps a margin under what the 100 pack
+// every one used since from (coach_messages kind 'pack'), so it does not
+// shrink as they are used: the month's first day, for the weekly cap its Monday
+// when the week began in the month before. 0.05 USD keeps a margin under what the 100 pack
 // nets (0.064 USD after Apple's 15 % and 21 % VAT) for a higher VAT, Apple's
 // 30 % or a weaker koruna. Read only once the plain cap is reached; a failed
 // read raises nothing.
 export const PACK_NET_USD_PER_MESSAGE = 0.05;
-async function packRaise(env) {
-  const month = await limitMonthStartUtc(env);
+async function packRaise(env, from) {
+  const start = await limitDayStartUtc(env, from);
   const failed = error => { console.error("Coach packs read failed", error?.message || error); return 0; };
   const [left, used] = await Promise.all([
     packMessagesLeft(env).catch(failed),
-    env.DB.prepare("SELECT COUNT(*) AS n FROM coach_messages WHERE user_id = ? AND kind = 'pack' AND created_at >= ?").bind(env.USER_ID, month).first().then(r => Number(r?.n) || 0).catch(failed)
+    env.DB.prepare("SELECT COUNT(*) AS n FROM coach_messages WHERE user_id = ? AND kind = 'pack' AND created_at >= ?").bind(env.USER_ID, start).first().then(r => Number(r?.n) || 0).catch(failed)
   ]);
   return (left + used) * PACK_NET_USD_PER_MESSAGE;
 }
