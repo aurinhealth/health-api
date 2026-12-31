@@ -293,10 +293,23 @@ jobs:
           TEST_RUNNER_SMOKE_DIR: ${{ github.workspace }}/screens/smoke
         run: |
           xcrun simctl uninstall "${{ steps.sim.outputs.udid }}" health.aurin.app || true
+          # Now and then the app stops answering the test for over 30 s on Today or Health
+          # ("Timed out while evaluating UI query") and nothing said why. At the first retry the app's
+          # threads and the machine's load go to smoke/hang-*.txt; that never changes the result.
+          set -o pipefail
+          mkdir -p "$TEST_RUNNER_SMOKE_DIR"
           xcodebuild -project Aurin.xcodeproj -scheme AurinSmoke -configuration Debug \
             -destination "id=${{ steps.sim.outputs.udid }}" -derivedDataPath build \
             -skip-testing:AurinUITests/AppPreviewTests \
-            CODE_SIGNING_ALLOWED=NO test
+            CODE_SIGNING_ALLOWED=NO test | while IFS= read -r line; do
+              printf '%s\n' "$line"
+              case "$line" in *"Checking existence of"*"(retry 1)"*)
+                out="$TEST_RUNNER_SMOKE_DIR/hang-$(date +%H%M%S).txt"
+                { echo "$line"; uptime; ps -Aro pcpu,pid,comm | head -15; } > "$out" 2>&1 || true
+                pid=$(pgrep -nx Aurin || true)
+                if [ -n "$pid" ]; then sudo sample "$pid" 5 >> "$out" 2>&1 || true; fi ;;
+              esac
+            done
 
       # The website's shots again in dark mode (scripts/site-screens.mjs saves them as
       # public/site/app/*-dark.webp; the site's dark look waits for them, DARK_SITE in
