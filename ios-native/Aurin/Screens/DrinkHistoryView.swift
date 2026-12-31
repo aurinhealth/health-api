@@ -15,12 +15,13 @@ struct DrinkHistoryView: View {
     @State private var selected: Set<Int> = []
     @State private var moving: String?
     @State private var confirmDelete = false
-    /// Nastavení at the bottom (concept: Figure, Daily target, Quick drinks).
+    /// The rows at the bottom (approved screen `drink-rows`).
     @State private var store: SettingsStore?
     @State private var goalSheet = false
     @AppStorage(DrinkFigureKind.storageKey) private var figureRaw = DrinkFigureKind.fallback.rawValue
     @AppStorage(DrinkPrefs.shelfKey) private var shelf = ""
     @State private var shelfOpen = false
+    @State private var week: FoodWeek?
 
     private var water: FoodSnapshot.Water? { model.food?.water }
     private var drinks: [FoodSnapshot.Drink] { water?.drinks ?? [] }
@@ -90,6 +91,7 @@ struct DrinkHistoryView: View {
             await model.reloadToday()
         } } }
         .task {
+            loadWeek()
             guard store == nil else { return }
             let s = SettingsStore(api: model.api, demo: model.demo)
             await s.load()
@@ -103,22 +105,52 @@ struct DrinkHistoryView: View {
     // MARK: - Settings
 
     private var settings: some View {
-        SettingsGroup(title: "Nastavení") {
+        VStack(spacing: 0) {
+            RouteButton(route: .foodWeek) {
+                DrinkRow(title: "Historie pití", value: drinkWeek?.spoken ?? "") {
+                    if let drinkWeek { DrinkWeekBars(week: drinkWeek) }
+                }
+            }
+            .buttonStyle(.plain)
+            SettingsDivider()
+            Button { shelfOpen = true } label: {
+                let drinks = DrinkPrefs.shelf(shelf)
+                DrinkRow(title: "Oblíbené nápoje", value: DrinkShelfIcons.kinds(drinks).compactMap { DrinkKind.find($0).map { L10n.tr($0.label) } }.joined(separator: ", ")) {
+                    DrinkShelfIcons(shelf: drinks)
+                }
+            }
+            .buttonStyle(.plain)
+            .sheet(isPresented: $shelfOpen) { DrinkShelfSheet() }
+            SettingsDivider()
             NavigationLink { DrinkFigureSettingsView() } label: {
-                SettingsRow(title: "Postavička", value: DrinkFigureKind.from(figureRaw).label)
+                let figure = DrinkFigureKind.from(figureRaw)
+                DrinkRow(title: "Postavička", value: figure.label) {
+                    if figure == .line {
+                        Text(verbatim: figure.label).font(.subheadline).foregroundStyle(Palette.muted)
+                    } else {
+                        DrinkFigure(kind: figure, fraction: 0.6, size: 46, animate: false)
+                    }
+                }
             }
             .buttonStyle(.plain)
             SettingsDivider()
             Button { goalSheet = true } label: { SettingsRow(title: "Denní cíl pití", value: goalValue) }
                 .buttonStyle(.plain)
                 .disabled(store == nil)
-            SettingsDivider()
-            Button { shelfOpen = true } label: {
-                SettingsRow(title: "Oblíbené nápoje", value: String(DrinkPrefs.shelf(shelf).count))
-            }
-            .buttonStyle(.plain)
-            .sheet(isPresented: $shelfOpen) { DrinkShelfSheet() }
         }
+        .cardSurface(cornerRadius: 22)
+    }
+
+    /// The week as Food keeps it on the phone: the bars cost no request.
+    private var drinkWeek: DrinkWeek? {
+        let today = model.demo ? DemoData.foodWeek.today : AppModel.localDate(Date())
+        return DrinkWeek(week, live: model.food, today: today)
+    }
+
+    private func loadWeek() {
+        let day = model.food?.date ?? AppModel.localDate(Date())
+        week = model.demo ? DemoData.foodWeek
+            : SnapshotCache.load(FoodWeek.self, key: SnapshotCache.dayKey("foodweek", AppModel.monday(of: day)))?.value
     }
 
     /// "Auto, 2,6 l", as on Settings → Goals.
