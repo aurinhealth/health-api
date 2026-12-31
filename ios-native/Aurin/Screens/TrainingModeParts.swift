@@ -728,6 +728,22 @@ struct MinimizedGym {
     }
 }
 
+/// The part open in the running workout, kept beside the bar's copy: Resume
+/// workout opens it again even when that copy is gone (Grok 2026-12-31: back
+/// from the gym's page the first exercise ran instead of the warm-up).
+struct LivePart {
+    let date: String
+    let part: GymDayPart
+    let guided: GuidedRun?
+    let waiting: Bool
+
+    /// Only for the same day and while that workout still runs.
+    static func back(_ kept: LivePart?, date: String, running: Bool) -> LivePart? {
+        guard running, let kept, kept.date == date else { return nil }
+        return kept
+    }
+}
+
 extension MinimizedGym {
     /// The weight and reps the bar and the lock screen show for a set, as the
     /// screen would: a weight only offered does not move it.
