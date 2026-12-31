@@ -214,7 +214,8 @@ final class WatchStore: NSObject, ObservableObject {
     @Published private(set) var party: WaterParty?
 
     private func celebrate(before: Double) {
-        guard let s = snapshot, let food = s.food, let after = food.water, let target = food.waterTarget,
+        // Not yesterday's goal just after midnight, nor one the iPhone celebrated already.
+        guard let s = snapshot, s.date == Self.localDate(WatchDemo.now), s.celebrated != true, let food = s.food, let after = food.water, let target = food.waterTarget,
               DrinkGoalRule.reaches(before: before, after: after, target: target), DrinkGoalRule.first(s.date) else { return }
         let party = WaterParty(scene: s.figure.flatMap(GoalScene.init(rawValue:)) ?? .whale, moves: s.figureMoves != false, ml: after, from: min(1, before / target))
         self.party = party

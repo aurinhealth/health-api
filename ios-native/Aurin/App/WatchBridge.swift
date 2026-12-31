@@ -25,6 +25,7 @@ final class WatchBridge: NSObject {
     /// Stav sportovce when it pauses the gym (sick, injured), for the watch.
     private var paused: String?
     private var healthLoaded: Date?
+    private var extrasAsked: Date?
     private var loadingHealth = false
     /// The gym days the watch works on (WatchGymBridge.swift).
     var gymDays: [String: GymDay] = [:]
@@ -113,6 +114,7 @@ final class WatchBridge: NSObject {
         foodWork = nil
         night = nil
         healthLoaded = nil
+        extrasAsked = nil
         gymDays = [:]
         lastContext = nil
         // Not connected yet: the watch hears of the sign-out once it is (activationDidCompleteWith).
@@ -144,8 +146,11 @@ final class WatchBridge: NSObject {
             health = saved
         }
         let fresh = healthLoaded.map { Date().timeIntervalSince($0) < 3600 } ?? false
-        if let health, health.date == date, background || fresh { return }
+        // Health came with its own page: the plans and the night's stages are still asked for, once an hour.
+        let missing = (plans == nil || night?.date != date) && !(extrasAsked.map { Date().timeIntervalSince($0) < 3600 } ?? false)
+        if let health, health.date == date, background || (fresh && !missing) { return }
         loadingHealth = true
+        extrasAsked = Date()
         let started = account
         Task { @MainActor in
             defer { loadingHealth = false }
@@ -242,7 +247,7 @@ final class WatchBridge: NSObject {
         var alarm: WatchSnapshot.Alarm?
         var sentSnapshot: WatchSnapshot?
         if let today {
-            let snapshot = Self.snapshot(today, health: health, training: training, profile: profile, plans: plans, night: stages(on: today.date), work: work(on: today.date))
+            let snapshot = full(today)
             alarm = snapshot.alarm
             sentSnapshot = snapshot
             if let data = snapshot.encoded() { context[WatchSnapshot.contextKey] = data }
@@ -351,6 +356,20 @@ final class WatchBridge: NSObject {
         return WatchDiagnostics.decode(data)
     }
 
+    /// Today for the watch. Woken in the background the app has no plans, night
+    /// or food split yet: what the watch was last sent of them stays, not gone from its pages.
+    private func full(_ today: TodaySnapshot) -> WatchSnapshot {
+        let night = stages(on: today.date), work = work(on: today.date)
+        var s = Self.snapshot(today, health: health, training: training, profile: profile, plans: plans, night: night, work: work)
+        guard plans == nil || night == nil || work == nil,
+              let last = (session?.applicationContext[WatchSnapshot.contextKey] as? Data).flatMap(WatchSnapshot.decode) else { return s }
+        if plans == nil, let plan = last.plan { s.plan = plan }
+        guard last.date == s.date else { return s }
+        if night == nil, let timeline = last.sleep?.timeline, last.sleep?.minutes == s.sleep?.minutes { s.sleep?.timeline = timeline }
+        if work == nil, let parts = last.food?.work, last.food?.target == s.food?.target { s.food?.work = parts }
+        return s
+    }
+
     /// The saved Today when the app was woken only for the watch.
     private func restore() {
         if today == nil, let saved = SnapshotCache.load(TodaySnapshot.self, key: "today")?.value,
@@ -433,7 +452,8 @@ final class WatchBridge: NSObject {
                              headline: today.summary?.headline, summary: today.summary?.text,
                              sleep: sleep, restingHR: restingHR, hrv: hrv, strain: strain, steps: today.steps.today,
                              week: week, food: food, alarm: alarm, imperial: Units.imperial, drinks: watchDrinks(),
-                             figure: figure.rawValue, figureMoves: UserDefaults.standard.object(forKey: DrinkFigureKind.animateKey) as? Bool ?? true)
+                             figure: figure.rawValue, figureMoves: UserDefaults.standard.object(forKey: DrinkFigureKind.animateKey) as? Bool ?? true,
+                             celebrated: DrinkGoalRule.celebrated(today.date))
     }
 
     /// "23:05" from an ISO time or a clock time.
@@ -623,7 +643,7 @@ extension WatchBridge: WCSessionDelegate {
             // In the morning the iPhone may not have opened Aurin yet: it
             // loads today itself, so the watch doesn't wait on yesterday.
             if today?.date != AppModel.localDate(Date()) { await loadTodayForWatch() }
-            if let today, let data = Self.snapshot(today, health: health, training: training, profile: profile, plans: plans, night: stages(on: today.date), work: work(on: today.date)).encoded() {
+            if let today, let data = full(today).encoded() {
                 replyHandler([WatchSnapshot.contextKey: data])
             } else {
                 replyHandler([:])

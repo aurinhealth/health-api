@@ -525,15 +525,16 @@ struct GymDay: Decodable, Equatable {
     /// the watch's has not: a set ticked on the iPhone while the watch thought
     /// it was out of reach (a message that timed out) is not lost when the
     /// iPhone takes the watch's sheet. Only the same set of the same exercise is
-    /// taken, wherever it stands now (rowKeys); anything the watch changed stays the watch's.
-    static func merged(_ watch: [[JSONValue]], keepingDoneFrom phone: [[JSONValue]]) -> [[JSONValue]] {
+    /// taken, wherever it stands now (rowKeys); anything the watch changed stays the watch's,
+    /// `undone` too: the sets it took back.
+    static func merged(_ watch: [[JSONValue]], keepingDoneFrom phone: [[JSONValue]], undone: [String] = []) -> [[JSONValue]] {
         // A watch that went alone before the update still has the old names.
         var out = ExerciseName.current(rows: watch)
         let kept = ExerciseName.current(rows: phone)
         let places = Dictionary(rowKeys(out).map { ($0.value, $0.key) }, uniquingKeysWith: { first, _ in first })
         for (row, key) in rowKeys(kept) {
             let mine = kept[row]
-            guard mine.count > 8, isDone(mine[8].string), let place = places[key],
+            guard !undone.contains(key), mine.count > 8, isDone(mine[8].string), let place = places[key],
                   !(out[place].count > 8 && isDone(out[place][8].string)) else { continue }
             out[place] = mine
         }

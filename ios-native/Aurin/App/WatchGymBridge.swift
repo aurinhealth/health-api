@@ -324,7 +324,7 @@ extension WatchBridge {
     func applyGym(sheet: WatchGym.Sheet, answer: (WatchGym) -> Void) async {
         let mine = await gymDay(sheet.date)
         var day = mine ?? GymDay(date: sheet.date, values: [], cancelled: nil)
-        day.values = GymDay.merged(sheet.values, keepingDoneFrom: mine?.values ?? [])
+        day.values = GymDay.merged(sheet.values, keepingDoneFrom: mine?.values ?? [], undone: sheet.undone ?? [])
         await save(day, date: sheet.date) { answer(watchGym(day, date: sheet.date)) }
     }
 

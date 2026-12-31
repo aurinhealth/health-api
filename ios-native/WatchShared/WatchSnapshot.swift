@@ -94,6 +94,8 @@ struct WatchSnapshot: Codable, Equatable, Sendable {
     /// The drink figure that celebrates the water goal (DrinkFigureKind on the iPhone), and whether it moves.
     var figure: String? = nil
     var figureMoves: Bool? = nil
+    /// The iPhone has celebrated today's water goal.
+    var celebrated: Bool? = nil
 
     struct Drink: Codable, Equatable, Sendable, Identifiable {
         var kind: String

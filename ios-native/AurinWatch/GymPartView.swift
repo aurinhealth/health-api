@@ -224,7 +224,9 @@ struct GymPartView: View {
 
     private func follow(_ date: Date) {
         guard run.started != nil, let range else { advice.reset(); return }
-        guard advice.beat(heartAge > 30 ? nil : bpm, from: zone == 1 ? 0 : range.low, to: range.next, at: date) else { return }
+        // No heart rate is no news: no tap and no "In zone".
+        guard let bpm, heartAge <= 30 else { advice.reset(); return }
+        guard advice.beat(bpm, from: zone == 1 ? 0 : range.low, to: range.next, at: date) else { return }
         WKInterfaceDevice.current().play(advice.shown == .over ? .directionDown : advice.shown == .under ? .directionUp : .success)
         AccessibilityNotification.Announcement(paceWords).post()
     }

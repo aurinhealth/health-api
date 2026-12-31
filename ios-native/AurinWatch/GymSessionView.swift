@@ -75,16 +75,29 @@ struct GymSessionView: View {
         var id: String { exercise.name }
     }
 
-    struct Rated {
+    struct Rated: Identifiable {
         let row: Int
+        var id: Int { row }
         var rir: Int?
     }
     /// The numbers when a tile was tapped, for the ✕ that takes the turn back.
     @State private var adjusting: [Double]?
     /// The plan's sets counted once, before the first is done (GymPlanned).
     @State private var counted = false
-    /// The set just done, its weight and reps open for a correction.
-    @State private var fixing = false
+    /// Sets done just before it with no rest between (a superset's partner, the
+    /// other side): rated and undone in the same place.
+    @State private var earlier: [Rated] = []
+    @State private var rested = true
+    /// A set done, its weight and reps open for a correction.
+    @State private var fixing: Fixing?
+    struct Fixing: Identifiable {
+        let row: Int
+        let title: String
+        let lb: Bool
+        let kg: Double
+        let reps: Double
+        var id: Int { row }
+    }
     private let tick = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
     var body: some View {
@@ -97,7 +110,7 @@ struct GymSessionView: View {
                 } else if workout.askStill, !summary {
                     stillWorking
                 } else if summary {
-                    GymSummary(finish: finish, keepTraining: keepTraining)
+                    GymSummary(finish: finish, keepTraining: keepTraining, lastSets: AnyView(ratings(nil)))
                 } else if workout.pausedAt != nil {
                     paused
                 } else if let part = shownPart, let day = store.sheetDay, let parts = store.dayParts {
@@ -110,7 +123,7 @@ struct GymSessionView: View {
                     }
                     .id(part)
                 } else if store.gym?.allDone == true {
-                    GymSummary(finish: finish)
+                    GymSummary(finish: finish, lastSets: AnyView(ratings(nil)))
                 } else if gymWaits, let gym = store.gym, !gym.exercises.isEmpty {
                     gymReady(gym)
                 } else if let end = restEnd, end > now {
@@ -185,6 +198,18 @@ struct GymSessionView: View {
                     }
                 }
             }
+            // Here, not in the rest: it ends (or the wrist goes down) while a number is being put right.
+            .sheet(item: $fixing) { set in
+                GymDoneSetEdit(title: set.title, unit: set.lb ? "lb" : W.weightUnit, step: set.lb ? 1 : W.weightStep, top: Self.topKg(set.lb),
+                               kg: set.kg, reps: set.reps) { kg, reps in
+                    store.complete(row: set.row, kg: GymText.kgOf(kg, machineLb: set.lb), reps: reps)
+                }
+            }
+            .alert(W.tr("Aktualizuj Aurin v iPhonu", "Update Aurin on your iPhone"), isPresented: $store.oldPhone) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(W.tr("Tahle verze v iPhonu neumí sérii vrátit.", "This version on your iPhone can't undo a set."))
+            }
             .alert(W.tr("iPhone je mimo dosah", "iPhone out of reach"), isPresented: $store.failedChange) {
                 Button("OK", role: .cancel) {}
             } message: {
@@ -242,7 +267,7 @@ struct GymSessionView: View {
             countPlanned(new)
             workout.worked()
             // Another set stands in the rated set's row now.
-            if old?.exercises.map(\.name) != new?.exercises.map(\.name) { rated = nil }
+            if old?.exercises.map(\.name) != new?.exercises.map(\.name) { rated = nil; earlier = [] }
         }
         // A set done (here or on the iPhone): the exercises waiting for Start gym have begun.
         .onChange(of: store.gym?.setsDone ?? 0) { before, after in if after > before { gymWaits = false } }
@@ -563,10 +588,10 @@ struct GymSessionView: View {
     /// The one line under the tiles: what a tile does in the first workouts,
     /// what this set is, what follows in a superset, else the plan and last time.
     private func underTiles(_ gym: WatchGym, _ lift: WatchGym.Lift, _ ex: WatchGym.Exercise, _ e: Int, machineLb: Bool) -> String? {
-        // The crown turns a tile only after a tap (Petr 2026-11-12): said in the first three workouts.
-        if hintWorkouts <= 3 { return W.tr("Klepni na číslo, pak otoč korunkou", "Tap a number, then turn the crown") }
         if !lift.work { return label(lift, in: ex) }
         if let line = supersetLine(gym, lift, e) { return line }
+        // The crown turns a tile only after a tap (Petr 2026-11-12): said in the first three workouts.
+        if hintWorkouts <= 3 { return W.tr("Klepni na číslo, pak otoč korunkou", "Tap a number, then turn the crown") }
         var parts: [String] = []
         if let rir = store.rir(row: lift.row) { parts.append("RIR " + GymRIR.text(rir)) }
         if let last = lift.last {
@@ -782,6 +807,8 @@ struct GymSessionView: View {
         picked = nil
         let done = GymText.kgOf(kg, machineLb: gym.machineLb(row: lift.row))
         store.complete(row: lift.row, kg: done, reps: Int(reps))
+        earlier = rested ? [] : Array((earlier + [rated].compactMap { $0 }).filter { $0.row != lift.row }.suffix(3))
+        rested = false
         rated = lift.work ? Rated(row: lift.row, rir: store.rir(row: lift.row)) : nil
         adjusting = nil
         WKInterfaceDevice.current().play(.success)
@@ -801,6 +828,7 @@ struct GymSessionView: View {
         case nil: seconds = next.newExercise ? gym.restBefore(next.exercise) : (next.lift.drop || otherSide ? 0 : lift.rest)
         }
         if seconds > 0 {
+            rested = true
             restTotal = Double(seconds)
             restEnd = Date().addingTimeInterval(Double(seconds))
             now = Date()
@@ -887,7 +915,7 @@ struct GymSessionView: View {
                             .buttonStyle(.watch(.glass, size: 14)).frame(width: 46)
                             .accessibilityLabel(W.tr("O 15 sekund víc", "15 seconds more"))
                     }
-                    if let rated, let done = gym?.lift(row: rated.row), done.done { rating(rated, done, left) }
+                    ratings(left)
                 }
             }
         }
@@ -980,14 +1008,27 @@ struct GymSessionView: View {
         .accessibilityElement(children: .combine)
     }
 
-    /// The set just done: its numbers to put right, the reps left in reserve, and Undo.
-    private func rating(_ rated: Rated, _ done: WatchGym.Lift, _ left: TimeInterval) -> some View {
+    /// The set just done and those before it without a rest: in the rest (its
+    /// countdown beside the first) and after the last set in the summary.
+    private func ratings(_ left: TimeInterval?) -> some View {
+        let sets = ([rated].compactMap { $0 } + earlier.reversed()).filter { store.gym?.lift(row: $0.row)?.done == true }
+        return VStack(spacing: 6) {
+            ForEach(sets) { set in
+                if let done = store.gym?.lift(row: set.row) { rating(set, done, set.row == rated?.row ? left : nil) }
+            }
+        }
+    }
+
+    /// A set done: its numbers to put right, the reps left in reserve, and Undo.
+    private func rating(_ rated: Rated, _ done: WatchGym.Lift, _ left: TimeInterval?) -> some View {
         let lb = store.gym?.machineLb(row: rated.row) == true
         let numbers = GymText.lift(WatchGym.Last(kg: done.kg, reps: done.reps ?? 0), machineLb: lb)
         let title = W.tr("Série ", "Set ") + (setNumber(row: rated.row).map { "\($0): " } ?? "") + numbers
         return VStack(spacing: 8) {
             HStack(spacing: 4) {
-                Button { fixing = true } label: {
+                Button {
+                    fixing = Fixing(row: rated.row, title: title, lb: lb, kg: GymText.shown(done.kg ?? 0, machineLb: lb), reps: Double(done.reps ?? 0))
+                } label: {
                     HStack(spacing: 4) {
                         Text(title).lineLimit(1).minimumScaleFactor(0.7)
                         Image(systemName: "chevron.right").font(.system(size: 10, weight: .bold)).accessibilityHidden(true)
@@ -999,21 +1040,17 @@ struct GymSessionView: View {
                 .buttonStyle(.plain)
                 .accessibilityHint(W.tr("Opravit váhu a opakování", "Correct the weight and reps"))
                 Spacer(minLength: 4)
-                Text(GymText.elapsed(left.rounded(.up))).monospacedDigit().foregroundStyle(W.lightMint).fixedSize().accessibilityHidden(true)
+                if let left {
+                    Text(GymText.elapsed(left.rounded(.up))).monospacedDigit().foregroundStyle(W.lightMint).fixedSize().accessibilityHidden(true)
+                }
             }
             .watchFont(15, .bold)
-            GymRIRPicker(selected: rated.rir) { rate($0) }
+            GymRIRPicker(selected: rated.rir) { rate(rated.row, $0) }
             Button(W.tr("Vrátit sérii", "Undo set") + (setNumber(row: rated.row).map { " \($0)" } ?? "")) { undo(rated.row) }
                 .buttonStyle(.watch(.glass))
                 .disabled(store.changing)
         }
         .padding(.top, 14)
-        .sheet(isPresented: $fixing) {
-            GymDoneSetEdit(title: title, unit: lb ? "lb" : W.weightUnit, step: lb ? 1 : W.weightStep, top: Self.topKg(lb),
-                           kg: GymText.shown(done.kg ?? 0, machineLb: lb), reps: Double(done.reps ?? 0)) { kg, reps in
-                store.complete(row: rated.row, kg: GymText.kgOf(kg, machineLb: lb), reps: reps)
-            }
-        }
     }
 
     /// Ticked by mistake: back to that set, the rest over.
@@ -1022,8 +1059,11 @@ struct GymSessionView: View {
         WKInterfaceDevice.current().play(.click)
         exercise = at
         picked = row
-        rated = nil
+        if rated?.row == row { rated = nil } else { earlier.removeAll { $0.row == row } }
         restEnd = nil
+        // From the summary back to the sets, with the numbers it was done with.
+        summary = false
+        loaded = nil
         store.undo(row: row)
     }
 
@@ -1038,12 +1078,10 @@ struct GymSessionView: View {
     /// A tap rates the set, another number changes it. The weight of the next
     /// set stays as planned: no step up or down without an approved method
     /// (watch review 2026-11-25).
-    private func rate(_ rir: Int) {
-        guard var current = rated else { return }
-        current.rir = rir
-        rated = current
+    private func rate(_ row: Int, _ rir: Int) {
+        if rated?.row == row { rated?.rir = rir } else if let at = earlier.firstIndex(where: { $0.row == row }) { earlier[at].rir = rir }
         WKInterfaceDevice.current().play(.click)
-        store.rate(row: current.row, rir: rir)
+        store.rate(row: row, rir: rir)
     }
 
     /// The rest to Training mode on the iPhone, unless it came from there.
@@ -1599,6 +1637,8 @@ struct GymSummary: View {
     let finish: () -> Void
     /// Back to the sets: only while some are left (End workout came early).
     var keepTraining: (() -> Void)? = nil
+    /// The last sets, to rate, put right or undo: no rest follows them.
+    var lastSets: AnyView? = nil
     /// "How did it feel?", after the numbers.
     @State private var asking = WatchDemo.flag("-feel")
     @State private var feel: Feel?
@@ -1658,6 +1698,7 @@ struct GymSummary: View {
                 } else {
                     Button(W.tr("Hotovo", "Done"), action: next).buttonStyle(.watch(.go)).doubleTap()
                 }
+                lastSets
                 exerciseRows
                 partRows
                 if (store.gym?.setsDone ?? 0) > 0 {

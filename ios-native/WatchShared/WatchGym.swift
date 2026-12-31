@@ -172,6 +172,9 @@ struct WatchGym: Codable, Equatable, Sendable {
     struct Sheet: Codable, Equatable, Sendable {
         var date: String
         var values: [[JSONValue]]
+        /// The sets undone on the watch while it was alone (GymDay.rowKeys): the
+        /// iPhone, which still has them done, opens them too.
+        var undone: [String]? = nil
 
         func encoded() -> Data? { try? JSONEncoder().encode(self) }
         static func decode(_ data: Data) -> Sheet? { try? JSONDecoder().decode(Sheet.self, from: data) }
