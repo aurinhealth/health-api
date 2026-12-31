@@ -1571,8 +1571,21 @@ final class SnapshotTests: XCTestCase {
         let work: [AppRoute] = [.gymBuilder, .trainingMode("2026-12-23"), .liveGym("2026-12-23", false), .loseWeight, .trainingFocus, .mealPlanSetup, .sleepSettings]
         for route in work { XCTAssertFalse(route.zooms, "\(route)") }
         // Pull to refresh: a drag down loads, it must not close the page.
-        let refreshed: [AppRoute] = [.foodWeek, .shoppingList, .muscles, .myWorkouts, .trainingPlan]
+        let refreshed: [AppRoute] = [.foodWeek, .shoppingList, .muscles, .myWorkouts, .friendWorkouts, .trainingPlan]
         for route in refreshed { XCTAssertFalse(route.zooms, "\(route)") }
+    }
+
+    /// The day swipe under an open page waits for it to close, on its own tab only.
+    func testOpenPageCoversItsTab() {
+        let model = AppModel()
+        XCTAssertFalse(model.isCovered(.food))
+        model.cardPages[.food] = UUID()
+        XCTAssertTrue(model.isCovered(.food))
+        XCTAssertFalse(model.isCovered(.health))
+        model.paths[.health] = [.aurinAge]
+        XCTAssertTrue(model.isCovered(.health))
+        model.paths[.health] = []
+        XCTAssertFalse(model.isCovered(.health))
     }
 
     /// The first meal plan set up: the week stands where the setup was, and is not opened twice.

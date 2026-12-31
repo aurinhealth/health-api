@@ -502,7 +502,7 @@ struct WeekPlanView: View {
     @ViewBuilder private func row(_ a: CalendarActivity, week: WeekPlanWeek) -> some View {
         if a.status == "done" || a.status == "missed" || !PlanSessionActions.upcoming(a.session) {
             if let route = CalendarDayList.route(a) {
-                RouteButton(route: route) { WeekPlanRow(activity: a, open: nil, weather: weather(a)) }.buttonStyle(.plain)
+                RouteButton(route: route, bare: true) { WeekPlanRow(activity: a, open: nil, weather: weather(a)) }.buttonStyle(.plain)
             } else {
                 WeekPlanRow(activity: a, open: nil, weather: weather(a))
             }

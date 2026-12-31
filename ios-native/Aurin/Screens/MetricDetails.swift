@@ -69,7 +69,7 @@ struct MetricRow: View {
     var unit: String? = nil
 
     var body: some View {
-        RouteLink(route: .metric(metric)) {
+        RouteLink(route: .metric(metric), bare: true) {
             HStack(alignment: .firstTextBaseline) {
                 Text(title).font(.body).foregroundStyle(Palette.ink)
                 Spacer()

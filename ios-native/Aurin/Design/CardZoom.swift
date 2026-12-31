@@ -182,6 +182,8 @@ struct RouteCard<Content: View>: View {
 
 /// A card that opens a page which is not an AppRoute.
 struct CardLink<Page: View, Label: View>: View {
+    @Environment(AppModel.self) private var model: AppModel?
+    @Environment(\.cardZoom) private var zoom
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Namespace private var namespace
     @State private var card = UUID()
@@ -200,7 +202,11 @@ struct CardLink<Page: View, Label: View>: View {
     }
 
     var body: some View {
-        NavigationLink { page().zoomsFrom(reduceMotion || !zooms ? nil : card, in: namespace) } label: { label }
+        NavigationLink {
+            page().zoomsFrom(reduceMotion || !zooms ? nil : card, in: namespace)
+                .onAppear { if let zoom { model?.cardPages[zoom.tab] = card } }
+                .onDisappear { if let zoom, model?.cardPages[zoom.tab] == card { model?.cardPages[zoom.tab] = nil } }
+        } label: { label }
             .zoomSource(card, in: namespace, bare: bare)
     }
 }

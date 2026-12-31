@@ -107,7 +107,7 @@ private struct DaySwipe: ViewModifier {
     private var wanted: String { coming?.date ?? shown }
     private var waiting: Bool { date != wanted }
     /// A page is open over this one: the finger that drags it back moves no day here.
-    private var covered: Bool { tabShown && !(model.paths[model.tab] ?? []).isEmpty }
+    private var covered: Bool { tabShown && model.isCovered(model.tab) }
     private var canGoForward: Bool { DayNavigator.canGoForward(model: model, date: shown, ahead: ahead) }
     private var before: String? { AppModel.shift(shown, by: -1) }
     private var after: String? { canGoForward ? AppModel.shift(shown, by: 1) : nil }

@@ -44,7 +44,7 @@ struct RecoveryTipRows: View {
             VStack(alignment: .leading, spacing: 0) {
                 // Regenerace first: when hard training is fine again.
                 if let time = Self.shownTime(today) {
-                    RouteButton(route: .recoveryTime) { RecoveryTimeRow(time: time, today: today.date, zone: today.readiness.zone) }
+                    RouteButton(route: .recoveryTime, bare: true) { RecoveryTimeRow(time: time, today: today.date, zone: today.readiness.zone) }
                         .buttonStyle(.plain)
                     if !items.isEmpty { Divider().overlay(Palette.hairline) }
                 }
