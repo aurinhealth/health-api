@@ -2968,7 +2968,7 @@ struct TrainingModeView: View {
         syncActivity()
     }
 
-    /// Back without the bar's copy: the part that was open goes on where it was.
+    /// Back without the bar's copy, or with one that has no part: the part that was open goes on where it was.
     private func restorePart() {
         let back = LivePart.back(model.livePart, date: date, running: live.running)
         model.livePart = back
@@ -2998,6 +2998,8 @@ struct TrainingModeView: View {
         partAutoStart = !gym.waiting
         guidedBack = gym.guided
         activePart = gym.part
+        // Hidden by a screen that had not put the part back yet: the part still open counts.
+        if gym.part == nil { restorePart() }
         // What was typed for the set at hand before the workout was hidden.
         if let draft = gym.draft, draft.row == atHand?.row { kg = draft.kg; reps = draft.reps; fieldsFor = day.flatMap(current)?.name }
         if gym.resumed { restoreSpot() } else { typed = gym.typed; applied = gym.applied; planLetters = gym.planLetters }
