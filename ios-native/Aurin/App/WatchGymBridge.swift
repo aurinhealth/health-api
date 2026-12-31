@@ -41,6 +41,9 @@ extension WatchBridge {
         let rest = Self.restSettings
         var gym = WatchGym(day, date: date, restSets: rest.sets, restExercises: rest.exercises)
         gym.partsDone = Self.partsDone(day, date: date)
+        gym.zoneLows = UserDefaults.standard.array(forKey: CardioZone.key) as? [Double]
+        // As Training mode's summary: only a history the server gave can say so.
+        if let kept = GymHistoryCache.load() { gym.first = !kept.exercises.contains { $0.sessions.contains { $0.date < date } } }
         Self.addInfo(&gym, day: day, date: date)
         // A machine in pounds while the app is in kilos (LiftUnits).
         for e in gym.exercises.indices where LiftUnits.pounds(gym.exercises[e].name) { gym.exercises[e].pounds = true }
@@ -159,6 +162,9 @@ extension WatchBridge {
         Self.exerciseInfoLoaded = true
         await ExerciseNotes.shared.load(api: model.api, demo: false)
         _ = await model.gymHistory()
+        if let profile = try? await model.api.trainingProfile() {
+            UserDefaults.standard.set(profile.hrZones.sorted { $0.zone < $1.zone }.map { $0.bpmLow ?? 0 }, forKey: CardioZone.key)
+        }
         if let day = gymDays[date] { gymSaved(day, date: date) }
     }
 

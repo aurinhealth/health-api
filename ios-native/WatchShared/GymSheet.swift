@@ -710,6 +710,13 @@ extension GymDay {
         return r.rounded() == r ? Int(exactly: r).map(String.init) ?? String(r) : String(r)
     }
 
+    /// "8–12" → 8...12, "12" → 12...12.
+    static func repRange(_ text: String?) -> (lo: Int, hi: Int)? {
+        let numbers = (text ?? "").split { !$0.isNumber }.compactMap { Int($0) }
+        guard let lo = numbers.first, lo > 0 else { return nil }
+        return (lo, max(lo, numbers.last ?? lo))
+    }
+
     /// The leading whole number: "8" of "8-12".
     static func firstNumber(_ text: String?) -> Int? {
         guard let text else { return nil }

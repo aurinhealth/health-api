@@ -196,6 +196,8 @@ extension WatchGym {
     /// the sheet alone (a change on the watch, the server's copy): kept from
     /// the plan before, which had them from the iPhone.
     mutating func keepInfo(from old: WatchGym) {
+        if zoneLows == nil { zoneLows = old.zoneLows }
+        if first == nil { first = old.first }
         for e in exercises.indices {
             guard let before = old.exercises.first(where: { $0.name == exercises[e].name }) else { continue }
             if exercises[e].note == nil { exercises[e].note = before.note }

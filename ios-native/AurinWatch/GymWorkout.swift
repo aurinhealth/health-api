@@ -52,8 +52,13 @@ final class GymWorkout: NSObject, ObservableObject {
     /// (its question would cover the screenshot).
     func demo() {
         start = Date().addingTimeInterval(-760)
-        heartRate = 128
+        heartRate = WatchDemo.flag("-over") ? 153 : WatchDemo.flag("-under") ? 104 : 128
         calories = 86
+        if WatchDemo.flag("-done") {
+            start = Date().addingTimeInterval(-45 * 60 - 20)
+            averageHeartRate = 118
+            calories = 286
+        }
     }
 
     func begin() async {

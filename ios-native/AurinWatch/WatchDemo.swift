@@ -167,6 +167,44 @@ enum WatchDemo {
                 WatchGym.Exercise(name: "Tlaky s jednoručkami nad hlavu", shown: tr("Tlaky s jednoručkami nad hlavu", "Seated Dumbbell Shoulder Press"), lifts: sets(18, 3, 16, 10, "10", rest: 75)),
                 WatchGym.Exercise(name: "Pallof Press", shown: "Pallof Press", lifts: sets(21, 3, 10, 10, "10", rest: 60))])
         if superset { gym.exercises[0].superset = "A"; gym.exercises[1].superset = "A" }
+        // -done: every set done, one a rep short, the bench press a record (the summary).
+        if flag("-done") {
+            for e in gym.exercises.indices { for l in gym.exercises[e].lifts.indices { gym.exercises[e].lifts[l].done = true } }
+            gym.exercises[1].lifts[3].kg = 65
+            gym.exercises[1].record = WatchGym.Last(kg: 62.5, reps: 6)
+            gym.exercises[2].lifts[3].reps = 7
+        }
+        if flag("-done") || flag("-cardio") || flag("-warmup") { gym.sheet = sheet(gym) }
+        gym.zoneLows = [95, 120, 140, 155, 170]
         return gym
+    }
+
+    /// The day's sheet of the sample gym with a warm-up and an opening cardio of 10 min in zone 2.
+    private static func sheet(_ gym: WatchGym) -> [[JSONValue]] {
+        typealias Item = GymStretching.Item
+        var sheet = GymDay(date: gym.date, values: [], cancelled: nil)
+        sheet.ensureHeader(date: gym.date)
+        let moves = [Item(id: "cat-cow", name: tr("Kočka a kráva", "Cat-cow"), seconds: 40, sides: false),
+                     Item(id: "arm-circles", name: tr("Kroužení pažemi", "Arm circles"), seconds: 30, sides: true),
+                     Item(id: "hip-circles", name: tr("Kroužení boky", "Hip circles"), seconds: 30, sides: true),
+                     Item(id: "squat", name: tr("Dřep bez váhy", "Bodyweight squat"), seconds: 40, sides: false),
+                     Item(id: "band", name: tr("Rozpažování s gumou", "Band pull-apart"), seconds: 40, sides: false)]
+        if let data = try? JSONEncoder().encode(["warmup": GymStretching(minutes: 5, items: moves)]) {
+            sheet.set(row: GymStretching.row, column: 0, "Rozcvička a protažení")
+            sheet.set(row: GymStretching.row, column: 1, String(decoding: data, as: UTF8.self))
+        }
+        sheet.setDayParts(GymDayParts(order: GymDayPart.allCases, off: [.cardioEnd, .stretching],
+                                      cardio: [GymDayPart.cardioStart.rawValue: GymDayParts.Choice(type: "exercise_bike", minutes: 10, target: 2)]))
+        for e in gym.exercises {
+            for lift in e.lifts {
+                let kg = GymDay.kgText(lift.plannedKg ?? min(lift.kg ?? 0, e.lifts.compactMap(\.kg).min() ?? 0))
+                sheet.values.append([lift.warmup ? "WARMUP" : "WORK", e.name, lift.number, kg, lift.plannedReps ?? "", "", "", "", "FALSE", "", "", "FALSE", "", "",
+                                     lift.intensity ?? ""].map { JSONValue.string($0) })
+            }
+        }
+        for lift in gym.exercises.flatMap(\.lifts) where lift.done {
+            sheet.complete(row: lift.row, kg: GymDay.kgText(lift.kg ?? 0), reps: String(lift.reps ?? 0), rpe: "")
+        }
+        return sheet.values
     }
 }

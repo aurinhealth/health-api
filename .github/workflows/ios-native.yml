@@ -378,6 +378,14 @@ jobs:
             shoot $dir 4-gym-superset "$@" -gym -superset
             shoot $dir 4-gym-adjust "$@" -gym -adjust
             shoot $dir 4-gym-paused "$@" -gym -paused
+            shoot $dir 4-gym-warmup "$@" -gym -warmup
+            shoot $dir 4-gym-cardio "$@" -gym -cardio
+            shoot $dir 4-gym-cardio-fast "$@" -gym -cardio -over
+            shoot $dir 4-gym-cardio-slow "$@" -gym -cardio -under
+            shoot $dir 4-gym-cardio-paused "$@" -gym -cardio -paused
+            shoot $dir 4-gym-list "$@" -gym -list
+            shoot $dir 5-gym-done "$@" -gym -done
+            shoot $dir 5-gym-feel "$@" -gym -done -feel
             shoot $dir 5-rest "$@" -gym -rest
             shoot $dir 5-rest-rating "$@" -gym -rest -rated
             shoot $dir 6-face "$@" -face

@@ -286,6 +286,19 @@ final class WatchGymSheetTests: XCTestCase {
         XCTAssertEqual(gym.newRecords, [WatchGym.NewRecord(name: "Bench Press", title: gym.exercises[0].title, set: WatchGym.Last(kg: 62.5, reps: 8))])
     }
 
+    /// A plan built again on the watch keeps what only the iPhone knows.
+    func testTheZonesAndTheFirstWorkoutStayWithARebuiltPlan() {
+        var old = WatchGym(day(), date: "2026-11-01", restSets: 75, restExercises: 120)
+        old.zoneLows = [95, 120, 140]
+        old.first = true
+        var fresh = WatchGym(day(), date: "2026-11-01", restSets: 75, restExercises: 120)
+        fresh.keepInfo(from: old)
+        XCTAssertEqual(fresh.zoneLows, [95, 120, 140])
+        XCTAssertEqual(fresh.first, true)
+        // An older iPhone's plan without them still reads.
+        XCTAssertNil(WatchGym(day(), date: "2026-11-01", restSets: 75, restExercises: 120).encoded().flatMap(WatchGym.decode)?.zoneLows)
+    }
+
     /// A gym past midnight: the copy the watch's sets go to takes the iPhone's too.
     func testAWorkoutPastMidnightKeepsTheIPhonesSets() {
         let bridge = WatchBridge.shared, date = "2026-11-01", before = bridge.gymDays[date]

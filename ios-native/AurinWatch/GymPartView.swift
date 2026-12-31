@@ -18,8 +18,12 @@ final class GymPartRun: ObservableObject {
     /// Warm-up or stretching: its Start tapped, or the workout began with it.
     /// Until then it waits ("Up next"); the cardio waits for its own Start.
     @Published var begun = false
+    /// The minutes it started with: +5 min makes no intervals out of a short one (CardioIntervals).
+    @Published var planned = 0
+    /// End cardio tapped in the pause: it ends once the workout goes on.
+    var endAsked = false
     /// When the pause began, to move the clocks on by its length.
-    private var pausedAt: Date?
+    private(set) var pausedAt: Date?
 
     func open(_ part: GymDayPart, minutes: Int, begun: Bool = false) {
         self.part = part
@@ -28,6 +32,8 @@ final class GymPartRun: ObservableObject {
         holdEnd = nil
         doneMoves = []
         self.minutes = minutes
+        planned = minutes
+        endAsked = false
         started = nil
         pausedAt = nil
     }
@@ -37,6 +43,18 @@ final class GymPartRun: ObservableObject {
         begun = false
         holdEnd = nil
         started = nil
+        endAsked = false
+    }
+
+    func startCardio() {
+        planned = minutes
+        started = Date()
+    }
+
+    /// The cardio's seconds left with a set time, else the time so far.
+    func cardioSeconds(at now: Date) -> Int {
+        if let end = cardioEnd { return max(0, Int(end.timeIntervalSince(now).rounded(.up))) }
+        return max(0, Int(now.timeIntervalSince(started ?? now)))
     }
 
     var cardioEnd: Date? { minutes > 0 ? started?.addingTimeInterval(TimeInterval(minutes * 60)) : nil }
@@ -75,10 +93,10 @@ struct GymHold: Equatable {
     }
 }
 
-/// Mockups "rozcvička, kardio, protažení" and "kardio bez času": the cardio
-/// with its stopwatch (no limit) or a set time, the warm-up and the stretching
-/// move by move with a countdown each; Next / Skip section, Done / Skip section.
-/// A part after the first waits for its Start ("Up next").
+/// The cardio with the heart rate over the whole screen in the colour of the
+/// pace, as on the iPhone (GuidedCardio), its +5 min and End in the pause; the
+/// warm-up and the stretching move by move with a countdown each. A part after
+/// the first waits for its Start ("Up next").
 struct GymPartView: View {
     @ObservedObject var run: GymPartRun
     @ObservedObject private var store = GymStore.shared
@@ -93,7 +111,10 @@ struct GymPartView: View {
     @State private var crownMinutes: Double = 0
     /// The last minute this part told the workout it's still going (GymWorkout.worked).
     @State private var workedAt = Date.distantPast
+    /// Too fast, too slow or in the zone, after 15 s on one side.
+    @State private var advice = PaceAdvice()
     @FocusState private var crown: Bool
+    @Environment(\.isLuminanceReduced) private var dimmed
     private let tick = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
     var body: some View {
@@ -107,6 +128,12 @@ struct GymPartView: View {
                 Color.clear.onAppear { finish(done: false) }
             }
         }
+        .onAppear {
+            // -over, -under: the advice at once for the picture, not after 15 s.
+            guard WatchDemo.on, part.isCardio else { return }
+            follow(Date().addingTimeInterval(-20))
+            follow(Date())
+        }
         .onReceive(tick) { date in
             guard workout.pausedAt == nil, run.part == part else { return }
             now = date
@@ -116,7 +143,7 @@ struct GymPartView: View {
                 workout.worked()
             }
             if part.isCardio {
-                if let end = run.cardioEnd, date >= end { stopCardio(at: end) }
+                if run.endAsked { stopCardio(at: date) } else if let end = run.cardioEnd, date >= end { stopCardio(at: end) } else { follow(date) }
             } else if let routine = parts.moves(part, day: day) {
                 if let end = run.holdEnd {
                     if date >= end { next(in: routine) }
@@ -137,65 +164,154 @@ struct GymPartView: View {
     private var choice: GymDayParts.Choice { parts.choice(part) }
 
     @ViewBuilder private var cardio: some View {
+        if run.started != nil { runningCardio } else { cardioStart }
+    }
+
+    /// Before the start: no limit by default, the crown or a chip sets a time.
+    private var cardioStart: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 5) {
-                header(W.tr("KARDIO", "CARDIO") + ", " + (part == .cardioStart ? W.tr("ZAČÁTEK", "START") : W.tr("KONEC", "END")),
-                       Self.machine(choice.type), color: W.amber)
-                if let started = run.started {
-                    if let end = run.cardioEnd {
-                        HStack(spacing: 8) {
-                            ring(left: end.timeIntervalSince(now), total: Double(run.minutes * 60), color: W.amber,
-                                 text: GymText.elapsed(end.timeIntervalSince(now).rounded(.up)),
-                                 caption: W.tr("z \(run.minutes) min", "of \(run.minutes) min"))
-                            VStack(spacing: 5) {
-                                primary(W.tr("Stop", "Stop")) { stopCardio(at: Date()) }
-                                secondary("+5 min") { run.minutes += 5 }
-                            }
-                        }
-                    } else {
-                        VStack(spacing: 0) {
-                            Text(timerInterval: started...Date.distantFuture, countsDown: false)
-                                .font(W.serif(46)).foregroundStyle(W.ink).monospacedDigit()
-                                .lineLimit(1).minimumScaleFactor(0.6)
-                            Text(W.tr("běží", "running")).watchFont(12).foregroundStyle(W.secondary)
-                        }
-                        .frame(maxWidth: .infinity)
-                        primary(W.tr("Stop", "Stop")) { stopCardio(at: Date()) }
-                    }
-                    liveCells
-                } else {
-                    // Before the start: no limit by default, the crown or a chip sets a time.
-                    VStack(spacing: 0) {
-                        Text(run.minutes > 0 ? "\(run.minutes) min" : W.tr("Bez limitu", "No limit"))
-                            .font(W.serif(32)).foregroundStyle(W.ink).lineLimit(1).minimumScaleFactor(0.6)
-                        Text(W.tr("otoč korunkou pro čas", "turn the crown to set a time"))
-                            .watchFont(12).foregroundStyle(W.secondary).lineLimit(1).minimumScaleFactor(0.7)
-                    }
-                    .frame(maxWidth: .infinity)
-                    .focusable(true)
-                    .focused($crown)
-                    .focusEffectDisabled()
-                    .digitalCrownRotation(detent: $crownMinutes, from: 0, through: 90, by: 1, sensitivity: .low,
-                                          isContinuous: false, isHapticFeedbackEnabled: true)
-                    .onChange(of: crownMinutes) { _, value in if run.minutes != Int(value) { run.minutes = Int(value) } }
-                    .onChange(of: run.minutes) { _, value in if Int(crownMinutes) != value { crownMinutes = Double(value) } }
-                    chips
-                    primary(W.tr("Start", "Start")) {
-                        run.started = Date()
-                        now = Date()
-                        workout.worked()
-                        WKInterfaceDevice.current().play(.start)
-                    }
-                    Button(W.tr("Přeskočit sekci", "Skip section")) { finish(done: false) }
-                        .watchFont(13, .semibold)
-                        .buttonStyle(.bordered)
+            VStack(spacing: 6) {
+                title(W.tr("Na řadě", "Up next"), Self.machine(choice.type))
+                VStack(spacing: 0) {
+                    Text(run.minutes > 0 ? "\(run.minutes) min" : W.tr("Bez limitu", "No limit"))
+                        .font(.system(size: 30, weight: .bold)).foregroundStyle(.white).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
+                    Text(W.tr("otoč korunkou pro čas", "turn the crown to set a time"))
+                        .watchFont(12).foregroundStyle(W.onSilk).lineLimit(1).minimumScaleFactor(0.7)
                 }
+                .frame(maxWidth: .infinity)
+                .focusable(true)
+                .focused($crown)
+                .focusEffectDisabled()
+                .digitalCrownRotation(detent: $crownMinutes, from: 0, through: 90, by: 1, sensitivity: .low,
+                                      isContinuous: false, isHapticFeedbackEnabled: true)
+                .onChange(of: crownMinutes) { _, value in if run.minutes != Int(value) { run.minutes = Int(value) } }
+                .onChange(of: run.minutes) { _, value in if Int(crownMinutes) != value { crownMinutes = Double(value) } }
+                chips
+                Button(W.tr("Začít", "Start")) {
+                    run.startCardio()
+                    advice.reset()
+                    now = Date()
+                    workout.worked()
+                    WKInterfaceDevice.current().play(.start)
+                }
+                .buttonStyle(.watch(.go))
+                .doubleTap()
+                Button(W.tr("Přeskočit", "Skip")) { finish(done: false) }
+                    .buttonStyle(.watch(.bare, height: 38))
             }
         }
+        .background { WatchSilk.set.ignoresSafeArea() }
         .onAppear {
             crownMinutes = Double(run.minutes)
-            crown = run.started == nil
+            crown = true
         }
+    }
+
+    // MARK: Cardio running
+
+    private var intervals: CardioIntervals { CardioIntervals(total: run.minutes * 60, planned: run.planned * 60) }
+    private var kind: CardioIntervals.Kind {
+        guard run.minutes > 0 else { return .steady }
+        let all = intervals
+        return all.list[all.at(left: run.cardioSeconds(at: now)).index].kind
+    }
+    /// The zone to hold now: the easy intervals are in zone 1.
+    private var zone: Int? { kind == .steady ? choice.target : 1 }
+    private var range: (low: Double, next: Double)? { CardioZone.range(zone, lows: store.gym?.zoneLows ?? []) }
+    /// Nothing measured for 30 s: the last beat stays, dimmed, and gives no advice; after 5 min it goes (LiveWorkout.heartQuiet).
+    private var heartAge: TimeInterval { workout.heartAt.map { now.timeIntervalSince($0) } ?? 0 }
+    private var bpm: Double? { heartAge > 300 ? nil : workout.heartRate }
+
+    private func follow(_ date: Date) {
+        guard run.started != nil, let range else { advice.reset(); return }
+        guard advice.beat(heartAge > 30 ? nil : bpm, from: zone == 1 ? 0 : range.low, to: range.next, at: date) else { return }
+        WKInterfaceDevice.current().play(advice.shown == .over ? .directionDown : advice.shown == .under ? .directionUp : .success)
+        AccessibilityNotification.Announcement(paceWords).post()
+    }
+
+    private var side: PaceAdvice.Side { bpm == nil || range == nil ? .within : advice.shown }
+
+    private var paceWords: String {
+        if kind == .easy { return W.tr("Začni zlehka", "Ease in") }
+        if kind == .cool { return W.tr("Zvolni", "Ease off") }
+        guard range != nil else { return W.tr("Drž tempo", "Steady pace") }
+        switch side {
+        case .over: return W.tr("Zpomal", "Slow down")
+        case .under: return W.tr("Přidej", "Speed up")
+        case .within: return W.tr("V zóně", "In zone")
+        }
+    }
+
+    /// The words in the colour of the screen; white on black with the wrist down.
+    private var paceInk: Color {
+        if dimmed { return .white }
+        switch side {
+        case .over: return Color(hex: 0x2B1502)
+        case .under: return Color(hex: 0x06202B)
+        case .within: return Color(hex: 0x04261C)
+        }
+    }
+
+    private var runningCardio: some View {
+        VStack(spacing: 0) {
+            Text(paceWords).font(.system(size: W.small ? 20 : 23, weight: .bold)).lineLimit(1).minimumScaleFactor(0.6)
+            if let bpm {
+                VStack(spacing: -4) {
+                    Text(W.number(bpm)).font(.system(size: W.small ? 64 : 78, weight: .bold)).tracking(-3).monospacedDigit()
+                        .lineLimit(1).minimumScaleFactor(0.5).opacity(heartAge > 30 ? 0.4 : 1)
+                    Text(verbatim: "bpm").watchFont(13, .semibold)
+                }
+                .accessibilityElement(children: .combine)
+                if let range { CardioRail(low: range.low, next: range.next, bpm: bpm, first: zone == 1, ink: paceInk).padding(.top, 6) }
+            } else {
+                noHeartRate
+            }
+            Spacer(minLength: 2)
+            timeLine
+        }
+        .foregroundStyle(paceInk)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background {
+            ZStack(alignment: .top) {
+                switch side {
+                case .over: WatchSilk.over
+                case .under: WatchSilk.under
+                case .within: WatchSilk.within
+                }
+                // The time and the two buttons stay readable on the light colours.
+                if !dimmed {
+                    LinearGradient(stops: [.init(color: Color(hex: 0x061A15), location: 0.48), .init(color: Color(hex: 0x061A15).opacity(0), location: 1)],
+                                   startPoint: .top, endPoint: .bottom)
+                        .frame(height: 62)
+                }
+            }
+            .ignoresSafeArea()
+        }
+    }
+
+    /// No heart rate: how it should feel, as on the iPhone.
+    private var noHeartRate: some View {
+        let level = zone ?? 2
+        return VStack(spacing: 4) {
+            Text(workout.noHealth ? W.tr("Bez tepu, povol ho ve Zdraví", "No heart rate, allow it in Health") : W.tr("Bez tepu", "No heart rate"))
+                .watchFont(13, .semibold)
+            Text(level <= 1 ? W.tr("Dýchej volně. Povídat si jde bez námahy.", "Breathe easily. You can chat without effort.")
+                 : level == 2 ? W.tr("Drž tempo, při kterém řekneš celou větu.", "Keep a pace where you can speak in full sentences.")
+                 : W.tr("Řekneš jen pár slov najednou.", "You can say a few words at a time."))
+                .watchFont(16, .medium).multilineTextAlignment(.center).minimumScaleFactor(0.7)
+        }
+        .padding(.top, 8)
+    }
+
+    /// "Bike, 4:26 left", or the time so far without a limit.
+    private var timeLine: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 4) {
+            Text(verbatim: Self.machine(choice.type) + ",").watchFont(13, .medium)
+            Text(GymText.elapsed(Double(run.cardioSeconds(at: now)))).font(.system(size: 17, weight: .bold)).monospacedDigit()
+            if run.minutes > 0 { Text(W.tr("zbývá", "left")).watchFont(13, .medium) }
+        }
+        .lineLimit(1).minimumScaleFactor(0.7)
+        .accessibilityElement(children: .combine)
     }
 
     /// No limit, then the day's time and the favourite ones (Nastavení → Posilovna).
@@ -212,10 +328,10 @@ struct GymPartView: View {
                     } label: {
                         Text(minutes == 0 ? W.tr("Bez limitu", "No limit") : (minutes == list.last ? "\(minutes) min" : "\(minutes)"))
                             .watchFont(12, .semibold)
-                            .foregroundStyle(on ? .black : W.ink)
-                            .padding(.horizontal, 9)
-                            .frame(height: 26)
-                            .background(on ? W.amber : W.tile, in: Capsule())
+                            .foregroundStyle(on ? W.onAmber : .white)
+                            .padding(.horizontal, 11)
+                            .frame(height: 32)
+                            .background(on ? W.lightAmber : Color.white.opacity(0.17), in: Capsule())
                     }
                     .buttonStyle(.plain)
                     .accessibilityAddTraits(on ? .isSelected : [])
@@ -241,51 +357,67 @@ struct GymPartView: View {
         let holds = GymHold.all(routine)
         let index = min(run.hold, max(0, holds.count - 1))
         let hold = holds[index]
-        let moveIndex = (routine.items.firstIndex { $0.id == hold.item.id } ?? 0) + 1
-        // Stretching green as the warm-up, not the coach's and sleep's indigo (watch audit D4).
-        let color = W.green
+        let place = (routine.items.firstIndex { $0.id == hold.item.id } ?? 0) + 1
         let left = run.holdEnd.map { $0.timeIntervalSince(now) } ?? Double(hold.item.seconds)
-        var title = hold.item.name
-        if let side = hold.side { title += ", " + (side == "L" ? W.tr("levá", "left") : W.tr("pravá", "right")) }
-        if hold.item.rounds > 1 { title += ", \(hold.round)/\(hold.item.rounds)" }
+        let round = hold.item.rounds > 1 ? W.tr("kolo \(hold.round) z \(hold.item.rounds)", "round \(hold.round) of \(hold.item.rounds)") : nil
+        let detail = [hold.side.map { $0 == "L" ? W.tr("Levá strana", "Left side") : W.tr("Pravá strana", "Right side") }, round]
+            .compactMap { $0 }.joined(separator: ", ")
         return ScrollView {
-            VStack(alignment: .leading, spacing: 5) {
-                header((part == .warmup ? W.tr("ROZCVIČKA", "WARM-UP") : W.tr("PROTAŽENÍ", "STRETCHING")) + ", \(moveIndex)/\(routine.items.count)",
-                       title, color: color)
-                HStack(spacing: 8) {
-                    ring(left: left, total: Double(max(1, hold.item.seconds)), color: color,
-                         text: "\(max(0, Int(left.rounded(.up))))", caption: W.tr("s zbývá", "s left"))
-                    VStack(spacing: 5) {
-                        primary(W.tr("Další", "Next")) { next(in: routine) }
-                        secondary(W.tr("Přeskočit sekci", "Skip section")) { finish(done: false) }
+            VStack(spacing: 5) {
+                VStack(spacing: 0) {
+                    title(W.tr("\(GymPartView.name(part)) \(place) z \(routine.items.count)", "\(GymPartView.name(part)) \(place) of \(routine.items.count)"), hold.item.name)
+                    if !detail.isEmpty {
+                        Text(detail).font(.system(size: 17, weight: .bold)).foregroundStyle(W.lightMint).lineLimit(1).minimumScaleFactor(0.6)
+                    }
+                    if hold.item.seconds > 0 {
+                        Text(GymText.elapsed(max(0, left.rounded(.up)))).font(.system(size: W.small ? 52 : 64, weight: .bold)).tracking(-2)
+                            .monospacedDigit().foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.5)
+                            .accessibilityLabel(W.spoken(seconds: max(0, left)))
                     }
                 }
-                liveCells
+                if !dimmed {
+                    Button(nextLabel(holds, index)) { next(in: routine) }
+                        .buttonStyle(.watch(.glass))
+                        .doubleTap()
+                    Button(W.tr("Přeskočit sekci", "Skip section")) { finish(done: false) }
+                        .buttonStyle(.watch(.bare, height: 38, size: 14))
+                }
             }
         }
+        .background { WatchSilk.set.ignoresSafeArea() }
+    }
+
+    /// "Next, right side" while the same move goes on, else "Next".
+    private func nextLabel(_ holds: [GymHold], _ index: Int) -> String {
+        guard holds.indices.contains(index + 1) else { return W.tr("Hotovo", "Done") }
+        let after = holds[index + 1]
+        guard after.item.id == holds[index].item.id, let side = after.side else { return W.tr("Další", "Next") }
+        return side == "L" ? W.tr("Další, levá strana", "Next, left side") : W.tr("Další, pravá strana", "Next, right side")
     }
 
     /// "Up next": the warm-up or stretching came on after the part before and
-    /// waits for its Start; Skip section goes on without it.
+    /// waits for its Start; Skip goes on without it.
     private func ready(_ routine: GymStretching) -> some View {
-        let name = part == .warmup ? W.tr("Rozcvička", "Warm-up") : W.tr("Protažení", "Stretching")
         let count = routine.items.count
         let line = W.tr("\(count) \(count == 1 ? "cvik" : (2...4).contains(count) ? "cviky" : "cviků")", "\(count) \(count == 1 ? "move" : "moves")")
         return ScrollView {
-            VStack(alignment: .leading, spacing: 5) {
-                header(W.tr("NA ŘADĚ", "UP NEXT") + ": " + name.uppercased(), name, color: W.green)
-                Text(line).watchFont(12).foregroundStyle(W.secondary)
-                primary(W.tr("Start", "Start")) {
+            VStack(spacing: 6) {
+                title(W.tr("Na řadě", "Up next"), Self.name(part))
+                Text(line + ", \(routine.minutes) min").watchFont(13, .medium).foregroundStyle(W.onSilk)
+                    .padding(.bottom, 4)
+                Button(W.tr("Začít", "Start")) {
                     run.begun = true
                     now = Date()
                     workout.worked()
                     WKInterfaceDevice.current().play(.start)
                 }
-                .padding(.top, 4)
-                secondary(W.tr("Přeskočit sekci", "Skip section")) { finish(done: false) }
-                liveCells
+                .buttonStyle(.watch(.go))
+                .doubleTap()
+                Button(W.tr("Přeskočit", "Skip")) { finish(done: false) }
+                    .buttonStyle(.watch(.bare, height: 38))
             }
         }
+        .background { WatchSilk.set.ignoresSafeArea() }
     }
 
     /// The hold done (its time ran out or Next): the next one, or the part done after the last.
@@ -316,56 +448,16 @@ struct GymPartView: View {
 
     // MARK: Pieces
 
-    private func header(_ label: String, _ title: String, color: Color) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text(label).watchFont(12, .semibold).foregroundStyle(color).lineLimit(1).minimumScaleFactor(0.7)
-            Text(verbatim: title).watchFont(16, .semibold).foregroundStyle(W.ink)
-                .lineLimit(1).minimumScaleFactor(0.7)
+    /// What it is over its name, in the middle.
+    private func title(_ label: String, _ name: String) -> some View {
+        VStack(spacing: 0) {
+            Text(label).watchFont(13, .semibold).foregroundStyle(W.onSilk).lineLimit(1).minimumScaleFactor(0.7)
+            Text(verbatim: name).font(.system(size: W.small ? 21 : 25, weight: .bold)).foregroundStyle(.white)
+                .multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.6)
         }
+        .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .combine)
     }
-
-    private func ring(left: Double, total: Double, color: Color, text: String, caption: String) -> some View {
-        ZStack {
-            Circle().stroke(W.track, lineWidth: 5)
-            Circle().trim(from: 0, to: total > 0 ? max(0, min(1, left / total)) : 0)
-                .stroke(color, style: StrokeStyle(lineWidth: 5, lineCap: .round))
-                .rotationEffect(.degrees(-90))
-                .animation(.linear(duration: 1), value: left)
-            VStack(spacing: 0) {
-                Text(text).font(W.digits(20)).foregroundStyle(W.ink).lineLimit(1).minimumScaleFactor(0.6)
-                Text(caption).watchFont(12).foregroundStyle(W.secondary).lineLimit(1).minimumScaleFactor(0.7)
-            }
-            .padding(.horizontal, 6)
-        }
-        .frame(width: 66, height: 66)
-    }
-
-    /// Start or Stop the cardio, Next in the warm-up: one per screen, so Double Tap too.
-    private func primary(_ title: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(title).watchFont(15, .semibold).foregroundStyle(.black)
-                .lineLimit(1).minimumScaleFactor(0.7)
-                .frame(maxWidth: .infinity).frame(height: 32)
-                .background(W.ink, in: Capsule())
-                .contentShape(Capsule())
-        }
-        .buttonStyle(.plain)
-        .doubleTap()
-    }
-
-    private func secondary(_ title: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(title).watchFont(14, .semibold).foregroundStyle(W.ink)
-                .lineLimit(1).minimumScaleFactor(0.7)
-                .frame(maxWidth: .infinity).frame(height: 32)
-                .background(W.tile, in: Capsule())
-                .contentShape(Capsule())
-        }
-        .buttonStyle(.plain)
-    }
-
-    /// The workout's time and the heart rate, as under a set.
-    private var liveCells: some View { GymLiveCells() }
 
     /// The cardio machine's name (ids of src/stretching.js CARDIO_MACHINES).
     static func machine(_ id: String) -> String {
@@ -392,39 +484,31 @@ struct GymPartView: View {
     }
 }
 
-/// The workout's time and the heart rate, as under a set (a part, Up next).
-struct GymLiveCells: View {
-    @ObservedObject private var workout = GymWorkout.shared
+/// The zone in the middle third with its limits, the heart rate as a pin over it.
+private struct CardioRail: View {
+    let low: Double
+    let next: Double
+    let bpm: Double
+    /// Zone 1 has no lower bound to show.
+    let first: Bool
+    let ink: Color
 
     var body: some View {
-        HStack(spacing: 5) {
-            VStack(alignment: .leading, spacing: 0) {
-                Text(W.tr("Čas", "Time")).watchFont(12).foregroundStyle(W.secondary)
-                Group {
-                    if let start = workout.clockStart {
-                        Text(timerInterval: start...Date.distantFuture, countsDown: false)
-                    } else {
-                        Text("0:00")
-                    }
-                }
-                .watchFont(15, .semibold).monospacedDigit().foregroundStyle(W.ink)
-                .lineLimit(1).minimumScaleFactor(0.7)
+        GeometryReader { space in
+            let w = space.size.width
+            let at = min(0.95, max(0.05, 0.33 + (bpm - low) / max(1, next - low) * 0.34))
+            ZStack(alignment: .topLeading) {
+                Capsule().fill(ink.opacity(0.25)).frame(height: 4).offset(y: 7)
+                Capsule().fill(ink).frame(width: w * 0.34, height: 8).offset(x: w * 0.33, y: 5)
+                Circle().fill(.white).overlay { Circle().strokeBorder(ink, lineWidth: 4) }
+                    .frame(width: 18, height: 18).offset(x: w * at - 9)
+                if !first { Text(W.number(low)).position(x: w * 0.33, y: 27) }
+                Text(W.number(next - 1)).position(x: w * 0.67, y: 27)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 7).padding(.vertical, 3)
-            .background(W.tile, in: RoundedRectangle(cornerRadius: 10))
-            VStack(alignment: .leading, spacing: 0) {
-                Text(W.tr("Tep", "Heart")).watchFont(12).foregroundStyle(W.secondary)
-                HStack(alignment: .firstTextBaseline, spacing: 2) {
-                    Text(workout.heartRate.map { W.number($0) } ?? "–").watchFont(15, .semibold).foregroundStyle(W.pink)
-                    if workout.heartRate != nil { Text("bpm").watchFont(12).foregroundStyle(W.secondary) }
-                }
-                .lineLimit(1).minimumScaleFactor(0.7)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 7).padding(.vertical, 3)
-            .background(W.tile, in: RoundedRectangle(cornerRadius: 10))
-            .accessibilityElement(children: .combine)
+            .font(.system(size: 12, weight: .semibold))
         }
+        .frame(height: 35)
+        .padding(.horizontal, 14)
+        .accessibilityHidden(true)
     }
 }

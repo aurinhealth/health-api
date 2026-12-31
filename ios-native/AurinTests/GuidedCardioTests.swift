@@ -36,6 +36,19 @@ final class GuidedCardioTests: XCTestCase {
         XCTAssertEqual(advice.shown, .within)
     }
 
+    /// The same zone on the iPhone and the watch; nothing without the zones or a target.
+    func testTheZoneToHold() {
+        let lows: [Double] = [95, 120, 140, 155, 170]
+        XCTAssertEqual(CardioZone.range(2, lows: lows)?.low, 120)
+        XCTAssertEqual(CardioZone.range(2, lows: lows)?.next, 140)
+        // Zone 1 has no lower bound, the last one no upper.
+        XCTAssertEqual(CardioZone.range(1, lows: [0, 120])?.low, 95)
+        XCTAssertEqual(CardioZone.range(5, lows: lows)?.next, 251)
+        XCTAssertNil(CardioZone.range(nil, lows: lows))
+        XCTAssertNil(CardioZone.range(2, lows: []))
+        XCTAssertNil(CardioZone.range(6, lows: lows))
+    }
+
     /// A minute added to a short cardio does not turn it into intervals halfway.
     func testAnAddedMinuteMakesNoIntervals() {
         XCTAssertEqual(CardioIntervals(total: 480, planned: 420).list.count, 1)

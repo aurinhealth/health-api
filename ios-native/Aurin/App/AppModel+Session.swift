@@ -398,7 +398,7 @@ extension AppModel {
     /// signs in again mid-workout.
     private func forgetGymDay(keepWorkout: Bool = false) {
         GymKeptProposal.clear()
-        for key in ["gym.swaps", GymDayParts.storageKey, StretchingCard.doneKey, SportRoutineLog.key, GymCardioLog.storageKey, GeoPlace.recentKey] { UserDefaults.standard.removeObject(forKey: key) }
+        for key in ["gym.swaps", GymDayParts.storageKey, StretchingCard.doneKey, SportRoutineLog.key, GymCardioLog.storageKey, GeoPlace.recentKey, CardioZone.key] { UserDefaults.standard.removeObject(forKey: key) }
         // The workout bar and the running workout (its checkpoint) were this
         // account's: the next one on this phone must not see or resume them.
         guard !keepWorkout else { return }

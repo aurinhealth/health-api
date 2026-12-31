@@ -20,6 +20,10 @@ struct WatchGym: Codable, Equatable, Sendable {
     /// The parts already done on the iPhone today (GymDayPart raw values: the
     /// warm-up ticked off, the cardio stopped); nil from an older iPhone.
     var partsDone: [String]? = nil
+    /// The heart rate zones' lower bounds (zone 1 first), for the cardio; nil from an older iPhone or before they load.
+    var zoneLows: [Double]? = nil
+    /// The first workout ever (the iPhone's history is empty): the summary has no score.
+    var first: Bool? = nil
 
     struct Exercise: Codable, Equatable, Sendable {
         /// As in the sheet; changes name it.

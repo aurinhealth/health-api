@@ -158,11 +158,7 @@ enum GymSessionMath {
     }
 
     /// "8–12" → 8...12, "12" → 12...12.
-    static func repRange(_ text: String?) -> (lo: Int, hi: Int)? {
-        let numbers = (text ?? "").split { !$0.isNumber }.compactMap { Int($0) }
-        guard let lo = numbers.first, lo > 0 else { return nil }
-        return (lo, max(lo, numbers.last ?? lo))
-    }
+    static func repRange(_ text: String?) -> (lo: Int, hi: Int)? { GymDay.repRange(text) }
 
     /// "8,4" (tonnes) or "18,5" (thousands of pounds), with its unit.
     /// An exercise without any weight, planned or done (a push-up, a plank):

@@ -444,22 +444,23 @@ final class GymStore: ObservableObject {
 
     private static let ratingKey = "watchGymRating"
 
-    /// How the workout's plan suited (good, ok, bad: the iPhone's Sedělo,
-    /// Ujde, Nesedělo), sent with Finish; offline it waits for the next load.
-    func rateWorkout(_ rating: String, date: String) {
-        UserDefaults.standard.set(date + "|" + rating, forKey: Self.ratingKey)
+    /// "How did it feel?" as the iPhone saves it (WorkoutFeelCard): good or bad and
+    /// the words beside it, sent with Done; offline it waits for the next load.
+    func rateWorkout(_ rating: String, text: String, date: String) {
+        UserDefaults.standard.set([date, rating, text].joined(separator: "|"), forKey: Self.ratingKey)
         sendRating()
     }
 
     private func sendRating() {
         guard let saved = UserDefaults.standard.string(forKey: Self.ratingKey) else { return }
         let parts = saved.split(separator: "|").map(String.init)
-        guard parts.count == 2 else {
+        // Without words: About right, or a rating saved before the update.
+        guard parts.count == 2 || parts.count == 3 else {
             UserDefaults.standard.removeObject(forKey: Self.ratingKey)
             return
         }
         Task { @MainActor in
-            guard await WatchAPI.rateGym(date: parts[0], rating: parts[1]) else { return }
+            guard await WatchAPI.rateGym(date: parts[0], rating: parts[1], text: parts.count > 2 ? parts[2] : "") else { return }
             if UserDefaults.standard.string(forKey: Self.ratingKey) == saved { UserDefaults.standard.removeObject(forKey: Self.ratingKey) }
         }
     }
