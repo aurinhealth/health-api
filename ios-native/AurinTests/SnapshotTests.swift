@@ -1357,6 +1357,21 @@ final class SnapshotTests: XCTestCase {
                 TechniqueSheet(exercise: "Close-Grip Lat Pulldown", replace: {}, rates: rates).environment(AppModel(demo: true))
             }
         }
+        // In a workout: the longest name and the plan under it, nothing cut (Grok 2026-12-30).
+        let name = "Single-Arm Dumbbell Bench Press"
+        try render("technique-workout-long-large-text", height: 900, typeSize: .accessibility1, window: true) {
+            TechniqueSheet(exercise: name, replace: {}, plan: "22 lb × 8–12, 2 sets", inWorkout: true, rates: false, remove: {}).environment(AppModel(demo: true))
+        }
+        try render("exercise-names-large-text", height: 900, typeSize: .accessibility1, window: true) {
+            VStack(alignment: .leading, spacing: 16) {
+                LiveTitle(text: name).padding(.trailing, 130)
+                LiveExerciseRow(items: [
+                    .init(id: 0, name: name, sets: 3, weight: "22", phase: .now), .init(id: 1, name: "Dumbbell Bulgarian Split Squat", sets: 3, weight: "16", phase: .ahead, superset: "A"),
+                    .init(id: 2, name: "Seated row", sets: 3, weight: "45", phase: .ahead, superset: "A")]) { _ in } menu: { _ in EmptyView() }
+                SheetFrame(title: name, fitted: false) { Text(verbatim: "Sets") }
+            }
+            .padding(16)
+        }
     }
 
     /// Each kind of bar and machine with plates on (approved screen training-weight).
