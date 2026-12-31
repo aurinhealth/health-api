@@ -2113,6 +2113,9 @@ final class SnapshotTests: XCTestCase {
         try render("drinks-card", glow: Palette.Glow.food, height: 460) {
             DrinksCard(water: DemoData.food.water).environment(model).padding(24)
         }
+        try render("drink-rows", glow: Palette.Glow.food, height: 1000) {
+            NavigationStack { DrinkHistoryView() }.environment(model)
+        }
         try render("drink-figures", glow: Palette.Glow.food, height: 760) {
             VStack(spacing: 6) {
                 ForEach(DrinkFigureKind.allCases) { kind in
