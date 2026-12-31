@@ -106,8 +106,10 @@ private struct DaySwipe: ViewModifier {
     /// week above and the numbers below never show two days (Petr, 2026-11-13).
     private var wanted: String { coming?.date ?? shown }
     private var waiting: Bool { date != wanted }
-    /// A page is open over this one: the finger that drags it back moves no day here.
-    private var covered: Bool { tabShown && model.isCovered(model.tab) }
+    /// A page is open over this one: the finger that drags it back moves no day here. The path empties
+    /// only once the page is gone, a page's own onDisappear can come while it is still being dragged,
+    /// so a page that grows from a card of the day has to be a route.
+    private var covered: Bool { tabShown && !(model.paths[model.tab] ?? []).isEmpty }
     private var canGoForward: Bool { DayNavigator.canGoForward(model: model, date: shown, ahead: ahead) }
     private var before: String? { AppModel.shift(shown, by: -1) }
     private var after: String? { canGoForward ? AppModel.shift(shown, by: 1) : nil }

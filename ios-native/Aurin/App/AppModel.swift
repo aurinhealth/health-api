@@ -174,11 +174,6 @@ final class AppModel {
     /// Tabs whose first page has a page pushed over it outside `paths` (a
     /// NavigationLink): the tab bar hides there as on every detail.
     var coveredRoots: Set<AppTab> = []
-    /// The page a tab opened from a card outside `paths` (CardLink), until it is fully closed:
-    /// `coveredRoots` ends as soon as a finger starts to drag the page back.
-    var cardPages: [AppTab: UUID] = [:]
-    /// A page stands over the tab's first page, also while it is being dragged back.
-    func isCovered(_ tab: AppTab) -> Bool { !(paths[tab] ?? []).isEmpty || cardPages[tab] != nil }
     /// The coach is locked for this account: the paywall is on and there is no
     /// Aurin Pro (subscription status, read with the Pro banner on Today).
     /// Subpages then show "Unlock with Pro" instead of the coach (Pro concept).

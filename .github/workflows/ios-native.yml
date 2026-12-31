@@ -293,10 +293,55 @@ jobs:
           TEST_RUNNER_SMOKE_DIR: ${{ github.workspace }}/screens/smoke
         run: |
           xcrun simctl uninstall "${{ steps.sim.outputs.udid }}" health.aurin.app || true
-          xcodebuild -project Aurin.xcodeproj -scheme AurinSmoke -configuration Debug \
-            -destination "id=${{ steps.sim.outputs.udid }}" -derivedDataPath build \
-            -skip-testing:AurinUITests/AppPreviewTests \
-            CODE_SIGNING_ALLOWED=NO test
+          # The runner (3 cores) is overloaded once the simulator is up, a load average of 300 to
+          # 670 whatever ran before, and a restart of the simulator does not help (measured on
+          # 31 Dec 2026). So a query or an app quit now and then waits 30 s to over 100 s. When the
+          # test is silent for 12 s, the load, the memory and what the app is doing go to
+          # smoke/stall-*.txt: a frozen app would show there.
+          mkdir -p "$TEST_RUNNER_SMOKE_DIR"
+          log="$RUNNER_TEMP/smoke.log"; : > "$log"
+          (
+            n=0
+            while [ "$n" -lt 8 ]; do
+              sleep 4
+              grep -q "^Test Case" "$log" || continue
+              if tail -n 3 "$log" | grep -q "Executed"; then continue; fi
+              [ $(( $(date +%s) - $(stat -f %m "$log") )) -ge 12 ] || continue
+              n=$((n + 1)); out="$TEST_RUNNER_SMOKE_DIR/stall-$(date +%H%M%S).txt"
+              { tail -n 2 "$log"; uptime; sysctl vm.swapusage; memory_pressure | tail -n 1
+                ps -Arco pcpu,rss,pid,comm 2>/dev/null | head -n 16
+                pid=$(pgrep -nx Aurin) && sudo -n sample "$pid" 3; } > "$out" 2>&1
+            done
+          ) & watcher=$!
+          set -o pipefail
+          run() {
+            xcodebuild -project Aurin.xcodeproj -scheme AurinSmoke -configuration Debug \
+              -destination "id=${{ steps.sim.outputs.udid }}" -derivedDataPath build \
+              CODE_SIGNING_ALLOWED=NO "$@" 2>&1 | tee -a "$log"
+          }
+          result=0
+          run -skip-testing:AurinUITests/AppPreviewTests test || result=$?
+          # As with the app tests above: a test that only ran out of time runs once more. Only when
+          # every test finished and each failed one has nothing but the "no answer" errors: a missing
+          # screen, a crash, a test that did not run or no answer again fails the run.
+          if [ "$result" != 0 ]; then
+            name='AurinUITests\.[A-Za-z0-9_]+ test[A-Za-z0-9_]*'
+            count=$(cat AurinUITests/SmokeTests.swift AurinUITests/SwipeBackTests.swift | grep -cE '^ *func test')
+            ended=$(grep -E "^Test Case '-\[$name\]' (passed|failed) " "$log" | grep -oE "$name" | sort -u | wc -l || true)
+            failed=$(grep -E "^Test Case '-\[$name\]' failed " "$log" | grep -oE "$name" | sort -u || true)
+            errors=$(grep -E "error: -\[" "$log" || true)
+            other=$(echo "$errors" | grep -vE "Timed out while evaluating UI query|Failed to terminate health.aurin.app" || true)
+            crash=$(grep -E "Restarting after|encountered an error|unexpected exit" "$log" || true)
+            if [ -n "$failed" ] && [ "$ended" -eq "$count" ] && [ -z "$other$crash" ] \
+              && [ "$failed" = "$(echo "$errors" | grep -oE "$name" | sort -u)" ]; then
+              again=$(echo "$failed" | sed 's#[. ]#/#g')
+              echo "::warning::No answer from the overloaded simulator, run once more: $(echo $again) (smoke/stall-*.txt)"
+              result=0
+              run $(for t in $again; do echo "-only-testing:$t"; done) test-without-building || result=$?
+            fi
+          fi
+          kill "$watcher" 2>/dev/null || true
+          exit "$result"
 
       # The website's shots again in dark mode (scripts/site-screens.mjs saves them as
       # public/site/app/*-dark.webp; the site's dark look waits for them, DARK_SITE in
