@@ -50,10 +50,12 @@ extension EnvironmentValues {
 }
 
 extension AppRoute {
-    /// Pages with something typed or built in them slide in: the zoom also
-    /// closes a page by dragging it down, too easy to do by mistake there.
+    /// The zoom also closes a page by dragging it down. Pages with something typed or
+    /// built in them slide in, it is too easy to do by mistake there, and so do pages
+    /// with pull to refresh: the drag closed them and never loaded (simulator, iOS 27.2).
     var zooms: Bool {
         switch self {
+        case .foodWeek, .shoppingList, .muscles, .myWorkouts, .friendWorkouts, .trainingPlan: return false
         case .racePlan, .planPreview, .loseWeight, .trainingFocus, .trainingTime, .mealPlanSetup, .sleepSettings, .householdInvite: return false
         default: return !keepsPlace
         }
@@ -85,9 +87,11 @@ extension View {
 
     /// The place a page grows from. No clip shape here: the system cuts the label to it at rest too, and
     /// a text without a card of its own then loses its first letters. Cards round their own background.
-    @ViewBuilder func zoomSource(_ id: UUID, in namespace: Namespace.ID?) -> some View {
+    /// `bare`: such a text or picture. It gets a margin around it (the layout stays), so the round
+    /// corners of the growing page do not cut into it.
+    @ViewBuilder func zoomSource(_ id: UUID, in namespace: Namespace.ID?, bare: Bool = false) -> some View {
         if #available(iOS 18.0, *), CardZoom.works, let namespace {
-            matchedTransitionSource(id: id, in: namespace)
+            padding(bare ? 16 : 0).matchedTransitionSource(id: id, in: namespace).padding(bare ? -16 : 0)
         } else {
             self
         }
@@ -130,13 +134,16 @@ struct RouteButton<Label: View>: View {
     let route: AppRoute
     /// What the page needs set before it opens.
     let before: (() -> Void)?
+    /// The label has no card of its own (zoomSource).
+    let bare: Bool
     let label: Label
     /// Its own id: the same route can stand on a page twice.
     @State private var card = UUID()
 
-    init(route: AppRoute, before: (() -> Void)? = nil, @ViewBuilder label: () -> Label) {
+    init(route: AppRoute, before: (() -> Void)? = nil, bare: Bool = false, @ViewBuilder label: () -> Label) {
         self.route = route
         self.before = before
+        self.bare = bare
         self.label = label()
     }
 
@@ -146,7 +153,7 @@ struct RouteButton<Label: View>: View {
                 before?()
                 zoom.open(route, from: card, reduceMotion: reduceMotion, in: model)
             } label: { label }
-                .zoomSource(card, in: zoom.namespace)
+                .zoomSource(card, in: zoom.namespace, bare: bare)
         } else if let before {
             Button { before(); model?.push(route) } label: { label }
         } else {
@@ -175,19 +182,31 @@ struct RouteCard<Content: View>: View {
 
 /// A card that opens a page which is not an AppRoute.
 struct CardLink<Page: View, Label: View>: View {
+    @Environment(AppModel.self) private var model: AppModel?
+    @Environment(\.cardZoom) private var zoom
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Namespace private var namespace
     @State private var card = UUID()
+    /// Off for a page with pull to refresh (AppRoute.zooms).
+    let zooms: Bool
+    /// The label has no card of its own (zoomSource).
+    let bare: Bool
     let page: () -> Page
     let label: Label
 
-    init(@ViewBuilder page: @escaping () -> Page, @ViewBuilder label: () -> Label) {
+    init(zooms: Bool = true, bare: Bool = false, @ViewBuilder page: @escaping () -> Page, @ViewBuilder label: () -> Label) {
+        self.zooms = zooms
+        self.bare = bare
         self.page = page
         self.label = label()
     }
 
     var body: some View {
-        NavigationLink { page().zoomsFrom(reduceMotion ? nil : card, in: namespace) } label: { label }
-            .zoomSource(card, in: namespace)
+        NavigationLink {
+            page().zoomsFrom(reduceMotion || !zooms ? nil : card, in: namespace)
+                .onAppear { if let zoom { model?.cardPages[zoom.tab] = card } }
+                .onDisappear { if let zoom, model?.cardPages[zoom.tab] == card { model?.cardPages[zoom.tab] = nil } }
+        } label: { label }
+            .zoomSource(card, in: namespace, bare: bare)
     }
 }

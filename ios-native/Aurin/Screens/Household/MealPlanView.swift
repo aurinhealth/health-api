@@ -87,6 +87,13 @@ extension AppModel {
     func showMealWeek() {
         if let i = paths[tab]?.lastIndex(of: .mealWeek) { paths[tab]?.removeSubrange((i + 1)...) } else { push(.mealWeek) }
     }
+
+    /// The setup is done: the week takes its place, in one change of the path. Closing the setup and
+    /// opening the week as two changes left the week blank but for its back button (simulator, iOS 27.2).
+    func finishMealSetup() {
+        let under = (paths[tab] ?? []).filter { $0 != .mealPlanSetup }
+        paths[tab] = under.contains(.mealWeek) ? under : under + [.mealWeek]
+    }
 }
 
 /// The plates of everyone at the table, and "+ Add person".
@@ -715,8 +722,7 @@ struct MealPlanSetupView: View {
             let ok = await plan.finish(model, store)
             busy = false
             guard ok else { return }
-            dismiss()
-            if model.paths[model.tab]?.contains(.mealWeek) != true { model.push(.mealWeek) }
+            model.finishMealSetup()
         }
     }
 }

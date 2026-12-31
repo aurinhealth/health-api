@@ -7,7 +7,7 @@ private struct DailyTargetLink<Label: View>: View {
     @ViewBuilder let label: Label
 
     var body: some View {
-        RouteButton(route: .dailyTarget(food.date), before: { model.targetDay = food }) { label }.buttonStyle(.plain)
+        RouteButton(route: .dailyTarget(food.date), before: { model.targetDay = food }, bare: true) { label }.buttonStyle(.plain)
     }
 }
 

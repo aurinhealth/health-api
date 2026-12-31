@@ -161,7 +161,7 @@ struct TrainingContent: View {
     }
 
     private var choosePlanLink: some View {
-        RouteLink(route: .choosePlan) { SectionLink(text: "Vybrat plán", color: Palette.Tab.training) }
+        RouteLink(route: .choosePlan, bare: true) { SectionLink(text: "Vybrat plán", color: Palette.Tab.training) }
             .accessibilityIdentifier("training.choosePlan")
     }
 
@@ -572,7 +572,7 @@ struct NextSession: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             if let route {
-                RouteLink(route: route) { info }
+                RouteLink(route: route, bare: true) { info }
             } else {
                 info
             }
@@ -586,7 +586,7 @@ struct NextSession: View {
             } else if let lighter, session.date != today {
                 Group {
                     if !ProStore.shared.entitled, let route {
-                        RouteButton(route: route) { lighterLine(lighter) }.buttonStyle(.plain)
+                        RouteButton(route: route, bare: true) { lighterLine(lighter) }.buttonStyle(.plain)
                     } else {
                         Button { askLighter = true } label: { lighterLine(lighter) }.buttonStyle(.plain)
                     }

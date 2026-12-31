@@ -86,7 +86,7 @@ struct TodayTrainingRow: View {
             if let lighter = item.lighter {
                 Group {
                     if !ProStore.shared.entitled, let route = item.session.flatMap(WeekSessionsList.destination) {
-                        RouteButton(route: route) { lighterLine(lighter) }.buttonStyle(.plain)
+                        RouteButton(route: route, bare: true) { lighterLine(lighter) }.buttonStyle(.plain)
                     } else {
                         Button { askLighter = true } label: { lighterLine(lighter) }.buttonStyle(.plain)
                     }
@@ -120,7 +120,7 @@ struct TodayTrainingRow: View {
 
     @ViewBuilder private var row: some View {
         if let route = item.session.flatMap(WeekSessionsList.destination) {
-            RouteButton(route: route) { info }.buttonStyle(.plain)
+            RouteButton(route: route, bare: true) { info }.buttonStyle(.plain)
         } else {
             info
         }
