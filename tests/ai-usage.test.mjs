@@ -114,6 +114,28 @@ test("bought coach messages raise the monthly cap by what they bring in, so a pa
   assert.equal(PACK_NET_USD_PER_MESSAGE, 0.05);
 });
 
+test("bought messages used in the first hour of the account's month count, those from the month before do not", async t => {
+  // 00:20 on 1 January in Prague, still 31 December in UTC.
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-31T23:20:00Z") });
+  const db = grantAiConsent(createD1(), 7, 8);
+  await withOpenAI(async calls => {
+    const env = envFor(db, { AI_DAILY_LIMIT_USD: "100" });
+    await ensureAiUsage(env.DB);
+    await savePackTransaction(env, { productId: "b.coach.messages100", bundleId: "b", transactionId: "t1", environment: "Production", purchaseDate: Date.now() });
+    db.sqlite.exec("CREATE TABLE IF NOT EXISTS coach_messages (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, week TEXT NOT NULL, chat_id INTEGER, kind TEXT NOT NULL, counted INTEGER NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)");
+    db.sqlite.exec("UPDATE coach_pack_balance SET used = 60 WHERE user_id = 7");
+    const used = at => { for (let i = 0; i < 60; i++) db.sqlite.prepare("INSERT INTO coach_messages (user_id, week, kind, counted, created_at) VALUES (7, '2026-12-28', 'pack', 0, ?)").run(at); };
+    used("2026-12-31 22:55:00"); // 23:55 on 31 December in Prague
+    used("2026-12-31 23:05:00"); // 00:05 on 1 January in Prague
+    // 5 USD + (40 left + 60 used this month) × 0.05 = 10 USD.
+    db.sqlite.prepare("INSERT INTO ai_usage (user_id, day, cost_usd) VALUES (7, '2027-01-01', 9)").run();
+    await callOpenAI(env, { feature: "assistant", instructions: "x", input: "y" });
+    assert.equal(calls(), 1);
+    db.sqlite.prepare("INSERT INTO ai_usage (user_id, day, cost_usd) VALUES (7, '2027-01-01', 0.5)").run();
+    await assert.rejects(callOpenAI(env, { feature: "assistant", instructions: "x", input: "y" }), error => error.limit === true);
+  });
+});
+
 test("a daily limit, when set, stops the next call once it is spent; the owner has none on the test server", async () => {
   const db = grantAiConsent(createD1(), 7, 8);
   await withOpenAI(async calls => {

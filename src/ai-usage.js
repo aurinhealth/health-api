@@ -15,7 +15,7 @@
 // Days and months are the account's own (limitToday, user-time.js), not the
 // zone a single request names.
 import { L } from './lang.js';
-import { limitToday } from "./user-time.js";
+import { limitMonthStartUtc, limitToday } from "./user-time.js";
 import { isReviewAccount, REVIEW_AI_MONTHLY_LIMIT_USD } from "./app-review.js";
 import { aiLimitShare, aiPlan } from "./ai-limit-share.js";
 import { mondayOfDate } from "./dashboard-shared.js";
@@ -186,7 +186,7 @@ export async function assertAiAllowance(env, feature = null, { exceptId = 0 } = 
 // read raises nothing.
 export const PACK_NET_USD_PER_MESSAGE = 0.05;
 async function packRaise(env) {
-  const month = (await limitToday(env)).slice(0, 7) + "-01";
+  const month = await limitMonthStartUtc(env);
   const failed = error => { console.error("Coach packs read failed", error?.message || error); return 0; };
   const [left, used] = await Promise.all([
     packMessagesLeft(env).catch(failed),
