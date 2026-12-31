@@ -264,10 +264,10 @@ struct FoodContent: View {
                 .padding(.top, 8)
             }
             HStack(alignment: .firstTextBaseline) {
-                SectionLabel(text: "Jídla")
+                SectionTitle(text: "Jídla")
                 Spacer()
                 NavigationLink { MealSlotsSettingsView(title: "Časy jídel") } label: {
-                    Text("Časy jídel").linkPill()
+                    SectionLink(text: "Časy jídel", color: Palette.green)
                 }
                 .buttonStyle(.plain)
             }
@@ -549,7 +549,7 @@ struct DrinksCard: View {
     /// on another tab it carries its widget header.
     private var full: some View {
         VStack(alignment: .leading, spacing: 10) {
-            if panel == .food { SectionLabel(text: "Pití").padding(.horizontal, 4) }
+            if panel == .food { SectionTitle(text: "Pití").padding(.horizontal, 4) }
             fullCard
         }
     }

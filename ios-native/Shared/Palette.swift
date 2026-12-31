@@ -70,6 +70,17 @@ enum Palette {
     static let carbs = Color(light: 0xA86604, dark: 0xFFC274)
     static let fat = Color(light: 0x7C5CE0, dark: 0xB3A1FF)
 
+    /// Food's accent (approved look-tabs): the open tab only, never a background.
+    static let burgundy = Color(light: 0xAD3658, dark: 0xFFADBC)
+
+    /// The open tab's name and icon, one colour per section (approved look-tabs).
+    enum Tab {
+        static let today = Palette.green
+        static let training = Palette.amber
+        static let food = Palette.burgundy
+        static let health = Palette.indigo
+    }
+
     /// The soft tint at the top of a screen, one per section (redesign Z1,
     /// Petr 2026-11-13): Today green, Training amber (its main page only),
     /// Food mint (rose until 1.2, `food-today`), Health indigo. Subpages and sheets take their tab's tint;

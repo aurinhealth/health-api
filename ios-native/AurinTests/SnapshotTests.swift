@@ -36,7 +36,7 @@ final class SnapshotTests: XCTestCase {
             VStack(alignment: .leading, spacing: 28) {
                 ForEach(states.indices, id: \.self) { i in
                     let state = states[i]
-                    ReadinessHero(readiness: state.1, date: "2026-11-12", nightMissing: state.2, isToday: state.3, noWearable: state.4)
+                    ReadinessHero(readiness: state.1, date: "2026-11-12", nightMissing: state.2, isToday: state.3, noWearable: state.4, recovery: DemoData.today.recoveryTime, sample: true)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
@@ -46,12 +46,7 @@ final class SnapshotTests: XCTestCase {
         model.athleteStatus = AthleteStatus(status: "injured", note: "Left knee", statusUntil: nil)
         try render("today-hero-parts", height: 620) {
             VStack(alignment: .leading, spacing: 20) {
-                HStack {
-                    Text("Připravenost").font(Typo.body).foregroundStyle(Palette.muted)
-                    Spacer()
-                    AthleteStatusRow { WeatherCapsule(weather: DemoData.today.weather) }
-                }
-                .padding(.bottom, 24)
+                TodayGreeting(weather: DemoData.today.weather)
                 TodayMorningQuestion(date: "2026-11-12", feeling: nil)
                 TodayDials(today: DemoData.today)
             }
@@ -350,6 +345,23 @@ final class SnapshotTests: XCTestCase {
         }
     }
 
+    /// The 1.2 goal card (a race, a long name, a plan without a race) and the card without a plan.
+    func testGoalCards() throws {
+        let race = try XCTUnwrap(DemoData.training.event.flatMap { PlanCardData(event: $0) })
+        let long = PlanCardData(name: "Half marathon in the mountains with a very long name", line: "week 3 of 20, Base", daysLeft: 120, raceDate: "2027-02-05",
+                                phases: [.init(weeks: 8, state: "now", week: 3), .init(weeks: 10, state: "next"), .init(weeks: 2, state: "next")])
+        let open = PlanCardData(name: "Stronger in 8 weeks", line: "week 1 of 8", phases: [.init(weeks: 8, state: "now", week: 1)])
+        try render("training-goal-cards", glow: Palette.Glow.training, height: 1100) {
+            VStack(spacing: 20) {
+                PlanCardBody(card: race)
+                PlanCardBody(card: long)
+                PlanCardBody(card: open)
+                OwnPaceCard(start: {}, choose: {}, close: {})
+            }
+            .padding(20)
+        }
+    }
+
     func testTrainingScreen() throws {
         try render("training", glow: Palette.Glow.training) { TrainingContent(training: DemoData.training).padding(.top, 50).padding(.bottom, 40).environment(AppModel(demo: true)) }
     }
@@ -568,13 +580,20 @@ final class SnapshotTests: XCTestCase {
         XCTAssertEqual(day.planName, "Celé tělo")
         let exercises = day.exercises
         XCTAssertEqual(exercises.map(\.name), ["Dřep", "Tlak na lavici", "Přítahy", "Tlaky s jednoručkami nad hlavu", "Pallof Press"])
-        XCTAssertEqual(exercises[0].sets.count, 5)
+        XCTAssertEqual(exercises[0].sets.count, 3)
         XCTAssertTrue(exercises[0].sets[0].warmup)
         XCTAssertEqual(exercises[0].doneCount, 1)
-        XCTAssertEqual(exercises[0].workCount, 4)
+        XCTAssertEqual(exercises[0].workCount, 2)
         XCTAssertEqual(exercises[1].superset, "A")
 
         let second = exercises[0].sets[2]
+        // The sample sets carry the planned effort, as the server's do: a squat
+        // done as planned keeps the weight, an easy one adds one step.
+        XCTAssertEqual(exercises.map { $0.sets.last?.intensity }, ["M", "H", "H", "H", "H"])
+        XCTAssertNil(GymSessionMath.adjustment(second, after: exercises[0].sets[1]))
+        let easy = GymSet(row: 8, warmup: false, number: "1", plannedKg: "80", plannedReps: "3", kg: "80", reps: "3",
+                          rpe: "6", done: true, note: nil, intensity: "E")
+        XCTAssertEqual(GymSessionMath.adjustment(second, after: easy), GymSessionMath.Adjustment(kg: "82.5", lighter: false))
         day.complete(row: second.row, kg: "82.5", reps: "7", rpe: "10")
         XCTAssertEqual(day.exercises[0].doneCount, 2)
         XCTAssertEqual(day.values[second.row][5], .string("82.5"))
@@ -588,7 +607,7 @@ final class SnapshotTests: XCTestCase {
         let body = day.saveBody
         guard case .array(let rows) = body["values"], case .array(let full) = body["fullValues"] else { return XCTFail("body") }
         XCTAssertEqual(full.count, rows.count + 7)
-        XCTAssertEqual(rows.count, 19, "warm-up + 4 squat, 4 bench, 4 rows, 3 shoulder press, 3 Pallof")
+        XCTAssertEqual(rows.count, 17, "warm-up + 2 squat, 4 bench, 4 rows, 3 shoulder press, 3 Pallof")
     }
 
     func testTrainingSessionsDecode() {
@@ -1342,17 +1361,34 @@ final class SnapshotTests: XCTestCase {
 
     /// Each kind of bar and machine with plates on (approved screen training-weight).
     func testGearScenes() throws {
-        for (name, plates) in [("empty", []), ("a", [20, 2.5]), ("b", [25, 5]), ("c", [25, 15, 10, 1.25])] as [(String, [Double])] {
+        for (name, plates, pounds) in [("empty", [], false), ("a", [20, 2.5], false), ("b", [25, 5], false), ("c", [25, 15, 10, 1.25], false),
+                                       ("heavy", [25, 25, 25, 25, 25, 25, 25], false), ("lb", [45, 25, 5], true)] as [(String, [Double], Bool)] {
             try render("training-gear-" + name, height: 1160, width: 800) {
                 LazyVGrid(columns: [GridItem(), GridItem(), GridItem()], spacing: 8) {
-                    ForEach(GearScene.Kind.allCases, id: \.self) { GearSceneView(kind: $0, plates: plates).frame(width: 256, height: 171) }
+                    ForEach(GearScene.Kind.allCases, id: \.self) { GearSceneView(kind: $0, plates: plates, pounds: pounds).frame(width: 256, height: 171) }
                 }
                 .background(Color(red: 0.13, green: 0.16, blue: 0.16))
             }
         }
     }
 
-    /// The weight sheets as they open (approved screen training-weight).
+    /// Weights held in the hand, light to heavy, in kilos and pounds (approved screen training-gear-hand).
+    func testGearInTheHand() throws {
+        try render("training-gear-hand", height: 560, width: 1000) {
+            // Rows, not a lazy grid: there the same weights of the next kind counted as already shown.
+            VStack(spacing: 8) {
+                ForEach([HandWeight.dumbbell, .kettlebell, .ball], id: \.self) { hand in
+                    HStack(spacing: 8) {
+                        ForEach([4.0, 10, 28], id: \.self) { GearHandView(hand: hand, weight: $0, pounds: false).frame(maxWidth: .infinity).frame(height: 160) }
+                        GearHandView(hand: hand, weight: 15, pounds: true).frame(maxWidth: .infinity).frame(height: 160)
+                    }
+                }
+            }
+            .background(Color(red: 0.13, green: 0.16, blue: 0.16))
+        }
+    }
+
+    /// The weight sheets as they open (approved screens training-weight, training-gear-3d and training-gear-hand).
     func testWeightSheets() throws {
         let nothing: (Double) -> Void = { _ in }
         try render("training-weight-bar", height: 633, window: true) {
