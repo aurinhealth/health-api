@@ -52,6 +52,7 @@ struct LiveExerciseRow<Choices: View>: View {
     /// What a tap on an upcoming one offers.
     @ViewBuilder let menu: (Int) -> Choices
     @ScaledMetric(relativeTo: .caption) private var width: CGFloat = 79
+    @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
         ScrollViewReader { reader in
@@ -81,7 +82,7 @@ struct LiveExerciseRow<Choices: View>: View {
         .padding(.vertical, 8)
         .background(TrainingLook.card, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
         .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
-        // Two large lines of a name are the most a 79 pt cell holds.
+        // Larger letters would leave a cell no room for a whole word.
         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
     }
 
@@ -99,8 +100,8 @@ struct LiveExerciseRow<Choices: View>: View {
                 SetRing(sets: item.sets, text: item.weight, color: item.phase == .now ? TrainingLook.currentRing : TrainingLook.fill)
             }
             Text(verbatim: item.name).font(.caption.weight(.semibold)).multilineTextAlignment(.center)
-                // Always two lines high: a superset's two cells end level.
-                .lineLimit(2, reservesSpace: true)
+                // Always equally high: a superset's two cells end level. The largest text: room for the whole name.
+                .lineLimit(textSize.isAccessibilitySize ? 4 : 2, reservesSpace: true)
                 .foregroundStyle(item.phase == .now ? TrainingLook.onCurrent : item.phase == .done ? TrainingLook.muted : TrainingLook.ink)
         }
         .padding(.horizontal, 3).padding(.top, 3).padding(.bottom, 4)

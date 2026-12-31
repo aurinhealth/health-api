@@ -95,8 +95,8 @@ struct LiveTitle: View {
         ViewThatFits(in: .horizontal) {
             Text(verbatim: text).scaledFont(32, weight: .bold).tracking(-1.4).lineLimit(1).fixedSize()
             Text(verbatim: text).scaledFont(26, weight: .bold).tracking(-1)
-                // The largest text needs a third line for the whole name.
-                .lineLimit(textSize.isAccessibilitySize ? 3 : 2).minimumScaleFactor(20 / 26)
+                // The largest text: as many lines as the whole name needs.
+                .lineLimit(textSize.isAccessibilitySize ? nil : 2).minimumScaleFactor(20 / 26)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .foregroundStyle(TrainingLook.ink)

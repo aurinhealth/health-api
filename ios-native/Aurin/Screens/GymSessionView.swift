@@ -1201,7 +1201,7 @@ struct TechniqueSheet: View {
                     HStack(alignment: .firstTextBaseline) { name; Spacer(); close }
                 }
                 if let plan = plan?.nilIfBlank {
-                    Text(verbatim: plan).font(Typo.small).foregroundStyle(Palette.muted)
+                    Text(verbatim: plan).font(Typo.small).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
                 }
             }
             .padding(.horizontal, PageGrid.margin).padding(.top, 24)
@@ -1271,6 +1271,9 @@ struct TechniqueSheet: View {
 
     private var name: some View {
         Text(exercise).font(Typo.heading(28, relativeTo: .title2)).foregroundStyle(Palette.ink)
+            // Always the whole name: the pages under it give way, not the title.
+            .fixedSize(horizontal: false, vertical: true)
+            .dynamicTypeSize(...DynamicTypeSize.accessibility3)
     }
 
     private var close: some View {
