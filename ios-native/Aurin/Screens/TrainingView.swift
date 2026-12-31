@@ -90,6 +90,8 @@ struct TrainingContent: View {
     @State private var monthSheet = false
     /// The day the strip goes to: the header's "Dnes" or a day from the month.
     @State private var monthJump: DayJump?
+    /// PlanSummaryCard: no plan and no card about it, so the title row offers the plans.
+    @State private var noPlan = false
     @Environment(\.wideLayout) private var wide
 
     var body: some View {
@@ -154,8 +156,17 @@ struct TrainingContent: View {
             .onChange(of: jumpDay) { _, jump in monthJump = jump }
             .padding(.top, 14)
 
-        PlanSummaryCard(training: training)
+        PlanSummaryCard(training: training, workoutToday: upcoming.contains { $0.date == training.date }, noPlan: $noPlan)
             .padding(.top, 12)
+    }
+
+    private var choosePlanLink: some View {
+        RouteLink(route: .choosePlan) { SectionLink(text: "Vybrat plán", color: Palette.Tab.training) }
+            .accessibilityIdentifier("training.choosePlan")
+    }
+
+    private var weekPlanLink: some View {
+        WeekPlanLink { SectionLink(text: "Plán týdne", color: Palette.Tab.training) }
     }
 
     /// "TODAY" (or the chosen day) with Week plan on the right, the day's done
@@ -165,10 +176,19 @@ struct TrainingContent: View {
     @ViewBuilder private func todayList(top: CGFloat) -> some View {
         let isToday = shownDay == training.date
         HStack(alignment: .firstTextBaseline) {
-            SectionLabel(text: isToday ? L10n.tr("Dnes") : Fmt.weekdayDayMonth(shownDay))
+            SectionTitle(text: isToday ? L10n.tr("Dnes") : Fmt.weekdayDayMonth(shownDay))
             Spacer(minLength: 8)
-            WeekPlanLink {
-                Text(verbatim: L10n.tr("Plán týdne")).linkPill()
+            if isToday, noPlan, upcoming.contains(where: { $0.date == training.date }) {
+                // Workouts of one's own without a plan: the week stays, the plans beside it.
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 16) { choosePlanLink; weekPlanLink }
+                    VStack(alignment: .trailing, spacing: 0) { choosePlanLink; weekPlanLink }
+                }
+            } else if isToday, noPlan {
+                // No plan and its card closed (approved look-training-no-plan).
+                choosePlanLink
+            } else {
+                weekPlanLink
             }
         }
         .padding(.top, top - 12)
@@ -191,7 +211,7 @@ struct TrainingContent: View {
             } else if let next = upcoming.first, next.date != training.date {
                 // Nothing left today: the next planned day under its own name,
                 // never under "Today" (602: tomorrow's Push read as today's).
-                SectionLabel(text: L10n.f("Další trénink %@", Fmt.relativeDay(next.date, today: training.date)))
+                SectionTitle(text: L10n.f("Další trénink %@", Fmt.relativeDay(next.date, today: training.date)))
                     .padding(.top, 18)
                 TodaySessions(sessions: [next], today: training.date, week: training.sessions ?? [], strainNow: training.strain.score)
                     .padding(.top, 10)
@@ -235,7 +255,7 @@ struct TrainingContent: View {
 
     private var board: some View {
         VStack(alignment: .leading, spacing: 10) {
-            if !editing { SectionLabel(text: "Přehled") }
+            if !editing { SectionTitle(text: "Přehled") }
             boardWidgets
         }
     }
@@ -547,8 +567,8 @@ struct NextSession: View {
     private var sport: String { session.sport ?? "other" }
     private var isGym: Bool { sport == "strength" }
 
-    // Card A of the redesign (T): the sport's wash, the serif title, the numbers,
-    // the parts, Start workout as a green pill.
+    // The 1.2 card: the sport's wash over the whole card, its disc with the time,
+    // the serif title, the numbers, where it takes the day's strain, Start workout.
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             if let route {
@@ -556,6 +576,7 @@ struct NextSession: View {
             } else {
                 info
             }
+            if let goal = strainGoal { StrainGoalRow(goal: goal) }
             // As on Today (TodayTrainingRow): with Aurin Pro the coach makes it
             // lighter; without it the session's detail opens, where it can be changed.
             if let lighter, session.date == today, !kept {
@@ -590,7 +611,7 @@ struct NextSession: View {
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(LinearGradient(colors: [Palette.Sport.color(sport).opacity(0.16), .clear], startPoint: .topLeading, endPoint: .init(x: 0.6, y: 0.45)),
+        .background(LinearGradient(colors: [Palette.Sport.color(sport).opacity(0.22), Palette.Sport.color(sport).opacity(0.03)], startPoint: .topLeading, endPoint: .bottomTrailing),
                     in: RoundedRectangle(cornerRadius: 22, style: .continuous))
         .cardSurface(cornerRadius: 22)
         .shadow(color: .black.opacity(0.05), radius: 15, y: 10)
@@ -657,17 +678,29 @@ struct NextSession: View {
 
     private var info: some View {
         VStack(alignment: .leading, spacing: 16) {
-            HStack(alignment: .top, spacing: 8) {
-                VStack(alignment: .leading, spacing: 3) {
+            HStack(alignment: .center, spacing: 8) {
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(spacing: 8) {
+                        Image(systemName: SportDisc.symbol(sport)).scaledFont(15, weight: .medium)
+                            .foregroundStyle(SportDisc.color(sport))
+                            .frame(width: 32, height: 32)
+                            .background(Palette.card, in: Circle())
+                            .accessibilityHidden(true)
+                        Text(verbatim: eyebrow).font(.caption.weight(.semibold)).textCase(.uppercase).tracking(0.8)
+                            .foregroundStyle(Palette.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                     Text(session.title)
-                        .font(Typo.heading(26, relativeTo: .title2))
+                        .font(Typo.heading(30, relativeTo: .title))
                         .foregroundStyle(Palette.ink)
                         .fixedSize(horizontal: false, vertical: true)
-                    Text(verbatim: when).font(Typo.small).foregroundStyle(Palette.muted)
                 }
                 Spacer(minLength: 4)
                 if route != nil {
-                    Image(systemName: "chevron.right").scaledFont(12, weight: .semibold).foregroundStyle(Palette.faint).padding(.top, 8)
+                    Image(systemName: "chevron.right").scaledFont(13, weight: .semibold).foregroundStyle(SportDisc.color(sport))
+                        .frame(width: 36, height: 36)
+                        .background(Palette.card, in: Circle())
+                        .accessibilityHidden(true)
                 }
             }
             WorkoutNumberRow(cells: numbers)
@@ -678,13 +711,35 @@ struct NextSession: View {
         .contentShape(Rectangle())
     }
 
-    /// Time, the sport's middle numbers, Strain est.
+    /// Today's strain with this workout against today's target, in tenths as on the Strain card.
+    struct StrainGoal: Equatable {
+        let now: Double
+        let after: Double
+        let low: Double
+        let high: Double
+
+        init(now: Double, after: Double, low: Double, high: Double) {
+            func tenths(_ v: Double) -> Double { (v * 10).rounded() / 10 }
+            self.now = tenths(now); self.after = tenths(after); self.low = tenths(low); self.high = tenths(high)
+        }
+
+        /// Judged by the numbers on the screen.
+        var word: String { after > high ? "Nad cílem" : after < low ? "Pod cílem" : "V rozmezí" }
+    }
+
+    private var strainGoal: StrainGoal? {
+        guard session.date == today, let now = strainNow, let after = strainValue,
+              let snapshot = model?.today, snapshot.date == today, let target = snapshot.strain.target else { return nil }
+        return .init(now: now, after: after, low: target.low, high: max(target.low, target.high))
+    }
+
+    /// The planned time, the sport's middle numbers, Strain est. (today it has its own line).
     private var numbers: [WorkoutNumberRow.Cell] {
         var cells: [WorkoutNumberRow.Cell] = []
         // "1 h 18", the one length rule (Fmt.duration), "45 min" under an hour.
         if let m = session.minutes ?? gymMinutes {
             let clock = GymCoach.clock(m)
-            cells.append(.init(label: L10n.tr("Čas"), value: clock.value, unit: clock.unit))
+            cells.append(.init(label: L10n.tr("Naplánováno"), value: clock.value, unit: clock.unit))
         }
         if isGym, let lines = session.lines, !lines.isEmpty {
             cells.append(.init(label: L10n.tr("Cviky"), value: String(lines.count)))
@@ -699,7 +754,7 @@ struct NextSession: View {
             let work = WorkoutCardParts.workMinutes(blocks, sport: sport)
             if work > 0 { cells.append(.init(label: L10n.tr("Práce"), value: String(work), unit: "min")) }
         }
-        if let strain = strainValue { cells.append(.init(label: L10n.tr(session.date == today && strainNow != nil ? "Námaha dne" : "Námaha"), value: Fmt.decimal(strain, digits: 1), unit: L10n.tr("odh."))) }
+        if strainGoal == nil, let strain = strainValue { cells.append(.init(label: L10n.tr(session.date == today && strainNow != nil ? "Námaha dne" : "Námaha"), value: Fmt.decimal(strain, digits: 1), unit: L10n.tr("odh."))) }
         return cells
     }
 
@@ -764,12 +819,25 @@ struct NextSession: View {
         }
     }
 
-    /// "Today at 17:30", "Tomorrow", "Saturday at 8:00".
-    private var when: String {
-        let day = Fmt.capitalized(Fmt.relativeDay(session.date, today: today))
-        // A plan without its own hour comes at midnight ("00:00"): only the day then.
-        guard session.time != "00:00", let time = ClockText.format(optional: session.time) else { return day }
-        return L10n.f("%@ v %@", day, time)
+    /// "Gym, 17:30 – 18:15"; another day "Run, tomorrow, 8:00 – 9:00".
+    private var eyebrow: String {
+        var parts = [Self.sportName(sport)].compactMap { $0 }
+        if session.date != today { parts.append(Fmt.relativeDay(session.date, today: today)) }
+        if let hours = Self.hours(session.time, minutes: session.minutes ?? gymMinutes) { parts.append(hours) }
+        else if session.date == today { parts.append(Fmt.relativeDay(session.date, today: today)) }
+        return parts.joined(separator: ", ")
+    }
+
+    /// "17:30 – 18:15"; a plan without its own hour comes at midnight ("00:00"): nil then.
+    static func hours(_ time: String?, minutes: Int?) -> String? {
+        guard let time, time != "00:00", let start = ClockText.format(optional: time) else { return nil }
+        let clock = time.split(separator: ":").compactMap { Int($0) }
+        guard let minutes, minutes > 0, clock.count >= 2 else { return start }
+        return start + " – " + ClockText.format(minutes: clock[0] * 60 + clock[1] + minutes)
+    }
+
+    static func sportName(_ sport: String) -> String? {
+        ["ride": "Kolo", "run": "Běh", "swim": "Plavání", "strength": "Posilovna"][sport].map { L10n.tr($0) }
     }
 
     /// Two strains on one day: the loads add up on the saturating 0–21 curve
@@ -787,6 +855,49 @@ struct NextSession: View {
     /// The exercise's work sets not yet ticked off.
     static func left(_ line: TrainingSnapshot.Session.Line) -> Int { max(0, line.sets - (line.done ?? 0)) }
 
+}
+
+/// "Strain 8.4 → 12.4, In range" and "Target 10.3–13.3" with its ⓘ (approved look-training).
+private struct StrainGoalRow: View {
+    let goal: NextSession.StrainGoal
+    @State private var explains = false
+
+    private var target: String { L10n.f("cíl %@–%@", Fmt.decimal(goal.low, digits: 1), Fmt.decimal(goal.high, digits: 1)) }
+
+    var body: some View {
+        Button { explains = true } label: {
+            HStack(spacing: 8) {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 8) { strain; Spacer(minLength: 8); limits }
+                    VStack(alignment: .leading, spacing: 2) { strain; limits }
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "info.circle").scaledFont(17, cap: .denseCap).foregroundStyle(Palette.amber).accessibilityHidden(true)
+            }
+            .font(Typo.small)
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .contentShape(Rectangle())
+            .accessibilityElement(children: .combine)
+        }
+        .buttonStyle(.plain)
+        .padding(.vertical, -8)
+        .popover(isPresented: $explains) {
+            Text(verbatim: L10n.tr("Odhad, kam dnešní námahu posune tenhle trénink, a tvůj cíl na dnešek."))
+                .font(Typo.body).foregroundStyle(Palette.ink)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(16).frame(width: 280)
+                .presentationCompactAdaptation(.popover)
+        }
+    }
+
+    private var strain: Text {
+        let now: String = L10n.tr("Námaha") + " " + Fmt.decimal(goal.now, digits: 1) + " → "
+        let after: String = Fmt.decimal(goal.after, digits: 1) + ", " + L10n.tr(goal.word)
+        return Text(verbatim: now).foregroundStyle(Palette.secondary)
+            + Text(verbatim: after).fontWeight(.semibold).foregroundStyle(Palette.ink)
+    }
+
+    private var limits: some View { Text(verbatim: Fmt.capitalized(target)).foregroundStyle(Palette.muted) }
 }
 
 // MARK: - Event

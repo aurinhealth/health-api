@@ -79,4 +79,48 @@ final class TrainingLoadTests: XCTestCase {
         XCTAssertEqual(card.phases.map(\.state), ["done", "now", "next"])
         XCTAssertEqual(card.daysLeft, 24)
     }
+
+    /// The goal card's bars: one a week, the current one in its place; a phase
+    /// of unknown length (the sample's base) has none.
+    func testPlanCardWeeks() throws {
+        let event = try XCTUnwrap(DemoData.training.event)
+        let card = try XCTUnwrap(PlanCardData(event: event))
+        // The words count what the bars show.
+        XCTAssertTrue(card.line.hasPrefix(L10n.f("týden %@ z %@", "9", "12")), card.line)
+        // A real answer without the first phase's length: no bars until the plan is here.
+        XCTAssertEqual(PlanCardData(event: event, sample: false)?.weeks, [])
+        let weeks = card.weeks
+        XCTAssertEqual(weeks.count, 12)
+        XCTAssertEqual(weeks.firstIndex(of: "now"), 8)
+        XCTAssertEqual(weeks.filter { $0 == "done" }.count, 8)
+        XCTAssertEqual(weeks.filter { $0 == "next" }.count, 3)
+    }
+
+    /// The race's own photo by its name, another race the plan's (approved look-training).
+    func testPlanCardPicture() throws {
+        XCTAssertEqual(try XCTUnwrap(PlanCardData(event: XCTUnwrap(DemoData.training.event))).picture, .newyork)
+    }
+
+    /// Today's figure from the names the server sends.
+    func testTodayMuscles() {
+        XCTAssertEqual(Set(TodayTrainingRow.muscles(["Hrudník", "Back", "Ramena", "?"]).keys), ["chest", "back", "shoulders"])
+        XCTAssertTrue(TodayTrainingRow.muscles([]).isEmpty)
+    }
+
+    func testStrainGoalWord() {
+        func word(_ after: Double) -> String { NextSession.StrainGoal(now: 8.4, after: after, low: 10.3, high: 13.32).word }
+        XCTAssertEqual(word(10.2), "Pod cílem")
+        XCTAssertEqual(word(10.3), "V rozmezí")
+        // Judged by the shown tenths: 13.34 reads 13.3, the target's end.
+        XCTAssertEqual(word(13.34), "V rozmezí")
+        XCTAssertEqual(word(13.4), "Nad cílem")
+    }
+
+    func testSessionHours() {
+        XCTAssertNil(NextSession.hours("00:00", minutes: 45))
+        XCTAssertNil(NextSession.hours(nil, minutes: 45))
+        XCTAssertEqual(NextSession.hours("17:30", minutes: nil), ClockText.format("17:30"))
+        XCTAssertEqual(NextSession.hours("17:30", minutes: 45), ClockText.format("17:30") + " – " + ClockText.format("18:15"))
+        XCTAssertEqual(NextSession.hours("23:40", minutes: 45), ClockText.format("23:40") + " – " + ClockText.format("00:25"))
+    }
 }

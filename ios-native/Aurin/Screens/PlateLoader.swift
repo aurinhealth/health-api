@@ -22,12 +22,6 @@ extension PlateLoad {
     static func text(_ value: Double) -> String {
         value.formatted(.number.precision(.fractionLength(0...2)).grouping(.never).locale(Fmt.locale))
     }
-
-    /// A pound plate drawn as the kilo plate of its place (45 lb as 25 kg).
-    static func look(_ plate: Double) -> Double {
-        guard Units.imperial else { return plate }
-        return [45: 25, 35: 20, 25: 15, 10: 10, 5: 5, 2.5: 2.5][plate] ?? 1.25
-    }
 }
 
 /// What the plates go on: a bar of its own weight, or a plate-loaded machine
@@ -187,7 +181,7 @@ struct PlateTarget: Identifiable {
 }
 
 extension GearScene.Kind {
-    /// The photo for a bar, or for the plate-loaded machine of these stations.
+    /// The picture for a bar, or for the plate-loaded machine of these stations.
     init(_ bar: PlateBar, stations: [String]) {
         let machines: [(String, GearScene.Kind)] = [("hack_squat", .hackSquat), ("pivot_leg_press", .legPress), ("pendulum_squat", .pendulum),
                                                     ("t_bar_row", .tBarRow), ("plate_loaded_row", .plateRow), ("belt_squat", .beltSquat)]
@@ -204,9 +198,8 @@ extension GearScene.Kind {
 
 /// Tapping the weight of a set done with plates (a bar or a plate-loaded
 /// machine): the bar loaded with its weight, a tap on a plate below puts a
-/// pair on, "Sundat vnější" takes the outer one off (in pounds also a tap on
-/// the drawn plate). Weights here are in the
-/// chosen unit; what comes back is kg.
+/// pair on, a tap on the bar or "Sundat vnější" takes the outer one off.
+/// Weights here are in the chosen unit; what comes back is kg.
 struct PlateLoaderSheet: View {
     let title: String
     let exercise: String
@@ -314,18 +307,20 @@ struct PlateLoaderSheet: View {
         typed = abs(sum(plates, on: bar) - weight) < 0.01 ? nil : weight
     }
 
-    /// The photographed bar or machine. Its plates carry kilo numbers, so in
-    /// pounds the drawn bar with the pound plates stays.
-    @ViewBuilder private var gear: some View {
-        if Units.imperial {
-            barView.scaleEffect(typing == nil ? 1 : 0.7).frame(height: typing == nil ? 200 : 140)
-        } else {
-            GearSceneView(kind: GearScene.Kind(bar, stations: stations), plates: plates)
-                .mask {
-                    LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.09),
-                                           .init(color: .black, location: 0.9), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom)
-                }
-        }
+    /// The bar or machine; a tap takes the outer plate off, as the button under it.
+    private var gear: some View {
+        GearSceneView(kind: GearScene.Kind(bar, stations: stations), plates: plates, pounds: Units.imperial)
+            .mask {
+                LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.04),
+                                       .init(color: .black, location: 0.96), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom)
+            }
+            .contentShape(Rectangle())
+            .onTapGesture { if typing == nil { takeOff() } }
+    }
+
+    private func takeOff() {
+        guard !plates.isEmpty else { return }
+        withMotion(.snappy) { typed = nil; _ = plates.popLast() }
     }
 
     private var adding: some View {
@@ -337,7 +332,7 @@ struct PlateLoaderSheet: View {
                     Text(verbatim: L10n.pick("Vyčistit", "Clear")).frame(minHeight: 44).contentShape(Rectangle())
                 }
                 // The outer plate comes off first, as on the bar.
-                Button { withMotion(.snappy) { typed = nil; _ = plates.popLast() } } label: {
+                Button(action: takeOff) {
                     Text("Sundat vnější").frame(minHeight: 44).contentShape(Rectangle())
                 }
             }
@@ -355,73 +350,12 @@ struct PlateLoaderSheet: View {
     private var summary: String {
         let side = plates.map(PlateLoad.text).joined(separator: " + ")
         let barText = PlateLoad.text(bar.weight)
-        if plates.isEmpty { return bar.weight > 0 ? L10n.f("Prázdná tyč %@ %@", barText, Units.weightUnit) : L10n.tr("Bez kotoučů") }
+        // First: 14 kg typed on a 20 kg bar is not an empty bar.
         if typed != nil { return L10n.tr("Zadáno číslem, kotouče ho přesně nesloží") }
+        if plates.isEmpty { return bar.weight > 0 ? L10n.f("Prázdná tyč %@ %@", barText, Units.weightUnit) : L10n.tr("Bez kotoučů") }
         if single(bar) { return L10n.f("%@, jedna strana, jen kotouče", side) }
         if bar == .machine { return L10n.f("%@ na stranu, jen kotouče", side) }
         return bar.weight > 0 ? L10n.f("%@ na stranu + tyč %@ %@", side, barText, Units.weightUnit) : L10n.f("%@ na stranu", side)
-    }
-
-    // MARK: The bar
-
-    private var barView: some View {
-        ZStack(alignment: .leading) {
-            RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Self.metal)
-                .frame(height: 24).padding(.leading, 106).padding(.trailing, 20)
-            HStack(spacing: 2) {
-                if bar == .machine {
-                    Text("Stroj")
-                        .font(.footnote.weight(.semibold)).foregroundStyle(.white)
-                        .frame(width: 96, height: 120)
-                        .background { UnevenRoundedRectangle(cornerRadii: .init(bottomTrailing: 10, topTrailing: 10), style: .continuous).fill(Self.fill(1.25)) }
-                        .overlay { UnevenRoundedRectangle(cornerRadii: .init(bottomTrailing: 10, topTrailing: 10), style: .continuous).stroke(Self.line(1.25), lineWidth: 1.5) }
-                } else if bar.weight > 0 {
-                    Text(verbatim: barMark)
-                        .font(.footnote.weight(.semibold)).foregroundStyle(.white)
-                        .frame(width: 96, height: 24)
-                        .background { UnevenRoundedRectangle(cornerRadii: .init(bottomTrailing: 6, topTrailing: 6), style: .continuous).fill(Self.fill(1.25)) }
-                        .overlay { UnevenRoundedRectangle(cornerRadii: .init(bottomTrailing: 6, topTrailing: 6), style: .continuous).stroke(Self.line(1.25), lineWidth: 1.5) }
-                } else {
-                    Rectangle().fill(Self.metal).frame(width: 96, height: 14)
-                }
-                RoundedRectangle(cornerRadius: 4, style: .continuous).fill(Self.metal).frame(width: 14, height: 44)
-                ForEach(Array(plates.enumerated()), id: \.offset) { offset, plate in
-                    Button {
-                        withMotion(.snappy) { typed = nil; _ = plates.remove(at: offset) }
-                    } label: {
-                        plateShape(plate)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(L10n.f("Sundat kotouč %@ %@", PlateLoad.text(plate), Units.weightUnit))
-                    .motionTransition(.move(edge: .trailing).combined(with: .opacity))
-                }
-            }
-        }
-        .frame(height: 200)
-        .clipped()
-    }
-
-    /// "20" on a bar, "EZ 10" on an EZ bar.
-    private var barMark: String {
-        let value = PlateLoad.text(bar.weight)
-        switch bar {
-        case .ez: return "EZ " + value
-        case .trap: return "Trap " + value
-        default: return value
-        }
-    }
-
-    private func plateShape(_ plate: Double) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
-        let look = PlateLoad.look(plate)
-        return Text(verbatim: PlateLoad.text(plate))
-            .font(.system(size: plate >= 10 ? 13 : 12, weight: .semibold)).foregroundStyle(.white)
-            .lineLimit(1).minimumScaleFactor(0.6)
-            .frame(width: Self.width(look), height: Self.height(look))
-            .background(shape.fill(Self.fill(look)))
-            .overlay(shape.inset(by: 2).stroke(Color.white.opacity(0.22), lineWidth: 1.5))
-            .overlay(shape.stroke(Self.line(look), lineWidth: 1.5))
-            .contentShape(shape)
     }
 
     // MARK: Adding plates
@@ -432,13 +366,7 @@ struct PlateLoaderSheet: View {
             withMotion(.snappy) { typed = nil; plates = PlateLoad.adding(plate, to: plates) }
         } label: {
             VStack(spacing: 5) {
-                Group {
-                    if Units.imperial {
-                        Circle().fill(Self.fill(PlateLoad.look(plate))).overlay { Circle().stroke(Self.line(PlateLoad.look(plate)), lineWidth: 1.5) }
-                    } else {
-                        GearPlateFace(kg: plate)
-                    }
-                }
+                GearPlateFace(weight: plate, pounds: Units.imperial)
                 .frame(width: 46, height: 46)
                 .overlay(alignment: .topTrailing) {
                     if count > 0 {
@@ -534,7 +462,7 @@ struct PlateLoaderSheet: View {
         dismiss()
     }
 
-    // MARK: Colours and sizes
+    // MARK: Colours and sizes of the drawn bar on the Welcome pages
 
     static let metal = Color(light: 0xBDB7AC, dark: 0x5E615F)
 

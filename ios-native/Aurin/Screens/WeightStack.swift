@@ -122,19 +122,13 @@ struct WeightStackSheet: View {
     @State private var plate = 0
     @State private var addOn = 0
     @State private var dragFrom: Int?
+    @State private var travel: CGFloat = 0
+    @State private var loaded = false
+    /// The finger is on the stack; also ends when the system takes the touch away.
+    @GestureState private var held = false
     /// The number keys are open with this text; the pin before them, for Cancel.
     @State private var typing: String?
     @State private var before = (plate: 0, on: 0)
-
-    private static let rowHeight: CGFloat = 46
-    private static let gap: CGFloat = 7
-
-    /// As many plates as the screen has room for, an odd count so the pin sits
-    /// in the middle: 9 on a large iPhone, 5 on a small one.
-    private static func fitting(_ height: CGFloat) -> Int {
-        let rows = Int((height - gap - 24) / (rowHeight + 2))
-        return max(3, min(9, rows % 2 == 0 ? rows - 1 : rows))
-    }
 
     private var unit: String { LiftWeight.unit(machineLb: pounds) }
     /// The stack is in pounds: this machine, or the whole app.
@@ -174,11 +168,10 @@ struct WeightStackSheet: View {
                     .frame(minHeight: 44)
                 }
             }
-            GeometryReader { space in
-                stackView(shown: Self.fitting(space.size.height)).frame(maxHeight: .infinity)
-            }
-            .frame(maxHeight: typing == nil ? .infinity : 168)
-            .clipped()
+            // Only once the machine's own stack is known, so the pin does not travel as the sheet opens.
+            Group { if loaded { stackView } else { Color.clear } }
+                .frame(maxHeight: typing == nil ? .infinity : 168)
+                .padding(.horizontal, -17)
             if let text = typing {
                 WeightKeypad(text: Binding(get: { text }, set: { typing = $0; pin($0) }), cancel: {
                     (plate, addOn) = (before.plate, before.on)
@@ -205,6 +198,7 @@ struct WeightStackSheet: View {
         let pin = setup.pin(for: start ?? setup.first)
         plate = pin.plate
         addOn = pin.on
+        loaded = true
     }
 
     /// A number typed: the pin goes to the nearest weight this stack has.
@@ -220,39 +214,28 @@ struct WeightStackSheet: View {
 
     // MARK: The stack
 
-    /// The plates around the pin; the ones above it and its own are lifted,
-    /// so a gap shows under the pin as on the machine.
-    private func stackView(shown: Int) -> some View {
-        let first = max(0, min(plate - shown / 2, count - shown))
-        return ZStack {
-            RoundedRectangle(cornerRadius: 24, style: .continuous).fill(Color(light: 0x141A19, dark: 0x141A19))
-            HStack {
-                rod
-                Spacer()
-                rod
-            }
-            .padding(.horizontal, 70)
-            VStack(spacing: 2) {
-                ForEach(first..<(first + shown), id: \.self) { index in
-                    plateRow(index).padding(.bottom, index == plate ? Self.gap : 0)
+    /// The stack: a tap on a plate or a drag moves the pin.
+    private var stackView: some View {
+        GeometryReader { space in
+            GearStackView(pin: plate, count: count, dragging: dragFrom != nil, travel: travel,
+                          number: { PlateLoad.text(setup.weight($0, on: 0)) }, unit: unit) { plate = $0 }
+                .mask {
+                    LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.08),
+                                           .init(color: .black, location: 0.92), .init(color: .clear, location: 1)],
+                                   startPoint: .top, endPoint: .bottom)
                 }
-            }
-            .padding(.horizontal, 24)
+                .gesture(DragGesture(minimumDistance: 8).updating($held) { _, now, _ in now = true }.onChanged { value in
+                    let from = dragFrom ?? plate
+                    if dragFrom == nil { dragFrom = from }
+                    travel = value.translation.height
+                    let row = GearStackView.pitch * GearStackView.scale(space.size.width)
+                    let next = min(max(0, from + Int((value.translation.height / row).rounded())), count - 1)
+                    if next != plate { plate = next }
+                })
+                .onChange(of: held) { _, now in
+                    if !now { (dragFrom, travel) = (nil, 0) }
+                }
         }
-        .frame(height: CGFloat(shown) * (Self.rowHeight + 2) + Self.gap + 24)
-        .mask {
-            LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.08),
-                                   .init(color: .black, location: 0.92), .init(color: .clear, location: 1)],
-                           startPoint: .top, endPoint: .bottom)
-        }
-        .contentShape(Rectangle())
-        .gesture(DragGesture(minimumDistance: 8).onChanged { value in
-            let from = dragFrom ?? plate
-            dragFrom = from
-            let moved = Int((value.translation.height / (Self.rowHeight + 2)).rounded())
-            let next = min(max(0, from + moved), count - 1)
-            if next != plate { withMotion(.snappy) { plate = next } }
-        }.onEnded { _ in dragFrom = nil })
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Závaží s pinem")
         .accessibilityValue(PlateLoad.text(total) + " " + unit)
@@ -263,30 +246,6 @@ struct WeightStackSheet: View {
             @unknown default: break
             }
         }
-    }
-
-    private var rod: some View {
-        LinearGradient(colors: [Color(white: 0.35), Color(white: 0.95), Color(white: 0.6), Color(white: 0.3)], startPoint: .leading, endPoint: .trailing)
-            .frame(width: 5)
-    }
-
-    private func plateRow(_ index: Int) -> some View {
-        let pinned = index == plate
-        return Button {
-            withMotion(.snappy) { plate = index }
-        } label: {
-            GeometryReader { space in
-                StackPlate(pinned: pinned)
-                Text(verbatim: PlateLoad.text(setup.weight(index, on: 0)) + " " + unit)
-                    .font(.system(size: 20, weight: .bold)).monospacedDigit().foregroundStyle(Color.white)
-                    .lineLimit(1).minimumScaleFactor(0.6)
-                    .frame(width: space.size.width * 0.2, height: space.size.height)
-                    .offset(x: space.size.width * 0.255)
-            }
-            .frame(height: Self.rowHeight)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
     }
 
     // MARK: Settings of this machine
@@ -356,39 +315,6 @@ struct WeightStackSheet: View {
         if let kg = LiftWeight.number(LiftWeight.kgText(String(total), machineLb: pounds)) { done(kg) }
         dismiss()
     }
-}
-
-/// One photographed plate of the stack, with the pin when it is in.
-private struct StackPlate: View {
-    let pinned: Bool
-
-    var body: some View {
-        Canvas { graphics, size in
-            let photo = CGSize(width: 848, height: 1264)
-            // The row's crop: the photo 1.4 rows wide, 10.53 rows high.
-            let row = CGRect(x: photo.width * 0.2 / 1.4, y: photo.height * 9.53 / 10.53 * 0.415, width: photo.width / 1.4, height: photo.height / 10.53)
-            graphics.clip(to: Path(roundedRect: CGRect(origin: .zero, size: size), cornerRadius: 9))
-            graphics.withCGContext { ctx in
-                UIGraphicsPushContext(ctx)
-                defer { UIGraphicsPopContext() }
-                GearScene.photo(.stack, row, in: CGRect(origin: .zero, size: size), ctx)
-                // The photo's own "40": its window filled from the plain metal beside it, the plate's number goes there.
-                let plain = CGRect(x: row.minX + row.width * 0.594, y: row.minY + row.height * 0.183, width: row.width * 0.175, height: row.height * 0.609)
-                GearScene.photo(.stack, plain, in: CGRect(x: size.width * 0.262, y: size.height * 0.183, width: size.width * 0.175, height: size.height * 0.609), ctx)
-                guard pinned else { return }
-                let box = CGRect(x: size.width * 0.437, y: size.height * 0.16, width: size.width * 0.375, height: size.height * 0.68)
-                let shape = CGMutablePath()
-                shape.addLines(between: Self.pin.map { CGPoint(x: box.minX + $0.0 * box.width / 100, y: box.minY + $0.1 * box.height / 100) })
-                shape.closeSubpath()
-                ctx.addPath(shape)
-                ctx.clip()
-                GearScene.photo(.stack, CGRect(x: photo.width * 2.72 / 3.72 * 0.623, y: photo.height * 14.6 / 15.6 * 0.518, width: photo.width / 3.72, height: photo.height / 15.6), in: box, ctx)
-            }
-        }
-    }
-
-    /// The pin's outline, in hundredths of its box.
-    private static let pin: [(CGFloat, CGFloat)] = [(0, 30), (5, 7), (14, 0), (24, 4), (33, 29), (97, 26), (100, 41), (100, 65), (97, 77), (32, 75), (27, 92), (16, 100), (6, 91), (0, 68)]
 }
 
 /// The weight of a set on a machine: the stack or the plates, as this machine
