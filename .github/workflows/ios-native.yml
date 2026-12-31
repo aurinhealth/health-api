@@ -317,17 +317,24 @@ jobs:
           run() {
             xcodebuild -project Aurin.xcodeproj -scheme AurinSmoke -configuration Debug \
               -destination "id=${{ steps.sim.outputs.udid }}" -derivedDataPath build \
-              CODE_SIGNING_ALLOWED=NO "$@" | tee -a "$log"
+              CODE_SIGNING_ALLOWED=NO "$@" 2>&1 | tee -a "$log"
           }
           result=0
           run -skip-testing:AurinUITests/AppPreviewTests test || result=$?
-          # As with the app tests above: a test that only ran out of time runs once more.
-          # One other failure (a missing screen, a crash), or no answer again, fails the run.
+          # As with the app tests above: a test that only ran out of time runs once more. Only when
+          # every test finished and each failed one has nothing but the "no answer" errors: a missing
+          # screen, a crash, a test that did not run or no answer again fails the run.
           if [ "$result" != 0 ]; then
+            name='AurinUITests\.[A-Za-z0-9_]+ test[A-Za-z0-9_]*'
+            count=$(cat AurinUITests/SmokeTests.swift AurinUITests/SwipeBackTests.swift | grep -cE '^ *func test')
+            ended=$(grep -E "^Test Case '-\[$name\]' (passed|failed) " "$log" | grep -oE "$name" | sort -u | wc -l || true)
+            failed=$(grep -E "^Test Case '-\[$name\]' failed " "$log" | grep -oE "$name" | sort -u || true)
             errors=$(grep -E "error: -\[" "$log" || true)
-            waited="Timed out while evaluating UI query|Failed to terminate health.aurin.app"
-            if [ -n "$errors" ] && ! echo "$errors" | grep -qvE "$waited"; then
-              again=$(echo "$errors" | sed -E 's/.*error: -\[([A-Za-z0-9_]+)\.([A-Za-z0-9_]+) ([A-Za-z0-9_]+)\].*/\1\/\2\/\3/' | sort -u)
+            other=$(echo "$errors" | grep -vE "Timed out while evaluating UI query|Failed to terminate health.aurin.app" || true)
+            crash=$(grep -E "Restarting after|encountered an error|unexpected exit" "$log" || true)
+            if [ -n "$failed" ] && [ "$ended" -eq "$count" ] && [ -z "$other$crash" ] \
+              && [ "$failed" = "$(echo "$errors" | grep -oE "$name" | sort -u)" ]; then
+              again=$(echo "$failed" | sed 's#[. ]#/#g')
               echo "::warning::No answer from the overloaded simulator, run once more: $(echo $again) (smoke/stall-*.txt)"
               result=0
               run $(for t in $again; do echo "-only-testing:$t"; done) test-without-building || result=$?
