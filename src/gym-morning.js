@@ -122,7 +122,7 @@ async function compose(env, { build, ask, date, source }) {
   if (!exercises.length) return "empty";
   // The week's session rebuilt for this morning: the brief the coach edits.
   const taste = await exercisePreferences(env.DB);
-  const options = { durationMinutes: (Number(source[4]?.[1]) || 60) + routineMinutes(source), likedExercises: taste.liked, dislikedExercises: taste.disliked };
+  const options = { durationMinutes: (Number(source[4]?.[1]) || 60) + routineMinutes(source), likedExercises: taste.liked, dislikedExercises: taste.disliked, weekSession: true };
   const plan = generateStrengthPlan(context, { ...options, coachSession: { exercises, name, why: null } });
   const own = await coachGymSession(env, { context, options, plan, ...(ask ? { ask } : {}) });
   // Without the coach the rebuilt session is still offered: its weights follow

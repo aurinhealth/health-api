@@ -73,7 +73,7 @@ export async function relocalizeGymPlans(env, { build, language = textLang(), fr
       // Without the day's context the old text stays, and the next request tries again.
       const context = await build(env, row.workout_date);
       if (context?.status !== "ok") { failed = true; continue; }
-      const rationale = generateStrengthPlan(context, { durationMinutes: (Number(values[4]?.[1]) || 60) + routineMinutes(values), coachSession: { exercises, name: name || null, why: null } }).rationale;
+      const rationale = generateStrengthPlan(context, { durationMinutes: (Number(values[4]?.[1]) || 60) + routineMinutes(values), weekSession: true, coachSession: { exercises, name: name || null, why: null } }).rationale;
       const next = values.map(r => Array.isArray(r) ? [...r] : r);
       next[0] = [values[0]?.[0] ?? "ADAPTIVNÍ SILOVÝ TRÉNINK", language];
       if (name) {

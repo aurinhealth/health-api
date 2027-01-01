@@ -10,6 +10,7 @@ import { updateAthleteState } from "../src/athlete-state.js";
 import { localToday } from "../src/user-time.js";
 import { createD1 } from "./helpers/d1.mjs";
 import { scopedDb } from "../src/tenancy.js";
+import { withLang } from "../src/lang.js";
 
 const date = new Date(Date.parse(localToday() + "T12:00:00Z") + 864e5).toISOString().slice(0, 10);
 const shift = n => new Date(Date.parse(date + "T12:00:00Z") + n * 864e5).toISOString().slice(0, 10);
@@ -229,4 +230,27 @@ test("the route needs a signed-in athlete and the app's origin, and changes the 
   const event = JSON.parse((await env.DB.prepare("SELECT event_json FROM local_workouts WHERE user_id=? AND event_key=?").bind(1, "health-strength-" + today).first()).event_json);
   assert.equal(event.start_date_local, today + "T17:30:00");
   assert.match(event.description, /42 kg/);
+});
+
+// The morning rebuild chooses no exercises: the rules' reasons for a choice (the
+// gym tomorrow, a full body) are not why the week planned this session.
+test("the applied workout is explained by the week plan, not by another choice", async () => {
+  const { env } = await setup();
+  await markGymForMorning(env, date);
+  const build = async () => { const c = context(); c.strength.plannedSessions = [{ date: shift(1), exercises: ["Leg Extension"], sets: {}, loads: {} }]; return c; };
+  assert.equal((await morningGym(env, { ...options, build })).state, "offered");
+  await decideMorningGym(env, "apply", { date, sync: async () => {} });
+  const text = (await readGymPlan(env.DB, date)).values[3][1];
+  assert.match(text, /The week plan chose this workout|Trénink vybral týdenní plán/);
+  assert.doesNotMatch(text, /Navazuje na posilovnu|It follows on|v plné dávce|at a full dose|Cviky se liší|The exercises differ/);
+  assert.match(text, /Časový plán|Time plan/);
+});
+
+test("a hard ride tomorrow still says why the legs get fewer sets, in every language", () => {
+  const c = context();
+  const start = shift(1) + "T09:00:00";
+  c.cycling.plannedWorkouts = [{ id: "1", date: shift(1), start, type: "Ride", name: "VO2max 5x4", durationHours: 1.5, tss: 110, cycling: true }];
+  const exercises = sessionOf(generateStrengthPlan(context(), { durationMinutes: 60 }));
+  const words = { cs: /Trénink vybral týdenní plán\. .+ Proto mají nohy/, en: /The week plan chose this workout\. .+ So the legs get/, de: /Der Wochenplan .+ Deshalb bekommen die Beine/, fr: /plan de la semaine\. .+ Les jambes ont donc/, es: /plan de la semana .+ Por eso las piernas/ };
+  for (const [code, want] of Object.entries(words)) assert.match(withLang(code, () => generateStrengthPlan(c, { durationMinutes: 60, weekSession: true, coachSession: { exercises, name: "Full Body", why: null } }).rationale), want);
 });

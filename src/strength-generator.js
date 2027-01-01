@@ -2419,11 +2419,16 @@ function buildStrengthPlan(context, options = {}) {
     : tired || legCaution || spares ? L('Trénink zabere asi ' + realMinutes + ' min místo ' + sessionMinutes + ': svaly unavené z posledních tréninků mají méně sérií. ', 'This workout takes about ' + realMinutes + ' min instead of ' + sessionMinutes + ': muscles tired from recent training get fewer sets. ')
     : canAdd ? L('Trénink zabere asi ' + realMinutes + ' min místo ' + sessionMinutes + '; na delší trénink přidej další partii. ', 'This workout takes about ' + realMinutes + ' min instead of ' + sessionMinutes + '; add another muscle group for a longer one. ')
     : L('Trénink zabere asi ' + realMinutes + ' min místo ' + sessionMinutes + '. ', 'This workout takes about ' + realMinutes + ' min instead of ' + sessionMinutes + '. ');
-  const baseRationale = focusMuscles ? L('Zvolené partie: ', 'Chosen muscle groups: ') + focusLabels + L('. Cviky zohledňují nedávné posilování, regeneraci a cyklistickou zátěž. ', '. The exercises take recent strength work, recovery and cycling load into account. ') + cautionText : chosen.rationale + (cautionText ? ' ' + cautionText : '');
+  // A session the week chose, rebuilt later (weekSession: the morning card, a new
+  // language): the reasons above explain another choice, one for the day before
+  // or a full body, so only what shapes its sets is said.
+  const weekRationale = () => chosen.protectedLegs && chosen.protectionReason && loadEstimates.some(e => LEG_MUSCLES.has(EXERCISES[e.exercise]?.muscle)) ? L('Trénink vybral týdenní plán. ' + chosen.protectionReason + ' Proto mají nohy nejvýše 2 pracovní série na cvik a rezervu 2–3 opakování.', 'The week plan chose this workout. ' + chosen.protectionReason + ' So the legs get at most 2 work sets per exercise with 2–3 reps in reserve.')
+    : L('Trénink vybral týdenní plán. Série a váhy se řídí tvými posledními tréninky a regenerací.', 'The week plan chose this workout. Its sets and weights follow your recent workouts and recovery.');
+  const baseRationale = coachSession && options.weekSession ? weekRationale() : focusMuscles ? L('Zvolené partie: ', 'Chosen muscle groups: ') + focusLabels + L('. Cviky zohledňují nedávné posilování, regeneraci a cyklistickou zátěž. ', '. The exercises take recent strength work, recovery and cycling load into account. ') + cautionText : chosen.rationale + (cautionText ? ' ' + cautionText : '');
   const fmtDay = d => new Date(d + 'T12:00:00Z').toLocaleDateString(L('cs-CZ', 'en-GB'), { weekday: 'short', day: 'numeric', month: L('numeric', 'short'), timeZone: 'UTC' });
   // "po 7. 12., út 8. 12. a ne 13. 12." (the Czech date keeps its dot, the sentence adds no second one).
   // In date order (TF 671: "Sun 6 Dec, Sat 12 Dec, Sun 13 Dec and Thu 10 Dec").
-  const nearbyDays = (chosen.plannedSessions || []).map(x => String(x.date)).sort().map(fmtDay);
+  const nearbyDays = (coachSession && options.weekSession ? [] : chosen.plannedSessions || []).map(x => String(x.date)).sort().map(fmtDay);
   const nearby = nearbyDays.length ? [(nearbyDays.length > 1 ? nearbyDays.slice(0, -1).join(', ') + L(' a ', ' and ') : '') + nearbyDays.at(-1).replace(/\.$/, '')] : [];
   const swapped = Object.entries(stallSwaps).filter(([ex]) => rows.some(r => r[1] === ex)).map(([ex, old]) => old + ' → ' + ex);
   const extraMinutes = [warmup && [L('rozcvička', 'warm-up'), warmup.minutes], stretching && [L('protažení', 'stretching'), stretching.minutes]].filter(Boolean);
