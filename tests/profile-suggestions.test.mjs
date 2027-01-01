@@ -135,14 +135,16 @@ test("max heart rate calibrates from activities; until they show a real peak, th
 
 test("without Google the resting heart rate comes from the Intervals.icu wellness, and a background refresh keeps the birth date", async () => {
   const d = db();
+  // 40 on any day the test runs: the age comes from the real clock.
+  const birthDate = `${new Date().getUTCFullYear() - 40}-01-01`;
   d.sqlite.prepare("INSERT INTO dashboard_profile VALUES (7, 1, ?)").run(JSON.stringify({ sex: "female", age: 40 }));
-  d.sqlite.prepare("INSERT INTO dashboard_profile VALUES (7, 2, ?)").run(JSON.stringify({ birthDate: "1986-01-01", fetchedAt: "2000-01-01T00:00:00Z" }));
+  d.sqlite.prepare("INSERT INTO dashboard_profile VALUES (7, 2, ?)").run(JSON.stringify({ birthDate, fetchedAt: "2000-01-01T00:00:00Z" }));
   const add = (daysAgo, max) => d.sqlite.prepare("INSERT INTO health_datapoints (user_id, source_family, data_type, start_time, payload_json) VALUES (7, 'intervals', 'activity', ?, ?)").run(new Date(NOW - daysAgo * 86400000).toISOString(), JSON.stringify({ max_heartrate: max }));
   add(3, 150); add(6, 148);
   const fetchImpl = async url => { assert.match(String(url), /intervals\.icu\/api\/v1\/athlete\/0\/wellness/); return Response.json([{ restingHR: 58 }, { restingHR: 60 }, { restingHR: 62 }, { restingHR: null }]); };
   const s = await refreshSuggestions({ DB: d, USER_ID: 7, INTERVALS_API_KEY: "k" }, { fetchImpl, now: NOW });
   assert.equal(s.rhr, 60);
-  assert.equal(s.birthDate, "1986-01-01");
+  assert.equal(s.birthDate, birthDate);
   // Two easy rides at 150: the age estimate (40 years: 180) until a harder session.
   assert.deepEqual([s.hrmax, s.sources.hrmax], [180, "age-estimate"]);
 });
