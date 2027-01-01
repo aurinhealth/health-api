@@ -374,7 +374,7 @@ struct TrainingModeView: View {
                           back: { Task { await catchUpWithWatch() } })
             // A weight or reps typed before the set: the lock screen shows it too (Petr 2026-11-24).
             WatchDraftHooks(kg: kg, reps: reps, row: atHand?.row, send: { sendDraft(); syncActivity() }, received: receiveDraft)
-            GymReturnHook(date: date, take: takeBack)
+            GymReturnHook(date: date, part: activePart, guided: guided, waiting: waiting, take: takeBack)
             screen
         }
         .navBarVisibility(.hidden)
@@ -2597,7 +2597,7 @@ struct TrainingModeView: View {
                 finishedSession = true
                 if let minutes = day.loggedMinutes { totals = (minutes, nil, nil, nil, false) }
             }
-            if !restoreMinimized() { restoreSpot() }
+            if !restoreMinimized() { restoreSpot(); restorePart() }
             placed = true
             // A workout under way (sets done, sets left), left or closed by iOS
             // (an update): it goes on at once, without Začít trénink again, its
@@ -2960,11 +2960,23 @@ struct TrainingModeView: View {
     /// screen closed only after this one had loaded): taken back, so the warm-up
     /// or the exercise goes on and no bar lies over it.
     private func takeBack() {
-        guard !minimizing, placed else { return }
+        // A screen already closed must not take the workout from the bar.
+        guard !minimizing, placed, model.paths.values.contains(where: { $0.contains(.trainingMode(date)) }) else { return }
         model.immersive = true
         GymActivityInbox.handler = { activityAction($0) }
         restoreMinimized()
         syncActivity()
+    }
+
+    /// Back without the bar's copy, or with one that has no part: the part that was open goes on where it was.
+    private func restorePart() {
+        let back = LivePart.back(model.livePart, date: date, running: live.running)
+        model.livePart = back
+        guard !finishedSession, let back else { return }
+        waiting = back.waiting
+        partAutoStart = !back.waiting
+        guidedBack = back.guided
+        activePart = back.part
     }
 
     /// Back from the bar: the same exercise and rest, then the lock-screen
@@ -2986,6 +2998,8 @@ struct TrainingModeView: View {
         partAutoStart = !gym.waiting
         guidedBack = gym.guided
         activePart = gym.part
+        // Hidden by a screen that had not put the part back yet: the part still open counts.
+        if gym.part == nil { restorePart() }
         // What was typed for the set at hand before the workout was hidden.
         if let draft = gym.draft, draft.row == atHand?.row { kg = draft.kg; reps = draft.reps; fieldsFor = day.flatMap(current)?.name }
         if gym.resumed { restoreSpot() } else { typed = gym.typed; applied = gym.applied; planLetters = gym.planLetters }
@@ -3665,16 +3679,23 @@ extension Array {
     subscript(safe index: Int) -> Element? { indices.contains(index) ? self[index] : nil }
 }
 
-/// The workout put into the bar over the tab bar while its screen is open.
+/// The workout put into the bar over the tab bar while its screen is open, and
+/// the part on the screen kept for the way back (LivePart).
 struct GymReturnHook: View {
     @Environment(AppModel.self) private var model
     let date: String
+    let part: GymDayPart?
+    let guided: GuidedRun?
+    let waiting: Bool
     let take: () -> Void
+
+    private var shown: String { "\(part?.rawValue ?? "")|\(guided.map { "\(ObjectIdentifier($0).hashValue)" } ?? "")|\(waiting)" }
 
     var body: some View {
         Color.clear.frame(width: 0, height: 0)
             .accessibilityHidden(true)
             .onChange(of: model.minimizedGym?.date) { _, hidden in if hidden == date { take() } }
+            .onChange(of: shown) { _, _ in model.livePart = part.map { LivePart(date: date, part: $0, guided: guided, waiting: waiting) } }
     }
 }
 

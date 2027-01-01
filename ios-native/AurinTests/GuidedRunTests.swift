@@ -71,6 +71,17 @@ final class GuidedRunTests: XCTestCase {
         XCTAssertFalse(run.resumes(routine()))
     }
 
+    /// Resume workout without the bar's copy: the open part comes back, only for its own running workout.
+    func testTheOpenPartComesBack() {
+        let run = GuidedRun(routine())
+        _ = pass(3, run)
+        let kept = LivePart(date: "2026-12-31", part: .warmup, guided: run, waiting: false)
+        XCTAssertTrue(LivePart.back(kept, date: "2026-12-31", running: true)?.guided === run)
+        XCTAssertNil(LivePart.back(kept, date: "2027-01-01", running: true))
+        XCTAssertNil(LivePart.back(kept, date: "2026-12-31", running: false))
+        XCTAssertNil(LivePart.back(nil, date: "2026-12-31", running: true))
+    }
+
     /// Every film is in the app, whole, and its picture is the size it is placed by.
     func testFilms() throws {
         for film in MovementFilm.all {
