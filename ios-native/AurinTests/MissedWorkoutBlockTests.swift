@@ -13,7 +13,7 @@ final class MissedWorkoutBlockTests: XCTestCase {
         """
         let missed = try JSONDecoder().decode(TodaySnapshot.MissedWorkout.self, from: Data(json.utf8))
         L10n.setLanguage("fr")
-        for (name, size) in [("missed-workout-fr", DynamicTypeSize.large), ("missed-workout-fr-ax5", .accessibility5)] {
+        for (name, size) in [("missed-workout-fr", DynamicTypeSize.large), ("missed-workout-fr-xxxl", .xxxLarge), ("missed-workout-fr-largest", .screenCap)] {
             try OpenedPictures.render(name, typeSize: size) {
                 MissedWorkoutBlock(missed: missed).padding(18).cardSurface(cornerRadius: 22).padding(20).environment(AppModel(demo: true))
             }
