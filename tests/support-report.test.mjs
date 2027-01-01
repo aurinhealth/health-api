@@ -220,3 +220,64 @@ test("without the session secret no report link is made and none opens", async (
   const url = "https://x.test/support/report/3/1/9999999999/abcdefghijklmnopqrstuvwxyz";
   assert.equal((await handleReportView(new Request(url), env, new URL(url), { reportDb: async () => env.DB })).status, 404);
 });
+
+const firstDays = (answer, message) => post({ kind: "first_days", answer, ...(message ? { message } : {}), diagnostics: { app: "1.2 (800)", ios: "27.2", language: "en", screens: ["cycle"], connections: [{ id: "apple" }] } });
+const send = (env, request) => handleSupportReport(request, env, { signedIn: true, origin: "https://x.test" });
+
+test("the first days answer is kept and e-mailed at once with the app version only; the text follows right after", async () => {
+  const { raw, env, sent } = setup();
+  assert.equal((await send(env, firstDays("missing"))).status, 200);
+  // Within seconds of the tap: the gap between reports does not apply.
+  assert.equal((await send(env, firstDays("missing", "Garmin <b>"))).status, 200);
+  const rows = raw.sqlite.prepare("SELECT message, diagnostics_json FROM support_reports ORDER BY id").all();
+  assert.deepEqual(rows.map(r => r.message), ["Something's missing", "Something's missing\n\nGarmin <b>"]);
+  assert.deepEqual(JSON.parse(rows[0].diagnostics_json), { app: "1.2 (800)", ios: "27.2", language: "en", kind: "first_days", answer: "missing" });
+  assert.equal(sent.length, 2);
+  assert.match(sent[0].subject, /first days/i);
+  assert.match(sent[1].html, /Garmin &lt;b&gt;/);
+});
+
+test("the first days answer counts once per account, an unknown answer is refused", async () => {
+  const { raw, env, sent } = setup();
+  assert.equal((await send(env, firstDays("bored"))).status, 400);
+  await send(env, firstDays("good"));
+  assert.equal((await send(env, firstDays("lost"))).status, 200);
+  assert.equal(raw.sqlite.prepare("SELECT COUNT(*) AS n FROM support_reports").get().n, 1);
+  assert.equal(sent.length, 1);
+  for (let i = 0; i < 3; i++) assert.equal((await send(env, firstDays("good", "Text " + i))).status, 200);
+  assert.equal((await send(env, firstDays("good", "Text 4"))).status, 429);
+});
+
+test("Something didn't work can go straight on to a problem report", async () => {
+  const { env } = setup();
+  await send(env, firstDays("broken"));
+  assert.equal((await send(env, post({ message: "Sync nefunguje" }))).status, 200);
+});
+
+test("a report cannot pass itself off as a first days answer to skip its limit", async () => {
+  const { raw, env } = setup();
+  const fake = () => post({ message: "Sync nefunguje", diagnostics: { app: "1.2", kind: "first_days", text: -100 } });
+  assert.equal((await send(env, fake())).status, 200);
+  assert.equal((await send(env, fake())).status, 429);
+  assert.equal(JSON.parse(raw.sqlite.prepare("SELECT diagnostics_json AS d FROM support_reports").get().d).kind, undefined);
+  assert.equal((await send(env, firstDays("good"))).status, 200);
+  assert.equal(raw.sqlite.prepare("SELECT COUNT(*) AS n FROM support_reports").get().n, 2);
+});
+
+test("first days answers sent side by side leave one answer and three texts; a used up daily limit does not stop them", async () => {
+  const { raw, env, sent } = setup();
+  for (let i = 0; i < 5; i++) raw.sqlite.exec("INSERT INTO support_reports(user_id,message,created_at) VALUES(3,'x',datetime('now','-1 hour'))");
+  const taps = await Promise.all(Array.from({ length: 8 }, () => send(env, firstDays("good"))));
+  assert.ok(taps.every(r => r.status === 200));
+  assert.equal(sent.length, 1);
+  const texts = await Promise.all(Array.from({ length: 8 }, () => send(env, firstDays("good", "Text"))));
+  assert.equal(texts.filter(r => r.status === 200).length, 3);
+  assert.equal(sent.length, 4);
+});
+
+test("control characters in the first days app details never reach the e-mail", async () => {
+  const { env, sent } = setup();
+  await send(env, post({ kind: "first_days", answer: "good", diagnostics: { app: "1.2", language: "en\nFrom: x@y.z" } }));
+  assert.doesNotMatch(sent[0].text, /\nFrom: x/);
+  assert.equal((await send(env, post({ kind: "first_days", answer: { toString: 1 } }))).status, 400);
+});

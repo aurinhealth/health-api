@@ -114,3 +114,9 @@ test('a logged food keeps the amount logged last, in its own unit, also after an
  await savePersonalFood(a,food,{used:true,last:-5});assert.equal((await listPersonalFoods(a)).find(f=>f.name===food.name).last_amount,150,'an invalid amount is ignored');
  await savePersonalFood(a,{...food,name:'Jiná'},{used:true,last:-5});assert.equal((await listPersonalFoods(a)).find(f=>f.name==='Jiná').last_amount,undefined);
 });
+
+test('only the first finished setup says it is the first (usage-stats.js counts it once)',async()=>{
+ const {env}=setup();
+ assert.equal((await completeOnboarding(env,input())).first,true);
+ assert.equal((await completeOnboarding(env,input())).first,false);
+});
