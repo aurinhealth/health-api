@@ -242,7 +242,7 @@ test("the applied workout is explained by the week plan, not by another choice",
   await decideMorningGym(env, "apply", { date, sync: async () => {} });
   const text = (await readGymPlan(env.DB, date)).values[3][1];
   assert.match(text, /The week plan chose this workout|Trénink vybral týdenní plán/);
-  assert.doesNotMatch(text, /Navazuje na posilovnu|It follows on|v plné dávce|at a full dose/);
+  assert.doesNotMatch(text, /Navazuje na posilovnu|It follows on|v plné dávce|at a full dose|Cviky se liší|The exercises differ/);
   assert.match(text, /Časový plán|Time plan/);
 });
 

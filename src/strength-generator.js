@@ -2428,7 +2428,7 @@ function buildStrengthPlan(context, options = {}) {
   const fmtDay = d => new Date(d + 'T12:00:00Z').toLocaleDateString(L('cs-CZ', 'en-GB'), { weekday: 'short', day: 'numeric', month: L('numeric', 'short'), timeZone: 'UTC' });
   // "po 7. 12., út 8. 12. a ne 13. 12." (the Czech date keeps its dot, the sentence adds no second one).
   // In date order (TF 671: "Sun 6 Dec, Sat 12 Dec, Sun 13 Dec and Thu 10 Dec").
-  const nearbyDays = (chosen.plannedSessions || []).map(x => String(x.date)).sort().map(fmtDay);
+  const nearbyDays = (coachSession && options.weekSession ? [] : chosen.plannedSessions || []).map(x => String(x.date)).sort().map(fmtDay);
   const nearby = nearbyDays.length ? [(nearbyDays.length > 1 ? nearbyDays.slice(0, -1).join(', ') + L(' a ', ' and ') : '') + nearbyDays.at(-1).replace(/\.$/, '')] : [];
   const swapped = Object.entries(stallSwaps).filter(([ex]) => rows.some(r => r[1] === ex)).map(([ex, old]) => old + ' → ' + ex);
   const extraMinutes = [warmup && [L('rozcvička', 'warm-up'), warmup.minutes], stretching && [L('protažení', 'stretching'), stretching.minutes]].filter(Boolean);
