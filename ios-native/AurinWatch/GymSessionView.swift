@@ -511,7 +511,7 @@ struct GymSessionView: View {
                         Text(ex.title).font(.system(size: W.small ? 18 : 20, weight: .bold)).lineLimit(1).minimumScaleFactor(0.7)
                         if !dimmed { Image(systemName: "chevron.right").font(.system(size: 11, weight: .bold)).accessibilityHidden(true) }
                     }
-                    .foregroundStyle(dimmed ? W.secondary : .white)
+                    .foregroundStyle(.white.opacity(dimmed ? 0.62 : 1))
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .contentShape(Rectangle())
                 }
@@ -626,7 +626,7 @@ struct GymSessionView: View {
         if selected == .kg, !machineLb, let bar = ex.bar {
             let exact = PlateLoad.exact(kg, bar: bar, sizes: W.imperial ? PlateLoad.lbSizes : PlateLoad.kgSizes)
             let side = VStack(alignment: .leading, spacing: 1) {
-                Text(W.tr("Na každou stranu", "Each side")).watchFont(12, .medium)
+                Text(W.tr("Na stranu", "Each side")).watchFont(12, .medium)
                 Text(exact.map(GymText.plateList) ?? "–").watchFont(14, .bold)
             }
             .foregroundStyle(W.ink)
@@ -635,12 +635,12 @@ struct GymSessionView: View {
             if ex.straightBar == true {
                 ZStack(alignment: .topLeading) {
                     // Lower than the words beside it, so the bar runs under them.
-                    GymBarPicture(plates: plates).padding(.top, 15)
-                    side.frame(maxWidth: 64, alignment: .leading)
+                    GymBarPicture(plates: plates).padding(.top, W.small ? 20 : 15)
+                    side.frame(maxWidth: 76, alignment: .leading)
                     Text(W.tr("Osa ", "Bar ") + GymText.kg(bar) + " " + W.weightUnit).watchFont(12, .medium).foregroundStyle(W.ink)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
                 }
-                .frame(height: W.small ? 56 : 73)
+                .frame(height: W.small ? 60 : 73)
             } else {
                 side.frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
             }
@@ -965,7 +965,7 @@ struct GymSessionView: View {
             if dimmed, let doneLine { Text(doneLine).watchFont(14, .semibold).foregroundStyle(W.lightMint.opacity(0.65)).lineLimit(1) }
             Text(GymText.elapsed(left.rounded(.up)))
                 .font(.system(size: W.small ? 46 : 54, weight: .bold)).monospacedDigit()
-                .foregroundStyle(dimmed ? W.secondary : .white)
+                .foregroundStyle(.white.opacity(dimmed ? 0.62 : 1))
                 .lineLimit(1).fixedSize()
                 // The figures' height, not the font's line.
                 .frame(height: W.small ? 38 : 45)
@@ -1026,10 +1026,10 @@ struct GymSessionView: View {
                 Text(set + side + (plates.map { W.tr(", na stranu ", ", each side ") + GymText.plateList($0) } ?? "")).watchFont(13, .medium)
             } else {
                 (Text(W.tr("Další ", "Next ")) + Text(set).bold() + Text(side)).watchFont(15)
-                if let plates { Text(W.tr("Na každou stranu ", "Each side ") + GymText.plateList(plates)).watchFont(13, .medium).foregroundStyle(W.onSilk) }
+                if !dimmed, let plates { Text(W.tr("Na každou stranu ", "Each side ") + GymText.plateList(plates)).watchFont(13, .medium).foregroundStyle(W.onSilk) }
             }
         }
-        .foregroundStyle(dimmed ? W.secondary : W.ink)
+        .foregroundStyle(W.ink.opacity(dimmed ? 0.62 : 1))
         .lineLimit(1).minimumScaleFactor(0.7)
         .accessibilityElement(children: .combine)
     }

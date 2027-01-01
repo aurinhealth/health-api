@@ -46,6 +46,8 @@ struct FoodPage: View {
             waterRow(food)
         }
         .padding(.horizontal, W.small ? 2 : 5)
+        // Into the room the system keeps free under the page, so no line is squeezed.
+        .padding(.bottom, W.small ? -8 : -14)
     }
 
     // MARK: Left to eat
@@ -76,7 +78,7 @@ struct FoodPage: View {
                 if let line = workLine(food.work ?? []) {
                     HStack(spacing: 5) {
                         RoundedRectangle(cornerRadius: 2).fill(GoalBar.work).frame(width: 8, height: 8)
-                        Text(line).watchFont(12).foregroundStyle(W.onLand).lineLimit(1).minimumScaleFactor(0.75)
+                        Text(line).watchFont(12).foregroundStyle(W.onLand).lineLimit(1).minimumScaleFactor(0.85)
                     }
                     .padding(.top, 2)
                 }
@@ -312,7 +314,9 @@ struct WaterPage: View {
             VStack(alignment: .leading, spacing: 0) {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Text(Self.amount(water)).font(W.serif(W.small ? 38 : 44))
-                    Text(target > 0 ? W.tr("z ", "of ") + Self.amount(target) + " " + W.waterUnit : W.waterUnit).font(W.serif(W.small ? 18 : 21))
+                    // The unit in the system font: the serif's "l" read as a 1 ("2,61").
+                    Text(target > 0 ? W.tr("z ", "of ") + Self.amount(target) + " " : "").font(W.serif(W.small ? 18 : 21))
+                        + Text(W.waterUnit).font(.system(size: W.small ? 14 : 16, weight: .medium))
                 }
                 .foregroundStyle(W.num)
                 .lineLimit(1)

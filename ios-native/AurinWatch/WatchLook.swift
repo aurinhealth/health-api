@@ -109,6 +109,18 @@ struct WatchCapsule: ButtonStyle {
     }
 }
 
+/// A plain link that stays readable while it can't be opened: the system's
+/// plain style greys "Waiting for last night" itself.
+struct StillLink: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.opacity(configuration.isPressed ? 0.7 : 1)
+    }
+}
+
+extension ButtonStyle where Self == StillLink {
+    static var still: StillLink { StillLink() }
+}
+
 extension ButtonStyle where Self == WatchCapsule {
     static func watch(_ role: WatchCapsule.Role, height: CGFloat = 44, size: CGFloat = 16) -> WatchCapsule {
         WatchCapsule(role: role, height: height, size: size)

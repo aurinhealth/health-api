@@ -74,7 +74,7 @@ struct ReadinessHome: View {
 
     private var heroLink: some View {
         NavigationLink(value: Page.why) { hero }
-            .buttonStyle(.plain)
+            .buttonStyle(.still)
             // One element, not "78", "Readiness", "in your usual range" (watch audit G1).
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(spokenTitle)
@@ -269,7 +269,7 @@ struct ReadinessHome: View {
                     .accessibilityLabel(dial.title)
                     .accessibilityValue(dial.said)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.still)
                 .disabled(!Self.canOpen(dial.page, s))
             }
         }
