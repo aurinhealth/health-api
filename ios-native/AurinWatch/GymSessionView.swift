@@ -640,7 +640,7 @@ struct GymSessionView: View {
                     Text(W.tr("Osa ", "Bar ") + GymText.kg(bar) + " " + W.weightUnit).watchFont(12, .medium).foregroundStyle(W.ink)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
                 }
-                .frame(height: W.small ? 54 : 66)
+                .frame(height: W.small ? 56 : 73)
             } else {
                 side.frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
             }

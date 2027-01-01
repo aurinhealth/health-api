@@ -372,7 +372,13 @@ jobs:
             local out="$GITHUB_WORKSPACE/screens/$1" name=$2; shift 2
             mkdir -p "$out"
             echo "$(date +%H:%M:%S) ${out##*/}/$name $*"
-            xcrun simctl launch --terminate-running-process "$watch" health.aurin.app.watchkitapp -demo "$@"
+            # The simulator refuses a launch now and then ("Scene update failed"): once more, then on to the next shot.
+            local try
+            for try in 1 2; do
+              xcrun simctl launch --terminate-running-process "$watch" health.aurin.app.watchkitapp -demo "$@" && break
+              if [ "$try" = 2 ]; then echo "::warning::No shot of $name"; return 0; fi
+              sleep 5
+            done
             sleep 6
             xcrun simctl io "$watch" screenshot "$out/$name.png"
           }
