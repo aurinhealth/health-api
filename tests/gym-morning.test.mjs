@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { generateStrengthPlan } from "../src/strength-generator.js";
 import { sessionOf } from "../src/gym-compose.js";
-import { markGymForMorning, morningGym, decideMorningGym, gymChanges, changesReason } from "../src/gym-morning.js";
+import { markGymForMorning, morningGym, decideMorningGym, gymChanges, changesReason, keepReason } from "../src/gym-morning.js";
 import { readGymPlan, writeStrengthPlanToDb, saveGymPlan, planValues, cancelGymPlan } from "../src/gym-plan-store.js";
 import { handleGymPlanApi } from "../src/routes-gym.js";
 import { storeLocalEvent } from "../src/local-workouts.js";
@@ -229,4 +229,23 @@ test("the route needs a signed-in athlete and the app's origin, and changes the 
   const event = JSON.parse((await env.DB.prepare("SELECT event_json FROM local_workouts WHERE user_id=? AND event_key=?").bind(1, "health-strength-" + today).first()).event_json);
   assert.equal(event.start_date_local, today + "T17:30:00");
   assert.match(event.description, /42 kg/);
+});
+
+// The morning rebuild chooses no exercises, so its own reason for a choice (the
+// gym tomorrow, a full body) does not belong under the week's session.
+test("Apply changes keeps why the week chose this session, with today's time", async () => {
+  const { env, before } = await offered(), source = JSON.parse(before);
+  const reason = "With 4 gym sessions a week you train a split. This session is upper body: last trained Tue 29 Dec.";
+  const text = (note, next) => keepReason([...source.slice(0, 3), ["Poznámka", note], ...source.slice(4)], [...source.slice(0, 3), ["Poznámka", next.note], ...source.slice(4)], next.out || {})[3][1];
+  const today = " Time plan: about 36 of 60 minutes including the warm-up. On top: stretching 3 min.";
+  const note = "It follows on from the gym on Saturday: other movement patterns." + today;
+  assert.equal(text(reason + " Time plan: about 50 of 60 minutes including the warm-up.", { note }), reason + today);
+  assert.equal(text(reason + " Time plan: about 50 of 60 minutes.", { note, out: { coach: { composed: true, why: "Back first today." } } }), "Back first today. " + reason + today);
+  assert.equal(text(reason + " Time plan: about 50 of 60 minutes.", { note, out: { deload: { reason: "A lighter day." } } }), "A lighter day. " + reason + today);
+  assert.equal(text("", { note }), note, "a session with no reason of its own gets today's");
+  // Through the real path: the saved suggestion says what the week said.
+  const core = t => t.split(/ (?:Time plan|Časový plán): /)[0];
+  await decideMorningGym(env, "apply", { date, sync: async () => {} });
+  const after = (await readGymPlan(env.DB, date)).values;
+  assert.ok(core(after[3][1]).endsWith(core(source[3][1])), after[3][1]);
 });
