@@ -382,9 +382,12 @@ function n(v) { const x = Number(v); return Number.isFinite(x) ? x : null; }
 function dateKey(v) { return String(v || "").slice(0, 10); }
 function latestByDate(rows) { return [...(rows || [])].sort((a, b) => String(b.workout_date).localeCompare(String(a.workout_date)) || Number(b.set_no || 0) - Number(a.set_no || 0)); }
 export function parseRepRange(value) { const m = String(value || "").match(/(\d+)\s*[–-]\s*(\d+)/); return m ? { min: Number(m[1]), max: Number(m[2]) } : null; }
+// The weight a set was done with. Reps saved with no weight leave it unknown
+// (null), not 0 kg; only a bodyweight exercise needs none.
+function loggedKg(row, meta) { return row.actual_kg == null || row.actual_kg === "" ? (meta?.loadUnit === LOAD_UNITS.BODYWEIGHT ? 0 : null) : n(row.actual_kg); }
 function completedRowsForExercise(history, exercise) {
-  const canonical = normalizeExerciseName(exercise).toLowerCase();
-  return (history || []).filter(r => normalizeExerciseName(r.exercise).toLowerCase() === canonical && String(r.type || "WORK").toUpperCase() === "WORK" && Number(r.completed) === 1);
+  const name = normalizeExerciseName(exercise), canonical = name.toLowerCase(), meta = EXERCISE_INTELLIGENCE[name];
+  return (history || []).filter(r => normalizeExerciseName(r.exercise).toLowerCase() === canonical && String(r.type || "WORK").toUpperCase() === "WORK" && Number(r.completed) === 1 && loggedKg(r, meta) != null);
 }
 
 function scoreSimilarity(from, to) {
@@ -552,9 +555,9 @@ function selectReference(rows, targetReps) {
 function stepDown(value, step, min = 0) { return Math.max(min, Math.floor(value / step + 1e-9) * step); }
 const PRE_FATIGUE_SETS = 4, SIMILAR_FATIGUE = 2;
 export function progressionDecision(rows, exercise, targetReps, loadFactor = 1, today = null, prior = null, phaseRpe = null) {
-  const sessions = new Map();
+  const sessions = new Map(), unit = EXERCISE_INTELLIGENCE[normalizeExerciseName(exercise)];
   for (const r of rows || []) {
-    const kg = n(r.actual_kg), reps = n(r.actual_reps), date = dateKey(r.workout_date);
+    const kg = loggedKg(r, unit), reps = n(r.actual_reps), date = dateKey(r.workout_date);
     if (kg == null || reps == null || !date) continue;
     // A set the plan sent to failure is stored as RPE 10; that is the plan,
     // not a sign the load was too heavy, so its RPE doesn't decide the step.
