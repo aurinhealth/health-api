@@ -8,16 +8,11 @@ struct Milestones: Decodable, Equatable {
     var runKm: Double = 0
     var rideKm: Double = 0
     var swimKm: Double = 0
-    /// Days with a triathlon, a duathlon or a brick.
-    var multisportDays: Int = 0
     var gymSessions: Int = 0
-    var streakDays: Int = 0
-    /// Weeks in a row with training (1.1.2); the reward icon counts these.
-    var streakWeeks: Int = 0
 }
 
 extension Milestones {
-    private enum CodingKeys: String, CodingKey { case runKm, rideKm, swimKm, multisportDays, gymSessions, streakDays, streakWeeks }
+    private enum CodingKeys: String, CodingKey { case runKm, rideKm, swimKm, gymSessions }
 
     /// A server without a total yet (an older release) leaves it at 0.
     init(from decoder: Decoder) throws {
@@ -25,10 +20,7 @@ extension Milestones {
         runKm = try c.decodeIfPresent(Double.self, forKey: .runKm) ?? 0
         rideKm = try c.decodeIfPresent(Double.self, forKey: .rideKm) ?? 0
         swimKm = try c.decodeIfPresent(Double.self, forKey: .swimKm) ?? 0
-        multisportDays = try c.decodeIfPresent(Int.self, forKey: .multisportDays) ?? 0
         gymSessions = try c.decodeIfPresent(Int.self, forKey: .gymSessions) ?? 0
-        streakDays = try c.decodeIfPresent(Int.self, forKey: .streakDays) ?? 0
-        streakWeeks = try c.decodeIfPresent(Int.self, forKey: .streakWeeks) ?? 0
     }
 }
 
@@ -43,9 +35,8 @@ extension APIClient {
 struct AppIconChoice: Identifiable, Equatable {
     enum Rule: Equatable {
         case free
-        case runKm(Double), rideKm(Double), swimKm(Double), multisport(Int), gym(Int)
+        case runKm(Double), rideKm(Double), swimKm(Double), gym(Int)
         case season(Int)
-        case streak(Int)
         case pro
     }
 
@@ -70,38 +61,22 @@ struct AppIconChoice: Identifiable, Equatable {
         AppIconChoice(id: "glass", name: "Sklo", rule: .free)
     ]
 
-    /// Automaticky was the AppIcon-auto alternate before it became the main
-    /// icon; a phone still set to it shows the main icon.
+    /// The icon the picker marks. A phone still set to an icon the app no longer has
+    /// (AppIcon-auto, the gold, Dráha, Multisport, reward and two Pro icons until 1.2) shows the main one.
     static func current(_ alternate: String?) -> String? {
-        alternate == "AppIcon-auto" ? nil : alternate
+        (defaults + sections.flatMap(\.icons)).contains { $0.iconName == alternate } ? alternate : nil
     }
 
-    /// One look of the icons: every style has the same sport, season and reward icons.
-    struct Style {
-        let key: String
-        let name: String
-        let gold: String
-    }
-
-    /// Odznak and Dráha; one row each in a section. Záře and Prstenec are kept for
-    /// later in ios-native/IconsLater, outside the app.
-    static let styles: [Style] = [
-        Style(key: "badge", name: "Odznak", gold: "Zlatý odznak"),
-        Style(key: "track", name: "Dráha", gold: "Zlatá dráha")
-    ]
-
-    /// Odznak, Zlatý odznak, Dráha, Zlatá dráha, … of one sport.
-    static func sport(_ key: String, base: Rule, gold: Rule) -> [AppIconChoice] {
-        styles.flatMap { style -> [AppIconChoice] in
-            [AppIconChoice(id: style.key + "-" + key, name: style.name, rule: base),
-             AppIconChoice(id: style.key + "-" + key + "-gold", name: style.gold, rule: gold)]
-        }
+    /// At the start: a phone still set to a removed icon goes back to the main one (iOS tells the person).
+    @MainActor static func dropRemoved() {
+        guard let set = UIApplication.shared.alternateIconName, current(set) == nil else { return }
+        UIApplication.shared.setAlternateIconName(nil) { _ in }
     }
 
     /// The Aurin Pro icons from launch. The 13 later ones (Monochrom, Retro, Saturn, …)
     /// are kept in ios-native/IconsLater, outside the app.
     static let proIcons: [(id: String, name: String)] = [
-        ("aurora", "Polární záře"), ("midnight", "Půlnoc"), ("eclipse", "Zatmění"), ("porcelain", "Porcelán"), ("sky", "Nebe")
+        ("aurora", "Polární záře"), ("midnight", "Půlnoc")
     ]
 
     /// Spring 0, summer 1, autumn 2, winter 3 (northern seasons by month).
@@ -114,9 +89,6 @@ struct AppIconChoice: Identifiable, Equatable {
         }
     }
 
-    static let seasonKeys = ["spring", "summer", "autumn", "winter"]
-    static let seasonNames = ["Jaro", "Léto", "Podzim", "Zima"]
-
     struct Section: Identifiable {
         let title: String
         let icons: [AppIconChoice]
@@ -124,32 +96,39 @@ struct AppIconChoice: Identifiable, Equatable {
     }
 
     static let sections: [Section] = [
-        Section(title: "Kolo", icons: sport("ride", base: .rideKm(1000), gold: .rideKm(10000))),
-        Section(title: "Běh", icons: sport("run", base: .runKm(100), gold: .runKm(2500))),
-        Section(title: "Plavání", icons: sport("swim", base: .swimKm(25), gold: .swimKm(500))),
-        Section(title: "Multisport", icons: sport("multisport", base: .multisport(10), gold: .multisport(100))),
-        Section(title: "Posilovna", icons: sport("gym", base: .gym(50), gold: .gym(500))),
-        Section(title: "Roční období", icons: styles.flatMap { style -> [AppIconChoice] in
-            seasonKeys.indices.map { AppIconChoice(id: style.key + "-" + seasonKeys[$0], name: seasonNames[$0], rule: .season($0)) }
-        }),
-        Section(title: "Odměna", icons: styles.map { AppIconChoice(id: $0.key + "-streak", name: $0.name, rule: .streak(12)) }),
+        Section(title: "Sporty", icons: [
+            AppIconChoice(id: "badge-ride", name: "Kolo", rule: .rideKm(1000)),
+            AppIconChoice(id: "badge-run", name: "Běh", rule: .runKm(100)),
+            AppIconChoice(id: "badge-swim", name: "Plavání", rule: .swimKm(25)),
+            AppIconChoice(id: "badge-gym", name: "Posilovna", rule: .gym(50))
+        ]),
+        Section(title: "Roční období", icons: [
+            AppIconChoice(id: "season-spring", name: "Vlaštovka", rule: .season(0)),
+            AppIconChoice(id: "season-summer", name: "Levandule", rule: .season(1)),
+            AppIconChoice(id: "season-autumn", name: "Liška", rule: .season(2)),
+            AppIconChoice(id: "season-winter", name: "Hýl", rule: .season(3))
+        ]),
         Section(title: "Speciální pro Aurin Pro", icons: proIcons.map { AppIconChoice(id: "pro-" + $0.id, name: $0.name, rule: .pro) })
     ]
+
+    /// Whether the picker offers the icon: a season's only in its season, or while the phone is set to it.
+    func isOffered(season: Int, current: String?) -> Bool {
+        if case .season(let own) = rule { return own == season || iconName == current }
+        return true
+    }
 }
 
 /// Whether an icon is open, and how far the athlete is to it.
 struct AppIconUnlock {
     let milestones: Milestones
     let hasPro: Bool
-    let season: Int
-    /// Sport and streak icons stay open once reached (StoredIcons).
+    /// Sport icons stay open once reached (StoredIcons).
     let earned: Set<String>
 
     func isOpen(_ icon: AppIconChoice) -> Bool {
         switch icon.rule {
-        case .free: return true
+        case .free, .season: return true
         case .pro: return hasPro
-        case .season(let s): return s == season
         default: return earned.contains(icon.id) || progress(icon).map { $0.done >= $0.goal } == true
         }
     }
@@ -160,20 +139,16 @@ struct AppIconUnlock {
         case .runKm(let goal): return (milestones.runKm, goal)
         case .rideKm(let goal): return (milestones.rideKm, goal)
         case .swimKm(let goal): return (milestones.swimKm, goal)
-        case .multisport(let goal): return (Double(milestones.multisportDays), Double(goal))
         case .gym(let goal): return (Double(milestones.gymSessions), Double(goal))
-        case .streak(let goal): return (Double(milestones.streakWeeks), Double(goal))
         default: return nil
         }
     }
 
-    /// The short note under a locked icon: "2 500 km", "50 tréninků", "jen na jaře".
+    /// The short note under a locked icon: "2 500 km", "50 tréninků".
     static func lockNote(_ icon: AppIconChoice) -> String {
         switch icon.rule {
         case .runKm(let km), .rideKm(let km), .swimKm(let km): return distance(km)
-        case .gym(let n), .multisport(let n): return L10n.plural("%lld tréninků", n)
-        case .streak(let n): return L10n.plural("%lld týdnů", n)
-        case .season(let s): return L10n.tr(["jen na jaře", "jen v létě", "jen na podzim", "jen v zimě"][s])
+        case .gym(let n): return L10n.plural("%lld tréninků", n)
         default: return ""
         }
     }
@@ -191,8 +166,7 @@ enum StoredIcons {
     static func save(_ ids: Set<String>) { UserDefaults.standard.set(Array(ids).sorted(), forKey: key) }
 }
 
-/// Settings → Ikona aplikace: the main icon, then by theme (sports, seasons,
-/// the reward, Pro). A locked icon shows how far the athlete is; a Pro icon
+/// Settings → Ikona aplikace: the main icon, then by theme (sports, seasons, Pro). A locked icon shows how far the athlete is; a Pro icon
 /// without Pro opens the offer.
 struct AppIconSettingsView: View {
     @Environment(AppModel.self) private var model
@@ -204,14 +178,16 @@ struct AppIconSettingsView: View {
     @State private var failed = false
 
     private var unlock: AppIconUnlock {
-        AppIconUnlock(milestones: milestones, hasPro: hasPro, season: AppIconChoice.season(), earned: earned)
+        AppIconUnlock(milestones: milestones, hasPro: hasPro, earned: earned)
     }
 
     var body: some View {
         SettingsPage(title: "Ikona aplikace") {
             SettingsGroup(title: "Výchozí") { grid(AppIconChoice.defaults) }
             ForEach(AppIconChoice.sections) { section in
-                SettingsGroup(title: section.title) { grid(section.icons) }
+                SettingsGroup(title: section.title) {
+                    grid(section.icons.filter { $0.isOffered(season: AppIconChoice.season(), current: current) })
+                }
             }
             if failed {
                 Text("Ikonu se nepodařilo změnit. Zkus to znovu.").font(Typo.small).foregroundStyle(Palette.red)
@@ -338,24 +314,14 @@ struct AppIconLockedSheet: View {
         .background { Palette.settingsBackground.ignoresSafeArea() }
     }
 
-    private var section: String {
-        AppIconChoice.sections.first { $0.icons.contains(icon) }.map { L10n.tr($0.title) } ?? ""
-    }
-
-    private var title: String {
-        if case .season = icon.rule { return L10n.tr(icon.name) }
-        return L10n.tr(icon.name) + ", " + section
-    }
+    private var title: String { L10n.tr(icon.name) }
 
     private var rule: String {
         switch icon.rule {
         case .runKm(let km): return L10n.f("Odemkneš ji, až naběháš celkem %@.", AppIconUnlock.distance(km))
         case .rideKm(let km): return L10n.f("Odemkneš ji, až najezdíš na kole celkem %@.", AppIconUnlock.distance(km))
         case .swimKm(let km): return L10n.f("Odemkneš ji, až uplaveš celkem %@.", AppIconUnlock.distance(km))
-        case .multisport(let n): return L10n.f("Odemkneš ji po %@ multisportovních trénincích (triatlon, duatlon nebo brick).", Fmt.int(Double(n)))
         case .gym(let n): return L10n.f("Odemkneš ji po %@ trénincích v posilovně.", Fmt.int(Double(n)))
-        case .streak(let n): return L10n.f("Odemkneš ji, když budeš trénovat %@ týdnů v řadě (stačí jeden trénink týdně).", String(n))
-        case .season: return L10n.tr("Dá se vybrat jen v tomto ročním období.")
         default: return ""
         }
     }

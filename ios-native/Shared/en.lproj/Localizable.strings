@@ -2360,21 +2360,13 @@
 "Ikona aplikace" = "App icon";
 "Výchozí" = "Default";
 "Roční období" = "Seasons";
-"Odměna" = "Reward";
+"Vlaštovka" = "Swallow";
+"Levandule" = "Lavender";
+"Liška" = "Fox";
+"Hýl" = "Bullfinch";
 "Speciální pro Aurin Pro" = "Special for Aurin Pro";
-"Odznak" = "Badge";
-"Zlatý odznak" = "Gold badge";
-"Dráha" = "Track";
-"Zlatá dráha" = "Gold track";
-"Jaro" = "Spring";
-"Léto" = "Summer";
-"Podzim" = "Autumn";
-"Zima" = "Winter";
 "Polární záře" = "Aurora";
 "Půlnoc" = "Midnight";
-"Zatmění" = "Eclipse";
-"Porcelán" = "Porcelain";
-"Nebe" = "Sky";
 "Záře" = "Glow";
 "Zlatá záře" = "Gold glow";
 "Prstenec" = "Ring";
@@ -2392,19 +2384,12 @@
 "Papír" = "Paper";
 "Mramor" = "Marble";
 "Duny" = "Dunes";
-"jen na jaře" = "spring only";
-"jen v létě" = "summer only";
-"jen na podzim" = "autumn only";
-"jen v zimě" = "winter only";
 "zbývá %@" = "%@ to go";
 "Ikonu se nepodařilo změnit. Zkus to znovu." = "The icon couldn't be changed. Try again.";
 "Odemkneš ji, až naběháš celkem %@." = "Unlocks once you've run %@ in total.";
 "Odemkneš ji, až najezdíš na kole celkem %@." = "Unlocks once you've ridden %@ in total.";
 "Odemkneš ji, až uplaveš celkem %@." = "Unlocks once you've swum %@ in total.";
-"Odemkneš ji po %@ multisportovních trénincích (triatlon, duatlon nebo brick)." = "Unlocks after %@ multisport workouts (triathlon, duathlon or brick).";
 "Odemkneš ji po %@ trénincích v posilovně." = "Unlocks after %@ gym workouts.";
-"Odemkneš ji, když budeš trénovat %@ týdnů v řadě (stačí jeden trénink týdně)." = "Unlocks when you train %@ weeks in a row (one workout a week is enough).";
-"Dá se vybrat jen v tomto ročním období." = "Can only be picked during its season.";
 
 /* Training plans: preview, start, the running plan, the result */
 "Dny na kole" = "Riding days";

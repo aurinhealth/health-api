@@ -37,6 +37,7 @@ struct AurinApp: App {
                 // unless the workout goes on (iOS closed the app mid-workout): then it is taken up again.
                 .task {
                     if !LiveWorkout.resumable { GymLiveActivity.endOrphans() }
+                    AppIconChoice.dropRemoved()
                     // Files an app that ended left in tmp: the data export, shared pictures, replies to the coach.
                     Task.detached(priority: .utility) {
                         APIClient.removeExports()
