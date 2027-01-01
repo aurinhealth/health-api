@@ -41,13 +41,19 @@ extension WatchBridge {
         let rest = Self.restSettings
         var gym = WatchGym(day, date: date, restSets: rest.sets, restExercises: rest.exercises)
         gym.partsDone = Self.partsDone(day, date: date)
+        gym.zoneLows = UserDefaults.standard.array(forKey: CardioZone.key) as? [Double]
+        // As Training mode's summary: only a history the server gave can say so.
+        if let kept = GymHistoryCache.load() { gym.first = !kept.exercises.contains { $0.sessions.contains { $0.date < date } } }
         Self.addInfo(&gym, day: day, date: date)
         // A machine in pounds while the app is in kilos (LiftUnits).
         for e in gym.exercises.indices where LiftUnits.pounds(gym.exercises[e].name) { gym.exercises[e].pounds = true }
         // The bar as Training mode loads it; a machine in pounds has no plates there either.
         for e in gym.exercises.indices where gym.exercises[e].pounds != true {
             let name = gym.exercises[e].name
-            if let usual = PlateBar.known[name] { gym.exercises[e].bar = (PlateBar.saved(name) ?? usual).weight }
+            guard let usual = PlateBar.known[name] else { continue }
+            let bar = PlateBar.saved(name) ?? usual
+            gym.exercises[e].bar = bar.weight
+            gym.exercises[e].straightBar = GearScene.Kind(bar, stations: []) == .barbell
         }
         return gym
     }
@@ -156,6 +162,9 @@ extension WatchBridge {
         Self.exerciseInfoLoaded = true
         await ExerciseNotes.shared.load(api: model.api, demo: false)
         _ = await model.gymHistory()
+        if let profile = try? await model.api.trainingProfile() {
+            UserDefaults.standard.set(profile.hrZones.sorted { $0.zone < $1.zone }.map { $0.bpmLow ?? 0 }, forKey: CardioZone.key)
+        }
         if let day = gymDays[date] { gymSaved(day, date: date) }
     }
 
@@ -214,7 +223,7 @@ extension WatchBridge {
     /// How a set went, tapped on the watch during the rest.
     func applyGym(_ rated: WatchGym.Rated, kept: () -> Void = {}) async {
         guard var day = await gymDay(rated.date) else { kept(); return }
-        day.setIntensity(row: rated.row, rated.letter)
+        day.apply(rated)
         await save(day, date: rated.date, kept: kept)
     }
 
@@ -315,7 +324,7 @@ extension WatchBridge {
     func applyGym(sheet: WatchGym.Sheet, answer: (WatchGym) -> Void) async {
         let mine = await gymDay(sheet.date)
         var day = mine ?? GymDay(date: sheet.date, values: [], cancelled: nil)
-        day.values = GymDay.merged(sheet.values, keepingDoneFrom: mine?.values ?? [])
+        day.values = GymDay.merged(sheet.values, keepingDoneFrom: mine?.values ?? [], undone: sheet.undone ?? [])
         await save(day, date: sheet.date) { answer(watchGym(day, date: sheet.date)) }
     }
 

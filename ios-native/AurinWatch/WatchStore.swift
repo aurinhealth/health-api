@@ -40,6 +40,7 @@ final class WatchStore: NSObject, ObservableObject {
     /// until noon the home page says "Waiting for last night" with "–" for
     /// readiness, sleep and HRV, never the day before's (Today audit 20).
     var nightPending: Bool {
+        if WatchDemo.on { return snapshot?.awaitingNight ?? false }
         guard let snapshot, snapshot.date == Self.localDate(Date()), snapshot.awaitingNight else { return false }
         return Date() < Self.noon()
     }
@@ -194,15 +195,37 @@ final class WatchStore: NSObject, ObservableObject {
     /// is in reach, else as soon as it is.
     func addWater(ml: Int, kind: String = "water", name: String? = nil, factor: Double = 1) {
         sendDrink()
+        let before = snapshot?.food?.water ?? 0
         count(ml: Double(ml) * factor)
         let id = UUID()
         drink = Drink(id: id, ml: ml, kind: kind, name: name, counted: Double(ml) * factor)
+        celebrate(before: before)
+        // The celebration covers Undo while it plays.
+        let seconds = WatchDemo.on ? 60 : Self.undoSeconds + (party.map(\.length) ?? 0)
         Task { @MainActor in
-            try? await Task.sleep(for: .seconds(Self.undoSeconds))
+            try? await Task.sleep(for: .seconds(seconds))
             guard WatchStore.shared.drink?.id == id else { return }
             WatchStore.shared.sendDrink()
         }
     }
+
+    /// The water goal reached by a drink added here, once a day (DrinkGoalRule):
+    /// a drink from the watch is not celebrated on the iPhone.
+    @Published private(set) var party: WaterParty?
+
+    private func celebrate(before: Double) {
+        // Not yesterday's goal just after midnight, nor one the iPhone celebrated already.
+        guard let s = snapshot, s.date == Self.localDate(WatchDemo.now), s.celebrated != true, let food = s.food, let after = food.water, let target = food.waterTarget,
+              DrinkGoalRule.reaches(before: before, after: after, target: target), DrinkGoalRule.first(s.date) else { return }
+        let party = WaterParty(scene: s.figure.flatMap(GoalScene.init(rawValue:)) ?? .whale, moves: s.figureMoves != false, ml: after, from: min(1, before / target))
+        self.party = party
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(party.length))
+            if WatchStore.shared.party?.start == party.start { WatchStore.shared.endParty() }
+        }
+    }
+
+    func endParty() { party = nil }
 
     /// The drink just added, while Undo can still take it back.
     struct Drink: Equatable {
@@ -221,6 +244,7 @@ final class WatchStore: NSObject, ObservableObject {
     func undoDrink() {
         guard let drink else { return }
         self.drink = nil
+        party = nil
         count(ml: -drink.counted)
     }
 

@@ -263,12 +263,22 @@ targets:
       # and coach messages it sends to the server.
       - path: Privacy/Watch/PrivacyInfo.xcprivacy
         buildPhase: resources
+      # The bar with its plates while the weight of a set is turned, the iPhone's picture (GearScene).
+      - path: Aurin/Screens/GearScene.swift
+      - path: Aurin/Screens/GearSprites.swift
       - path: Aurin/Resources/Fonts/InstrumentSerif-Regular.ttf
         buildPhase: resources
       - path: Aurin/Resources/Fonts/Newsreader-Regular.ttf
         buildPhase: resources
       - path: Aurin/Resources/Fonts/InstrumentSerif-Italic.ttf
         buildPhase: resources
+      # The celebration of the water goal, the iPhone's own. The pictures of the
+      # drinks, plates and plans are PNG and JPEG copies in AurinWatch/Pictures:
+      # the watch drew none of the WebP files.
+      - path: Aurin/Design/DrinkGoal
+        excludes:
+          - DrinkGoalShow.swift
+          - DrinkGoalView.swift
       - path: AurinWatchWidgets/ComplicationShelf.swift
       # The complications' views, for the sample day's watch face in the
       # screenshots (AurinWatch/DemoFace.swift); the widgets stay out (AURIN_WATCH_APP).

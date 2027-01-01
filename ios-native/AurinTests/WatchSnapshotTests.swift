@@ -46,6 +46,84 @@ final class WatchSnapshotTests: XCTestCase {
         XCTAssertEqual(WatchSnapshot.decode(data), s)
     }
 
+    /// The watch's Today by 1.2: the hours until hard effort as the iPhone's
+    /// card counts them, yesterday's number, the night's stages and the race.
+    @MainActor
+    func testTheNewToday() throws {
+        let today = DemoData.today
+        let s = WatchBridge.snapshot(today, health: DemoData.health, training: DemoData.training, night: DemoData.night)
+        let time = try XCTUnwrap(today.recoveryTime)
+        let ready = try XCTUnwrap(time.ready)
+        XCTAssertEqual(try XCTUnwrap(s.ready).timeIntervalSince(ready), 0, accuracy: 1)
+        for left in [27.5, 1, 0.2] {
+            let now = ready.addingTimeInterval(-left * 3600)
+            let hours = try XCTUnwrap(s.recoveryHours(now: now))
+            XCTAssertEqual(time.short(zone: s.zone, now: now)?.value, "≈\(hours)\u{00A0}h", "\(left)")
+        }
+        // Nothing left on a green morning; a worse one still waits for a greener one.
+        let after = ready.addingTimeInterval(60)
+        XCTAssertNil(s.recoveryHours(now: after))
+        XCTAssertNil(time.short(zone: s.zone, now: after))
+        var worse = s
+        worse.zone = "yellow"
+        XCTAssertEqual(worse.recoveryHours(now: after), 0)
+        XCTAssertNotNil(time.short(zone: "yellow", now: after))
+        // No number yet: no hours either.
+        worse.readiness = nil
+        XCTAssertNil(worse.recoveryHours(now: ready.addingTimeInterval(-3600)))
+
+        let before = ISODay.shift(today.date, -1)
+        XCTAssertEqual(s.yesterday, DemoData.health.readiness.history.last { $0.date == before }.map { Int($0.value.rounded()) })
+        XCTAssertNotNil(s.yesterday)
+        XCTAssertEqual(s.sleep?.timeline?.count, DemoData.night.night?.segments?.count)
+        XCTAssertGreaterThan(s.sleep?.timeline?.count ?? 0, 1)
+        // The race from the training answer until the plans load.
+        XCTAssertEqual(s.plan?.name, DemoData.training.event?.name)
+        XCTAssertEqual(s.plan?.raceDate, DemoData.training.event?.date)
+        XCTAssertEqual(s.plan?.picture, "newyork")
+        // Loaded and none runs: the saved race without weeks.
+        let none = TrainingPlans(templates: [], active: nil, activeGym: nil, started: nil)
+        XCTAssertEqual(WatchBridge.plan(none, event: DemoData.training.event)?.weeks, [])
+        XCTAssertNil(WatchBridge.plan(none, event: nil))
+        // An older iPhone sends none of it.
+        let old = try XCTUnwrap(WatchSnapshot.decode(Data(#"{"date":"2026-10-08","updated":0,"language":"en","strain":{}}"#.utf8)))
+        XCTAssertNil(old.ready)
+        XCTAssertNil(old.plan)
+    }
+
+    /// Food by 1.2: what the workouts add to the goal, done and planned apart, and the drinks with their pictures.
+    @MainActor
+    func testFoodAndDrinksForTheWatch() throws {
+        let work = [WatchSnapshot.Food.Work(sport: "run", kcal: 200, planned: false), WatchSnapshot.Food.Work(sport: "strength", kcal: 150, planned: true)]
+        XCTAssertEqual(WatchBridge.work(nil), [])
+        let s = WatchBridge.snapshot(DemoData.today, health: DemoData.health, work: work)
+        XCTAssertEqual(s.food?.work, work)
+        XCTAssertNotNil(s.figure.flatMap(DrinkFigureKind.init(rawValue:)))
+        XCTAssertEqual(try XCTUnwrap(WatchSnapshot.decode(JSONEncoder().encode(s))).food?.work, work)
+        // Each drink's picture is one the watch has with it.
+        for drink in s.drinks ?? [] {
+            let picture = try XCTUnwrap(drink.picture)
+            XCTAssertNotNil(Bundle.main.url(forResource: "drink-" + picture, withExtension: "webp"), picture)
+        }
+    }
+
+    /// The coach's first sentence stands large on the watch, the rest under it.
+    func testCoachAnswerOnTheWatch() {
+        let two = CoachAnswer.split("Keep 65 kg for the next set. You got all 8 reps with 2 more in reserve.")
+        XCTAssertEqual(two.lead, "Keep 65 kg for the next set.")
+        XCTAssertEqual(two.rest, "You got all 8 reps with 2 more in reserve.")
+        // A decimal, a short form and a Czech date end no sentence.
+        XCTAssertEqual(CoachAnswer.split("Run 6.5 km easy. Then rest.").lead, "Run 6.5 km easy.")
+        XCTAssertEqual(CoachAnswer.split("Závod máš 8. října. Dnes odpočívej.").lead, "Závod máš 8. října.")
+        XCTAssertEqual(CoachAnswer.split("Yes").lead, "Yes")
+        XCTAssertEqual(CoachAnswer.split("Rest today\n- sleep\n- eat").lead, "Rest today")
+        XCTAssertEqual(CoachAnswer.split("Rest today\n- sleep\n- eat").rest, "- sleep\n- eat")
+        let long = String(repeating: "word ", count: 20) + "end. Next."
+        XCTAssertNil(CoachAnswer.split(long).lead)
+        XCTAssertEqual(CoachAnswer.split(long).rest, long)
+        XCTAssertNil(CoachAnswer.split("").lead)
+    }
+
     /// The watch's line under the readiness number says what the iPhone's says, word for word.
     func testNumbersLineMatchesIPhone() {
         let english = L10n.language == "en"

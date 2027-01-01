@@ -91,6 +91,22 @@ final class WatchGymSheetTests: XCTestCase {
         XCTAssertFalse(merged.exercises[1].sets[0].done)
     }
 
+    /// Done on both, then undone on the watch out of the iPhone's reach: the set stays open when the iPhone takes the sheet.
+    func testASetUndoneOnTheWatchAloneStaysOpen() throws {
+        var watch = day()
+        let sets = watch.exercises[0].sets
+        for set in sets.prefix(2) { watch.complete(row: set.row, kg: "62.5", reps: "8", rpe: "") }
+        let phone = watch
+        watch.apply(WatchGym.Change(date: "2026-11-01", kind: .undoSet, exercise: 0, row: sets[1].row))
+        let key = try XCTUnwrap(GymDay.rowKeys(watch.values)[sets[1].row])
+        let sent = WatchGym.Sheet(date: "2026-11-01", values: watch.values, undone: [key])
+        let sheet = try XCTUnwrap(sent.encoded().flatMap(WatchGym.Sheet.decode))
+        let merged = GymDay(date: "2026-11-01", values: GymDay.merged(sheet.values, keepingDoneFrom: phone.values, undone: sheet.undone ?? []), cancelled: nil)
+        XCTAssertEqual(merged.exercises[0].sets.prefix(2).map(\.done), [true, false])
+        // A watch from before sends no undone sets.
+        XCTAssertNil(WatchGym.Sheet.decode(Data(#"{"date":"2026-11-01","values":[]}"#.utf8))?.undone)
+    }
+
     /// An exercise moved on the watch: a set ticked on the iPhone meanwhile goes to the same set, not to its old row.
     func testASetTickedMeanwhileFollowsItsExerciseWhenMoved() {
         var watch = day()
@@ -284,6 +300,19 @@ final class WatchGymSheetTests: XCTestCase {
         gym.update(row: bench[1].row) { $0.kg = 62.5; $0.reps = 8; $0.done = true }
         gym.update(row: gym.exercises[1].lifts[0].row) { $0.kg = 80; $0.reps = 10; $0.done = true }
         XCTAssertEqual(gym.newRecords, [WatchGym.NewRecord(name: "Bench Press", title: gym.exercises[0].title, set: WatchGym.Last(kg: 62.5, reps: 8))])
+    }
+
+    /// A plan built again on the watch keeps what only the iPhone knows.
+    func testTheZonesAndTheFirstWorkoutStayWithARebuiltPlan() {
+        var old = WatchGym(day(), date: "2026-11-01", restSets: 75, restExercises: 120)
+        old.zoneLows = [95, 120, 140]
+        old.first = true
+        var fresh = WatchGym(day(), date: "2026-11-01", restSets: 75, restExercises: 120)
+        fresh.keepInfo(from: old)
+        XCTAssertEqual(fresh.zoneLows, [95, 120, 140])
+        XCTAssertEqual(fresh.first, true)
+        // An older iPhone's plan without them still reads.
+        XCTAssertNil(WatchGym(day(), date: "2026-11-01", restSets: 75, restExercises: 120).encoded().flatMap(WatchGym.decode)?.zoneLows)
     }
 
     /// A gym past midnight: the copy the watch's sets go to takes the iPhone's too.

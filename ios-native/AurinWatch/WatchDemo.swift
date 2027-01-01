@@ -7,6 +7,11 @@ import Foundation
 /// the server. -language en|cs picks the language (English without it);
 /// -page training|food opens that page (training with -week scrolled to its week), -open sleep|hrv|restingHR|strain a
 /// detail, -gym the gym session (with -rest, its rest), -face the watch face;
+/// -state worse|waiting|learning|restday shows Today on a worse morning, before
+/// last night comes and for a new athlete, and Training on a rest day;
+/// -food water|drinks opens them, -poured with a glass just added, -goal <figure> [seconds]
+/// the celebration of the water goal, still at that moment;
+/// -ringing the alarm, -answer the coach's answer (with -open coach), -dimmed Always-On;
 /// -race makes today a race day: a sprint duathlon (run 5 km, bike 20 km,
 /// run 2.5 km) instead of the morning run and the gym, ready to open in Workout.
 enum WatchDemo {
@@ -22,6 +27,9 @@ enum WatchDemo {
 
     /// Today is the duathlon's race day (-race): no gym, the race's legs instead.
     static var race: Bool { flag("-race") }
+    /// Always-On on a picture: the simulator has none, and its own value
+    /// comes back inside a navigation stack whatever the app sets over it.
+    static var dimmed: Bool { flag("-dimmed") }
 
     /// Now, for the pages that ask what day it is: in the sample day, this
     /// week's Thursday at 10:09 (the iPhone's sample day is a Thursday, and the
@@ -50,15 +58,47 @@ enum WatchDemo {
     }
 
     static var snapshot: WatchSnapshot {
+        var s = sample
+        switch value("-state") {
+        case "worse":
+            s.readiness = 52
+            s.zone = "yellow"
+            s.numbersLine = "steady"
+            s.numbersOff = ["sleep", "hrv"]
+            s.ready = now.addingTimeInterval(41 * 3600)
+            s.sleep?.minutes = 320
+            s.hrv?.value = 47
+            s.restingHR?.value = 55
+        case "waiting":
+            s.readiness = nil
+            s.zone = nil
+            s.sleep?.minutes = nil
+        case "learning":
+            s.readiness = nil
+            s.zone = nil
+            s.learningDays = 5
+            s.hrv?.low = nil
+            s.hrv?.high = nil
+        case "restday":
+            s.week = s.week?.filter { $0.date != s.date }
+        default: break
+        }
+        return s
+    }
+
+    private static var sample: WatchSnapshot {
         let rhr = (0..<29).map { [53.0, 50, 51, 52][$0 % 4] } + [48]
         let hrv = (0..<27).map { [55.0, 62, 60, 58, 56, 54, 61, 59, 57][$0 % 9] } + [62, 62, 64]
         return WatchSnapshot(
             date: day(0), updated: now, language: english ? "en" : "cs", readiness: 78, zone: "green", numbersLine: "hard",
+            yesterday: 74, ready: now.addingTimeInterval(28 * 3600),
+            plan: WatchSnapshot.Plan(name: "New York City Marathon", line: tr("týden 9 z 12, Rozvoj", "week 9 of 12, Build"), raceDate: day(24),
+                                     weeks: Array(repeating: "done", count: 8) + ["now"] + Array(repeating: "next", count: 3), picture: "newyork"),
             headline: tr("Dobrý den na tvrdý trénink", "Good day for a hard workout"),
             summary: tr("Spánek 7 h 12 min, kousek pod potřebou. HRV je třetí den nad obvyklým rozmezím.",
                         "Sleep 7 h 12 min, a little under your need. HRV is above your usual range for the third day."),
             sleep: WatchSnapshot.Sleep(minutes: 432, need: 485, start: "23:33", end: "7:02", deep: 83, rem: 94, light: 255,
-                                       nights: series([442, 455, 468, 411, 424, 437, 432])),
+                                       nights: series([442, 455, 468, 411, 424, 437, 432]), timeline: night),
             restingHR: WatchSnapshot.Metric(value: 48, low: 49.5, high: 53.5, series: series(rhr)),
             hrv: WatchSnapshot.Metric(value: 64, low: 55, high: 61, series: series(hrv)),
             strain: WatchSnapshot.Strain(score: 8.4, low: 11.4, high: 14.4, training: 5.1, movement: 3.3, planned: 0,
@@ -69,9 +109,35 @@ enum WatchDemo {
                                      carbs: WatchSnapshot.Macro(eaten: 177, target: 330),
                                      protein: WatchSnapshot.Macro(eaten: 84, target: 150),
                                      fat: WatchSnapshot.Macro(eaten: 36, target: 80),
-                                     water: 1500, waterTarget: 2600),
+                                     water: 1500, waterTarget: 2600,
+                                     work: [.init(sport: "run", kcal: 200, planned: false), .init(sport: "strength", kcal: 150, planned: true)]),
             alarm: WatchSnapshot.Alarm(work: "07:15", weekend: "08:00", evening: day(0), wake: "07:15", wakeOnce: false,
-                                       bedtime: "22:10", inBed: 545, sleep: 510))
+                                       bedtime: "22:10", inBed: 545, sleep: 510),
+            drinks: [WatchSnapshot.Drink(kind: "water", ml: 330, name: tr("Voda", "Water"), symbol: "drop.fill", factor: 1, picture: "water"),
+                     WatchSnapshot.Drink(kind: "water", ml: 750, name: tr("Voda", "Water"), symbol: "drop.fill", factor: 1, picture: "water"),
+                     WatchSnapshot.Drink(kind: "coffee", ml: 200, name: tr("Káva", "Coffee"), symbol: "mug.fill", factor: 0.9, picture: "coffee"),
+                     WatchSnapshot.Drink(kind: "tea", ml: 250, name: tr("Zelený čaj", "Green tea"), symbol: "cup.and.saucer.fill", factor: 1, picture: "green-tea")],
+            figure: "drop")
+    }
+
+    /// -goal drop 2.4: the figure's celebration 2.4 s in.
+    @MainActor static let party: (party: WaterParty, at: Double)? = {
+        let arguments = ProcessInfo.processInfo.arguments
+        guard on, let at = arguments.firstIndex(of: "-goal"), at + 2 < arguments.count,
+              let scene = GoalScene(rawValue: arguments[at + 1]), let seconds = Double(arguments[at + 2]) else { return nil }
+        return (WaterParty(scene: scene, moves: true, ml: 2680, from: 0.9), seconds)
+    }()
+
+    /// The sample night's stages: 83 min deep, 94 REM, 255 light and 17 awake.
+    private static var night: [WatchSnapshot.Sleep.Stage] {
+        let parts: [(String, Double)] = [("LIGHT", 18), ("DEEP", 35), ("LIGHT", 30), ("REM", 12), ("AWAKE", 5), ("LIGHT", 35), ("DEEP", 28),
+                                         ("LIGHT", 30), ("REM", 20), ("LIGHT", 40), ("DEEP", 20), ("LIGHT", 32), ("AWAKE", 6), ("REM", 30),
+                                         ("LIGHT", 40), ("REM", 32), ("LIGHT", 30), ("AWAKE", 6)]
+        var at = 0.0
+        return parts.map { part in
+            defer { at += part.1 }
+            return WatchSnapshot.Sleep.Stage(type: part.0, from: at, to: at + part.1)
+        }
     }
 
     /// The sample week around today: done before it, planned after it (only
@@ -161,12 +227,50 @@ enum WatchDemo {
         var gym = WatchGym(
             date: day(0), title: tr("Celé tělo", "Full body"), minutes: 45, restExercises: 120,
             exercises: [
-                WatchGym.Exercise(name: "Dřep", shown: tr("Dřep", "Squat"), lifts: squat),
-                WatchGym.Exercise(name: "Tlak na lavici", shown: tr("Tlak na lavici", "Bench press"), lifts: sets(10, 4, 62.5, 6, "6", rest: 90)),
+                WatchGym.Exercise(name: "Dřep", shown: tr("Dřep", "Squat"), lifts: squat, bar: 20, straightBar: true),
+                WatchGym.Exercise(name: "Tlak na lavici", shown: tr("Tlak na lavici", "Bench press"), lifts: sets(10, 4, 62.5, 6, "6", rest: 90), bar: 20, straightBar: true),
                 WatchGym.Exercise(name: "Přítahy", shown: tr("Přítahy", "Rows"), lifts: sets(14, 4, 50, 8, "8", rest: 90)),
                 WatchGym.Exercise(name: "Tlaky s jednoručkami nad hlavu", shown: tr("Tlaky s jednoručkami nad hlavu", "Seated Dumbbell Shoulder Press"), lifts: sets(18, 3, 16, 10, "10", rest: 75)),
                 WatchGym.Exercise(name: "Pallof Press", shown: "Pallof Press", lifts: sets(21, 3, 10, 10, "10", rest: 60))])
         if superset { gym.exercises[0].superset = "A"; gym.exercises[1].superset = "A" }
+        // -done: every set done, one a rep short, the bench press a record (the summary).
+        if flag("-done") {
+            for e in gym.exercises.indices { for l in gym.exercises[e].lifts.indices { gym.exercises[e].lifts[l].done = true } }
+            gym.exercises[1].lifts[3].kg = 65
+            gym.exercises[1].record = WatchGym.Last(kg: 62.5, reps: 6)
+            gym.exercises[2].lifts[3].reps = 7
+        }
+        if flag("-done") || flag("-cardio") || flag("-warmup") { gym.sheet = sheet(gym) }
+        gym.zoneLows = [95, 120, 140, 155, 170]
         return gym
+    }
+
+    /// The day's sheet of the sample gym with a warm-up and an opening cardio of 10 min in zone 2.
+    private static func sheet(_ gym: WatchGym) -> [[JSONValue]] {
+        typealias Item = GymStretching.Item
+        var sheet = GymDay(date: gym.date, values: [], cancelled: nil)
+        sheet.ensureHeader(date: gym.date)
+        let moves = [Item(id: "cat-cow", name: tr("Kočka a kráva", "Cat-cow"), seconds: 40, sides: false),
+                     Item(id: "arm-circles", name: tr("Kroužení pažemi", "Arm circles"), seconds: 30, sides: true),
+                     Item(id: "hip-circles", name: tr("Kroužení boky", "Hip circles"), seconds: 30, sides: true),
+                     Item(id: "squat", name: tr("Dřep bez váhy", "Bodyweight squat"), seconds: 40, sides: false),
+                     Item(id: "band", name: tr("Rozpažování s gumou", "Band pull-apart"), seconds: 40, sides: false)]
+        if let data = try? JSONEncoder().encode(["warmup": GymStretching(minutes: 5, items: moves)]) {
+            sheet.set(row: GymStretching.row, column: 0, "Rozcvička a protažení")
+            sheet.set(row: GymStretching.row, column: 1, String(decoding: data, as: UTF8.self))
+        }
+        sheet.setDayParts(GymDayParts(order: GymDayPart.allCases, off: [.cardioEnd, .stretching],
+                                      cardio: [GymDayPart.cardioStart.rawValue: GymDayParts.Choice(type: "exercise_bike", minutes: 10, target: 2)]))
+        for e in gym.exercises {
+            for lift in e.lifts {
+                let kg = GymDay.kgText(lift.plannedKg ?? min(lift.kg ?? 0, e.lifts.compactMap(\.kg).min() ?? 0))
+                sheet.values.append([lift.warmup ? "WARMUP" : "WORK", e.name, lift.number, kg, lift.plannedReps ?? "", "", "", "", "FALSE", "", "", "FALSE", "", "",
+                                     lift.intensity ?? ""].map { JSONValue.string($0) })
+            }
+        }
+        for lift in gym.exercises.flatMap(\.lifts) where lift.done {
+            sheet.complete(row: lift.row, kg: GymDay.kgText(lift.kg ?? 0), reps: String(lift.reps ?? 0), rpe: "")
+        }
+        return sheet.values
     }
 }

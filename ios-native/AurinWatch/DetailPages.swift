@@ -1,10 +1,10 @@
 import SwiftUI
 
-// The details behind the first page (watch concept 03, approved 2026-11-23):
-// each is one big dial in the Health style, the number, the usual range or
-// the target as the green band, today's dot, a pill and one sentence. Back at
-// the top left, the coach at the top right; the history is one turn of the
-// crown down.
+// The details behind the first page by 1.2 (approved 2026-12-31): the strain
+// as half a dial over the landscape, the night with its stages, and what
+// shaped the readiness as three cards. HRV and resting HR keep one big dial
+// (watch concept 03). Back at the top left, the coach at the top right; the
+// history is one turn of the crown down.
 
 /// One detail: what it is, the big dial, the pill, a sentence in the serif
 /// and a short line under it.
@@ -79,9 +79,6 @@ extension View {
 }
 
 extension W {
-    /// The Health tint of the sleep, HRV and resting HR details (concept 03).
-    static let healthGlow = Glow.sleep
-
     /// "6 h 54 min" (Petr 2026-11-23: durations as "4 h 23 min").
     static func hours(_ minutes: Double) -> String {
         let m = Int(minutes.rounded())
@@ -151,15 +148,15 @@ struct MetricDetail: View {
     var body: some View {
         let usual = Usual(value: m?.value, low: m?.low, high: m?.high)
         TabView {
-            DialDetail(label: metric == .hrv ? W.tr("HRV z poslední noci", "HRV last night") : W.tr("Klidový tep", "Resting heart rate"),
+            DialDetail(label: metric == .hrv ? W.tr("Noční HRV", "HRV last night") : W.tr("Klidový tep", "Resting heart rate"),
                        dial: WatchDial(value: m?.value, scale: usual.scale, band: usual.band, dot: usual.side == 0 ? W.green : W.ink,
                                        number: m?.value.map { W.number($0) } ?? "–", unit: metric.unit, size: DialDetail.dialSize),
                        pill: usual.pill, sentence: usual.sentence,
                        note: usual.band.map { W.tr("Obvyklé rozmezí ", "Usual range ") + W.range($0.lowerBound, $0.upperBound) + " " + metric.unit })
-                .containerBackground(W.glow(W.healthGlow), for: .tabView)
+                .containerBackground(W.Night.fade, for: .tabView)
             if let m, m.series.count > 1 {
                 HistoryPage(metric: metric, series: m.series, today: s.date, normal: usual.band, need: nil)
-                    .containerBackground(W.glow(W.healthGlow), for: .tabView)
+                    .containerBackground(W.Night.fade, for: .tabView)
             }
         }
         .tabViewStyle(.verticalPage)
@@ -167,131 +164,157 @@ struct MetricDetail: View {
     }
 }
 
-/// Last night as the Health sleep card: the night's arc from bedtime to
-/// waking, the length against the need, the stages under it; the last nights
-/// on the next page.
+/// Last night by 1.2: the length in the serif against the need, the night's
+/// stages through time and how long each took; the last nights on the next page.
 struct SleepDetail: View {
     let s: WatchSnapshot
 
     var body: some View {
         TabView {
-            VStack(spacing: 0) {
-                NightArc(start: s.sleep?.start, end: s.sleep?.end, minutes: s.sleep?.minutes)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(W.tr("Spánek", "Sleep")).watchFont(14, .semibold).foregroundStyle(W.onLand)
+                length
                 if let gap {
-                    Text(gap.text)
+                    Text(gap)
                         .watchFont(13, .medium)
-                        .foregroundStyle(gap.short ? W.amber : W.green)
+                        .foregroundStyle(W.Night.ink)
                         .lineLimit(1)
                         .minimumScaleFactor(0.8)
-                        .padding(.top, 2)
                 }
-                Spacer(minLength: 6)
-                if let stages { stagesCard(stages) }
+                Spacer(minLength: 4)
+                if let timeline = s.sleep?.timeline, timeline.count > 1 {
+                    NightStages(stages: timeline).frame(minHeight: W.small ? 30 : 38, maxHeight: 56)
+                }
+                HStack {
+                    Text(s.sleep?.start ?? "")
+                    Spacer()
+                    Text(s.sleep?.end ?? "")
+                }
+                .font(.system(size: 12, weight: .medium).monospacedDigit())
+                .foregroundStyle(W.onLandMuted)
+                .padding(.top, 3)
+                Spacer(minLength: 4)
+                if let stages { totals(stages) }
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .padding(.horizontal, W.small ? 4 : 6)
+            .padding(.top, 4)
+            .padding(.bottom, W.small ? -5 : -8)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .accessibilityElement(children: .combine)
-            .containerBackground(W.glow(W.healthGlow), for: .tabView)
+            .containerBackground(W.Night.fade, for: .tabView)
             if let sleep = s.sleep, sleep.nights.count > 1 {
                 HistoryPage(metric: .sleep, series: sleep.nights, today: s.date,
                             normal: sleep.need.map { $0...($0 + 60) }, need: sleep.need)
-                    .containerBackground(W.glow(W.healthGlow), for: .tabView)
+                    .containerBackground(W.Night.fade, for: .tabView)
             }
         }
         .tabViewStyle(.verticalPage)
         .coachCorner()
     }
 
+    /// "7 h 12 min", the units smaller.
+    private var length: some View {
+        let big: CGFloat = W.small ? 38 : 44
+        let words = s.sleep?.minutes.map { W.hours($0).split(separator: " ").map(String.init) } ?? ["–"]
+        return HStack(alignment: .firstTextBaseline, spacing: 4) {
+            ForEach(Array(words.enumerated()), id: \.offset) { _, word in
+                Text(word).font(W.serif(word.first?.isLetter == true ? big * 0.55 : big))
+            }
+        }
+        .foregroundStyle(W.num)
+        .lineLimit(1)
+        .minimumScaleFactor(0.7)
+        .frame(height: big)
+    }
+
     /// "6 min short of 7 h", or how far over the need.
-    private var gap: (text: String, short: Bool)? {
+    private var gap: String? {
         guard let minutes = s.sleep?.minutes, let need = s.sleep?.need, need > 0 else { return nil }
         let diff = Int((need - minutes).rounded())
         let needText = W.hours(need)
-        if diff > 0 { return (W.tr("o \(W.hours(Double(diff))) méně než \(needText)", "\(W.hours(Double(diff))) short of \(needText)"), true) }
-        if diff < 0 { return (W.tr("o \(W.hours(Double(-diff))) víc než \(needText)", "\(W.hours(Double(-diff))) over \(needText)"), false) }
-        return (W.tr("přesně \(needText)", "exactly \(needText)"), false)
+        if diff > 0 { return W.tr("o \(W.hours(Double(diff))) méně než \(needText)", "\(W.hours(Double(diff))) short of \(needText)") }
+        if diff < 0 { return W.tr("o \(W.hours(Double(-diff))) víc než \(needText)", "\(W.hours(Double(-diff))) over \(needText)") }
+        return W.tr("přesně \(needText)", "exactly \(needText)")
     }
 
-    private var stages: [(String, Double)]? {
+    private var stages: [(String, Double, Color)]? {
         guard let deep = s.sleep?.deep, let rem = s.sleep?.rem, let light = s.sleep?.light else { return nil }
-        return [(W.tr("Hluboký", "Deep"), deep), ("REM", rem), (W.tr("Lehký", "Light"), light)]
+        return [(W.tr("Hluboký", "Deep"), deep, W.Night.deep), ("REM", rem, W.Night.rem), (W.tr("Lehký", "Light"), light, W.Night.light)]
     }
 
-    private func stageText(_ minutes: Double) -> Text {
-        let text = W.hours(minutes)
-        guard text.hasSuffix(" min"), text.contains(" h ") else { return Text(text) }
-        let unit = Text(" min").font(W.serif(W.small ? 11 : 13))
-        return Text("\(String(text.dropLast(4)))\(unit)")
-    }
-
-    private func stagesCard(_ stages: [(String, Double)]) -> some View {
-        HStack(spacing: 0) {
-            ForEach(Array(stages.enumerated()), id: \.offset) { index, stage in
-                if index > 0 { Rectangle().fill(W.hair).frame(width: 1) }
-                VStack(spacing: 3) {
-                    // "1 h 23 min" as everywhere (Petr 2026-11-23: "1 h 22" read as a bug), the "min" smaller.
-                    stageText(stage.1)
-                        .font(W.serif(W.small ? 16 : 19))
-                        .foregroundStyle(W.num)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
+    private func totals(_ stages: [(String, Double, Color)]) -> some View {
+        HStack(spacing: 4) {
+            ForEach(Array(stages.enumerated()), id: \.offset) { _, stage in
+                VStack(spacing: 1) {
                     Text(stage.0)
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundStyle(W.muted)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(stage.2)
+                    // "1 h 23 min" as everywhere (Petr 2026-11-23: "1 h 22" read as a bug).
+                    Text(W.hours(stage.1))
+                        .font(W.serif(W.small ? 14.5 : 16))
+                        .foregroundStyle(W.num)
                 }
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
                 .frame(maxWidth: .infinity)
             }
         }
-        .fixedSize(horizontal: false, vertical: true)
-        .padding(.vertical, 8)
-        .padding(.horizontal, 4)
-        .background(W.card, in: RoundedRectangle(cornerRadius: 20))
-        .overlay { RoundedRectangle(cornerRadius: 20).stroke(Color.white.opacity(0.06), lineWidth: 1) }
     }
 }
 
-/// The night's arc of the Health sleep card: a wide arc from the bedtime at
-/// its left end to the waking at its right, amber into green, the length in
-/// the middle.
-private struct NightArc: View {
-    let start: String?
-    let end: String?
-    let minutes: Double?
+/// The night through time, a step per stage: awake on top, then REM, light and deep.
+private struct NightStages: View {
+    let stages: [WatchSnapshot.Sleep.Stage]
 
     var body: some View {
-        let width: CGFloat = W.small ? 150 : 172
-        let line: CGFloat = 6
-        ZStack(alignment: .top) {
-            Path { path in
-                path.addArc(center: CGPoint(x: width / 2, y: width / 2), radius: width / 2 - line,
-                            startAngle: .degrees(200), endAngle: .degrees(340), clockwise: false)
+        Canvas { context, size in
+            guard let start = stages.first?.from, let end = stages.last?.to, end > start else { return }
+            let bar: CGFloat = 10
+            let x = { (minute: Double) in CGFloat((minute - start) / (end - start)) * size.width }
+            let y = { (type: String) in (size.height - bar) * CGFloat(Self.level(type)) / 3 }
+            for (before, after) in zip(stages, stages.dropFirst()) {
+                context.stroke(Path { p in
+                    p.move(to: CGPoint(x: x(after.from), y: y(before.type) + bar / 2))
+                    p.addLine(to: CGPoint(x: x(after.from), y: y(after.type) + bar / 2))
+                }, with: .color(.white.opacity(0.25)), lineWidth: 1)
             }
-            .stroke(LinearGradient(colors: [W.lightAmber, W.lightMint], startPoint: .leading, endPoint: .trailing),
-                    style: StrokeStyle(lineWidth: line, lineCap: .round))
-            .frame(width: width, height: width / 2)
-            HStack {
-                Text(start ?? "").foregroundStyle(W.muted)
-                Spacer()
-                Text(end ?? "").foregroundStyle(W.muted)
+            for stage in stages {
+                let left = x(stage.from), width = max(1.5, x(stage.to) - left)
+                let shape = Path(roundedRect: CGRect(x: left, y: y(stage.type), width: width, height: bar), cornerRadius: min(3, width / 2))
+                context.fill(shape, with: .color(W.Night.color(stage.type)))
             }
-            .font(.system(size: 12, weight: .medium).monospacedDigit())
-            .frame(width: width + 12)
-            .offset(y: -4)
-            VStack(spacing: 2) {
-                Text(W.tr("Poslední noc", "Last night"))
-                    .watchFont(12, .medium)
-                    .foregroundStyle(W.secondary)
-                Text(minutes.map { W.hours($0) } ?? "–")
-                    .font(W.serif(W.small ? 24 : 28))
-                    .foregroundStyle(W.num)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
-            }
-            .padding(.top, width * 0.17)
         }
-        .frame(width: width + 12, height: width * 0.47)
-        .padding(.top, 6)
+        .accessibilityHidden(true)
+    }
+
+    nonisolated private static func level(_ type: String) -> Int {
+        switch type {
+        case "AWAKE": 0
+        case "REM": 1
+        case "DEEP": 3
+        default: 2
+        }
+    }
+}
+
+extension W {
+    /// The night's indigo and its stages, as on the iPhone's Sleep.
+    enum Night {
+        static let ink = Color(hex: 0xD3CEFF)
+        static let deep = Color(hex: 0xB0A2FF)
+        static let rem = Color(hex: 0x6FE0B5)
+        static let light = Color(hex: 0x8FB6FF)
+        static let fade = LinearGradient(stops: [.init(color: Color(hex: 0x3A3470), location: 0), .init(color: Color(hex: 0x1B1938), location: 0.55),
+                                                 .init(color: Color(hex: 0x0C0B18), location: 1)], startPoint: .top, endPoint: .bottom)
+
+        static func color(_ type: String) -> Color {
+            switch type {
+            case "AWAKE": Color(hex: 0xFFB066)
+            case "REM": rem
+            case "DEEP": Color(hex: 0x9A86FF)
+            default: Color(hex: 0x7DA8FF)
+            }
+        }
     }
 }
 
@@ -302,97 +325,137 @@ struct StrainDetail: View {
 
     var body: some View {
         let band = strain.low.flatMap { low in strain.high.map { low...max(low, $0) } }
-        DialDetail(label: W.tr("Námaha dnes", "Strain today"),
-                   dial: WatchDial(value: strain.score, scale: 0...21, band: band, dot: dot,
-                                   number: strain.score.map { W.number($0, digits: 1) } ?? "–", unit: W.tr("z 21", "of 21"), size: DialDetail.dialSize),
-                   pill: band.map { (W.tr("cíl ", "target ") + W.range($0.lowerBound, $0.upperBound), false) },
-                   sentence: sentence, note: note)
-            .containerBackground(W.glow(W.Glow.readiness), for: .navigation)
-            .coachCorner()
+        ScrollView {
+            VStack(spacing: 0) {
+                StrainArc(score: strain.score, band: band, end: end)
+                    .overlay(alignment: .bottom) {
+                        VStack(spacing: 0) {
+                            Text(strain.score.map { W.number($0, digits: 1) } ?? "–")
+                                .font(W.serif(W.small ? 46 : 52)).foregroundStyle(W.num)
+                                .frame(height: W.small ? 44 : 50)
+                            Text(W.tr("z 21", "of 21")).watchFont(13, .medium).foregroundStyle(W.onLand)
+                        }
+                    }
+                VStack(spacing: 3) {
+                    Text(W.tr("Námaha dnes", "Strain today")).watchFont(14, .semibold).foregroundStyle(W.onLand)
+                    if let band {
+                        Text(W.tr("Cíl ", "Target ") + W.range(band.lowerBound, band.upperBound))
+                            .watchFont(15, .semibold).foregroundStyle(W.green)
+                    }
+                    if let end {
+                        HStack(spacing: 5) {
+                            Circle().strokeBorder(.white, lineWidth: 2.2).frame(width: 11, height: 11)
+                            Text(W.tr("asi \(W.number(end, digits: 1)) \(afterNext.0)", "about \(W.number(end, digits: 1)) after \(afterNext.1)"))
+                        }
+                        .watchFont(14, .medium).foregroundStyle(W.onLand)
+                    } else if let sentence {
+                        Text(sentence).watchFont(14, .medium).foregroundStyle(W.onLand)
+                    }
+                    // A yellow morning: how to do it, as under the workout on the iPhone (wave 4, 28.2).
+                    if let steady = strain.nextNote {
+                        Text(steady).watchFont(13).foregroundStyle(W.onLandMuted).multilineTextAlignment(.center)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .padding(.top, 4)
+                    }
+                }
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+                .padding(.top, W.small ? 14 : 20)
+            }
+            .frame(maxWidth: .infinity)
+            .accessibilityElement(children: .combine)
+        }
+        .containerBackground(for: .navigation) { WatchLand(horizon: 150) }
+        .coachCorner()
     }
 
-    /// Green on target, amber over it, light under it (the morning is always under it).
-    private var dot: Color {
-        guard let score = strain.score, let low = strain.low, let high = strain.high else { return W.ink }
-        return score > high ? W.amber : score >= low ? W.green : W.ink
+    /// Where the day ends with the workout still planned (an estimate), as the iPhone's dial marks it.
+    private var end: Double? {
+        guard let score = strain.score, strain.nextTitle != nil, let planned = strain.planned, planned > 0.05 else { return nil }
+        return min(21, score + planned)
     }
 
-    private var sentence: String {
-        guard let score = strain.score, let low = strain.low, let high = strain.high else { return W.tr("Námaha", "Strain") }
-        // With a workout still planned: where the day ends, as the iPhone's dial says it.
-        let planned = strain.nextTitle == nil ? 0 : strain.planned ?? 0
-        let end = score + planned, withPlan = planned > 0.05
-        if end > high { return withPlan ? W.tr("Skončí nad cílem", "Ends above target") : W.tr("Nad cílem", "Above target") }
-        if end >= low { return withPlan ? W.tr("Skončí v cíli", "Ends on target") : W.tr("V cíli", "On target") }
-        return withPlan ? W.tr("Skončí pod cílem", "Ends below target") : W.tr("Prostor na víc", "Room for more")
+    /// "after the gym", by the sport of the workout still planned.
+    private var afterNext: (String, String) {
+        let next = s.week?.first { $0.date == s.date && !$0.done && $0.title == strain.nextTitle }
+        switch next?.sport {
+        case "strength", "gym": return ("po posilovně", "the gym")
+        case "ride": return ("po kole", "the ride")
+        case "run": return ("po běhu", "the run")
+        case "swim": return ("po plavání", "the swim")
+        default: return ("po tréninku", "the workout")
+        }
     }
 
-    /// "Strength at 17:30 adds 4.2 (estimate)": the estimate said once (concept 03 point 6).
-    private var note: String? {
-        guard let title = strain.nextTitle, let planned = strain.planned, planned > 0 else { return nil }
-        var text: String = title
-        if let time = strain.nextTime { text += W.tr(" v ", " at ") + W.clockText(time) }
-        text += W.tr(" přidá ", " adds ") + W.number(planned, digits: 1)
-        text += W.tr(" (odhad)", " (estimate)")
-        // A yellow morning: how to do it, as under the workout on the iPhone (wave 4, 28.2).
-        if let steady = strain.nextNote { text += "\n" + steady }
-        return text
+    /// Without a workout ahead: where the day stands against its target.
+    private var sentence: String? {
+        guard let score = strain.score, let low = strain.low, let high = strain.high else { return nil }
+        return score > high ? W.tr("Nad cílem", "Above target") : score >= low ? W.tr("V cíli", "On target") : W.tr("Prostor na víc", "Room for more")
     }
 }
 
-/// Why readiness is what it is: the big dial with its pill and a sentence,
-/// then the three values that make it, one turn of the crown down.
+/// The day's strain as half a dial (the iPhone's Strain card): orange so far
+/// with a small sun at its end, the target in green, a ring where the day
+/// ends with the workout still planned.
+private struct StrainArc: View {
+    let score: Double?
+    let band: ClosedRange<Double>?
+    let end: Double?
+
+    var body: some View {
+        let width: CGFloat = W.small ? 158 : 176, line: CGFloat = 9
+        let radius = width / 2 - line * 1.25
+        let middle = CGPoint(x: width / 2, y: width / 2)
+        let arc = { (from: Double, to: Double) in
+            Path { $0.addArc(center: middle, radius: radius, startAngle: .degrees(180 + 180 * from / 21), endAngle: .degrees(180 + 180 * min(to, 21) / 21), clockwise: false) }
+        }
+        let at = { (value: Double) in
+            let angle = (180 + 180 * min(max(value, 0), 21) / 21) * Double.pi / 180
+            return CGPoint(x: middle.x + radius * CGFloat(cos(angle)), y: middle.y + radius * CGFloat(sin(angle)))
+        }
+        let style = StrokeStyle(lineWidth: line, lineCap: .round)
+        return ZStack {
+            arc(0, 21).stroke(.white.opacity(0.28), style: style)
+            if let band { arc(band.lowerBound, band.upperBound).stroke(W.Night.rem, style: style) }
+            if let score {
+                arc(0, max(score, 0.05)).stroke(W.strainFill, style: style)
+                Circle().fill(Color(hex: 0xFFD893).opacity(0.3)).frame(width: 34, height: 34).position(at(score))
+                Circle().fill(Color(hex: 0xFFE0A0)).frame(width: 20, height: 20).position(at(score))
+            }
+            if let end {
+                Circle().fill(Color(hex: 0x1B3A33)).overlay(Circle().stroke(.white, lineWidth: 2.5))
+                    .frame(width: 14, height: 14).position(at(end))
+            }
+        }
+        .frame(width: width, height: width / 2 + line)
+        .accessibilityHidden(true)
+    }
+}
+
+/// Why readiness is what it is: the night, HRV and resting heart rate, each
+/// with its usual range as a bar.
 struct WhyDetail: View {
     let s: WatchSnapshot
 
     var body: some View {
-        TabView {
-            DialDetail(label: W.tr("Připravenost dnes", "Readiness today"),
-                       dial: WatchDial(value: s.readiness.map(Double.init), scale: 0...100, band: nil,
-                                       dot: s.zone == "green" ? W.green : W.ink,
-                                       number: s.readiness.map { String($0) } ?? "–", size: DialDetail.dialSize),
-                       pill: pill, sentence: sentence)
-                .containerBackground(W.glow(W.Glow.readiness), for: .tabView)
-            shapedIt
-                .containerBackground(W.glow(W.Glow.readiness), for: .tabView)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(W.tr("Co ji ovlivnilo", "What shaped it"))
+                    .font(W.serif(W.small ? 20 : 23)).foregroundStyle(W.num)
+                    .padding(.horizontal, 6)
+                ForEach(Array(rows.enumerated()), id: \.offset) { _, row in card(row) }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .tabViewStyle(.verticalPage)
+        .containerBackground(for: .navigation) { WatchSilk.why }
         .coachCorner()
-    }
-
-    private var pill: (text: String, good: Bool)? {
-        switch s.zone {
-        case "green": (W.tr("v obvyklém rozmezí", "in your usual range"), true)
-        case "yellow": (W.tr("část pod obvyklým rozmezím", "partly below your usual range"), false)
-        case "red": (W.tr("pod obvyklým rozmezím", "below your usual range"), false)
-        default: nil
-        }
-    }
-
-    /// "Sleep short, HRV steady.": what the night's numbers say, never what to do.
-    private var sentence: String {
-        var parts: [String] = []
-        if let minutes = s.sleep?.minutes, let need = s.sleep?.need {
-            parts.append(minutes >= need ? W.tr("Spánek stačil", "Sleep enough") : W.tr("Spánek krátký", "Sleep short"))
-        }
-        switch Usual(value: s.hrv?.value, low: s.hrv?.low, high: s.hrv?.high).side {
-        case 0: parts.append(W.tr("HRV stabilní", "HRV steady"))
-        case 1: parts.append(W.tr("HRV vyšší", "HRV higher"))
-        case -1: parts.append(W.tr("HRV nižší", "HRV lower"))
-        default: break
-        }
-        guard !parts.isEmpty else { return s.headline ?? "" }
-        return parts.joined(separator: ", ") + "."
     }
 
     private struct Row {
         let title: String
         let value: String
-        let unit: String
         let note: String?
-        /// The note's colour: green in the usual range or with enough sleep, amber
-        /// for short sleep, plain for a value outside its usual range (as the dials).
-        let tone: Color
+        let bar: Usual
     }
 
     private var rows: [Row] {
@@ -400,60 +463,67 @@ struct WhyDetail: View {
         if let minutes = s.sleep?.minutes {
             let need = s.sleep?.need
             let short: Int = need.map { Int(($0 - minutes).rounded()) } ?? 0
-            // "7 h 5" + "min", "7" + "h", "45" + "min": W.hours with its last unit small.
-            let text = W.hours(minutes)
-            let unit = text.hasSuffix(" min") ? "min" : "h"
-            let value = String(text.dropLast(unit.count + 1))
-            var note: String? = nil
-            if need != nil {
-                let gap = W.hours(Double(short))
-                note = short > 0 ? W.tr("o \(gap) méně", "\(gap) short") : W.tr("dost", "enough")
-            }
-            rows.append(Row(title: W.tr("Spánek", "Sleep"), value: value, unit: unit, note: note, tone: short > 0 ? W.amber : W.green))
+            let gap = W.hours(Double(short))
+            let note = need == nil ? nil : short > 0 ? W.tr("o \(gap) méně, než potřebuješ", "\(gap) short of your need") : W.tr("tolik, kolik potřebuješ", "as much as you need")
+            rows.append(Row(title: W.tr("Spánek", "Sleep"), value: W.hours(minutes), note: note, bar: Usual(value: minutes, low: need, high: need.map { $0 + 60 })))
         }
         for (metric, m) in [(WatchMetric.hrv, s.hrv), (WatchMetric.restingHR, s.restingHR)] {
             guard let value = m?.value else { continue }
-            let range = Usual(value: value, low: m?.low, high: m?.high)
-            let usual = range.band
-            rows.append(Row(title: metric == .hrv ? "HRV" : W.tr("Klidový tep", "Resting HR"), value: W.number(value), unit: metric.unit,
-                            note: usual.map { W.tr("obvykle ", "usual ") + W.range($0.lowerBound, $0.upperBound) }, tone: range.side == 0 ? W.green : W.ink))
+            let usual = Usual(value: value, low: m?.low, high: m?.high)
+            var note: String?
+            if let band = usual.band {
+                let range = W.range(band.lowerBound, band.upperBound)
+                note = switch usual.side {
+                case 1: W.tr("nad obvyklými \(range)", "above your usual \(range)")
+                case -1: W.tr("pod obvyklými \(range)", "below your usual \(range)")
+                default: W.tr("v obvyklém rozmezí \(range)", "in your usual \(range)")
+                }
+            }
+            rows.append(Row(title: metric == .hrv ? "HRV" : W.tr("Klidový tep", "Resting heart rate"), value: W.number(value) + " " + metric.unit, note: note, bar: usual))
         }
         return rows
     }
 
-    private var shapedIt: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(W.tr("Co ji ovlivnilo", "What shaped it"))
-                .watchFont(13, .medium)
-                .foregroundStyle(W.muted)
-                .padding(.horizontal, 3)
-            VStack(spacing: 0) {
-                ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
-                    if index > 0 { Rectangle().fill(W.hair).frame(height: 1) }
-                    HStack(alignment: .center, spacing: 6) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(row.title).watchFont(15, .medium).foregroundStyle(W.ink)
-                            if let note = row.note {
-                                Text(note).watchFont(13, .medium).foregroundStyle(row.tone)
-                                    .lineLimit(1).minimumScaleFactor(0.8)
-                            }
-                        }
-                        Spacer(minLength: 2)
-                        HStack(alignment: .firstTextBaseline, spacing: 3) {
-                            Text(row.value).font(W.serif(19)).foregroundStyle(W.num)
-                            Text(row.unit).font(.system(size: 12, weight: .medium)).foregroundStyle(W.muted)
-                        }
-                        .lineLimit(1)
-                        .fixedSize()
-                    }
-                    .padding(.vertical, 7)
-                    .padding(.horizontal, 10)
-                    .accessibilityElement(children: .combine)
+    private func card(_ row: Row) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(row.title).watchFont(13, .medium).foregroundStyle(W.onLand)
+            HStack(spacing: 8) {
+                Text(row.value).watchFont(16, .semibold).foregroundStyle(.white).fixedSize()
+                Spacer(minLength: 0)
+                if row.bar.band != nil { RangeBar(usual: row.bar).frame(width: W.small ? 58 : 70, height: 12) }
+            }
+            if let note = row.note {
+                Text(note).watchFont(13).foregroundStyle(W.onLandMuted).minimumScaleFactor(0.8)
+            }
+        }
+        .lineLimit(1)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 6)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .glassCard(radius: 18)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// A line with the usual range in mint and today's value as a white dot.
+private struct RangeBar: View {
+    let usual: Usual
+
+    var body: some View {
+        GeometryReader { proxy in
+            let scale = usual.scale, width = proxy.size.width
+            let x = { (value: Double) in CGFloat((min(max(value, scale.lowerBound), scale.upperBound) - scale.lowerBound) / (scale.upperBound - scale.lowerBound)) * width }
+            ZStack(alignment: .leading) {
+                Capsule().fill(.white.opacity(0.18)).frame(height: 4)
+                if let band = usual.band {
+                    Capsule().fill(W.bandLight).frame(width: max(4, x(band.upperBound) - x(band.lowerBound)), height: 8).offset(x: x(band.lowerBound))
+                }
+                if let value = usual.value {
+                    Circle().fill(.white).frame(width: 11, height: 11).offset(x: min(max(0, x(value) - 5.5), width - 11))
                 }
             }
-            .background(W.card, in: RoundedRectangle(cornerRadius: 20))
-            .overlay { RoundedRectangle(cornerRadius: 20).stroke(Color.white.opacity(0.06), lineWidth: 1) }
+            .frame(maxHeight: .infinity)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .accessibilityHidden(true)
     }
 }

@@ -2624,6 +2624,7 @@ struct TrainingModeView: View {
             await applySides()
             if let profile = try? await model.api.trainingProfile() {
                 zoneLows = profile.hrZones.sorted { $0.zone < $1.zone }.map { $0.bpmLow ?? 0 }
+                UserDefaults.standard.set(zoneLows, forKey: CardioZone.key)
             }
             // The clock, calories and heart rate (a workout recorded in Apple
             // Health) start with Začít trénink or the first ticked set; only

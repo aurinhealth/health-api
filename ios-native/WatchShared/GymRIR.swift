@@ -1,23 +1,12 @@
 import Foundation
 
-/// Reps in reserve, how a set's effort is shown and picked in the training
-/// mode (approved screen training-set): 0, 1, 2, 3 and 4+. The sheet keeps the
-/// RPE (10 − RIR) and its letter, as the server and the watch read them.
+/// Reps in reserve, how a set's effort is shown and picked on the iPhone
+/// (approved screen training-set) and on the watch: 0, 1, 2, 3 and 4+. The
+/// sheet keeps the RPE (10 − RIR) and its letter, as the server reads them.
 enum GymRIR {
     static let choices = [0, 1, 2, 3, 4]
 
     static func text(_ rir: Int) -> String { rir >= 4 ? "4+" : String(rir) }
-
-    /// "2 more reps": what the number means, in the menu.
-    static func meaning(_ rir: Int) -> String {
-        switch rir {
-        case ...0: return L10n.pick("Už žádné opakování", "No more reps")
-        case 1: return L10n.pick("Ještě 1 opakování", "1 more rep")
-        case 2: return L10n.pick("Ještě 2 opakování", "2 more reps")
-        case 3: return L10n.pick("Ještě 3 opakování", "3 more reps")
-        default: return L10n.pick("Ještě 4 a více opakování", "4 or more reps")
-        }
-    }
 
     /// The RIR of a set: the RPE saved with it, else its letter's (the plan's
     /// for a set to come). Between two whole numbers the lower one, so M (7.5)
@@ -40,5 +29,12 @@ extension GymDay {
         setIntensity(row: row, letter)
         // The letter alone would round it (2 in reserve is H, and H reads 1).
         set(row: row, column: 7, rpe)
+    }
+}
+
+extension GymDay {
+    /// How a set done on the watch went: its reserve, or the letter alone from an older watch app.
+    mutating func apply(_ rated: WatchGym.Rated) {
+        if let rir = rated.rir { setRIR(row: rated.row, rir) } else { setIntensity(row: rated.row, rated.letter) }
     }
 }

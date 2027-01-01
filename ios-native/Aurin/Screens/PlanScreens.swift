@@ -182,6 +182,7 @@ struct ActivePlanView: View {
         do {
             let fresh = try await model.api.trainingPlans()
             plans = fresh
+            WatchBridge.shared.update(fresh)
             let current = fresh.active.map { $0.started && $0.paused != true ? $0.week : 0 } ?? 0
             async let p = try? model.api.trainingPlanPreview()
             async let w = try? model.api.trainingPlanWeek(max(1, current))

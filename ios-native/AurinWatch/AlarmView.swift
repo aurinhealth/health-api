@@ -29,7 +29,7 @@ struct AlarmView: View {
             }
         }
         .sheet(isPresented: $settings) { AlarmSettings() }
-        .containerBackground(W.glow(W.Glow.sleep), for: .navigation)
+        .containerBackground(for: .navigation) { WatchSilk.night }
     }
 
     /// The morning after tonight (or tomorrow) and the six after it.
@@ -179,15 +179,9 @@ private struct AlarmDay: View {
     private func choice(_ label: String, scope: String, primary: Bool) -> some View {
         Button { save(scope) } label: {
             Text(label)
-                .watchFont(15, .semibold)
-                .foregroundStyle(primary ? .black : W.ink)
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
-                .frame(maxWidth: .infinity, minHeight: 38)
-                // The main choice white, as every main button (watch audit D2).
-                .background(primary ? W.ink : W.tile, in: Capsule())
         }
-        .buttonStyle(.plain)
+        // The main choice green: it confirms (1.2).
+        .buttonStyle(.watch(primary ? .go : .glass, height: 38, size: 15))
     }
 
     /// Saves on the iPhone (the alarm lives there): a tap and "Saved:
@@ -379,58 +373,54 @@ enum WKInterfaceDeviceTap {
     }
 }
 
-/// The alarm rings (watch concept 08, point 6): Good morning, the time big
-/// in the serif, Snooze with its 9 min under it and Stop, 46 pt high. Snoozed
-/// (new): when it rings again and Stop alarm.
+/// The alarm rings, by 1.2 over the landscape with the sun rising behind the
+/// ridge: Good morning, the time big in the serif, Snooze with its 9 min and
+/// Stop, 50 pt high. Snoozed: when it rings again and Stop alarm.
 struct AlarmRinging: View {
     @ObservedObject private var alarm = WatchAlarm.shared
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(spacing: 0) {
             if let until = alarm.snoozedUntil, !alarm.ringing {
-                Text(W.tr("Odloženo", "Snoozed")).watchFont(13, .semibold).foregroundStyle(W.indigo)
+                Text(W.tr("Odloženo", "Snoozed")).font(W.serif(W.small ? 22 : 26)).foregroundStyle(W.num)
                 clock
+                Spacer(minLength: 4)
                 Text(W.tr("Zazvoní znovu za ", "Rings again in ") + Self.minutesLeft(until))
-                    .watchFont(14).foregroundStyle(W.secondary)
-                Spacer(minLength: 6)
-                Button { alarm.stop() } label: {
-                    Text(W.tr("Vypnout budík", "Stop alarm")).watchFont(15, .semibold).foregroundStyle(W.ink)
-                        .frame(maxWidth: .infinity, minHeight: 40)
-                }
-                .buttonStyle(.bordered)
+                    .watchFont(14, .medium).foregroundStyle(W.onLand).lineLimit(1).minimumScaleFactor(0.8)
+                    .padding(.bottom, 6)
+                Button(W.tr("Vypnout budík", "Stop alarm")) { alarm.stop() }
+                    .buttonStyle(.watch(.glass))
             } else {
-                Text(W.tr("Dobré ráno", "Good morning")).font(W.serif(20)).foregroundStyle(W.num)
+                Text(W.tr("Dobré ráno", "Good morning")).font(W.serif(W.small ? 22 : 26)).foregroundStyle(W.num)
                 clock
                 Spacer(minLength: 6)
                 HStack(spacing: 6) {
                     // Double Tap snoozes, never stops: a half-awake tap can't end the alarm.
                     Button { alarm.snoozeNow() } label: {
                         VStack(spacing: 0) {
-                            Text(W.tr("Odložit", "Snooze")).watchFont(15, .semibold).foregroundStyle(W.ink)
-                            Text("9 min").watchFont(12).foregroundStyle(W.secondary)
+                            Text(W.tr("Odložit", "Snooze"))
+                            Text("9 min").watchFont(12, .medium)
                         }
-                        .frame(maxWidth: .infinity, minHeight: 46)
                     }
-                    .buttonStyle(.bordered)
+                    .buttonStyle(.watch(.glass, height: 50, size: 15))
                     .doubleTap()
-                    Button { alarm.stop() } label: {
-                        Text(W.tr("Vypnout", "Stop")).watchFont(17, .semibold).foregroundStyle(.black)
-                            .frame(maxWidth: .infinity, minHeight: 46)
-                    }
-                    .mainButton()
+                    Button(W.tr("Vypnout", "Stop")) { alarm.stop() }
+                        .buttonStyle(.watch(.light, height: 50, size: 17))
                 }
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .containerBackground(W.glow(W.Glow.sleep), for: .navigation)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .background { WatchLand(horizon: 150, sun: (104, 146, 22)) }
+        .containerBackground(for: .navigation) { WatchLand(horizon: 150, sun: (104, 146, 22)) }
     }
 
     private var clock: some View {
         TimelineView(.periodic(from: .now, by: 1)) { context in
             Text(context.date, format: .dateTime.hour(.twoDigits(amPM: .omitted)).minute())
-                .font(W.serif(W.small ? 52 : 60))
+                .font(W.serif(W.small ? 58 : 70))
                 .foregroundStyle(W.num)
                 .lineLimit(1)
+                .frame(height: W.small ? 54 : 64)
                 .minimumScaleFactor(0.6)
         }
     }

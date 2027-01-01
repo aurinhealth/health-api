@@ -73,6 +73,10 @@ enum W {
     static func serif(_ size: CGFloat) -> Font {
         boldText ? .system(size: size, weight: .semibold, design: .serif) : .custom("InstrumentSerif-Regular", size: size)
     }
+    /// The coach's first sentence.
+    static func serifItalic(_ size: CGFloat) -> Font {
+        boldText ? .system(size: size, weight: .semibold, design: .serif).italic() : .custom("InstrumentSerif-Italic", size: size)
+    }
     /// Reading text grows with the wearer's text size, never under 12 pt (Today audit 17).
     static func news(_ size: CGFloat) -> Font {
         boldText ? .system(size: max(size, 12), weight: .medium, design: .serif) : .custom("Newsreader-Regular", size: max(size, 12), relativeTo: .body)

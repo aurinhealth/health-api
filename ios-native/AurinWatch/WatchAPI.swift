@@ -227,11 +227,11 @@ enum WatchAPI {
         await post("/app/api/gym", ["date": .string(date), "action": .string("discard")])
     }
 
-    /// How well the workout's plan suited (good, ok, bad), as the iPhone's
+    /// How the workout felt (good or bad, "Too hard"), as the iPhone's
     /// rating after a workout (POST /app/api/feedback/workout).
-    static func rateGym(date: String, rating: String) async -> Bool {
+    static func rateGym(date: String, rating: String, text: String) async -> Bool {
         await post("/app/api/feedback/workout", ["date": .string(date), "sessionId": .string("gym:" + date), "sport": .string("strength"),
-                                                 "rating": .string(rating), "text": .string("")])
+                                                 "rating": .string(rating), "text": .string(text)])
     }
 
     /// Exercises to swap in for `exercise` that fit the athlete's gym, with

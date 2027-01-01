@@ -3,10 +3,12 @@ import SwiftUI
 import WatchKit
 import WorkoutKit
 
-/// The second page by the crown (mockups 14 and 16): the day's training from
-/// the iPhone, today, or tomorrow in the evening or once today is done, with
-/// the gym's exercises and Start (Začít, today only), a ride's or run's steps
-/// with Open in Workout, and the week's row of days (tap one to see it).
+/// The second page by the crown, by 1.2 (approved 2026-12-31): the day's
+/// training, today, or tomorrow in the evening or once today is done. Each
+/// workout stands on a card in its sport's colour with its one green start:
+/// the gym with its exercises and sets, a ride or run with its steps (Start in
+/// Workout); a rest day over the evening landscape. Under the day the plan's
+/// picture with its week, as on the iPhone.
 struct TrainingPage: View {
     @EnvironmentObject private var watch: WatchStore
     @ObservedObject private var store = GymStore.shared
@@ -35,10 +37,10 @@ struct TrainingPage: View {
                 // lives on the iPhone, the watch shows today at a glance.
                 if day == tomorrow {
                     // Today's done or a rest day: today first, then tomorrow (points 3 and 5).
-                    sectionLabel(W.tr("Dnes", "Today"))
+                    if !restDay { sectionLabel(W.tr("Dnes", "Today")) }
                     todayDone
                     sectionLabel(W.tr("Zítra", "Tomorrow")).padding(.top, 10)
-                } else {
+                } else if labelled(day) {
                     sectionLabel(dayLabel(day))
                 }
                 content(day)
@@ -46,10 +48,15 @@ struct TrainingPage: View {
                 if day == today, noGymToday, !raceDay(day) {
                     if let paused = watch.settings.trainingPaused { pausedNote(paused) } else { noGym }
                 }
+                if let plan = watch.snapshot?.plan, !raceDay(day) {
+                    PlanPhotoCard(plan: plan, today: today).padding(.top, 14)
+                }
                 // The last button a little above the screen's rounded bottom edge.
                 Color.clear.frame(height: 8)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+            // Up beside the coach's button: only the clock is above it here.
+            .padding(.top, -10)
             // Clear of the screen's rounded edges, as Food and Today are.
             .padding(.horizontal, 6)
         }
@@ -83,8 +90,9 @@ struct TrainingPage: View {
         .fullScreenCover(isPresented: $running, onDismiss: { WatchReport.visit("training") }) {
             GymSessionView().onAppear { WatchReport.visit("gym") }
         }
-        // Dark green as Training on the iPhone, not brown (concept 04 point 1).
-        .containerBackground(W.glow(W.Glow.readiness), for: .tabView)
+        .containerBackground(for: .tabView) {
+            if showsRest(day) { WatchLand(horizon: 128, sun: (166, 104, 15)) } else { WatchSilk.training }
+        }
         .alert(W.tr("Trénink se nepodařilo sestavit", "Couldn't put the workout together"), isPresented: $store.failedStart) {
             Button("OK", role: .cancel) {}
         } message: {
@@ -109,17 +117,25 @@ struct TrainingPage: View {
         sessions.contains { $0.date != today } && !sessions.contains { $0.date == today }
     }
 
+    /// The page rests over the landscape: a rest day, or one without a plan.
+    private func showsRest(_ day: String) -> Bool {
+        guard watch.snapshot?.date == today else { return false }
+        return !sessions.contains { $0.date == today } && !(store.gym.map { $0.date == today && !$0.exercises.isEmpty } ?? false)
+    }
+
+    /// The day's name stands over a workout, not over the rest day's title,
+    /// a race or today's done workout.
+    private func labelled(_ day: String) -> Bool {
+        if raceDay(day) || (day == today && showsRest(day)) { return false }
+        return !(day == today && sessions.contains { $0.date == today && $0.done })
+    }
+
     /// Train anyway? (concept 04): one glass button under the day, the
     /// three choices on their own screen.
     private var noGym: some View {
-        Button { options = true } label: {
-            Text(W.tr("Přesto trénovat?", "Train anyway?"))
-                .watchFont(16, .semibold).foregroundStyle(W.ink)
-                .lineLimit(1).minimumScaleFactor(0.8)
-                .frame(maxWidth: .infinity)
-        }
-        .buttonStyle(.bordered)
-        .padding(.top, 12)
+        Button(W.tr("Přesto trénovat?", "Train anyway?")) { options = true }
+            .buttonStyle(.watch(.glass))
+            .padding(.top, 8)
     }
 
     /// Sick or Injured on the iPhone: no gym of the watch's own (C12).
@@ -159,7 +175,7 @@ struct TrainingPage: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .containerBackground(W.glow(W.Glow.readiness), for: .navigation)
+        .containerBackground(for: .navigation) { WatchSilk.plain }
     }
 
     private func option(_ kind: WatchGym.Start.Kind, _ title: String, _ note: String, off: Bool = false) -> some View {
@@ -274,12 +290,14 @@ struct TrainingPage: View {
         } else if day == today, restDay {
             restSentence
             if let next = sessions.first(where: { $0.date == tomorrow && !$0.done }) {
-                sectionLabel(W.tr("Zítra", "Tomorrow")).padding(.top, 10)
-                rowCard(next, line: when(next))
+                rowCard(next, line: subtitle(next, day: tomorrow, length: false), first: true).padding(.top, 10)
             }
         } else {
-            Text(day == today ? W.tr("Dnes volno", "Rest day") : W.tr("Nic naplánováno", "Nothing planned"))
-                .font(W.serif(19)).foregroundStyle(W.num).padding(.top, 4)
+            if day == today {
+                restSentence
+            } else {
+                Text(W.tr("Nic naplánováno", "Nothing planned")).font(W.serif(26)).foregroundStyle(W.num)
+            }
             if sessions.isEmpty, watch.snapshot == nil || store.failed {
                 Text(W.tr("Trénink hodinky dostanou z iPhonu.", "Your watch gets training from your iPhone."))
                     .watchFont(12).foregroundStyle(W.secondary)
@@ -291,42 +309,39 @@ struct TrainingPage: View {
     /// or where a ride or run without steps starts.
     @ViewBuilder private func single(_ main: WatchSnapshot.Session, day: String, gym: WatchGym?) -> some View {
         if main.sport == "strength", let gym, !gym.exercises.isEmpty {
-            // The iPhone's workout card (concept 04): the sport's disc, the
-            // name in the serif, when, and the label over each number.
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(alignment: .top, spacing: 8) {
-                    SportDisc(sport: main.sport)
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(Self.name(main)).font(W.serif(19)).foregroundStyle(W.num)
-                            .lineLimit(2).minimumScaleFactor(0.75)
-                            .fixedSize(horizontal: false, vertical: true)
-                        Text(subtitle(main, day: day, length: false)).watchFont(13).foregroundStyle(W.muted).lineLimit(1)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(cardLabel(main, day: day)).watchFont(13, .semibold).foregroundStyle(W.lightMint).lineLimit(1)
+                // One line where a smaller one is enough: two push the button off the display.
+                ViewThatFits(in: .horizontal) {
+                    Text(Self.name(main)).font(W.serif(W.small ? 23 : 26)).lineLimit(1)
+                    Text(Self.name(main)).font(W.serif(W.small ? 19 : 21)).lineLimit(1)
+                    Text(Self.name(main)).font(W.serif(W.small ? 19 : 21)).lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                }
+                .foregroundStyle(W.num)
+                HStack(spacing: 0) {
+                    if let minutes = gym.minutes ?? main.minutes {
+                        fact(Self.length(minutes), minutes < 60 ? "min" : "")
+                        Spacer(minLength: 4)
+                    }
+                    fact(Self.exercises(gym.exercises.count))
+                    Spacer(minLength: 4)
+                    fact(Self.setsText(gym))
+                }
+                .padding(.top, 2)
+                SetBars(gym: gym).padding(.top, 9)
+                if day == today {
+                    if gym.allDone {
+                        Label(W.tr("Hotovo", "Done"), systemImage: "checkmark")
+                            .watchFont(15, .semibold).foregroundStyle(W.green)
+                            .frame(maxWidth: .infinity).padding(.top, 10)
+                    } else {
+                        Button(gym.started ? W.tr("Pokračovat", "Continue") : W.tr("Začít trénink", "Start workout")) { running = true }
+                            .buttonStyle(.watch(.go))
+                            .padding(.top, 12)
                     }
                 }
-                HStack(alignment: .top, spacing: 0) {
-                    stat(W.tr("Čas", "Time"), (gym.minutes ?? main.minutes).map(String.init) ?? "–", unit: "min")
-                    stat(W.tr("Cviky", "Exercises"), String(gym.exercises.count))
-                    stat(W.tr("Série", "Sets"), String(Self.sets(gym)))
-                }
             }
-            .padding(10)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .watchCard()
-            if day == today {
-                if gym.allDone {
-                    Label(W.tr("Hotovo", "Done"), systemImage: "checkmark")
-                        .watchFont(15, .semibold).foregroundStyle(W.green)
-                        .frame(maxWidth: .infinity).padding(.top, 8)
-                } else {
-                    Button { running = true } label: {
-                        Text(gym.started ? W.tr("Pokračovat", "Continue") : W.tr("Začít", "Start"))
-                            .watchFont(16, .semibold).foregroundStyle(.black)
-                            .frame(maxWidth: .infinity)
-                    }
-                    .mainButton()
-                    .padding(.top, 8)
-                }
-            }
+            .sportCard("strength")
         } else {
             rowCard(main, line: when(main)).padding(.top, 6)
             if main.sport == "strength", day == today, store.loading {
@@ -335,11 +350,9 @@ struct TrainingPage: View {
                 // No exercises here yet and nothing loading: say where they come from (KRIT-21).
                 Text(W.tr("Cviky hodinky dostanou z iPhonu.", "The exercises come from your iPhone."))
                     .watchFont(12).foregroundStyle(W.muted).padding(.top, 6)
-                Button { store.load() } label: {
-                    Text(W.tr("Zkusit znovu", "Try again")).watchFont(15, .semibold).frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.bordered)
-                .padding(.top, 4)
+                Button(W.tr("Zkusit znovu", "Try again")) { store.load() }
+                    .buttonStyle(.watch(.glass))
+                    .padding(.top, 6)
             } else if main.sport != "strength", day == today {
                 Text(W.tr("Spustíš v aplikaci Cvičení.", "Start it in the Workout app."))
                     .watchFont(12).foregroundStyle(W.muted).padding(.top, 6)
@@ -356,7 +369,7 @@ struct TrainingPage: View {
     /// The picked one of a day's workouts, open, with an amber edge.
     @ViewBuilder private func pickedCard(_ s: WatchSnapshot.Session, day: String, gym: WatchGym?) -> some View {
         if s.sport != "strength", s.eventId != nil {
-            planCard(s, picked: true)
+            planCard(s)
                 .padding(.top, 6)
         } else {
             VStack(alignment: .leading, spacing: 0) { single(s, day: day, gym: gym) }
@@ -370,19 +383,20 @@ struct TrainingPage: View {
             .contentShape(Rectangle())
     }
 
-    /// A ride or run (mockup 4): when and how long, its name, its steps as
-    /// bars (a tap opens the detail), and today Open in Workout with the plan's
-    /// steps, outside the link so a tap on it never opens the detail.
-    private func planCard(_ s: WatchSnapshot.Session, picked: Bool = false) -> some View {
+    /// A ride, run or swim on its sport's card: when, its name, how long and
+    /// the heart rate to hold, its steps as bars (a tap opens them), and today
+    /// Start in Workout, outside the link so a tap on it never opens the detail.
+    private func planCard(_ s: WatchSnapshot.Session) -> some View {
         let plan = s.eventId.flatMap { plans.plans[$0] }
         return VStack(alignment: .leading, spacing: 0) {
             NavigationLink(value: s) { planInfo(s, plan: plan) }
                 .buttonStyle(.plain)
             if let plan, canStart(s, plan: plan) {
                 OpenInWorkoutButton { try await start(s, plan: plan) }
-                    .padding(.top, 8)
+                    .padding(.top, 10)
             }
         }
+        .sportCard(s.sport)
         .onAppear {
             plans.load(s)
             // The next leg's plan only for the multisport start: the complication keeps this one's.
@@ -390,43 +404,64 @@ struct TrainingPage: View {
         }
     }
 
-    /// The iPhone's workout card for a ride, run or swim (concept 05): the
-    /// sport's disc, the name in the serif, when, Time and the strain it adds
-    /// (an estimate); a tap opens its steps.
     private func planInfo(_ s: WatchSnapshot.Session, plan: WatchPlan?) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .top, spacing: 8) {
-                SportDisc(sport: s.sport)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(Self.name(s)).font(W.serif(19)).foregroundStyle(W.num)
-                        .lineLimit(2).minimumScaleFactor(0.75)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Text(subtitle(s, day: s.date, length: false)).watchFont(13).foregroundStyle(W.muted).lineLimit(1)
-                }
-            }
+        let tint = SportDisc.light(s.sport)
+        return VStack(alignment: .leading, spacing: 0) {
+            Text(cardLabel(s, day: s.date)).watchFont(13, .semibold).foregroundStyle(tint).lineLimit(1)
+            Text(Self.name(s)).font(W.serif(W.small ? 26 : 30)).foregroundStyle(W.num)
+                .lineLimit(2).minimumScaleFactor(0.7)
+                .fixedSize(horizontal: false, vertical: true)
             if let leg = nextLeg(s) {
                 HStack(spacing: 4) {
                     Image(systemName: W.sportSymbol(s.sport))
-                    Image(systemName: "arrow.right").foregroundStyle(W.muted)
+                    Image(systemName: "arrow.right").foregroundStyle(W.onLandMuted)
                     Image(systemName: W.sportSymbol(leg.sport))
-                    Text(W.tr("hned po sobě", "back to back")).foregroundStyle(W.muted)
+                    Text(W.tr("hned po sobě", "back to back")).foregroundStyle(W.onLandMuted)
                 }
                 .watchFont(12, .semibold)
-                .foregroundStyle(SportDisc.color(s.sport))
+                .foregroundStyle(tint)
+                .padding(.top, 2)
             }
-            HStack(alignment: .top, spacing: 0) {
+            HStack(spacing: 12) {
                 if let minutes = s.minutes ?? plan?.minutes {
-                    stat(W.tr("Čas", "Time"), Self.length(minutes), unit: "min")
+                    fact(Self.length(minutes), minutes < 60 ? "min" : "")
                 }
-                if let added = addedStrain(s) {
-                    stat(W.tr("Námaha", "Strain"), W.number(added, digits: 1), unit: W.tr("odh.", "est."))
+                if let main = plan?.main, let low = main.hrLow, let high = main.hrHigh, high > low {
+                    fact(W.range(low, high), "bpm")
+                } else if let added = addedStrain(s) {
+                    fact("+" + W.number(added, digits: 1), W.tr("námaha", "strain"))
                 }
             }
+            .padding(.top, 2)
+            if let plan, plan.ridden.count > 1 { StepBars(steps: plan.ridden, tint: tint).frame(height: 22).padding(.top, 9) }
         }
-        .padding(10)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .watchCard()
         .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+    }
+
+    /// "Gym, 17:30", "Run, right after the ride"; tomorrow or later with its day.
+    private func cardLabel(_ s: WatchSnapshot.Session, day: String) -> String {
+        let sport = s.sport == "strength" || s.sport == "gym" ? W.tr("Posilovna", "Gym") : s.sport == "ride" ? W.tr("Kolo", "Ride")
+            : ["run", "swim"].contains(s.sport) ? RaceDay.sportName(s.sport) : W.tr("Trénink", "Workout")
+        return sport + (afterText(s).map { ", " + $0.lowercased() } ?? s.time.map { ", " + W.clockText($0) } ?? "")
+    }
+
+    /// "45 min": the number bold, its unit plain; without a unit the first word is the number.
+    private func fact(_ value: String, _ unit: String? = nil) -> some View {
+        let words = value.split(separator: " ", maxSplits: 1).map(String.init)
+        let bold = unit == nil ? words.first ?? value : value
+        let plain = unit ?? (words.count > 1 ? words[1] : "")
+        return (Text(bold).fontWeight(.semibold) + Text(plain.isEmpty ? "" : " " + plain))
+            .watchFont(13)
+            .foregroundStyle(W.onLand)
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
+    }
+
+    static func setsText(_ gym: WatchGym) -> String {
+        let count = sets(gym)
+        return W.english ? "\(count) \(count == 1 ? "set" : "sets")" : W.czech(count, "série", "série", "sérií")
     }
 
     /// "1 h 30" on a card, "45" under an hour (the unit beside it says min).
@@ -445,59 +480,54 @@ struct TrainingPage: View {
     /// with its distance and time, and today one start for the whole race.
     private func raceCard(_ race: RaceDay) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-        NavigationLink(value: race) {
-            VStack(alignment: .leading, spacing: 0) {
-                HStack {
-                    Text(subtitle(race.first, day: race.first.date, length: false)).watchFont(12, .semibold).foregroundStyle(W.amber)
-                    Spacer(minLength: 4)
-                    if let minutes = race.minutes { Text(RaceDay.length(minutes)).watchFont(12).foregroundStyle(W.muted) }
-                }
-                HStack(spacing: 6) {
-                    Image(systemName: race.legs.count == 1 ? W.sportSymbol(race.first.sport) : "flag.fill")
-                        .watchFont(14).foregroundStyle(W.amber)
-                    Text(race.name).watchFont(17, .semibold).foregroundStyle(W.ink)
-                        .lineLimit(2).minimumScaleFactor(0.75)
-                }
-                .padding(.top, 3)
-                VStack(spacing: 0) {
-                    ForEach(Array(race.legs.enumerated()), id: \.offset) { index, leg in
-                        if index > 0 { Rectangle().fill(Color.white.opacity(0.08)).frame(height: 1) }
-                        HStack(spacing: 7) {
-                            Image(systemName: W.sportSymbol(leg.sport)).watchFont(12)
-                                .foregroundStyle(RaceDay.color(leg.sport)).frame(width: 16)
-                            Text(RaceDay.distance(leg) ?? RaceDay.sportName(leg.sport))
-                                .watchFont(13, .medium).foregroundStyle(W.ink).lineLimit(1)
-                            Spacer(minLength: 4)
-                            if let minutes = leg.minutes { Text(RaceDay.length(minutes)).watchFont(12).foregroundStyle(W.muted) }
+            NavigationLink(value: race) {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(raceLabel(race)).watchFont(13, .semibold).foregroundStyle(W.below).lineLimit(1)
+                    Text(race.name).font(W.serif(W.small ? 30 : 34)).foregroundStyle(W.num)
+                        .lineLimit(2).minimumScaleFactor(0.7)
+                        .fixedSize(horizontal: false, vertical: true)
+                    VStack(spacing: 2) {
+                        ForEach(Array(race.legs.enumerated()), id: \.offset) { _, leg in
+                            HStack(spacing: 9) {
+                                SportDisc(sport: leg.sport, size: 22)
+                                Text(RaceDay.distance(leg) ?? RaceDay.sportName(leg.sport))
+                                    .watchFont(15, .semibold).foregroundStyle(W.onLand).lineLimit(1)
+                                Spacer(minLength: 4)
+                                if let minutes = leg.minutes { Text(RaceDay.length(minutes)).watchFont(13).foregroundStyle(W.onLand) }
+                            }
                         }
-                        .padding(.vertical, 5)
+                    }
+                    .padding(.top, 1)
+                    // One leg (an open-water race): its target right on the card.
+                    if race.legs.count == 1, let target = RaceDay.target(race.first.eventId.flatMap { plans.plans[$0] }, sport: race.first.sport) {
+                        HStack(alignment: .firstTextBaseline, spacing: 4) {
+                            Text(target.value).font(W.serif(24)).foregroundStyle(W.num)
+                            Text(target.unit).watchFont(13).foregroundStyle(W.onLandMuted)
+                        }
+                        .padding(.top, 4)
                     }
                 }
-                .padding(.top, 4)
-                // One leg (an open-water race): its target right on the card.
-                if race.legs.count == 1, let target = RaceDay.target(race.first.eventId.flatMap { plans.plans[$0] }, sport: race.first.sport) {
-                    HStack(alignment: .firstTextBaseline, spacing: 4) {
-                        Text(target.value).font(W.news(22)).foregroundStyle(W.ink)
-                        Text(target.unit).watchFont(12).foregroundStyle(W.muted)
-                    }
-                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+                .accessibilityElement(children: .combine)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .contentShape(Rectangle())
+            .buttonStyle(.plain)
+            if canStart(race) {
+                OpenInWorkoutButton { try await start(race) }
+                    .padding(.top, 6)
+            }
         }
-        .buttonStyle(.plain)
-        if canStart(race) {
-            OpenInWorkoutButton { try await start(race) }
-                .padding(.top, 6)
-        }
-        }
-        .padding(.horizontal, 10).padding(.vertical, 9)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(W.tile, in: RoundedRectangle(cornerRadius: 14))
-        .padding(.top, 8)
         .id("race")
         // The first leg's plan also for the complication; the others only for the start.
         .onAppear { for (index, leg) in race.legs.enumerated() { plans.load(leg, shelf: index == 0) } }
+    }
+
+    /// "Race day, 10:30"; tomorrow's race says so.
+    private func raceLabel(_ race: RaceDay) -> String {
+        let day = race.first.date == today ? W.tr("Den závodu", "Race day") : race.first.date == tomorrow ? W.tr("Závod zítra", "Race tomorrow")
+            : W.dayName(race.first.date).capitalized
+        return day + (race.first.time.map { ", " + W.clockText($0) } ?? "")
     }
 
     /// Today, once every leg's plan is known (one that won't load leaves the race to its first leg).
@@ -585,7 +615,7 @@ struct TrainingPage: View {
 
     /// "Today", "Tomorrow", "Today, 2 sessions" over the cards.
     private func sectionLabel(_ text: String) -> some View {
-        Text(text).watchFont(13, .medium).foregroundStyle(W.muted).padding(.horizontal, 3)
+        Text(text).watchFont(13, .semibold).foregroundStyle(W.onLandMuted).padding(.horizontal, 3).padding(.bottom, 4)
     }
 
     private func dayLabel(_ day: String) -> String {
@@ -608,61 +638,55 @@ struct TrainingPage: View {
         }
     }
 
-    /// The rest day's words from the iPhone's widget, the second half in green italics.
+    /// The rest day's words from the iPhone's widget, over the landscape.
     private var restSentence: some View {
-        (Text(W.tr("Den volna. ", "Rest day. ")).foregroundColor(W.num)
-            + Text(W.tr("Klidně se projdi.", "Easy walk if you like.")).italic().foregroundColor(W.green))
-            .font(W.serif(21))
-            .fixedSize(horizontal: false, vertical: true)
-            .padding(.top, 2)
-            .padding(.horizontal, 3)
-    }
-
-    /// A workout on one row: its disc, its name and when.
-    private func rowCard(_ s: WatchSnapshot.Session, line: String, done: Bool = false) -> some View {
-        HStack(spacing: 8) {
-            SportDisc(sport: s.sport, size: 26)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(Self.name(s)).watchFont(15, .medium).foregroundStyle(W.ink).lineLimit(1).minimumScaleFactor(0.8)
-                Text(line).watchFont(13).foregroundStyle(W.muted).lineLimit(1).minimumScaleFactor(0.8)
-            }
-            Spacer(minLength: 2)
-            if done {
-                Image(systemName: "checkmark").watchFont(12, .bold).foregroundStyle(W.green)
-                    .frame(width: 24, height: 24)
-                    .background(W.green.opacity(0.16), in: Circle())
-            }
+        VStack(alignment: .leading, spacing: 2) {
+            Text(W.tr("Den volna", "Rest day")).font(W.serif(W.small ? 30 : 34)).foregroundStyle(W.num)
+                .lineLimit(1).minimumScaleFactor(0.8)
+            Text(W.tr("Klidně se projdi.", "Easy walk if you like.")).watchFont(14, .medium).foregroundStyle(W.onLand)
+                // Beside the sun.
+                .frame(maxWidth: W.small ? 100 : 112, alignment: .leading)
+                .fixedSize(horizontal: false, vertical: true)
         }
-        .padding(.horizontal, 9).padding(.vertical, 8)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .watchCard()
+        .padding(.horizontal, 3)
         .accessibilityElement(children: .combine)
     }
 
-    /// A done workout: "42 min, 23 sets, done" for the gym.
+    /// A workout on one row of glass: its disc, its name and when; `first` puts when on top.
+    private func rowCard(_ s: WatchSnapshot.Session, line: String, first: Bool = false) -> some View {
+        HStack(spacing: 9) {
+            SportDisc(sport: s.sport, size: 28)
+            VStack(alignment: .leading, spacing: 1) {
+                if first, !line.isEmpty { Text(line).watchFont(13).foregroundStyle(W.onLand) }
+                Text(Self.name(s)).watchFont(15, .semibold).foregroundStyle(.white)
+                if !first, !line.isEmpty { Text(line).watchFont(13).foregroundStyle(W.onLandMuted) }
+            }
+            .lineLimit(1).minimumScaleFactor(0.8)
+            Spacer(minLength: 2)
+        }
+        .padding(.horizontal, 11).padding(.vertical, 7)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .glassCard(radius: 19)
+        .accessibilityElement(children: .combine)
+    }
+
+    /// A done workout, one line without a card: its disc, name, "42 min" (the gym's sets too) and a tick.
     private func doneCard(_ s: WatchSnapshot.Session, gym: WatchGym?) -> some View {
         var parts = [s.minutes.map { W.duration(minutes: Double($0)) }]
-        if s.sport == "strength", let gym, gym.date == s.date { parts.append(W.english ? "\(Self.sets(gym)) \(Self.sets(gym) == 1 ? "set" : "sets")" : W.czech(Self.sets(gym), "série", "série", "sérií")) }
+        if s.sport == "strength", let gym, gym.date == s.date { parts.append(Self.setsText(gym)) }
         let line = parts.compactMap { $0 }.joined(separator: ", ")
-        return rowCard(s, line: line.isEmpty ? W.tr("hotovo", "done") : line + W.tr(", hotovo", ", done"), done: true)
-    }
-
-    /// A number with its label over it, as on the iPhone's workout card.
-    private func stat(_ label: String, _ value: String, unit: String? = nil) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(label).watchFont(12, .medium).foregroundStyle(W.muted).lineLimit(1).minimumScaleFactor(0.6)
-            HStack(alignment: .firstTextBaseline, spacing: 2) {
-                Text(value).font(W.serif(19)).foregroundStyle(W.num)
-                if let unit { Text(unit).font(.system(size: 12, weight: .medium)).foregroundStyle(W.muted) }
-            }
-            .lineLimit(1)
+        return HStack(spacing: 7) {
+            SportDisc(sport: s.sport, size: 28)
+            (Text(Self.name(s)).fontWeight(.semibold).foregroundColor(W.onLand) + Text(line.isEmpty ? "" : " " + line).foregroundColor(W.onLandMuted))
+                .watchFont(13).lineLimit(1).minimumScaleFactor(0.75)
+            Spacer(minLength: 2)
+            Image(systemName: "checkmark").watchFont(13, .bold).foregroundStyle(W.lightMint)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        // Room between the labels: "Exercises" ran into "Sets" (CI shot).
-        .padding(.trailing, 6)
-        .accessibilityElement(children: .combine)
+        .padding(.horizontal, 3)
+        .padding(.bottom, 4)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Self.name(s) + (line.isEmpty ? "" : ", " + line) + W.tr(", hotovo", ", done"))
     }
-
 }
 
 /// Open in Workout (watch audit B1): one button for the Training page's cards
@@ -690,11 +714,8 @@ struct OpenInWorkoutButton: View {
             } label: {
                 // "Start in Workout": says another app opens (concept 05 point 1).
                 Text(W.tr("Spustit ve Cvičení", "Start in Workout"))
-                    .watchFont(16, .semibold).foregroundStyle(.black)
-                    .lineLimit(1).minimumScaleFactor(0.8)
-                    .frame(maxWidth: .infinity)
             }
-            .mainButton()
+            .buttonStyle(.watch(.go))
             .disabled(opening)
             if failed {
                 Text(W.tr("Aplikace Cvičení se neotevřela. Plán tu zůstává, zkus to znovu.", "Couldn't open the Workout app. Your plan is still here, try again."))
@@ -834,12 +855,9 @@ enum GymText {
         W.number(value, digits: value.rounded() == value ? 0 : 1)
     }
 
-    /// "20 + 2,5 / stranu": the plates per side on a bar (in the chosen unit,
-    /// WatchGym.Exercise.bar), only when they make the weight exactly.
-    static func plates(_ kg: Double, bar: Double) -> String? {
-        guard let side = PlateLoad.exact(W.weight(kg), bar: bar, sizes: W.imperial ? PlateLoad.lbSizes : PlateLoad.kgSizes) else { return nil }
-        let text = side.map { W.number($0, digits: $0.rounded() == $0 ? 0 : ($0 * 2).rounded() == $0 * 2 ? 1 : 2) }
-        return text.joined(separator: " + ") + W.tr(" / stranu", " / side")
+    /// "20 + 2,5": plates of one side.
+    static func plateList(_ plates: [Double]) -> String {
+        plates.map { W.number($0, digits: $0.rounded() == $0 ? 0 : ($0 * 2).rounded() == $0 * 2 ? 1 : 2) }.joined(separator: " + ")
     }
 
     /// "77,5 kg" or "171 lb", by Settings → Units on the iPhone, or "75 lb"
@@ -873,52 +891,6 @@ enum GymText {
         return Self.kg(shown(kg, machineLb: machineLb)) + " × \(set.reps)"
     }
 
-    /// Under the exercise's name: "Minule 97,5 × 6, cíl: těžká" (Training
-    /// mode's "Minule" and the set's planned letter); nil with neither.
-    /// "Last time 97.5 × 6"; the aim is the letter's pill beside the set (watch audit B5).
-    static func info(_ lift: WatchGym.Lift, machineLb: Bool = false) -> String? {
-        guard lift.work, let last = lift.last else { return nil }
-        return W.tr("Minule ", "Last time ") + Self.lift(last, machineLb: machineLb)
-    }
-
-    /// The planned letter in words (GymIntensity.name on the iPhone); none for a warm-up or drop set.
-    static func aim(_ letter: String) -> String? {
-        switch letter {
-        case "T": return W.tr("technika", "technique")
-        case "E": return W.tr("snadná", "easy")
-        case "M": return W.tr("střední", "medium")
-        case "H": return W.tr("těžká", "hard")
-        case "F": return W.tr("selhání", "failure")
-        case "PR": return W.tr("osobní rekord", "personal record")
-        default: return nil
-        }
-    }
-
-    /// The colour of a letter, as on the iPhone (GymIntensity.color).
-    static func intensityColor(_ letter: String) -> Color {
-        switch letter {
-        case "T": return W.blue
-        case "E": return W.green
-        case "M": return W.indigo
-        case "H": return W.amber
-        case "F": return W.red
-        case "PR": return Color(hex: 0xE8C25A)
-        case "D": return W.pink
-        default: return W.muted
-        }
-    }
-
-    /// The set's planned letter in a dashed box, as the iPhone's table shows a plan's letter.
-    static func intensityPill(_ letter: String) -> some View {
-        let color = intensityColor(letter)
-        return Text(letter).watchFont(12, .bold).foregroundStyle(color)
-            .lineLimit(1).fixedSize()
-            .padding(.horizontal, 4)
-            .frame(minWidth: 18, minHeight: 18)
-            .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(color, style: StrokeStyle(lineWidth: 1.2, dash: [2.5, 2])))
-            .accessibilityLabel(W.tr("Cíl: ", "Aim: ") + (aim(letter) ?? letter))
-    }
-
     static func elapsed(_ seconds: TimeInterval) -> String {
         let s = max(0, Int(seconds))
         return s >= 3600 ? String(format: "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60) : String(format: "%d:%02d", s / 60, s % 60)
@@ -941,6 +913,29 @@ struct SportDisc: View {
             .accessibilityHidden(true)
     }
 
+    /// The sport's words on its own card.
+    static func light(_ sport: String) -> Color {
+        switch sport {
+        case "ride": Color(hex: 0xD3C6FF)
+        case "run": Color(hex: 0xFFC08A)
+        case "swim": Color(hex: 0x9FE0F5)
+        case "strength", "gym": W.lightMint
+        default: W.onLand
+        }
+    }
+
+    /// The card in the sport's colour (Training by 1.2).
+    static func card(_ sport: String) -> LinearGradient {
+        let colors: [Color] = switch sport {
+        case "ride": [Color(hex: 0x54478F), Color(hex: 0x2C2550)]
+        case "run": [Color(hex: 0x8A4B1B), Color(hex: 0x4A2A14)]
+        case "swim": [Color(hex: 0x1F627A), Color(hex: 0x123644)]
+        case "strength", "gym": [Color(hex: 0x2F6A57), Color(hex: 0x1B4338)]
+        default: [Color(hex: 0x4A514E), Color(hex: 0x2A302E)]
+        }
+        return LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing)
+    }
+
     /// The dark mode sport colours (Ride B7A0F5, Run FF9238, Swim 5CC8E8, Gym 8FE6C4, Yoga F1CA47).
     static func color(_ sport: String) -> Color {
         switch sport {
@@ -955,10 +950,125 @@ struct SportDisc: View {
 }
 
 extension View {
+    /// A workout's card in its sport's colour (Training by 1.2).
+    func sportCard(_ sport: String) -> some View {
+        padding(.horizontal, 11).padding(.top, 9).padding(.bottom, 9)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(SportDisc.card(sport), in: RoundedRectangle(cornerRadius: 28))
+            .overlay { RoundedRectangle(cornerRadius: 28).strokeBorder(.white.opacity(0.16), lineWidth: 0.7) }
+    }
+
     /// The watch concept's card: a dark gradient with a hairline rim.
     func watchCard(radius: CGFloat = 20) -> some View {
         background(LinearGradient(colors: [Color(hex: 0x1B1D1E), Color(hex: 0x151718)], startPoint: .top, endPoint: .bottom),
                    in: RoundedRectangle(cornerRadius: radius))
             .overlay { RoundedRectangle(cornerRadius: radius).stroke(Color.white.opacity(0.06), lineWidth: 1) }
+    }
+}
+
+/// The gym's work sets as short bars, a group per exercise; the done ones bright.
+private struct SetBars: View {
+    let gym: WatchGym
+
+    var body: some View {
+        let groups = gym.exercises.map { $0.lifts.filter { !$0.warmup }.map(\.done) }.filter { !$0.isEmpty }
+        HStack(spacing: 2) {
+            ForEach(Array(groups.enumerated()), id: \.offset) { index, group in
+                ForEach(Array(group.enumerated()), id: \.offset) { _, done in
+                    Capsule().fill(W.lightMint.opacity(done ? 1 : 0.5)).frame(height: 5)
+                }
+                if index < groups.count - 1 { Color.clear.frame(width: 3, height: 5) }
+            }
+        }
+        .accessibilityHidden(true)
+    }
+}
+
+/// A ride's or run's steps in order, as wide as they are long, taller the harder.
+private struct StepBars: View {
+    let steps: [WatchPlan.Step]
+    let tint: Color
+
+    var body: some View {
+        Canvas { context, size in
+            let total = steps.reduce(0) { $0 + max($1.seconds, 1) }
+            let gap: CGFloat = steps.count > 12 ? 1 : 3
+            let room = max(1, size.width - gap * CGFloat(steps.count - 1))
+            var x: CGFloat = 0
+            for step in steps {
+                let width = room * CGFloat(max(step.seconds, 1) / total)
+                let hard = step.rest != true && step.zone >= 2
+                let height = size.height * (step.rest == true ? 0.35 : min(1, 0.52 + 0.16 * CGFloat(step.zone)))
+                context.fill(Path(roundedRect: CGRect(x: x, y: size.height - height, width: max(1, width), height: height), cornerRadius: min(5, width / 2)),
+                             with: .color(tint.opacity(hard ? 1 : 0.4)))
+                x += width + gap
+            }
+        }
+        .accessibilityHidden(true)
+    }
+}
+
+/// The plan's picture under the day (the iPhone's plan card): its week, the
+/// race and the days left, a bar a week.
+private struct PlanPhotoCard: View {
+    let plan: WatchSnapshot.Plan
+    let today: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Spacer(minLength: 0)
+            Text(plan.line.prefix(1).uppercased() + plan.line.dropFirst())
+                .watchFont(13, .semibold).foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.8)
+            Text(plan.name).font(W.serif(W.small ? 23 : 27)).foregroundStyle(.white)
+                .lineLimit(2).minimumScaleFactor(0.8)
+                .fixedSize(horizontal: false, vertical: true)
+            if let when { Text(when).watchFont(13, .medium).foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.8) }
+            if plan.weeks.count > 1 {
+                HStack(spacing: plan.weeks.count > 20 ? 1 : 3) {
+                    ForEach(Array(plan.weeks.enumerated()), id: \.offset) { _, state in
+                        Capsule().fill(state == "done" ? W.lightAmber : state == "now" ? .white : .white.opacity(0.27)).frame(height: 4)
+                    }
+                }
+                .padding(.top, 5)
+                .accessibilityHidden(true)
+            }
+        }
+        .padding(13)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(height: W.small ? 170 : 190)
+        .background {
+            LinearGradient(stops: [.init(color: .black.opacity(0.1), location: 0), .init(color: .black.opacity(0.8), location: 0.6), .init(color: .black.opacity(0.85), location: 1)],
+                           startPoint: .top, endPoint: .bottom)
+        }
+        .background { photo }
+        .clipShape(RoundedRectangle(cornerRadius: 28))
+        .accessibilityElement(children: .combine)
+    }
+
+    @ViewBuilder private var photo: some View {
+        if let image = Self.image(plan.picture) {
+            Image(uiImage: image).resizable().scaledToFill()
+        } else {
+            SportDisc.card("strength")
+        }
+    }
+
+    /// The iPhone's picture (PlanPicture), the last one kept.
+    private static var kept: (name: String, image: UIImage)?
+    private static func image(_ name: String) -> UIImage? {
+        if let kept, kept.name == name { return kept.image }
+        guard let image = W.picture("plan-" + name) else { return nil }
+        kept = (name, image)
+        return image
+    }
+
+    /// "Nov 1, 24 days to go", "Race today"; nothing after the race or without one.
+    private var when: String? {
+        guard let race = plan.raceDate, let day = W.day(race), let now = W.day(today) else { return nil }
+        let left = Int((day.timeIntervalSince(now) / 86400).rounded())
+        guard left >= 0 else { return nil }
+        if left == 0 { return W.tr("Závod dnes", "Race today") }
+        let date = W.dateFormatter(W.english ? "MMM d" : "d. M.").string(from: day)
+        return date + ", " + W.tr(W.czech(left, "den", "dny", "dní") + " do závodu", "\(left) \(left == 1 ? "day" : "days") to go")
     }
 }

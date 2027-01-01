@@ -20,7 +20,9 @@ enum WatchToday {
         var nutrition: Nutrition?
         var plan: [PlanItem]?
         var steps: Steps?
+        var recoveryTime: Recovery?
 
+        struct Recovery: Decodable { var readyAt: String? }
         struct Readiness: Decodable { var score: Int?; var zone: String?; var learningDays: Int?; var numbersLine: String?; var numbersOff: [String]? }
         struct Sleep: Decodable { var minutes: Double?; var need: Double?; var start: String?; var end: String? }
         struct Strain: Decodable {
@@ -32,7 +34,7 @@ enum WatchToday {
         struct Summary: Decodable { var headline: String?; var text: String? }
         struct Macro: Decodable { var eaten: Double?; var target: Double?; var limit: Bool? }
         struct Water: Decodable { var ml: Double?; var target: Double? }
-        struct Nutrition: Decodable { var kcal: Double?; var target: Double?; var protein: Macro?; var carbs: Macro?; var fat: Macro?; var water: Water? }
+        struct Nutrition: Decodable { var kcal: Double?; var target: Double?; var protein: Macro?; var carbs: Macro?; var fat: Macro?; var water: Water?; var trainingBonus: Double? }
         struct PlanItem: Decodable { var kind: String?; var time: String?; var title: String?; var done: Bool?; var steady: String? }
         struct Steps: Decodable { var today: Double? }
     }
@@ -68,7 +70,8 @@ enum WatchToday {
         let sleep = today.sleep.map { s in
             WatchSnapshot.Sleep(minutes: s.minutes, need: s.need ?? last?.sleep?.need, start: s.start.map(clock), end: s.end.map(clock),
                                 deep: sameDay ? last?.sleep?.deep : nil, rem: sameDay ? last?.sleep?.rem : nil,
-                                light: sameDay ? last?.sleep?.light : nil, nights: last?.sleep?.nights ?? [])
+                                light: sameDay ? last?.sleep?.light : nil, nights: last?.sleep?.nights ?? [],
+                                timeline: sameDay ? last?.sleep?.timeline : nil)
         }
         let next = (today.plan ?? []).first { $0.kind == "workout" && $0.done != true }
         let strain = WatchSnapshot.Strain(score: today.strain?.score, low: today.strain?.target?.low, high: today.strain?.target?.high,
@@ -83,15 +86,23 @@ enum WatchToday {
         let n = today.nutrition
         let food = n.map {
             WatchSnapshot.Food(kcal: $0.kcal, target: $0.target, carbs: macro($0.carbs), protein: macro($0.protein), fat: macro($0.fat),
-                               water: $0.water?.ml, waterTarget: $0.water?.target)
+                               water: $0.water?.ml, waterTarget: $0.water?.target,
+                               work: (sameDay ? last?.food?.work : nil) ?? $0.trainingBonus.flatMap { $0 > 0 ? [WatchSnapshot.Food.Work(sport: nil, kcal: $0, planned: false)] : nil })
         }
         return WatchSnapshot(date: today.date, updated: Date(), language: last?.language ?? WatchAPI.session?.language ?? "en",
                              readiness: today.readiness?.score, zone: today.readiness?.zone, learningDays: today.readiness?.learningDays,
                              numbersLine: today.readiness?.numbersLine, numbersOff: today.readiness?.numbersOff,
+                             yesterday: sameDay ? last?.yesterday : last.flatMap { isYesterday($0.date, of: today.date) ? $0.readiness : nil },
+                             ready: today.recoveryTime?.readyAt.flatMap { iso.date(from: $0) ?? fraction.date(from: $0) }, plan: last?.plan,
                              headline: today.summary?.headline, summary: today.summary?.text,
                              sleep: sleep, restingHR: metric(today.restingHR, last?.restingHR, 2), hrv: metric(today.hrv, last?.hrv, 0),
                              strain: strain, steps: today.steps?.today, week: week, food: food,
-                             alarm: last?.alarm, imperial: last?.imperial ?? WatchAPI.session?.imperial)
+                             alarm: last?.alarm, imperial: last?.imperial ?? WatchAPI.session?.imperial,
+                             drinks: last?.drinks, figure: last?.figure, figureMoves: last?.figureMoves)
+    }
+
+    private static func isYesterday(_ date: String, of today: String) -> Bool {
+        W.day(today).flatMap { Calendar.current.date(byAdding: .day, value: -1, to: $0) }.map(WatchStore.localDate) == date
     }
 
     private static let iso = ISO8601DateFormatter()

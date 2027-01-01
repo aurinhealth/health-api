@@ -15,6 +15,7 @@ final class GymStore: ObservableObject {
     private static let aloneKey = "watchGymAlone"
     private static let unsentKey = "watchGymUnsent"
     private static let earlierKey = "watchGymEarlier"
+    private static let undoneKey = "watchGymUndone"
 
     @Published private(set) var gym: WatchGym?
     @Published private(set) var loading = false
@@ -28,12 +29,16 @@ final class GymStore: ObservableObject {
     private var unsent = false {
         didSet { UserDefaults.standard.set(unsent, forKey: Self.unsentKey) }
     }
+    /// The sets undone here while alone, for the iPhone, which may have them done (GymDay.merged).
+    private var undone: [String] = [] {
+        didSet { UserDefaults.standard.set(undone, forKey: Self.undoneKey) }
+    }
     private var uploading = false
 
     init() {
         // The sample day's gym for the screenshots (WatchDemo).
         if WatchDemo.on {
-            gym = WatchDemo.race ? nil : WatchDemo.gym
+            gym = WatchDemo.race || WatchDemo.value("-state") == "restday" ? nil : WatchDemo.gym
             return
         }
         let defaults = UserDefaults.standard
@@ -42,6 +47,7 @@ final class GymStore: ObservableObject {
                 gym = saved
                 alone = defaults.bool(forKey: Self.aloneKey)
                 unsent = defaults.bool(forKey: Self.unsentKey)
+                undone = defaults.stringArray(forKey: Self.undoneKey) ?? []
             } else if defaults.bool(forKey: Self.aloneKey), defaults.bool(forKey: Self.unsentKey) {
                 // Written alone on an earlier day and never saved (no internet
                 // since): kept until the server has it, not dropped with the day.
@@ -192,6 +198,7 @@ final class GymStore: ObservableObject {
             if alone, unsent, let gym { Self.keepEarlier(gym); uploadEarlier() }
             alone = false
             unsent = false
+            undone = []
             partsFinished = []
         }
         gym = fresh
@@ -214,6 +221,8 @@ final class GymStore: ObservableObject {
     func complete(row: Int, kg: Double, reps: Int) {
         guard var gym else { return }
         let plan = gym.lift(row: row)?.plannedKg
+        // Done again after an undo.
+        if !undone.isEmpty, let key = rowKey(row) { undone.removeAll { $0 == key } }
         gym.update(row: row) { $0.kg = kg; $0.reps = reps; $0.done = true; $0.doneHere = Date(); $0.waiting = true }
         // The next set of the exercise starts from this one, as on the iPhone,
         // unless its plan is its own (typed in ahead there).
@@ -230,16 +239,38 @@ final class GymStore: ObservableObject {
         write([WatchGym.doneKey: data], lift: gym.liftKeys[row])
     }
 
-    /// How a set went (mockup 8B), tapped during the rest: the letter goes
-    /// to the iPhone's sheet.
-    func rate(row: Int, letter: String) {
-        guard var gym else { return }
+    /// How a set went, tapped during the rest: its reps in reserve go to the iPhone's sheet.
+    func rate(row: Int, rir: Int) {
+        guard var gym, let letter = GymIntensity.from(rpe: GymRIR.rpe(rir)) else { return }
         gym.update(row: row) { $0.intensity = letter }
         self.gym = gym
-        editSheet { $0.setIntensity(row: row, letter) }
+        let rated = WatchGym.Rated(date: gym.date, row: row, letter: letter, rir: rir)
+        editSheet { $0.apply(rated) }
         save()
-        guard let data = WatchGym.Rated(date: gym.date, row: row, letter: letter).encoded() else { return }
+        guard let data = rated.encoded() else { return }
         write([WatchGym.ratedKey: data])
+    }
+
+    /// The reps in reserve of a set: picked, else the plan's; nil for a warm-up or a drop set.
+    func rir(row: Int) -> Int? {
+        if let set = sheetDay?.exercises.flatMap(\.sets).first(where: { $0.row == row }) { return GymRIR.of(set) }
+        // A plan without its sheet: from the letter, M (7.5) reads 2.
+        guard let lift = gym?.lift(row: row), lift.work, let rpe = lift.intensity.flatMap(GymIntensity.rpe).flatMap(Double.init) else { return nil }
+        return min(4, max(0, Int((10 - rpe).rounded(.down))))
+    }
+
+    /// Which set a row of the sheet is (GymDay.rowKeys), by the names of today.
+    private func rowKey(_ row: Int) -> String? {
+        gym?.sheet.flatMap { GymDay.rowKeys(ExerciseName.current(rows: $0))[row] }
+    }
+
+    /// Set done tapped by mistake: the set is open again, here and in the iPhone's sheet.
+    func undo(row: Int) {
+        guard var gym, let e = gym.exercises.firstIndex(where: { $0.lifts.contains { $0.row == row && $0.done } }) else { return }
+        // Not done here first, or the answer's plan would get it back from this one (keepDone).
+        gym.update(row: row) { $0.done = false; $0.doneHere = nil; $0.waiting = nil }
+        self.gym = gym
+        change(.undoSet, exercise: e, row: row)
     }
 
     /// A set or its letter to the iPhone while it writes the day; else (out of
@@ -320,7 +351,7 @@ final class GymStore: ObservableObject {
     /// (saving it to the server too) and writes the day again from then on.
     private func handBack() {
         guard alone, let session = phone, session.isReachable, let gym, let values = gym.sheet,
-              let data = WatchGym.Sheet(date: gym.date, values: values).encoded() else { return }
+              let data = WatchGym.Sheet(date: gym.date, values: values, undone: undone.isEmpty ? nil : undone).encoded() else { return }
         session.sendMessage(WatchAPI.owned([WatchGym.sheetKey: data]), replyHandler: { reply in
             // Another account is signed in there now (or none): it did not take the sheet.
             guard reply["ok"] as? Bool != false else { return }
@@ -332,6 +363,7 @@ final class GymStore: ObservableObject {
                 guard store.gym?.sheet == values else { store.handBack(); return }
                 store.alone = false
                 store.unsent = false
+                store.undone = []
                 store.gym?.answered()
                 if let plan { store.received(plan) }
             }
@@ -427,22 +459,23 @@ final class GymStore: ObservableObject {
 
     private static let ratingKey = "watchGymRating"
 
-    /// How the workout's plan suited (good, ok, bad: the iPhone's Sedělo,
-    /// Ujde, Nesedělo), sent with Finish; offline it waits for the next load.
-    func rateWorkout(_ rating: String, date: String) {
-        UserDefaults.standard.set(date + "|" + rating, forKey: Self.ratingKey)
+    /// "How did it feel?" as the iPhone saves it (WorkoutFeelCard): good or bad and
+    /// the words beside it, sent with Done; offline it waits for the next load.
+    func rateWorkout(_ rating: String, text: String, date: String) {
+        UserDefaults.standard.set([date, rating, text].joined(separator: "|"), forKey: Self.ratingKey)
         sendRating()
     }
 
     private func sendRating() {
         guard let saved = UserDefaults.standard.string(forKey: Self.ratingKey) else { return }
         let parts = saved.split(separator: "|").map(String.init)
-        guard parts.count == 2 else {
+        // Without words: About right, or a rating saved before the update.
+        guard parts.count == 2 || parts.count == 3 else {
             UserDefaults.standard.removeObject(forKey: Self.ratingKey)
             return
         }
         Task { @MainActor in
-            guard await WatchAPI.rateGym(date: parts[0], rating: parts[1]) else { return }
+            guard await WatchAPI.rateGym(date: parts[0], rating: parts[1], text: parts.count > 2 ? parts[2] : "") else { return }
             if UserDefaults.standard.string(forKey: Self.ratingKey) == saved { UserDefaults.standard.removeObject(forKey: Self.ratingKey) }
         }
     }
@@ -461,9 +494,9 @@ final class GymStore: ObservableObject {
     /// swapped): the iPhone writes it into the sheet and answers with the new
     /// plan; out of its reach the watch changes the sheet itself.
     func change(_ kind: WatchGym.Change.Kind, exercise: Int, option: WatchGym.Option? = nil, to: Int? = nil, parts: GymDayParts? = nil,
-                cable: WatchGym.CableAnswer? = nil) {
+                cable: WatchGym.CableAnswer? = nil, row: Int? = nil) {
         guard let gym else { return }
-        let change = WatchGym.Change(date: gym.date, kind: kind, exercise: exercise, option: option, to: to, parts: parts, cable: cable)
+        let change = WatchGym.Change(date: gym.date, kind: kind, exercise: exercise, option: option, to: to, parts: parts, cable: cable, row: row)
         guard phoneWrites, let session = phone, let data = change.encoded() else {
             changeHere(change)
             return
@@ -474,7 +507,16 @@ final class GymStore: ObservableObject {
             let refused = reply["ok"] as? Bool == false
             Task { @MainActor in
                 GymStore.shared.changing = false
-                if refused { GymStore.shared.changeHere(change) } else { GymStore.shared.received(data) }
+                if refused {
+                    GymStore.shared.changeHere(change)
+                } else if data == nil, change.kind == .undoSet, let row = change.row {
+                    // An iPhone app from before Undo doesn't know it: the set is still done there.
+                    GymStore.shared.gym?.update(row: row) { $0.done = true }
+                    GymStore.shared.save()
+                    GymStore.shared.oldPhone = true
+                } else {
+                    GymStore.shared.received(data)
+                }
             }
         }, errorHandler: { _ in
             Task { @MainActor in
@@ -491,6 +533,7 @@ final class GymStore: ObservableObject {
             failedChange = true
             return
         }
+        if change.kind == .undoSet, let row = change.row, let key = rowKey(row), !undone.contains(key) { undone.append(key) }
         var sheet = GymDay(date: old.date, values: values, cancelled: nil)
         sheet.apply(change)
         // Without the iPhone the watch tells the server which cable that session was on.
@@ -683,6 +726,8 @@ final class GymStore: ObservableObject {
     /// A change neither the iPhone nor the watch could make (a plan from an
     /// older iPhone, without its sheet, and the iPhone out of reach).
     @Published var failedChange = false
+    /// Undo asked of an iPhone app that doesn't know it (alert).
+    @Published var oldPhone = false
 
     /// Exercises to swap in or to add: from the iPhone in reach, else from the server.
     func options(exercise: String?, query: String?) async -> [WatchGym.Option] {

@@ -525,15 +525,16 @@ struct GymDay: Decodable, Equatable {
     /// the watch's has not: a set ticked on the iPhone while the watch thought
     /// it was out of reach (a message that timed out) is not lost when the
     /// iPhone takes the watch's sheet. Only the same set of the same exercise is
-    /// taken, wherever it stands now (rowKeys); anything the watch changed stays the watch's.
-    static func merged(_ watch: [[JSONValue]], keepingDoneFrom phone: [[JSONValue]]) -> [[JSONValue]] {
+    /// taken, wherever it stands now (rowKeys); anything the watch changed stays the watch's,
+    /// `undone` too: the sets it took back.
+    static func merged(_ watch: [[JSONValue]], keepingDoneFrom phone: [[JSONValue]], undone: [String] = []) -> [[JSONValue]] {
         // A watch that went alone before the update still has the old names.
         var out = ExerciseName.current(rows: watch)
         let kept = ExerciseName.current(rows: phone)
         let places = Dictionary(rowKeys(out).map { ($0.value, $0.key) }, uniquingKeysWith: { first, _ in first })
         for (row, key) in rowKeys(kept) {
             let mine = kept[row]
-            guard mine.count > 8, isDone(mine[8].string), let place = places[key],
+            guard !undone.contains(key), mine.count > 8, isDone(mine[8].string), let place = places[key],
                   !(out[place].count > 8 && isDone(out[place][8].string)) else { continue }
             out[place] = mine
         }
@@ -710,6 +711,13 @@ extension GymDay {
         return r.rounded() == r ? Int(exactly: r).map(String.init) ?? String(r) : String(r)
     }
 
+    /// "8–12" → 8...12, "12" → 12...12.
+    static func repRange(_ text: String?) -> (lo: Int, hi: Int)? {
+        let numbers = (text ?? "").split { !$0.isNumber }.compactMap { Int($0) }
+        guard let lo = numbers.first, lo > 0 else { return nil }
+        return (lo, max(lo, numbers.last ?? lo))
+    }
+
     /// The leading whole number: "8" of "8-12".
     static func firstNumber(_ text: String?) -> Int? {
         guard let text else { return nil }
@@ -842,6 +850,9 @@ extension GymDay {
         case .move:
             guard let to = change.to else { return }
             moveExercise(from: change.exercise, to: to)
+        case .undoSet:
+            guard let row = change.row, exercises[change.exercise].sets.contains(where: { $0.row == row && $0.done }) else { return }
+            undo(row: row)
         case .parts:
             return
         case .cable:

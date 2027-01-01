@@ -20,6 +20,10 @@ struct WatchGym: Codable, Equatable, Sendable {
     /// The parts already done on the iPhone today (GymDayPart raw values: the
     /// warm-up ticked off, the cardio stopped); nil from an older iPhone.
     var partsDone: [String]? = nil
+    /// The heart rate zones' lower bounds (zone 1 first), for the cardio; nil from an older iPhone or before they load.
+    var zoneLows: [Double]? = nil
+    /// The first workout ever (the iPhone's history is empty): the summary has no score.
+    var first: Bool? = nil
 
     struct Exercise: Codable, Equatable, Sendable {
         /// As in the sheet; changes name it.
@@ -42,6 +46,8 @@ struct WatchGym: Codable, Equatable, Sendable {
         /// The bar its plates go on, in the chosen unit (20 kg, 45 lb; 0 a
         /// plate-loaded machine), for the rest's "20 + 2,5 / side"; nil when none go on.
         var bar: Double? = nil
+        /// That bar is a straight one, drawn with its plates while the weight is set.
+        var straightBar: Bool? = nil
         /// Which cable the last session was on, asked once (GymCable).
         var cableAsk: CableAsk? = nil
         var title: String { shown ?? name }
@@ -106,11 +112,14 @@ struct WatchGym: Codable, Equatable, Sendable {
         var reps: Int
     }
 
-    /// How a set done on the watch went: E, M, H or F, tapped during the rest.
+    /// How a set done on the watch went, tapped during the rest: its reps in
+    /// reserve (GymRIR) and the letter they are kept under.
     struct Rated: Codable, Equatable, Sendable {
         var date: String
         var row: Int
         var letter: String
+        /// 0 to 4 (4 or more); nil from an older watch app.
+        var rir: Int? = nil
     }
 
     /// The rest between sets, the same on both devices: started by Set done
@@ -163,6 +172,9 @@ struct WatchGym: Codable, Equatable, Sendable {
     struct Sheet: Codable, Equatable, Sendable {
         var date: String
         var values: [[JSONValue]]
+        /// The sets undone on the watch while it was alone (GymDay.rowKeys): the
+        /// iPhone, which still has them done, opens them too.
+        var undone: [String]? = nil
 
         func encoded() -> Data? { try? JSONEncoder().encode(self) }
         static func decode(_ data: Data) -> Sheet? { try? JSONDecoder().decode(Sheet.self, from: data) }
@@ -187,7 +199,7 @@ struct WatchGym: Codable, Equatable, Sendable {
     /// A change of the plan from the watch (the menu under ≡); the iPhone
     /// writes it into the sheet and answers with the new plan.
     struct Change: Codable, Equatable, Sendable {
-        enum Kind: String, Codable, Sendable { case addSet, removeSet, removeExercise, swap, addExercise, move, parts, cable }
+        enum Kind: String, Codable, Sendable { case addSet, removeSet, removeExercise, swap, addExercise, move, parts, cable, undoSet }
         var date: String
         var kind: Kind
         /// The exercise's place in `exercises`.
@@ -200,6 +212,8 @@ struct WatchGym: Codable, Equatable, Sendable {
         var parts: GymDayParts? = nil
         /// cable: the answer to "Which cable was that on?" for the exercise's last session.
         var cable: CableAnswer? = nil
+        /// undoSet: the row of the set ticked by mistake.
+        var row: Int? = nil
     }
 
     /// Asked at a cable exercise whose last session has no ratio while today's

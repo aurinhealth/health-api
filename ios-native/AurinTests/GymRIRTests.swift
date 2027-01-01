@@ -54,4 +54,33 @@ final class GymRIRTests: XCTestCase {
     func testTheMostIsFourOrMore() {
         XCTAssertEqual(GymRIR.choices.map(GymRIR.text), ["0", "1", "2", "3", "4+"])
     }
+
+    /// The watch's rating during the rest keeps the number, not only its letter;
+    /// one from an older watch app has the letter alone.
+    func testTheWatchRatesByReserve() throws {
+        var next = day()
+        let row = next.exercises[0].sets[1].row
+        next.complete(row: row, kg: "65", reps: "8", rpe: "")
+        let rated = WatchGym.Rated(date: "2026-12-23", row: row, letter: "H", rir: 2)
+        next.apply(try XCTUnwrap(rated.encoded().flatMap(WatchGym.Rated.decode)))
+        XCTAssertEqual(GymRIR.of(next.exercises[0].sets[1]), 2)
+        let old = Data(#"{"date":"2026-12-23","row":\#(row),"letter":"H"}"#.utf8)
+        next.apply(try XCTUnwrap(WatchGym.Rated.decode(old)))
+        XCTAssertEqual(GymRIR.of(next.exercises[0].sets[1]), 1)
+    }
+
+    /// Undo on the watch opens the set again with its numbers and touches no other.
+    func testTheWatchTakesASetBack() throws {
+        var next = day()
+        let sets = next.exercises[0].sets
+        for set in sets[1...2] { next.complete(row: set.row, kg: "67.5", reps: "7", rpe: "") }
+        let change = WatchGym.Change(date: "2026-12-23", kind: .undoSet, exercise: 0, row: sets[1].row)
+        next.apply(try XCTUnwrap(change.encoded().flatMap(WatchGym.Change.decode)))
+        XCTAssertEqual(next.exercises[0].sets.map(\.done), [false, false, true])
+        XCTAssertEqual(next.exercises[0].sets[1].kg, "67.5")
+        // A set not done, or of another exercise: nothing changes.
+        let before = next.values
+        next.apply(change)
+        XCTAssertEqual(next.values, before)
+    }
 }

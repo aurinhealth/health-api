@@ -180,6 +180,8 @@ struct SmallValue {
     var goal: ClosedRange<Double>? = nil
     /// Today as a dot on the arc (watch concept 01), not a filled arc.
     var dot: Bool = false
+    /// The arc filled up to the value over the goal, as Today's dials by 1.2 (the night, the strain).
+    var filled: Bool = false
 }
 
 enum Small {
@@ -213,15 +215,15 @@ enum Small {
         switch m {
         // Readiness has no word, as the approved ring on the lock screen (watch concept 01, point 1).
         case .aurin, .readiness: ""
-        case .sleep: tr("SPÁNEK", "SLEEP")
-        case .strain: tr("NÁMAHA", "STRAIN")
-        case .calories: tr("ZBÝVÁ", "LEFT")
-        case .protein: tr("BÍLK.", "PROTEIN")
-        case .drinks: tr("VODA", "WATER")
+        case .sleep: tr("Spánek", "Sleep")
+        case .strain: tr("Námaha", "Strain")
+        case .calories: tr("Zbývá", "Left")
+        case .protein: tr("Bílk.", "Protein")
+        case .drinks: tr("Voda", "Water")
         case .hrv: "HRV"
-        case .restingHR: tr("TEP", "RHR")
-        case .workout: tr("TRÉNINK", "WORKOUT")
-        case .alarm: tr("BUDÍK", "ALARM")
+        case .restingHR: tr("Tep", "RHR")
+        case .workout: tr("Trénink", "Workout")
+        case .alarm: tr("Budík", "Alarm")
         }
     }
 
@@ -249,10 +251,10 @@ enum Small {
             switch m {
             case .aurin, .readiness:
                 guard let r = s.readiness else { return empty }
-                return SmallValue(fraction: Double(r) / 100, color: C.stale, word: Days.weekday(s.date).uppercased(), text: "\(r)",
+                return SmallValue(fraction: Double(r) / 100, color: C.stale, word: Days.weekday(s.date), text: "\(r)",
                                   line: name(.readiness) + " \(r), " + Days.weekday(s.date), symbol: symbol(m))
             case .sleep:
-                return SmallValue(fraction: 0, color: C.stale, word: tr("ČEKÁM", "WAITING"), text: "–",
+                return SmallValue(fraction: 0, color: C.stale, word: tr("Čekám", "Waiting"), text: "–",
                                   line: tr("Spánek: čekám na noc", "Sleep: waiting for last night"), symbol: symbol(m))
             default:
                 return empty
@@ -275,16 +277,16 @@ enum Small {
             let need = max(today?.sleep?.need ?? 480, 31)
             // The arc runs to 1.3 × the need, the band from the need to an hour over it, as the app's dial.
             let top = max(need * 1.3, minutes)
-            return SmallValue(fraction: minutes / top, color: C.sleep(minutes, need: need), word: word(m), text: Days.hShort(minutes),
+            return SmallValue(fraction: minutes / top, color: C.night, word: word(m), text: Days.hm(minutes),
                               line: name(m) + " " + Days.duration(minutes), symbol: symbol(m),
-                              goal: need / top...min(1, (need + 60) / top), dot: true)
+                              goal: need / top...min(1, (need + 60) / top), filled: true)
         case .strain:
             guard let score = today?.strain.score else { return empty }
             let top = max(21, score)
             var goal: ClosedRange<Double>? = nil
             if let low = today?.strain.low, let high = today?.strain.high, high >= low { goal = low / top...high / top }
-            return SmallValue(fraction: score / top, color: C.strain(score, low: today?.strain.low, high: today?.strain.high, at: now),
-                              word: word(m), text: Days.one(score), line: name(m) + " " + Days.one(score), symbol: symbol(m), goal: goal, dot: true)
+            return SmallValue(fraction: score / top, color: C.effort,
+                              word: word(m), text: Days.one(score), line: name(m) + " " + Days.one(score), symbol: symbol(m), goal: goal, filled: true)
         case .calories:
             guard let food = today?.food, let kcal = food.kcal else { return empty }
             let target = food.target ?? 0
@@ -294,11 +296,11 @@ enum Small {
             if target > 0 {
                 line = left >= 0 ? tr("Zbývá ", "") + Days.int(left) + tr(" kcal", " kcal left") : Days.int(-left) + tr(" kcal navíc", " kcal over")
             }
-            // Watch audit F1: the number is what is left ("LEFT"), past the
-            // goal what is over it ("OVER", amber); with no goal what was eaten ("KCAL").
+            // Watch audit F1: the number is what is left ("Left"), past the
+            // goal what is over it ("Over", amber); with no goal what was eaten ("kcal").
             let text = target > 0 ? Days.int(abs(left)) : Days.int(kcal)
             let over = target > 0 && left < 0
-            let said = target <= 0 ? "KCAL" : over ? tr("NAVÍC", "OVER") : word(m)
+            let said = target <= 0 ? "kcal" : over ? tr("Navíc", "Over") : word(m)
             return SmallValue(fraction: target > 0 ? kcal / target : 0, color: over ? C.amber : reached ? C.green : C.carbs, word: said,
                               text: text, line: line, symbol: symbol(m))
         case .protein:
@@ -317,7 +319,7 @@ enum Small {
         case .hrv:
             // Before the night comes it is the night before's (Today audit 20).
             guard today?.awaitingNight != true, let metric = today?.hrv, let v = metric.value else { return empty }
-            var value = SmallValue(fraction: band(v, metric), color: C.normal(v, metric, higherIsBetter: true), word: word(m),
+            var value = SmallValue(fraction: band(v, metric), color: C.normal(v, metric, higherIsBetter: true) == C.green ? C.dot : C.amber, word: word(m),
                                    text: Days.int(v), line: "HRV " + Days.int(v) + " ms", symbol: symbol(m),
                                    goal: metric.low != nil && metric.high != nil ? 0.25...0.75 : nil, dot: true)
             value.arrow = arrow(metric, step: 3, higherIsBetter: true)
@@ -357,15 +359,15 @@ enum Small {
         (s.week ?? []).first { $0.date == s.date && !$0.done }
     }
 
-    /// "RIDE", "RUN", "GYM".
+    /// "Ride", "Run", "Gym".
     static func sportWord(_ sport: String) -> String {
         switch sport {
-        case "ride": tr("JÍZDA", "RIDE")
-        case "run": tr("BĚH", "RUN")
-        case "strength": tr("POSILKA", "GYM")
-        case "swim": tr("PLAVÁNÍ", "SWIM")
-        case "walk": tr("CHŮZE", "WALK")
-        default: tr("TRÉNINK", "WORKOUT")
+        case "ride": tr("Jízda", "Ride")
+        case "run": tr("Běh", "Run")
+        case "strength": tr("Posilka", "Gym")
+        case "swim": tr("Plavání", "Swim")
+        case "walk": tr("Chůze", "Walk")
+        default: tr("Trénink", "Workout")
         }
     }
 
@@ -399,7 +401,7 @@ enum Small {
             let added = s.date == key ? (s.strain.training ?? s.strain.score) : nil
             let plus: String? = added.map { "+" + Days.one($0) }
             let line: String = Days.join([tr("Trénink hotový", "Workout done"), plus])
-            return SmallValue(fraction: 1, color: C.green, word: tr("HOTOVO", "DONE"), text: plus ?? "✓", line: line, symbol: "checkmark")
+            return SmallValue(fraction: 1, color: C.green, word: tr("Hotovo", "Done"), text: plus ?? "✓", line: line, symbol: "checkmark")
         }
         // Tomorrow's, in the evening or after today's.
         guard let tomorrow = Calendar.current.date(byAdding: .day, value: 1, to: now).map(Days.key),
@@ -409,7 +411,7 @@ enum Small {
         let text: String = next.time ?? length ?? "–"
         var line: String = day + " " + next.name
         if let time = next.time { line += " " + time }
-        return SmallValue(fraction: 0, color: C.muted, word: day.uppercased(), text: text, line: line, symbol: Days.sport(next.sport))
+        return SmallValue(fraction: 0, color: C.muted, word: day, text: text, line: line, symbol: Days.sport(next.sport))
     }
 
     /// During the day the bedtime with the day filling to it; from the bedtime
@@ -421,13 +423,13 @@ enum Small {
         if hour < 12, let slept = s?.sleep?.minutes, slept > 0, s?.date == key,
            let end = Days.at(s?.sleep?.end, on: key), now > end {
             let need = s?.sleep?.need ?? 480
-            return SmallValue(fraction: slept / max(need, 1), color: C.sleep(slept, need: need), word: tr("SPAL", "SLEPT"),
-                              text: Days.hShort(slept), line: tr("Spánek ", "Slept ") + Days.duration(slept), symbol: "sun.max.fill")
+            return SmallValue(fraction: slept / max(need, 1), color: C.sleep(slept, need: need), word: tr("Spal", "Slept"),
+                              text: Days.hm(slept), line: tr("Spánek ", "Slept ") + Days.duration(slept), symbol: "sun.max.fill")
         }
         let evening = alarm.evening ?? key
         guard let bed = Days.at(alarm.bedtime, on: evening) else {
             guard let wake = alarm.wake else { return nil }
-            return SmallValue(fraction: 0, color: C.amber, word: tr("BUDÍK", "ALARM"), text: wake, line: name(.alarm) + " " + wake, symbol: "alarm.fill")
+            return SmallValue(fraction: 0, color: C.amber, word: tr("Budík", "Alarm"), text: wake, line: name(.alarm) + " " + wake, symbol: "alarm.fill")
         }
         let wakeDay = Calendar.current.date(byAdding: .day, value: 1, to: Days.date(evening) ?? now).map(Days.key) ?? key
         let wake = Days.at(alarm.wake, on: wakeDay)
@@ -435,14 +437,14 @@ enum Small {
             // The day from 7 in the morning to the bedtime.
             let morning = Calendar.current.date(bySettingHour: 7, minute: 0, second: 0, of: bed) ?? bed.addingTimeInterval(-15 * 3600)
             let share = now.timeIntervalSince(morning) / max(bed.timeIntervalSince(morning), 1)
-            return SmallValue(fraction: min(1, max(0, share)), color: C.indigo, word: tr("SPÁT", "BED"), text: alarm.bedtime ?? "",
+            return SmallValue(fraction: min(1, max(0, share)), color: C.indigo, word: tr("Spát", "Bed"), text: alarm.bedtime ?? "",
                               line: tr("Spát v ", "Bed at ") + (alarm.bedtime ?? ""), symbol: "moon.fill")
         }
         guard let wake, let wakeText = alarm.wake else {
-            return SmallValue(fraction: 1, color: C.indigo, word: tr("SPÁT", "BED"), text: alarm.bedtime ?? "", line: tr("Čas spát", "Time for bed"), symbol: "moon.fill")
+            return SmallValue(fraction: 1, color: C.indigo, word: tr("Spát", "Bed"), text: alarm.bedtime ?? "", line: tr("Čas spát", "Time for bed"), symbol: "moon.fill")
         }
         let share = now.timeIntervalSince(bed) / max(wake.timeIntervalSince(bed), 1)
-        return SmallValue(fraction: min(1, max(0, share)), color: C.amber, word: tr("BUDÍK", "ALARM"), text: wakeText,
+        return SmallValue(fraction: min(1, max(0, share)), color: C.amber, word: tr("Budík", "Alarm"), text: wakeText,
                           line: name(.alarm) + " " + wakeText, symbol: "alarm.fill")
     }
 }
@@ -493,7 +495,7 @@ struct SmallView: View {
     /// target and today as a dot, the number in the serif, the word in the gap.
     private var ring: some View {
         ZStack {
-            ComplicationDial(fraction: value.fraction, color: value.color, band: value.goal, dot: value.dot)
+            ComplicationDial(fraction: value.fraction, color: value.color, band: value.goal, dot: value.dot, filled: value.filled)
             valueText
                 .font(Serif.regular(valueSize))
                 .monospacedDigit()
@@ -504,8 +506,8 @@ struct SmallView: View {
                 .padding(.bottom, value.word.isEmpty ? 0 : 3)
             if !value.word.isEmpty {
                 Text(value.word)
-                    .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(value.word == tr("NAVÍC", "OVER") ? C.amber : C.muted)
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(value.word == tr("Navíc", "Over") ? C.amber : C.num)
                     .lineLimit(1)
                     .minimumScaleFactor(0.6)
                     .frame(maxHeight: .infinity, alignment: .bottom)
@@ -542,13 +544,16 @@ struct SmallView: View {
 /// The app's dial on the face (WatchDial, watch concept 01): a thin arc over
 /// three quarters of a circle, open at the bottom for the word. With a band:
 /// the usual range or the target in green and today as a dot; without one the
-/// arc fills to `fraction` in the value's colour (water, food, a countdown).
+/// arc fills to `fraction` in the value's colour (water, food, a countdown);
+/// `filled` does both (the night, the strain).
 /// Tinted faces keep the band and the dot as the accent (point 5).
 struct ComplicationDial: View {
     let fraction: Double
     let color: Color
     var band: ClosedRange<Double>? = nil
     var dot: Bool = false
+    /// Both the band and the arc filled up to the value over it.
+    var filled: Bool = false
     var lineWidth: CGFloat = 3.5
     private static let sweep = 0.75
 
@@ -563,7 +568,8 @@ struct ComplicationDial: View {
                     arc(max(0, band.lowerBound), min(1, band.upperBound), radius, size)
                         .stroke(C.band, style: StrokeStyle(lineWidth: lineWidth * 1.3, lineCap: .round))
                         .widgetAccentable()
-                } else if f > 0 {
+                }
+                if band == nil || filled, f > 0 {
                     arc(0, f, radius, size)
                         .stroke(color, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
                         .widgetAccentable()
@@ -676,7 +682,7 @@ struct WideView: View {
 
     /// A small label over the line, in the value's colour.
     private func head(_ text: String, _ color: Color) -> some View {
-        Text(text).font(.system(size: 8.5, weight: .bold)).tracking(0.4).foregroundStyle(color).lineLimit(1).widgetAccentable()
+        Text(text).font(.system(size: 11, weight: .semibold)).minimumScaleFactor(0.75).foregroundStyle(color).lineLimit(1).widgetAccentable()
     }
 
     /// Readiness in the app's dial, the number in the serif.
@@ -688,42 +694,58 @@ struct WideView: View {
         .frame(width: 46, height: 46)
     }
 
-    /// Today (watch concept 01, point 2): "TODAY 17:30" in small capitals,
-    /// the workout's name and the coach's key sentence in green italics, at
-    /// most two lines; no ring, the readiness has its own complication.
+    /// Today by 1.2: the readiness large in the serif with what it stands on,
+    /// and the next workout with its time under it.
     private var todayView: some View {
         let next = today.flatMap { Small.nextToday($0, at: entry.date) }
-        return VStack(alignment: .leading, spacing: 1) {
+        return VStack(alignment: .leading, spacing: 2) {
             if let today {
-                head(Days.join([tr("DNES", "TODAY"), next?.time]).replacingOccurrences(of: ", ", with: " "), C.muted)
-                if let next {
-                    Text(next.name)
-                        .font(.system(size: 14, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8)
+                HStack(spacing: 7) {
+                    if let score = today.readiness {
+                        Text("\(score)").font(Serif.regular(38)).foregroundStyle(C.num).widgetAccentable()
+                            .frame(height: 34)
+                    }
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(tr("Připravenost", "Readiness")).font(.system(size: 13, weight: .semibold))
+                        Text(standing(today)).font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(today.readiness == nil ? C.muted : today.zone == "green" ? C.dot : C.amber)
+                    }
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
                 }
-                if let headline = today.headline, !headline.isEmpty {
-                    Text(headline)
-                        .font(Serif.italic(15)).foregroundStyle(C.green).widgetAccentable()
-                        .lineLimit(2).minimumScaleFactor(0.85)
-                } else if let next {
-                    startLine(next, on: today.date)
+                if let next {
+                    (Text(next.time.map { $0 + " " } ?? "").foregroundColor(C.amber) + Text(next.name))
+                        .font(.system(size: 13, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.75)
                 } else {
-                    Text(tr("Bez tréninku", "No workout today")).font(.system(size: 14, weight: .semibold))
+                    Text((today.week ?? []).contains { $0.date == today.date && $0.done } ? tr("Trénink hotový", "Workout done") : tr("Bez tréninku", "No workout today"))
+                        .font(.system(size: 13, weight: .semibold)).foregroundStyle(C.muted).lineLimit(1)
                 }
             } else {
-                head(tr("DNES", "TODAY"), C.stale)
+                Text(tr("Dnes", "Today")).font(.system(size: 13, weight: .semibold)).foregroundStyle(C.stale)
                 Text(tr("Čekám na dnešek", "Waiting for today")).font(.system(size: 14, weight: .semibold)).foregroundStyle(C.muted)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+    }
+
+    /// "in your usual range", in the words of Today.
+    private func standing(_ s: WatchSnapshot) -> String {
+        guard s.readiness != nil else { return tr("čeká na noc", "waiting for the night") }
+        return switch s.zone {
+        case "red": tr("pod obvyklým rozmezím", "below your usual range")
+        case "yellow": tr("zčásti pod obvyklým", "partly below usual")
+        default: tr("v obvyklém rozmezí", "in your usual range")
+        }
     }
 
     /// The zone in the app's words: the numbers against their usual range
     /// (Petr 2026-11-26, watch review decision 5).
     private func zoneWord(_ zone: String) -> String {
         switch zone {
-        case "red": tr("POD OBVYKLÝM", "BELOW USUAL")
-        case "yellow": tr("ČÁST POD", "SOME BELOW")
-        default: tr("OBVYKLÉ", "USUAL")
+        case "red": tr("pod obvyklým", "below usual")
+        case "yellow": tr("část pod", "some below")
+        default: tr("obvyklé", "usual")
         }
     }
 
@@ -762,7 +784,7 @@ struct WideView: View {
             readinessRing(r)
             VStack(alignment: .leading, spacing: 1) {
                 if let today {
-                    head(tr("RÁNO: ", "MORNING: ") + (today.zone.map(zoneWord) ?? ""), C.zone(today.zone))
+                    head(tr("Ráno: ", "Morning: ") + (today.zone.map(zoneWord) ?? ""), C.zone(today.zone))
                     Text(today.sleep?.minutes.map { tr("Spánek ", "Slept ") + Days.hm($0) } ?? tr("Spánek –", "Sleep –"))
                         .font(.system(size: 14, weight: .semibold)).lineLimit(1)
                     if !today.awaitingNight, let hrv = today.hrv?.value {
@@ -770,7 +792,7 @@ struct WideView: View {
                         .font(.system(size: 11)).foregroundStyle(C.muted).lineLimit(1)
                     }
                 } else {
-                    head(tr("RÁNO", "MORNING"), C.stale)
+                    head(tr("Ráno", "Morning"), C.stale)
                     Text(tr("Čekám na dnešek", "Waiting for today")).font(.system(size: 14, weight: .semibold)).foregroundStyle(C.muted)
                 }
             }
@@ -824,7 +846,7 @@ struct WideView: View {
                 let v = shown(m)
                 VStack(alignment: .leading, spacing: 1) {
                     head(v.word, v.color)
-                    Text(v.text).font(.system(size: 18, weight: .bold, design: .rounded)).lineLimit(1).minimumScaleFactor(0.6)
+                    Text(v.text).font(Serif.regular(23)).foregroundStyle(C.num).lineLimit(1).minimumScaleFactor(0.6)
                     // With a goal the steps reach past it (its top at 85 %),
                     // so short of it, in it and over it all show.
                     let scale = v.goal.map { 0.85 / max($0.upperBound, 0.01) } ?? 1
@@ -953,7 +975,7 @@ struct WideView: View {
                 let imperial = today?.imperial == true
                 Text(imperial ? Days.int((food.water ?? 0) / 29.5735) + " / " + Days.int(target / 29.5735) + " fl oz"
                               : Days.liters(food.water ?? 0) + " / " + Days.liters(target))
-                    .font(.system(size: 15, weight: .semibold, design: .rounded))
+                    .font(Serif.regular(20)).foregroundStyle(C.num)
             }
             Line(fraction: v.fraction, color: v.color, height: 6)
         }
@@ -1196,10 +1218,14 @@ enum C {
     static let neutral = Color(red: 0xD9 / 255, green: 0xD6 / 255, blue: 0xD0 / 255)
     /// The concept's numbers (WatchDial W.num) and the usual range on a dial (W.band).
     static let num = Color(red: 0xFF / 255, green: 0xF4 / 255, blue: 0xE2 / 255)
-    static let band = Color(red: 0x5C / 255, green: 0x9C / 255, blue: 0x88 / 255)
+    static let band = Color(red: 0x5F / 255, green: 0xC3 / 255, blue: 0xA0 / 255)
     /// The state colours (Palette.Status, Shared/StatusHex.swift), dark.
     static let green = status(StatusHex.good.dark)
     static let amber = status(StatusHex.warn.dark)
+    /// Today's dials by 1.2 (W.sleepFill, W.strainFill, W.lightMint).
+    static let night = Color(red: 0xB9 / 255, green: 0xB2 / 255, blue: 1)
+    static let effort = Color(red: 1, green: 0x9D / 255, blue: 0x4D / 255)
+    static let dot = Color(red: 0x8F / 255, green: 0xE6 / 255, blue: 0xC4 / 255)
     static let indigo = Color(red: 0xA5 / 255, green: 0xA1 / 255, blue: 0xFF / 255)
     static let pink = Color(red: 0xF5 / 255, green: 0x9B / 255, blue: 0xB0 / 255)
     static let red = status(StatusHex.bad.dark)
@@ -1226,17 +1252,6 @@ enum C {
     static func sleep(_ minutes: Double, need: Double) -> Color {
         if minutes >= need - 30 { return green }
         return minutes >= need * 0.75 ? amber : red
-    }
-
-    /// Strain against the day's target (WatchSnapshot.Strain.standing, as in
-    /// the watch app): near-white under it before 18:00, not grey (that is old
-    /// data) nor indigo (sleep); green within it; amber over it or still under it in the evening.
-    static func strain(_ score: Double, low: Double?, high: Double?, at now: Date) -> Color {
-        switch WatchSnapshot.Strain.standing(score, low: low, high: high, at: now) {
-        case .neutral: neutral
-        case .onTarget: green
-        case .off, nil: amber
-        }
     }
 
     /// HRV or resting HR against the athlete's normal: green within it or
@@ -1367,13 +1382,7 @@ enum Days {
         number(0, grouping: true).string(from: NSNumber(value: v.rounded())) ?? int(v)
     }
 
-    /// "7:38", as on the small ones.
-    /// "6h54": the night only on the complications, so it doesn't read as a time (watch concept 01, point 3).
-    static func hShort(_ minutes: Double) -> String {
-        let m = Int(minutes.rounded())
-        return "\(m / 60)h\(String(format: "%02d", m % 60))"
-    }
-
+    /// "7:38".
     static func hm(_ minutes: Double) -> String {
         let m = Int(minutes.rounded())
         return "\(m / 60):\(String(format: "%02d", m % 60))"
