@@ -115,6 +115,12 @@ extension ButtonStyle where Self == WatchCapsule {
 }
 
 extension W {
+    /// A picture of the iPhone's in the watch's own format (AurinWatch/Pictures).
+    nonisolated static func picture(_ name: String) -> UIImage? {
+        let url = Bundle.main.url(forResource: name, withExtension: "png") ?? Bundle.main.url(forResource: name, withExtension: "jpg")
+        return url.flatMap { UIImage(contentsOfFile: $0.path) }
+    }
+
     /// Text on the green button.
     static let onMint = Color(hex: 0x05261C)
     /// Text on amber.
@@ -123,6 +129,16 @@ extension W {
     static let onSilk = Color(hex: 0xD8F7EA)
     static let discard = Color(hex: 0xFFA3AA)
     static let amberFill = LinearGradient(colors: [Color(hex: 0xFFD79A), Color(hex: 0xF2B46B)], startPoint: .top, endPoint: .bottom)
+}
+
+extension View {
+    /// A scrolled page of the training mode: down to the display's edge, its
+    /// last button clear of the round corners (the system keeps 36 pt free there).
+    func trainingPage() -> some View {
+        contentMargins(.horizontal, W.small ? 3 : 6, for: .scrollContent)
+            .contentMargins(.bottom, W.small ? 14 : 18, for: .scrollContent)
+            .ignoresSafeArea(.container, edges: .bottom)
+    }
 }
 
 /// The weight or the reps of a set: amber, read from arm's length. A tap gives
@@ -144,15 +160,15 @@ struct GymNumberTile: View {
             Text(value).font(.system(size: W.small ? 29 : 33, weight: .bold)).monospacedDigit()
             if let unit { Text(unit).font(.system(size: 15, weight: .bold)) }
         }
-        .foregroundStyle(dimmed ? W.lightAmber : W.onAmber)
+        .foregroundStyle(dimmed ? W.lightAmber.opacity(0.65) : W.onAmber)
         .lineLimit(1)
         .minimumScaleFactor(0.5)
         .padding(.horizontal, 6)
         .frame(maxWidth: .infinity)
-        .frame(height: W.small ? 48 : 54)
+        .frame(height: W.small ? 46 : 48)
         .background(dimmed ? AnyShapeStyle(Color.clear) : AnyShapeStyle(W.amberFill), in: shape)
         .overlay {
-            if dimmed { shape.strokeBorder(W.lightAmber, lineWidth: 1) } else if selected { shape.strokeBorder(.white, lineWidth: 2.5) }
+            if selected, !dimmed { shape.strokeBorder(.white, lineWidth: 2.5) }
         }
         .contentShape(shape)
     }
@@ -170,7 +186,7 @@ struct GymNumberTiles<Weight: View, Reps: View>: View {
                 reps
             }
         }
-        .frame(height: W.small ? 48 : 54)
+        .frame(height: W.small ? 46 : 48)
     }
 }
 

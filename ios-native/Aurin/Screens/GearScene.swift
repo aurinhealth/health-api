@@ -202,10 +202,10 @@ struct GearScene {
     }
 
     static func load(_ name: String) -> UIImage? {
-        let image = Bundle.main.url(forResource: "gear-" + name, withExtension: "webp").flatMap { UIImage(contentsOfFile: $0.path) }
         #if os(watchOS)
-        return image
+        return W.picture("gear-" + name)
         #else
+        let image = Bundle.main.url(forResource: "gear-" + name, withExtension: "webp").flatMap { UIImage(contentsOfFile: $0.path) }
         return image.map { $0.preparingForDisplay() ?? $0 }
         #endif
     }

@@ -55,6 +55,8 @@ struct ReadinessHome: View {
             }
         }
         .padding(.horizontal, W.small ? 4 : 6)
+        // Clear of the alarm button above it.
+        .padding(.top, 5)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .toolbar { corners }
         .watchBackground { WatchLand(sun: sun) }
@@ -110,7 +112,7 @@ struct ReadinessHome: View {
                 .minimumScaleFactor(0.8)
             number(W.small ? 52 : 62)
                 // The serif's line is taller than its figures: the word sits right under them.
-                .frame(height: W.small ? 50 : 60)
+                .frame(height: W.small ? 46 : 56)
                 .padding(.leading, -1)
             under
         }

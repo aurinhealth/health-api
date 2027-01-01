@@ -200,6 +200,7 @@ struct GymPartView: View {
                     .buttonStyle(.watch(.bare, height: 38))
             }
         }
+        .trainingPage()
         .background { WatchSilk.set.ignoresSafeArea() }
         .onAppear {
             crownMinutes = Double(run.minutes)
@@ -258,9 +259,10 @@ struct GymPartView: View {
         VStack(spacing: 0) {
             Text(paceWords).font(.system(size: W.small ? 20 : 23, weight: .bold)).lineLimit(1).minimumScaleFactor(0.6)
             if let bpm {
-                VStack(spacing: -4) {
-                    Text(W.number(bpm)).font(.system(size: W.small ? 64 : 78, weight: .bold)).tracking(-3).monospacedDigit()
-                        .lineLimit(1).minimumScaleFactor(0.5).opacity(heartAge > 30 ? 0.4 : 1)
+                VStack(spacing: 0) {
+                    // Its own height, not the font's line: nothing hangs under figures.
+                    Text(W.number(bpm)).font(.system(size: W.small ? 64 : 76, weight: .bold)).monospacedDigit()
+                        .lineLimit(1).fixedSize().frame(height: W.small ? 50 : 60).opacity(heartAge > 30 ? 0.4 : 1)
                     Text(verbatim: "bpm").watchFont(13, .semibold)
                 }
                 .accessibilityElement(children: .combine)
@@ -272,7 +274,10 @@ struct GymPartView: View {
             timeLine
         }
         .foregroundStyle(paceInk)
+        .padding(.horizontal, W.small ? 3 : 6)
+        .padding(.bottom, W.small ? 12 : 16)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .ignoresSafeArea(.container, edges: .bottom)
         .background {
             ZStack(alignment: .top) {
                 switch side {
@@ -386,6 +391,7 @@ struct GymPartView: View {
                 }
             }
         }
+        .trainingPage()
         .background { WatchSilk.set.ignoresSafeArea() }
     }
 
@@ -419,6 +425,7 @@ struct GymPartView: View {
                     .buttonStyle(.watch(.bare, height: 38))
             }
         }
+        .trainingPage()
         .background { WatchSilk.set.ignoresSafeArea() }
     }
 

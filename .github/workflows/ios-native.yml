@@ -26,6 +26,11 @@ name: iOS native app
 
 on:
   workflow_dispatch:
+    inputs:
+      watch_only:
+        description: "Only build and photograph the Apple Watch (never on main)"
+        type: boolean
+        default: false
   push:
     branches:
       - main
@@ -58,6 +63,10 @@ jobs:
     # On 2026-11-19 two main runs reached "Build for iPhone" only after 113 minutes and were
     # cut there, so Vydat had no checked build: 160.
     timeout-minutes: 160
+    env:
+      # A branch's quick look at the watch: no tests, no iPhone shots, no app to
+      # upload. Never on main, where a run counts as the check before a release.
+      WATCH_ONLY: ${{ inputs.watch_only == true && github.ref != 'refs/heads/main' }}
     defaults:
       run:
         working-directory: ios-native
@@ -150,7 +159,7 @@ jobs:
               CODE_SIGNING_ALLOWED=NO "$@" 2>&1 | tee -a "$RUNNER_TEMP/build.log"
           }
           run build-for-testing || status=$?
-          if [ "$status" = 0 ]; then
+          if [ "$status" = 0 ] && [ "$WATCH_ONLY" != true ]; then
             # On iOS 27 every purchase in the first test process after the simulator
             # boots waits on a "Sign in to Apple Account" alert; one short test takes
             # that process (ProStoreTests.warmUp), the real run gets the next one.
@@ -229,7 +238,7 @@ jobs:
       # The real app on the simulator with sample data, as the phone shows it.
       # The app follows the phone's language, so the English simulator is told Czech.
       - name: Screenshot the running app
-        if: github.event_name != 'pull_request'
+        if: github.event_name != 'pull_request' && env.WATCH_ONLY != 'true'
         run: |
           udid=${{ steps.sim.outputs.udid }}
           xcrun simctl boot "$udid" || true
@@ -247,7 +256,7 @@ jobs:
       # The website shows the real app (src/site-pages.js): English, light mode, sample
       # data and a clean status bar.
       - name: Screenshot the app for the website
-        if: github.event_name != 'pull_request'
+        if: github.event_name != 'pull_request' && env.WATCH_ONLY != 'true'
         run: |
           udid=${{ steps.sim.outputs.udid }}
           mkdir -p "$GITHUB_WORKSPACE/screens/site"
@@ -289,6 +298,7 @@ jobs:
       # the main screens (AurinUITests/SmokeTests.swift). Fails on a crash or a
       # missing screen; a screenshot of each step goes to smoke/.
       - name: Smoke test of the main screens
+        if: env.WATCH_ONLY != 'true'
         env:
           TEST_RUNNER_SMOKE_DIR: ${{ github.workspace }}/screens/smoke
         run: |
@@ -304,7 +314,7 @@ jobs:
       # Not a release check: a missing dark shot never fails the run.
       # Runs even when the smoke test failed (a flaky swipe test used to skip it).
       - name: Screenshot the app for the website in dark mode
-        if: ${{ !cancelled() && github.event_name != 'pull_request' }}
+        if: ${{ !cancelled() && github.event_name != 'pull_request' && env.WATCH_ONLY != 'true' }}
         continue-on-error: true
         env:
           TEST_RUNNER_SMOKE_DIR: ${{ github.workspace }}/screens/smoke-dark
@@ -380,7 +390,7 @@ jobs:
             shoot $dir 3-water "$@" -page food -food water
             shoot $dir 3-water-added "$@" -page food -food water -poured
             shoot $dir 3-drinks "$@" -page food -food drinks
-            for goal in "drop 2.4" "whale 1.5" "octopus 2.2" "flower 2.5" "bottle 1.6" "aquarium 1.6" "glass 1.6"; do shoot $dir "3-goal-${goal% *}" "$@" -goal $goal; done
+            for goal in "drop 2.4" "whale 1.5" "octopus 2.6" "flower 2.5" "bottle 1.6" "aquarium 1.6" "glass 1.6"; do shoot $dir "3-goal-${goal% *}" "$@" -goal $goal; done
             shoot $dir 4-gym "$@" -gym
             shoot $dir 4-gym-superset "$@" -gym -superset
             shoot $dir 4-gym-adjust "$@" -gym -adjust
@@ -429,7 +439,7 @@ jobs:
       # it marks cut into one 15–30 s video per language (scripts/app-preview.mjs).
       # Never fails the run: the videos are for the store page, not the release.
       - name: Record the App Store preview
-        if: github.event_name != 'pull_request'
+        if: github.event_name != 'pull_request' && env.WATCH_ONLY != 'true'
         continue-on-error: true
         env:
           TEST_RUNNER_PREVIEW_DIR: ${{ github.workspace }}/screens/preview
@@ -467,7 +477,7 @@ jobs:
       # limit before Build for iPhone, so no upload. Booting and nine screens
       # take 4 to 12 minutes (a slow runner needs 2 min to boot and 4 to install).
       - name: Screenshot the app on iPhone Duo
-        if: github.event_name != 'pull_request'
+        if: github.event_name != 'pull_request' && env.WATCH_ONLY != 'true'
         continue-on-error: true
         # Each simctl call below has its own limit too, so a stuck one is named
         # in the log and the rest still runs.
@@ -577,7 +587,7 @@ jobs:
 
       # Unsigned: Sideloadly signs it with the user's Apple ID.
       - name: Build for iPhone
-        if: github.event_name != 'pull_request'
+        if: github.event_name != 'pull_request' && env.WATCH_ONLY != 'true'
         run: |
           # No -sdk: it would build the embedded watch app for iOS too; the
           # destination alone picks the watchOS SDK for it, like the archive.
@@ -601,7 +611,7 @@ jobs:
           (cd ipa && zip -qry "$GITHUB_WORKSPACE/Aurin-unsigned.ipa" Payload)
 
       - name: Upload the app
-        if: github.event_name != 'pull_request'
+        if: github.event_name != 'pull_request' && env.WATCH_ONLY != 'true'
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: Aurin-ios

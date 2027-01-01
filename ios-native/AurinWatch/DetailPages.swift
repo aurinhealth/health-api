@@ -183,7 +183,7 @@ struct SleepDetail: View {
                 }
                 Spacer(minLength: 4)
                 if let timeline = s.sleep?.timeline, timeline.count > 1 {
-                    NightStages(stages: timeline).frame(maxHeight: 56)
+                    NightStages(stages: timeline).frame(minHeight: W.small ? 32 : 44, maxHeight: 56)
                 }
                 HStack {
                     Text(s.sleep?.start ?? "")

@@ -135,17 +135,19 @@ struct GoalBlooms: @unchecked Sendable {
 
     /// Read and unpacked; call it off the main thread.
     static func load() -> GoalBlooms? {
+        #if os(watchOS)
+        // The watch's own copy, at half the size (AurinWatch/Pictures).
+        let unpacked = W.picture("goal-blooms")
+        #else
         guard let url = Bundle.main.url(forResource: "goal-blooms", withExtension: "webp"),
               let file = UIImage(contentsOfFile: url.path) else { return nil }
-        #if os(watchOS)
-        let unpacked: UIImage? = file
-        #else
         let unpacked = file.preparingForDisplay()
         #endif
         guard let sheet = unpacked?.cgImage else { return nil }
+        let unit = sheet.width / 8
         let images = (0..<72).compactMap { i -> CGImage? in
-            let sharp = i < 32, side = sharp ? 200 : 100
-            let top = sharp ? (i / 8) * 200 : 800 + (i / 8 - 4) * 100
+            let sharp = i < 32, side = sharp ? unit : unit / 2
+            let top = sharp ? (i / 8) * unit : 4 * unit + (i / 8 - 4) * side
             return sheet.cropping(to: CGRect(x: (i % 8) * side, y: top, width: side, height: side))
         }
         return images.count == 72 ? GoalBlooms(images: images) : nil

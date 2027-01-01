@@ -266,52 +266,19 @@ targets:
       # The bar with its plates while the weight of a set is turned, the iPhone's picture (GearScene).
       - path: Aurin/Screens/GearScene.swift
       - path: Aurin/Screens/GearSprites.swift
-      - path: Aurin/Resources/Gear/gear-barbell-bg.webp
-        buildPhase: resources
-      - path: Aurin/Resources/Gear/gear-main-kg10.webp
-        buildPhase: resources
-      - path: Aurin/Resources/Gear/gear-main-kg15.webp
-        buildPhase: resources
-      - path: Aurin/Resources/Gear/gear-main-kg1_25.webp
-        buildPhase: resources
-      - path: Aurin/Resources/Gear/gear-main-kg20.webp
-        buildPhase: resources
-      - path: Aurin/Resources/Gear/gear-main-kg25.webp
-        buildPhase: resources
-      - path: Aurin/Resources/Gear/gear-main-kg2_5.webp
-        buildPhase: resources
-      - path: Aurin/Resources/Gear/gear-main-kg5.webp
-        buildPhase: resources
-      - path: Aurin/Resources/Gear/gear-main-lb10.webp
-        buildPhase: resources
-      - path: Aurin/Resources/Gear/gear-main-lb25.webp
-        buildPhase: resources
-      - path: Aurin/Resources/Gear/gear-main-lb2_5.webp
-        buildPhase: resources
-      - path: Aurin/Resources/Gear/gear-main-lb35.webp
-        buildPhase: resources
-      - path: Aurin/Resources/Gear/gear-main-lb45.webp
-        buildPhase: resources
-      - path: Aurin/Resources/Gear/gear-main-lb5.webp
-        buildPhase: resources
       - path: Aurin/Resources/Fonts/InstrumentSerif-Regular.ttf
         buildPhase: resources
       - path: Aurin/Resources/Fonts/Newsreader-Regular.ttf
         buildPhase: resources
       - path: Aurin/Resources/Fonts/InstrumentSerif-Italic.ttf
         buildPhase: resources
-      # The favourite drinks' pictures and the celebration of the water goal, the iPhone's own.
-      - path: Aurin/Resources/Drinks
-        buildPhase: resources
-      - path: Aurin/Resources/DrinkGoal
-        buildPhase: resources
+      # The celebration of the water goal, the iPhone's own. The pictures of the
+      # drinks, plates and plans are PNG and JPEG copies in AurinWatch/Pictures:
+      # the watch drew none of the WebP files.
       - path: Aurin/Design/DrinkGoal
         excludes:
           - DrinkGoalShow.swift
           - DrinkGoalView.swift
-      # The plan's picture on Training, as on the iPhone's plan card.
-      - path: Aurin/Resources/Plans
-        buildPhase: resources
       - path: AurinWatchWidgets/ComplicationShelf.swift
       # The complications' views, for the sample day's watch face in the
       # screenshots (AurinWatch/DemoFace.swift); the widgets stay out (AURIN_WATCH_APP).

@@ -201,7 +201,7 @@ final class WatchStore: NSObject, ObservableObject {
         drink = Drink(id: id, ml: ml, kind: kind, name: name, counted: Double(ml) * factor)
         celebrate(before: before)
         // The celebration covers Undo while it plays.
-        let seconds = Self.undoSeconds + (party.map(\.length) ?? 0)
+        let seconds = WatchDemo.on ? 60 : Self.undoSeconds + (party.map(\.length) ?? 0)
         Task { @MainActor in
             try? await Task.sleep(for: .seconds(seconds))
             guard WatchStore.shared.drink?.id == id else { return }

@@ -58,10 +58,11 @@ struct CoachView: View {
                 withAnimation { proxy.scrollTo(last.id, anchor: .top) }
             }
         }
-        .safeAreaInset(edge: .bottom, spacing: 4) {
+        .contentMargins(.horizontal, W.small ? 3 : 6, for: .scrollContent)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
             if let last = coach.turns.last, !coach.waiting { bottom(last) }
         }
-        .navigationTitle(W.tr("Kouč", "Coach"))
+        .ignoresSafeArea(.container, edges: .bottom)
         .containerBackground(for: .navigation) { WatchSilk.coach }
         .onDisappear { speaker.stop() }
     }
@@ -82,6 +83,14 @@ struct CoachView: View {
                 .buttonStyle(.watch(.glass))
             }
             input(big: false)
+        }
+        .padding(.horizontal, W.small ? 3 : 6)
+        .padding(.top, 10)
+        .padding(.bottom, W.small ? 12 : 16)
+        // A longer answer scrolls away under the buttons, never through them.
+        .background {
+            LinearGradient(stops: [.init(color: Color(hex: 0x0C1F1A).opacity(0), location: 0), .init(color: Color(hex: 0x0C1F1A), location: 0.25)],
+                           startPoint: .top, endPoint: .bottom)
         }
     }
 

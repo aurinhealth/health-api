@@ -264,8 +264,7 @@ struct DrinkPicture: View {
     private static var kept: [String: UIImage] = [:]
     private static func image(_ name: String) -> UIImage? {
         if let image = kept[name] { return image }
-        guard let url = Bundle.main.url(forResource: "drink-" + name, withExtension: "webp"),
-              let image = UIImage(contentsOfFile: url.path) else { return nil }
+        guard let image = W.picture("drink-" + name) else { return nil }
         kept[name] = image
         return image
     }

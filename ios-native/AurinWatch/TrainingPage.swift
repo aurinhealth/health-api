@@ -55,6 +55,8 @@ struct TrainingPage: View {
                 Color.clear.frame(height: 8)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+            // Up beside the coach's button: only the clock is above it here.
+            .padding(.top, -10)
             // Clear of the screen's rounded edges, as Food and Today are.
             .padding(.horizontal, 6)
         }
@@ -450,7 +452,7 @@ struct TrainingPage: View {
             .watchFont(13)
             .foregroundStyle(W.onLand)
             .lineLimit(1)
-            .minimumScaleFactor(0.8)
+            .minimumScaleFactor(0.7)
     }
 
     static func setsText(_ gym: WatchGym) -> String {
@@ -480,10 +482,10 @@ struct TrainingPage: View {
                     Text(race.name).font(W.serif(W.small ? 30 : 34)).foregroundStyle(W.num)
                         .lineLimit(2).minimumScaleFactor(0.7)
                         .fixedSize(horizontal: false, vertical: true)
-                    VStack(spacing: 4) {
+                    VStack(spacing: 2) {
                         ForEach(Array(race.legs.enumerated()), id: \.offset) { _, leg in
                             HStack(spacing: 9) {
-                                SportDisc(sport: leg.sport, size: 25)
+                                SportDisc(sport: leg.sport, size: 22)
                                 Text(RaceDay.distance(leg) ?? RaceDay.sportName(leg.sport))
                                     .watchFont(15, .semibold).foregroundStyle(W.onLand).lineLimit(1)
                                 Spacer(minLength: 4)
@@ -491,7 +493,7 @@ struct TrainingPage: View {
                             }
                         }
                     }
-                    .padding(.top, 4)
+                    .padding(.top, 1)
                     // One leg (an open-water race): its target right on the card.
                     if race.legs.count == 1, let target = RaceDay.target(race.first.eventId.flatMap { plans.plans[$0] }, sport: race.first.sport) {
                         HStack(alignment: .firstTextBaseline, spacing: 4) {
@@ -508,7 +510,7 @@ struct TrainingPage: View {
             .buttonStyle(.plain)
             if canStart(race) {
                 OpenInWorkoutButton { try await start(race) }
-                    .padding(.top, 10)
+                    .padding(.top, 6)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -672,7 +674,7 @@ struct TrainingPage: View {
         return HStack(spacing: 7) {
             SportDisc(sport: s.sport, size: 28)
             (Text(Self.name(s)).fontWeight(.semibold).foregroundColor(W.onLand) + Text(line.isEmpty ? "" : " " + line).foregroundColor(W.onLandMuted))
-                .watchFont(13).lineLimit(2).minimumScaleFactor(0.8)
+                .watchFont(13).lineLimit(1).minimumScaleFactor(0.75)
             Spacer(minLength: 2)
             Image(systemName: "checkmark").watchFont(13, .bold).foregroundStyle(W.lightMint)
         }
@@ -1051,8 +1053,7 @@ private struct PlanPhotoCard: View {
     private static var kept: (name: String, image: UIImage)?
     private static func image(_ name: String) -> UIImage? {
         if let kept, kept.name == name { return kept.image }
-        guard let url = Bundle.main.url(forResource: "plan-" + name, withExtension: "webp"),
-              let image = UIImage(contentsOfFile: url.path) else { return nil }
+        guard let image = W.picture("plan-" + name) else { return nil }
         kept = (name, image)
         return image
     }

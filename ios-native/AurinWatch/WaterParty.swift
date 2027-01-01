@@ -82,6 +82,8 @@ struct WaterPartyView: View {
                 scene.draw(GoalPen(context, blooms: blooms), stage, t)
             }
             .opacity(ramp(0, 0.1, t) * (1 - ramp(scene.length - 0.12, scene.length, t)))
+            // The iPhone's octopus squeezes the page; here the page would only show through its water.
+            .background(Color(hex: 0x2B2452).opacity(scene == .octopus ? ramp(0, 0.3, t) * (1 - ramp(scene.length - 0.35, scene.length, t)) : 0))
             // Under the figure: above it there is no room on a watch.
             words
                 .padding(.bottom, W.small ? 12 : 14)
