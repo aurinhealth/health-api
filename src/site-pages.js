@@ -547,7 +547,7 @@ function pageLang(request, czech = false) {
 // secured, and what happens on disconnecting and deleting; the support page is the help on managing and
 // deleting data. Keep both in step with the code: scopes in google-scopes.js, the wellness copy in
 // wellness-sync.js, the download and deletion in account-data.js.
-const UPDATED = {cs: '30. prosince 2026', en: '30 December 2026'};
+const UPDATED = {cs: '1. ledna 2027', en: '1 January 2027'};
 // The controller's address for questions and data requests (privacy policy and support page).
 const CONTACT_EMAIL = 'support@aurin.health';
 // Who runs Aurin: a sole trader, so the privacy policy, the terms and the health data policy give the
@@ -1257,7 +1257,7 @@ export function supportPage(request, {apple = false, email = false, open = false
 // The Consumer Health Data Privacy Policy that Washington's My Health My Data Act (RCW 19.373) and
 // Nevada's SB 370 ask for, apart from the privacy policy and linked from the homepage (footer). It
 // says the same as the privacy policy, in the categories those laws use; change both together.
-const HEALTH_DATA_UPDATED = '30 December 2026';
+const HEALTH_DATA_UPDATED = '1 January 2027';
 export function healthDataPage(request) {
   return doc(request, '/health-data', {en: 'Consumer Health Data Privacy Policy'}, {
     en: `<p class="muted">Last updated: ${HEALTH_DATA_UPDATED}</p>
