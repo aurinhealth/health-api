@@ -311,9 +311,13 @@ struct TrainingPage: View {
         if main.sport == "strength", let gym, !gym.exercises.isEmpty {
             VStack(alignment: .leading, spacing: 0) {
                 Text(cardLabel(main, day: day)).watchFont(13, .semibold).foregroundStyle(W.lightMint).lineLimit(1)
-                Text(Self.name(main)).font(W.serif(W.small ? 23 : 26)).foregroundStyle(W.num)
-                    .lineLimit(2).minimumScaleFactor(0.75)
-                    .fixedSize(horizontal: false, vertical: true)
+                // One line where a smaller one is enough: two push the button off the display.
+                ViewThatFits(in: .horizontal) {
+                    Text(Self.name(main)).font(W.serif(W.small ? 23 : 26)).lineLimit(1)
+                    Text(Self.name(main)).font(W.serif(W.small ? 19 : 21)).lineLimit(1)
+                    Text(Self.name(main)).font(W.serif(W.small ? 19 : 21)).lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                }
+                .foregroundStyle(W.num)
                 HStack(spacing: 0) {
                     if let minutes = gym.minutes ?? main.minutes {
                         fact(Self.length(minutes), minutes < 60 ? "min" : "")

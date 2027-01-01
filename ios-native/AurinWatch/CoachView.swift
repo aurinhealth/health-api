@@ -52,6 +52,7 @@ struct CoachView: View {
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.top, coach.turns.isEmpty ? 0 : -8)
             }
             .onChange(of: coach.turns) { _, turns in
                 guard let last = turns.last else { return }
@@ -85,7 +86,7 @@ struct CoachView: View {
             input(big: false)
         }
         .padding(.horizontal, W.small ? 3 : 6)
-        .padding(.top, 10)
+        .padding(.top, 5)
         .padding(.bottom, W.small ? 12 : 16)
         // A longer answer scrolls away under the buttons, never through them.
         .background {
@@ -136,7 +137,7 @@ private struct TurnView: View {
                 } else {
                     let parts = CoachAnswer.split(answer)
                     if let lead = parts.lead {
-                        Text(lead).font(W.serifItalic(W.small ? 24 : 28)).foregroundStyle(W.lightMint)
+                        Text(lead).font(W.serifItalic(W.small ? 21 : 25)).foregroundStyle(W.lightMint)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     if !parts.rest.isEmpty {

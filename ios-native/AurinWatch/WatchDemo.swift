@@ -27,6 +27,9 @@ enum WatchDemo {
 
     /// Today is the duathlon's race day (-race): no gym, the race's legs instead.
     static var race: Bool { flag("-race") }
+    /// Always-On on a picture: the simulator has none, and its own value
+    /// comes back inside a navigation stack whatever the app sets over it.
+    static var dimmed: Bool { flag("-dimmed") }
 
     /// Now, for the pages that ask what day it is: in the sample day, this
     /// week's Thursday at 10:09 (the iPhone's sample day is a Thursday, and the

@@ -148,7 +148,7 @@ struct MetricDetail: View {
     var body: some View {
         let usual = Usual(value: m?.value, low: m?.low, high: m?.high)
         TabView {
-            DialDetail(label: metric == .hrv ? W.tr("HRV z poslední noci", "HRV last night") : W.tr("Klidový tep", "Resting heart rate"),
+            DialDetail(label: metric == .hrv ? W.tr("Noční HRV", "HRV last night") : W.tr("Klidový tep", "Resting heart rate"),
                        dial: WatchDial(value: m?.value, scale: usual.scale, band: usual.band, dot: usual.side == 0 ? W.green : W.ink,
                                        number: m?.value.map { W.number($0) } ?? "–", unit: metric.unit, size: DialDetail.dialSize),
                        pill: usual.pill, sentence: usual.sentence,
@@ -183,7 +183,7 @@ struct SleepDetail: View {
                 }
                 Spacer(minLength: 4)
                 if let timeline = s.sleep?.timeline, timeline.count > 1 {
-                    NightStages(stages: timeline).frame(minHeight: W.small ? 32 : 44, maxHeight: 56)
+                    NightStages(stages: timeline).frame(minHeight: W.small ? 30 : 38, maxHeight: 56)
                 }
                 HStack {
                     Text(s.sleep?.start ?? "")
@@ -197,6 +197,8 @@ struct SleepDetail: View {
                 if let stages { totals(stages) }
             }
             .padding(.horizontal, W.small ? 4 : 6)
+            .padding(.top, 4)
+            .padding(.bottom, W.small ? -5 : -8)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .accessibilityElement(children: .combine)
             .containerBackground(W.Night.fade, for: .tabView)

@@ -7,7 +7,8 @@ struct WatchSilk: View {
     let top: Color
     let bottom: Color
     let fold: Color
-    @Environment(\.isLuminanceReduced) private var dimmed
+    @Environment(\.isLuminanceReduced) private var luminanceReduced
+    private var dimmed: Bool { luminanceReduced || WatchDemo.dimmed }
 
     /// A set to do, and the workout's end.
     static let set = WatchSilk(top: Color(hex: 0x1C7A60), bottom: Color(hex: 0x08231D), fold: Color(hex: 0x8FF5D2))
@@ -150,7 +151,8 @@ struct GymNumberTile: View {
     /// "kg" behind the weight; nil for the reps.
     var unit: String? = nil
     let selected: Bool
-    @Environment(\.isLuminanceReduced) private var dimmed
+    @Environment(\.isLuminanceReduced) private var luminanceReduced
+    private var dimmed: Bool { luminanceReduced || WatchDemo.dimmed }
 
     var body: some View {
         let left: CGFloat = place == .left ? 19 : 7, right: CGFloat = place == .left ? 7 : 19

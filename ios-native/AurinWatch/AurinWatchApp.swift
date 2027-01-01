@@ -134,7 +134,6 @@ struct WatchRoot: View {
             .onChange(of: path.count) { _, count in if count == 0 { WatchReport.visit(page) } }
             .fullScreenCover(isPresented: $gym.openedFromPhone, onDismiss: { WatchReport.visit(page) }) {
                 GymSessionView().onAppear { WatchReport.visit("gym") }
-                    .transformEnvironment(\.isLuminanceReduced) { if WatchDemo.flag("-dimmed") { $0 = true } }
             }
             // Here, not inside a page: the vertical pages are lazy, and a
             // destination declared in one was never found by the stack.

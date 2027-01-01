@@ -65,7 +65,8 @@ struct GymSessionView: View {
     /// Until when the crown stays on the tiles without a turn (holdCrown).
     @State private var crownUntil: Date?
     /// The wrist lowered (Always On): the crown lets go of the tiles.
-    @Environment(\.isLuminanceReduced) private var dimmed
+    @Environment(\.isLuminanceReduced) private var luminanceReduced
+    private var dimmed: Bool { luminanceReduced || WatchDemo.dimmed }
 
     private enum Field { case kg, reps }
 
@@ -136,10 +137,8 @@ struct GymSessionView: View {
                     ProgressView()
                 }
             }
-            // The stack does not hand it on to what is in it.
-            .environment(\.isLuminanceReduced, dimmed)
             .toolbar {
-                if !dimmed, autoSaved == nil, !discarding, !workout.askStill, !summary, workout.pausedAt == nil, store.gym?.allDone != true || shownPart != nil {
+                if autoSaved == nil, !discarding, !workout.askStill, !summary, workout.pausedAt == nil, store.gym?.allDone != true || shownPart != nil {
                     // In the cover's own corner: at .topBarLeading the cover's ✕
                     // took its place (and closed the screen with the workout running).
                     // During the rest too (watch audit B4); the coach is under ≡.
@@ -635,7 +634,8 @@ struct GymSessionView: View {
             .accessibilityElement(children: .combine)
             if ex.straightBar == true {
                 ZStack(alignment: .topLeading) {
-                    GymBarPicture(plates: plates)
+                    // Lower than the words beside it, so the bar runs under them.
+                    GymBarPicture(plates: plates).padding(.top, 15)
                     side.frame(maxWidth: 64, alignment: .leading)
                     Text(W.tr("Osa ", "Bar ") + GymText.kg(bar) + " " + W.weightUnit).watchFont(12, .medium).foregroundStyle(W.ink)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
@@ -1334,10 +1334,6 @@ struct GymExerciseList: View {
     var body: some View {
         List {
             if let gym = store.gym {
-                Text(W.tr("Cviky", "Exercises")).font(.system(size: 20, weight: .bold)).foregroundStyle(.white)
-                    .accessibilityAddTraits(.isHeader)
-                    .listRowBackground(Color.clear)
-                    .listRowInsets(EdgeInsets(top: 0, leading: 6, bottom: 0, trailing: 6))
                 if let removing {
                     Button { self.removing = nil } label: {
                         Label(W.tr("Vrátit: ", "Undo: ") + removing.title, systemImage: "arrow.uturn.backward")
@@ -1377,6 +1373,8 @@ struct GymExerciseList: View {
                     } label: {
                         Label(W.tr("Přidat cvik", "Add exercise"), systemImage: "plus").foregroundStyle(W.green)
                     }
+                } header: {
+                    Text(W.tr("Cviky", "Exercises")).font(.system(size: 20, weight: .bold)).foregroundStyle(.white).textCase(nil)
                 } footer: {
                     Text(W.tr("Potáhni cvik doprava: série navíc nebo méně. Doleva: vyměnit nebo odebrat. Podrž a přetáhni: jiné pořadí.", "Swipe an exercise right for one set more or fewer, left to swap or remove it. Touch and hold to drag it to another place."))
                 }

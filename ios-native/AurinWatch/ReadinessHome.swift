@@ -57,6 +57,8 @@ struct ReadinessHome: View {
         .padding(.horizontal, W.small ? 4 : 6)
         // Clear of the alarm button above it.
         .padding(.top, 5)
+        // A little into the room the system keeps free under the page.
+        .padding(.bottom, W.small ? -5 : -8)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .toolbar { corners }
         .watchBackground { WatchLand(sun: sun) }
@@ -112,7 +114,7 @@ struct ReadinessHome: View {
                 .minimumScaleFactor(0.8)
             number(W.small ? 52 : 62)
                 // The serif's line is taller than its figures: the word sits right under them.
-                .frame(height: W.small ? 46 : 56)
+                .frame(height: W.small ? 44 : 52)
                 .padding(.leading, -1)
             under
         }
@@ -246,7 +248,7 @@ struct ReadinessHome: View {
     }
 
     private var dials: some View {
-        let size: CGFloat = W.small ? 46 : 52
+        let size: CGFloat = W.small ? 44 : 50
         return HStack(spacing: 0) {
             ForEach(Array([sleep, strain, hrv].enumerated()), id: \.offset) { _, dial in
                 NavigationLink(value: dial.page) {

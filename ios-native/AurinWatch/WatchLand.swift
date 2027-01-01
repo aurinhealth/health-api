@@ -8,7 +8,8 @@ struct WatchLand: View {
     var horizon: CGFloat = 108
     /// The sun's middle and radius; nil while there is no number to rise for.
     var sun: (x: CGFloat, y: CGFloat, r: CGFloat)?
-    @Environment(\.isLuminanceReduced) private var dimmed
+    @Environment(\.isLuminanceReduced) private var luminanceReduced
+    private var dimmed: Bool { luminanceReduced || WatchDemo.dimmed }
 
     /// The picture is 1200 x 957 with the horizon 752 from its top, a touch wider than the watch.
     private static let scale: CGFloat = 208.0 / 1200 * 1.08

@@ -321,7 +321,7 @@ struct WaterPage: View {
                 if target > 0 {
                     FoodPage.Bar(fraction: min(max(water / target, 0), 1), color: Color(hex: 0x7CC9F5), height: 8).padding(.top, 5)
                 }
-                state.frame(minHeight: 36)
+                state.frame(minHeight: W.small ? 24 : 28)
                 drinks
                 other.padding(.top, 14)
                 if store.shelf.count > 3 {
@@ -342,6 +342,8 @@ struct WaterPage: View {
             }
             .padding(.horizontal, W.small ? 2 : 5)
             .frame(maxWidth: .infinity)
+            // The three drinks whole on the display, with Undo above them too.
+            .padding(.top, -10)
         }
         .onAppear { glass = store.waterGlass }
         .sensoryFeedback(.success, trigger: added)
@@ -369,10 +371,10 @@ struct WaterPage: View {
                     .lineLimit(1).minimumScaleFactor(0.7)
                 Spacer(minLength: 2)
                 Button(W.tr("Zpět", "Undo")) { store.undoDrink() }
-                    .buttonStyle(.watch(.glass, height: 36, size: 15))
+                    .buttonStyle(.watch(.glass, height: 32, size: 15))
                     .frame(width: W.small ? 70 : 80)
             }
-            .padding(.vertical, 4)
+            .padding(.vertical, 2)
         } else {
             Text(W.tr("Klepnutím přidáš", "Tap to add")).watchFont(13, .medium).foregroundStyle(W.onLand)
         }
@@ -388,7 +390,7 @@ struct WaterPage: View {
                     VStack(spacing: 2) {
                         DrinkPicture(name: drink.picture ?? drink.kind)
                             .frame(width: Self.side(drink), height: Self.side(drink))
-                            .frame(height: W.small ? 46 : 54, alignment: .bottom)
+                            .frame(height: W.small ? 38 : 46, alignment: .bottom)
                         Text(drink.name).watchFont(12, .medium).foregroundStyle(W.onLand)
                         Text(W.glass(drink.ml)).watchFont(13, .semibold).foregroundStyle(.white)
                     }
@@ -415,7 +417,7 @@ struct WaterPage: View {
 
     /// A bigger glass is drawn bigger.
     private static func side(_ drink: WatchSnapshot.Drink) -> CGFloat {
-        let full: CGFloat = W.small ? 46 : 54
+        let full: CGFloat = W.small ? 38 : 46
         return full * min(1, 0.7 + 0.3 * CGFloat(min(drink.ml, 750)) / 750 + (["coffee", "tea"].contains(drink.kind) ? 0.08 : 0))
     }
 

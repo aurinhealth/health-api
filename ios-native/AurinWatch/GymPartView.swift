@@ -114,7 +114,8 @@ struct GymPartView: View {
     /// Too fast, too slow or in the zone, after 15 s on one side.
     @State private var advice = PaceAdvice()
     @FocusState private var crown: Bool
-    @Environment(\.isLuminanceReduced) private var dimmed
+    @Environment(\.isLuminanceReduced) private var luminanceReduced
+    private var dimmed: Bool { luminanceReduced || WatchDemo.dimmed }
     private let tick = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
     var body: some View {
@@ -377,8 +378,8 @@ struct GymPartView: View {
                         Text(detail).font(.system(size: 17, weight: .bold)).foregroundStyle(W.lightMint).lineLimit(1).minimumScaleFactor(0.6)
                     }
                     if hold.item.seconds > 0 {
-                        Text(GymText.elapsed(max(0, left.rounded(.up)))).font(.system(size: W.small ? 52 : 64, weight: .bold)).tracking(-2)
-                            .monospacedDigit().foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.5)
+                        Text(GymText.elapsed(max(0, left.rounded(.up)))).font(.system(size: W.small ? 52 : 64, weight: .bold))
+                            .monospacedDigit().foregroundStyle(.white).lineLimit(1).fixedSize().frame(height: W.small ? 45 : 55)
                             .accessibilityLabel(W.spoken(seconds: max(0, left)))
                     }
                 }
