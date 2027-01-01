@@ -206,11 +206,18 @@ export async function limitTimeZone(db, userId, wanted = timeZone(), now = Date.
 // Today in the zone the account's AI limits count in (limitTimeZone).
 // The zone is looked up once per request (env), however many limits ask.
 const requestZones = new WeakMap();
-export async function limitToday(env, at = new Date()) {
+async function limitZone(env, at) {
   const lookup = () => limitTimeZone(env?.DB, env?.USER_ID, timeZone(), at.getTime());
   if (env && typeof env === "object" && !requestZones.has(env)) requestZones.set(env, lookup());
-  const zone = await (env && typeof env === "object" ? requestZones.get(env) : lookup());
-  return current.run(zone, () => localToday(at));
+  return env && typeof env === "object" ? requestZones.get(env) : lookup();
+}
+export async function limitToday(env, at = new Date()) {
+  return current.run(await limitZone(env, at), () => localToday(at));
+}
+// Midnight of a day in that zone as UTC "YYYY-MM-DD HH:MM:SS", the bound for
+// rows stamped with CURRENT_TIMESTAMP.
+export async function limitDayStartUtc(env, date, at = new Date()) {
+  return current.run(await limitZone(env, at), () => dayStartUtc(date).replace("T", " "));
 }
 
 export function _resetTimeZonesForTest() { known.clear(); limitZones.clear(); }
