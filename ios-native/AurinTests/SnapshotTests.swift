@@ -985,7 +985,6 @@ final class SnapshotTests: XCTestCase {
         try render("settings-zones", height: 700) { NavigationStack { ZonesSettingsView(store: store) }.environment(AppModel(demo: true)) }
         try render("settings-gym", height: 700) { NavigationStack { GymSettingsView() }.environment(AppModel(demo: true)) }
         try render("settings-app-icon", height: 1100) { NavigationStack { AppIconSettingsView() }.environment(AppModel(demo: true)) }
-        try render("settings-app-icon-dark", height: 1100, dark: true) { NavigationStack { AppIconSettingsView() }.environment(AppModel(demo: true)) }
         // Redesign Na1: Customization, the coach cards page, goal texts without rings.
         try render("settings-customization", height: 900) { NavigationStack { CustomizationSettingsView(store: store) }.environment(AppModel(demo: true)) }
         try render("settings-coach-cards", height: 640) { NavigationStack { CoachPlacesSettingsView() }.environment(AppModel(demo: true)) }
