@@ -9,6 +9,7 @@ import SwiftUI
 struct MissedWorkoutBlock: View {
     @Environment(AppModel.self) private var model
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.dynamicTypeSize) private var typeSize
     let missed: TodaySnapshot.MissedWorkout
 
     @State private var toast: PlanToast?
@@ -71,21 +72,23 @@ struct MissedWorkoutBlock: View {
     private var buttons: some View {
         VStack(spacing: 10) {
             Button { Task { if missed.move != nil { await move() } else { await skip() } } } label: {
-                Text(verbatim: missed.move ?? "OK").font(Typo.bodyStrong).foregroundStyle(Palette.onButton)
+                label(Text(verbatim: missed.move ?? "OK")).foregroundStyle(Palette.onButton)
                     .frame(maxWidth: .infinity).frame(minHeight: 50)
                     .background(Palette.button, in: Capsule())
             }
             .buttonStyle(.plain)
-            HStack(spacing: 10) {
+            // The largest text sizes get a row each: "Sauter la séance" was cut in half the width.
+            let row = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 10)) : AnyLayout(HStackLayout(spacing: 10))
+            row {
                 Button { Task { await pickDay() } } label: {
-                    Text("Jiný den…").font(Typo.bodyStrong).foregroundStyle(Palette.ink)
+                    label(Text("Jiný den…")).foregroundStyle(Palette.ink)
                         .frame(maxWidth: .infinity).frame(minHeight: 44)
                         .background(Palette.track, in: Capsule())
                 }
                 .buttonStyle(.plain)
                 if missed.move != nil {
                     Button { Task { await skip() } } label: {
-                        Text("Vynechat trénink").font(Typo.bodyStrong).foregroundStyle(Palette.secondary)
+                        label(Text("Vynechat trénink")).foregroundStyle(Palette.secondary)
                             .frame(maxWidth: .infinity).frame(minHeight: 44)
                             .contentShape(Rectangle())
                     }
@@ -94,6 +97,13 @@ struct MissedWorkoutBlock: View {
             }
         }
         .disabled(working || model.demo)
+    }
+
+    /// A button's words: a long one takes a second line, never "…".
+    private func label(_ words: Text) -> some View {
+        words.font(Typo.bodyStrong).multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, typeSize.isAccessibilitySize ? 16 : 0).padding(.vertical, typeSize.isAccessibilitySize ? 8 : 0)
     }
 
     /// To the proposed day; what it replaces goes once the undo is gone.
