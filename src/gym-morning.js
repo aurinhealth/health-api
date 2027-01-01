@@ -110,17 +110,6 @@ export function changesReason(changes, why) {
   return [own, rule].filter(Boolean).join(" ") || L("Trénink je přepočítaný podle dneška.", "The session is rebuilt for today.");
 }
 
-// The explanation under the workout: why the week chose this session stays, as
-// the morning changes its weights and sets, not the choice. The coach's reason
-// or today's lighter day goes first, and the time is the new one.
-const TIME = / (?:Časový plán|Time plan): /;
-export function keepReason(source, values, { coach, deload } = {}) {
-  const was = String(source[3]?.[1] || "").split(TIME)[0].trim(), now = String(values[3]?.[1] || ""), at = now.search(TIME);
-  if (!was || source[0]?.[1] !== values[0]?.[1]) return values;
-  const first = [deload?.reason, coach?.why].filter(t => t && !was.includes(t));
-  return values.map((row, i) => i === 3 ? [row[0], [...first, was].join(" ") + (at < 0 ? "" : now.slice(at))] : row);
-}
-
 const setRow = (env, date, status, { source = null, plan = null, view = null } = {}) =>
   env.DB.prepare("INSERT INTO gym_morning_changes(user_id,workout_date,status,source_json,plan_json,view_json,updated_at) VALUES(?,?,?,?,?,?,CURRENT_TIMESTAMP) ON CONFLICT(user_id,workout_date) DO UPDATE SET status=excluded.status,source_json=excluded.source_json,plan_json=excluded.plan_json,view_json=excluded.view_json,updated_at=CURRENT_TIMESTAMP").bind(env.USER_ID, date, status, source, plan, view).run();
 
@@ -133,7 +122,7 @@ async function compose(env, { build, ask, date, source }) {
   if (!exercises.length) return "empty";
   // The week's session rebuilt for this morning: the brief the coach edits.
   const taste = await exercisePreferences(env.DB);
-  const options = { durationMinutes: (Number(source[4]?.[1]) || 60) + routineMinutes(source), likedExercises: taste.liked, dislikedExercises: taste.disliked };
+  const options = { durationMinutes: (Number(source[4]?.[1]) || 60) + routineMinutes(source), likedExercises: taste.liked, dislikedExercises: taste.disliked, weekSession: true };
   const plan = generateStrengthPlan(context, { ...options, coachSession: { exercises, name, why: null } });
   const own = await coachGymSession(env, { context, options, plan, ...(ask ? { ask } : {}) });
   // Without the coach the rebuilt session is still offered: its weights follow
@@ -141,7 +130,7 @@ async function compose(env, { build, ask, date, source }) {
   const out = own.coach?.composed ? own : plan;
   delete out.swaps;
   // The workout keeps its name: a new one would be a change the card does not show.
-  const values = keepReason(source, await storedPlanValues(env.DB, { ...out, planName: name || out.planName }), out);
+  const values = await storedPlanValues(env.DB, { ...out, planName: name || out.planName });
   const changes = gymChanges(source, values);
   if (!changes.length) return "same";
   await setRow(env, date, "offered", { source: JSON.stringify(source), plan: JSON.stringify(values), view: JSON.stringify({ reason: changesReason(changes, own.coach?.why), changes }) });
