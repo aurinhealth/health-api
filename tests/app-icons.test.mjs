@@ -8,8 +8,12 @@ const assets = new URL("../ios-native/Aurin/Resources/Assets.xcassets/", import.
 const ids = dir => readdirSync(new URL(dir, assets)).filter(name => !name.endsWith(".json"));
 const icons = ids(".").filter(name => name.startsWith("AppIcon-")).map(name => name.slice("AppIcon-".length, -".appiconset".length));
 const previews = ids("IconPreview/").map(name => name.slice(0, -".imageset".length));
-// Výchozí: the main icon's own looks (Tmavá, Bílá, Sklo) carry dark and tinted variants of their own.
+// Výchozí: the main icon's own looks (Tmavá, Bílá, Sklo), some with dark and tinted variants.
 const mains = ["dark", "white", "glass"];
+// One icon per sport, one per season and two for Pro, each light, dark and tinted (Petr, 17 and 31 Dec 2026, 1 Jan 2027).
+const sports = ["badge-ride", "badge-run", "badge-swim", "badge-gym"];
+const seasons = ["season-spring", "season-summer", "season-autumn", "season-winter"];
+const pros = ["pro-aurora", "pro-midnight"];
 
 // PNG width and height from the IHDR chunk.
 const pngSize = url => {
@@ -28,11 +32,11 @@ test("the icon sets and previews name their PNG and have the sizes Xcode expects
     assert.equal(contents.images[0].filename, `appicon-${id}.png`, id);
     for (const image of contents.images) assert.deepEqual(pngSize(new URL(`AppIcon-${id}.appiconset/${image.filename}`, assets)), [1024, 1024], image.filename);
   }
-  for (const id of icons.filter(id => !mains.includes(id))) {
+  for (const id of [...sports, ...seasons, ...pros]) {
     const dir = new URL(`AppIcon-${id}.appiconset/`, assets);
-    const contents = JSON.parse(readFileSync(new URL("Contents.json", dir), "utf8"));
-    assert.deepEqual(contents.images, [{ filename: `${id}.png`, idiom: "universal", platform: "ios", size: "1024x1024" }], id);
-    assert.deepEqual(pngSize(new URL(`${id}.png`, dir)), [1024, 1024], id);
+    const { images } = JSON.parse(readFileSync(new URL("Contents.json", dir), "utf8"));
+    assert.deepEqual(images.map(i => [i.filename, i.appearances?.[0].value]), [[`${id}.png`, undefined], [`${id}-dark.png`, "dark"], [`${id}-tinted.png`, "tinted"]], id);
+    for (const image of images) assert.deepEqual(pngSize(new URL(image.filename, dir)), [1024, 1024], image.filename);
   }
   for (const id of previews) {
     const dir = new URL(`IconPreview/${id}.imageset/`, assets);
@@ -42,16 +46,13 @@ test("the icon sets and previews name their PNG and have the sizes Xcode expects
   }
 });
 
-test("the picker's styles and Pro icons all have icons", () => {
+test("the picker's sport, season and Pro icons all have icons", () => {
   const swift = readFileSync(new URL("../ios-native/Aurin/Screens/SettingsPages/SettingsAppIcon.swift", import.meta.url), "utf8");
-  const styles = [...swift.matchAll(/Style\(key: "([a-z-]+)"/g)].map(m => m[1]);
-  assert.deepEqual(styles, ["badge", "track"]);
-  const slots = ["ride", "ride-gold", "run", "run-gold", "swim", "swim-gold", "multisport", "multisport-gold", "gym", "gym-gold", "spring", "summer", "autumn", "winter", "streak"];
-  for (const style of styles) for (const slot of slots) assert.ok(icons.includes(`${style}-${slot}`), `${style}-${slot}`);
-  const pro = [...swift.slice(swift.indexOf("static let proIcons")).split("\n    ]")[0].matchAll(/\("([a-z-]+)", "/g)].map(m => m[1]);
-  assert.equal(pro.length, 5);
-  for (const id of pro) assert.ok(icons.includes(`pro-${id}`), `pro-${id}`);
-  assert.equal(icons.length, mains.length + styles.length * slots.length + pro.length);
+  const picked = [...swift.matchAll(/AppIconChoice\(id: "((?:badge|season)-[a-z-]+)"/g)].map(m => m[1]);
+  assert.deepEqual(picked, [...sports, ...seasons]);
+  const pro = [...swift.slice(swift.indexOf("static let proIcons")).split("\n    ]")[0].matchAll(/\("([a-z-]+)", "/g)].map(m => "pro-" + m[1]);
+  assert.deepEqual(pro, pros);
+  assert.deepEqual([...icons].sort(), [...mains, ...sports, ...seasons, ...pro].sort());
 });
 
 // Záře, Prstenec and the 13 later Pro icons are kept for a later update, outside the app.
