@@ -383,11 +383,12 @@ function dateKey(v) { return String(v || "").slice(0, 10); }
 function latestByDate(rows) { return [...(rows || [])].sort((a, b) => String(b.workout_date).localeCompare(String(a.workout_date)) || Number(b.set_no || 0) - Number(a.set_no || 0)); }
 export function parseRepRange(value) { const m = String(value || "").match(/(\d+)\s*[–-]\s*(\d+)/); return m ? { min: Number(m[1]), max: Number(m[2]) } : null; }
 // The weight a set was done with. Reps saved with no weight leave it unknown
-// (null), not 0 kg; only a bodyweight exercise needs none.
+// (null), not 0 kg; only a bodyweight exercise needs none. Such a set still
+// counts as doing the exercise for the break rules.
 function loggedKg(row, meta) { return row.actual_kg == null || row.actual_kg === "" ? (meta?.loadUnit === LOAD_UNITS.BODYWEIGHT ? 0 : null) : n(row.actual_kg); }
 function completedRowsForExercise(history, exercise) {
-  const name = normalizeExerciseName(exercise), canonical = name.toLowerCase(), meta = EXERCISE_INTELLIGENCE[name];
-  return (history || []).filter(r => normalizeExerciseName(r.exercise).toLowerCase() === canonical && String(r.type || "WORK").toUpperCase() === "WORK" && Number(r.completed) === 1 && loggedKg(r, meta) != null);
+  const canonical = normalizeExerciseName(exercise).toLowerCase();
+  return (history || []).filter(r => normalizeExerciseName(r.exercise).toLowerCase() === canonical && String(r.type || "WORK").toUpperCase() === "WORK" && Number(r.completed) === 1);
 }
 
 function scoreSimilarity(from, to) {
@@ -523,8 +524,8 @@ function scoreHistoryRow(r, targetReps) {
   return score;
 }
 
-function selectReference(rows, targetReps) {
-  const usable = latestByDate(rows).filter(r => n(r.actual_kg) != null && n(r.actual_reps) != null);
+function selectReference(rows, targetReps, meta) {
+  const usable = latestByDate(rows).filter(r => loggedKg(r, meta) != null && n(r.actual_reps) != null);
   if (!usable.length) return null;
   const latestDate = String(usable[0].workout_date || "").slice(0, 10);
   const latestWorkout = usable.filter(r => String(r.workout_date || "").slice(0, 10) === latestDate);
@@ -556,8 +557,10 @@ function stepDown(value, step, min = 0) { return Math.max(min, Math.floor(value 
 const PRE_FATIGUE_SETS = 4, SIMILAR_FATIGUE = 2;
 export function progressionDecision(rows, exercise, targetReps, loadFactor = 1, today = null, prior = null, phaseRpe = null) {
   const sessions = new Map(), unit = EXERCISE_INTELLIGENCE[normalizeExerciseName(exercise)];
+  let lastDone = "";
   for (const r of rows || []) {
     const kg = loggedKg(r, unit), reps = n(r.actual_reps), date = dateKey(r.workout_date);
+    if (reps != null && date > lastDone) lastDone = date;
     if (kg == null || reps == null || !date) continue;
     // A set the plan sent to failure is stored as RPE 10; that is the plan,
     // not a sign the load was too heavy, so its RPE doesn't decide the step.
@@ -635,7 +638,7 @@ export function progressionDecision(rows, exercise, targetReps, loadFactor = 1, 
   if (decision === "increase" && loadFactor < 0.9) { decision = "hold"; kg = topKg; }
   // After two weeks without the exercise the load holds (audit wave 2, 9.4:
   // Chen 2022, two weeks off lower strength); after three, a little lighter.
-  const gap = today ? (Date.parse(dateKey(today) + "T12:00:00Z") - Date.parse(all[0] + "T12:00:00Z")) / 86400000 : 0;
+  const gap = today ? (Date.parse(dateKey(today) + "T12:00:00Z") - Date.parse(lastDone + "T12:00:00Z")) / 86400000 : 0;
   if (gap >= 14 && decision === "increase") { decision = "hold"; kg = topKg; }
   if (gap > 21 && decision !== "decrease") { decision = "return"; kg = Math.min(topKg, stepDown(topKg * (gap > 56 ? 0.8 : 0.9), step, rule.min) || topKg); }
   // An assisted machine works the other way: progress takes counterweight
@@ -765,9 +768,9 @@ function estimateLoad({ exercise, history = [], targetReps = "8–15", fallbackK
   for (const name of Object.keys(EXERCISE_INTELLIGENCE)) {
     if (family.includes(name)) continue;
     const rows = completedRowsForExercise(history, name);
-    const ref = selectReference(rows, targetReps);
+    const ref = selectReference(rows, targetReps, EXERCISE_INTELLIGENCE[name]);
     if (!ref) continue;
-    const kg = n(ref.actual_kg);
+    const kg = loggedKg(ref, EXERCISE_INTELLIGENCE[name]);
     if (kg == null) continue;
     const similarity = scoreSimilarity(name, exercise);
     const factor = transferFactor(name, exercise);

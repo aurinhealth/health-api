@@ -26,3 +26,12 @@ test("a bodyweight exercise needs no weight", () => {
   assert.equal(own.source, "own-history");
   assert.equal(own.kg, 0);
 });
+
+test("they still count as doing the exercise: no step back for a break", () => {
+  const history = [...sets("T-Bar Row", null), ...sets("T-Bar Row", 40, 10).map(r => ({ ...r, workout_date: "2026-11-20" }))];
+  const own = load("T-Bar Row", history);
+  assert.equal(own.kg, 40);
+  assert.equal(own.progression, "hold");
+  const near = (rows, today) => estimateStartingLoad({ exercise: "Standing Machine Row", history: rows, targetReps: "8–12", fallbackKg: 30, today }).kg;
+  assert.equal(near(history, "2026-12-25"), near(history.filter(r => r.actual_kg), "2026-11-25"));
+});
