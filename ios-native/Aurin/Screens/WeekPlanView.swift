@@ -997,7 +997,8 @@ struct WeekPlanRow: View {
                 Text(verbatim: activity.title).font(Typo.bodyStrong).foregroundStyle(Palette.ink).lineLimit(3)
                 if let line {
                     HStack(spacing: 6) {
-                        Text(verbatim: line).font(Typo.caption).foregroundStyle(Palette.muted).lineLimit(1)
+                        // Two lines: "60.5 km, 1,688 kcal" of a long ride was cut after "1,688 k" on one.
+                        Text(verbatim: line).font(Typo.caption).foregroundStyle(Palette.muted).lineLimit(2)
                         // Concept Weather: the day's icon and high next to an outdoor ride or run.
                         if let weather, activity.environment == "outdoor", weather.max != nil {
                             HStack(spacing: 3) {
