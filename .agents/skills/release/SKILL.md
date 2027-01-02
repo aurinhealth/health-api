@@ -19,7 +19,8 @@ The team releases on its own once the release is tested (owner decision 2026-12-
 4. "What to Test": every `ios-native` pull request carries its `## TestFlight` section; `marketing`
    runs the plain-writing check on the text.
 5. App Store submission: Review Notes, demo account and texts checked by `privacy-compliance`; no
-   feature that only the reviewer's account unlocks (guideline 2.1).
+   feature that only the reviewer's account unlocks (guideline 2.1). Every claim and number in the store texts and
+   screenshots is proved as `docs/ai-team.md` says under "What we say about the app".
 
 ## Running Vydat
 - Vydat needs a successful `ios-native` run for the build commit itself; a later fix commit cannot
