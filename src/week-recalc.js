@@ -183,6 +183,11 @@ export function buildWeekRecalc({ weekStart, today, days = [], gymPlans = {}, pr
       if (!sp) continue;
       if (matchedIds.has(w.id)) continue;
       const title = String(w.name || sportName(sp));
+      // A planned gym with sets logged is done, also when it was too short to be an activity of its own.
+      if (sp === "gym" && gymPlans?.[date]?.logged > 0) {
+        if (!completed.some(a => sportOfRecalc(a) === "gym")) done.push({ date, sport: "gym", title, minutes: minsOf(w), hard: false });
+        continue;
+      }
       if (date < today) {
         if (doneLike(w)) continue;
         missed.push({
@@ -198,7 +203,6 @@ export function buildWeekRecalc({ weekStart, today, days = [], gymPlans = {}, pr
         if (date === today && completed.some(a => sportOfRecalc(a) === sp)) continue;
         if (keptAsIs(w, title)) continue;
         const gp = sp === "gym" ? gymPlans?.[date] : null;
-        if (sp === "gym" && gp?.logged > 0) continue;
         const minutes = sp === "gym" && Number(gp?.minutes) > 0 ? Math.round(Number(gp.minutes)) : minsOf(w);
         const tss = Number(w.tss) > 0 ? Math.round(Number(w.tss)) : estimateTss(sp, minutes);
         upcoming.push({

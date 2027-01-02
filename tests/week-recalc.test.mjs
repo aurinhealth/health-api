@@ -235,3 +235,21 @@ test("a stored gym day shows its real length when the plan is much shorter than 
   assert.equal(gymLiftMinutes(full), 75);
   assert.equal(gymLiftMinutes([[], [], [], [], []]), 0);
 });
+
+test("a planned gym with sets logged counts as done, also without an activity of its own", () => {
+  // Today's gym took 4 minutes, so the calendar holds no gym activity, only the logged sets.
+  const days = today => [
+    dayEntry(d(0), { planned: [{ id: "planned:mon", type: "WeightTraining", name: "Lower", minutes: 60 }] }),
+    dayEntry(today, { planned: [{ id: "planned:gym", type: "WeightTraining", name: "Upper", minutes: 60 }] }),
+    dayEntry(d(6), { planned: [{ id: "planned:run", type: "Run", name: "Easy run", minutes: 40 }] })
+  ];
+  const gymPlans = { [d(3)]: { logged: 1, minutes: 60, title: "Upper" } };
+  const sameDay = buildWeekRecalc({ weekStart: WEEK, today: d(3), days: days(d(3)), gymPlans });
+  assert.match(sameDay.summary, /^Místo 2 posiloven máš v týdnu 1 posilovna/);
+  // The next day the same workout is not a missed one.
+  const nextDay = buildWeekRecalc({ weekStart: WEEK, today: d(4), days: days(d(3)), gymPlans });
+  assert.match(nextDay.summary, /^Místo 2 posiloven máš v týdnu 1 posilovna/);
+  // Without logged sets it stays planned today and missed tomorrow.
+  const notDone = buildWeekRecalc({ weekStart: WEEK, today: d(4), days: days(d(3)) });
+  assert.match(notDone.summary, /^Místo 2 posiloven máš v týdnu 0/);
+});
