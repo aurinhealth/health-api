@@ -1,8 +1,8 @@
 # Who checks what
 
 The thread owns its task and picks the help it needs. The roles in `.claude/agents/` read and report; they never
-edit, commit or push. Codex, Antigravity and Grok read a role's file and review as that role. The whole team runs
-only when the owner asks.
+edit, commit or push. Codex and Antigravity read a role's file and review as that role. Grok does no reviews:
+its weekly limit is for Mac work (`docs/grok-build.md`). The whole team runs only when the owner asks.
 
 ## How much checking
 
@@ -57,6 +57,9 @@ owner's "ano" does not replace the fix. A user who costs more than they pay stop
 - **Coach eval:** a prompt change never edits the eval's situations or expected answers, and the other way round. A new
   situation goes in its own pull request, merged first. A prompt fix never looks at the held-out answers (`isHoldout`).
   A failed safety check there is still a bug: it gets a general fix, not one written for that answer.
+- **What we say about the app** (store page, website, ad, post, sample data): each claim and number is checked against
+  the code or the running app of the version it describes, and the pull request or the thread names the file or screen
+  that proves it. The sample day follows the planner's own rules (on 2026-12-29 it claimed a gym rule the app lacks).
 - **Migrations** only add, run on staging and on every user database, and old rows still read.
 - **New UI texts** are in English and Czech. Only one open thread changes `Localizable.strings`.
 - **A bug that two fixes did not solve** first gets a test that shows it, then a stronger model.
