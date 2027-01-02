@@ -2033,9 +2033,131 @@ final class SnapshotTests: XCTestCase {
         }
     }
 
+    /// App Store pages per sport (Ride, Run, Swim, Gym): whole screens in English at the
+    /// 6.9-inch width (440 pt), from the same views and sample data as the tests above.
+    /// Pictures only, files appstore-<sport>-<screen>.
+    func testAppStoreSportScreens() throws {
+        executionTimeAllowance = 600
+        L10n.setLanguage("en")
+        defer {
+            L10n.setLanguage("cs")
+            UserDefaults.standard.removeObject(forKey: "AppleLanguages")
+        }
+        let model = AppModel(demo: true)
+        let decoder = JSONDecoder()
+        let width: CGFloat = 440, height: CGFloat = 956
+        func page<V: View>(_ name: String, _ glow: Color, @ViewBuilder _ content: () -> V) throws {
+            try render("appstore-\(name)", glow: glow, height: height, width: width, window: true, scale: 3) {
+                ScrollView { content().padding(.top, 64).padding(.bottom, 40) }.scrollIndicators(.hidden)
+                    .environment(model).environment(\.locale, L10n.locale)
+            }
+        }
+        // Coach workout cards: real catalog workouts as the server sends them (athleteSteps, FTP, threshold pace 4:49, CSS 1:45).
+        let rideCards = [
+            #"{"type":"workout","date":"2026-10-13","sport":"ride","minutes":90,"kind":"sweet_spot","draftId":501,"reason":"","preview":{"workout":{"id":"pfd-ss-3x12-90","name":"Sweet Spot 3×12","primary_system":"sweet_spot","duration_minutes":90,"environment":"indoor","steps":[{"repeats":1,"steps":[{"durationSeconds":900,"percentLow":58,"percentHigh":58,"wattsLow":null,"wattsHigh":null,"free":false,"ramp":false,"cadence":"90","note":"progressive","zone":null,"intensity":"warmup"}]},{"repeats":3,"note":null,"steps":[{"durationSeconds":720,"percentLow":91,"percentHigh":91,"wattsLow":null,"wattsHigh":null,"free":false,"ramp":false,"cadence":"88-95","note":null,"zone":null,"intensity":"interval"},{"durationSeconds":300,"percentLow":55,"percentHigh":55,"wattsLow":null,"wattsHigh":null,"free":false,"ramp":false,"cadence":"90","note":"easy","zone":null,"intensity":"recovery"}]},{"repeats":1,"steps":[{"durationSeconds":840,"percentLow":65,"percentHigh":65,"wattsLow":null,"wattsHigh":null,"free":false,"ramp":false,"cadence":"85-95","note":"aerobic finish","zone":null,"intensity":"active"}]},{"repeats":1,"steps":[{"durationSeconds":600,"percentLow":50,"percentHigh":50,"wattsLow":null,"wattsHigh":null,"free":false,"ramp":false,"cadence":"90","note":"easy","zone":null,"intensity":"cooldown"}]}]}}}"#,
+            #"{"type":"workout","date":"2026-10-16","sport":"ride","minutes":90,"kind":"endurance","draftId":502,"reason":"","preview":{"workout":{"id":"pfd-z2-90","name":"Endurance","primary_system":"endurance","duration_minutes":90,"environment":"outdoor","steps":[{"repeats":1,"steps":[{"durationSeconds":600,"percentLow":50,"percentHigh":60,"wattsLow":null,"wattsHigh":null,"free":false,"ramp":false,"cadence":"90","note":"warm-up","zone":null,"intensity":"warmup"}]},{"repeats":1,"steps":[{"durationSeconds":4200,"percentLow":64,"percentHigh":74,"wattsLow":null,"wattsHigh":null,"free":false,"ramp":false,"cadence":"85-95","note":null,"zone":null,"intensity":"active"}]},{"repeats":1,"steps":[{"durationSeconds":600,"percentLow":45,"percentHigh":55,"wattsLow":null,"wattsHigh":null,"free":false,"ramp":false,"cadence":"90","note":"easy","zone":null,"intensity":"cooldown"}]}]}}}"#,
+            #"{"type":"workout","date":"2026-10-18","sport":"ride","minutes":75,"kind":"vo2max","draftId":507,"reason":"","preview":{"workout":{"id":"pfd-vo2-5x4x112-75","name":"VO₂ 5×4","primary_system":"vo2max","duration_minutes":75,"environment":"indoor","steps":[{"repeats":1,"steps":[{"durationSeconds":720,"percentLow":58,"percentHigh":58,"wattsLow":null,"wattsHigh":null,"free":false,"ramp":false,"cadence":"90","note":"progressive","zone":null,"intensity":"warmup"}]},{"repeats":3,"note":null,"steps":[{"durationSeconds":30,"percentLow":110,"percentHigh":110,"wattsLow":null,"wattsHigh":null,"free":false,"ramp":false,"cadence":"100","note":null,"zone":null,"intensity":"interval"},{"durationSeconds":90,"percentLow":55,"percentHigh":55,"wattsLow":null,"wattsHigh":null,"free":false,"ramp":false,"cadence":null,"note":null,"zone":null,"intensity":"recovery"}]},{"repeats":5,"note":null,"steps":[{"durationSeconds":240,"percentLow":112,"percentHigh":112,"wattsLow":null,"wattsHigh":null,"free":false,"ramp":false,"cadence":"95-105","note":null,"zone":null,"intensity":"interval"},{"durationSeconds":240,"percentLow":50,"percentHigh":50,"wattsLow":null,"wattsHigh":null,"free":false,"ramp":false,"cadence":"90","note":"easy","zone":null,"intensity":"recovery"}]},{"repeats":1,"steps":[{"durationSeconds":420,"percentLow":65,"percentHigh":65,"wattsLow":null,"wattsHigh":null,"free":false,"ramp":false,"cadence":"85-95","note":"aerobic finish","zone":null,"intensity":"active"}]},{"repeats":1,"steps":[{"durationSeconds":600,"percentLow":50,"percentHigh":50,"wattsLow":null,"wattsHigh":null,"free":false,"ramp":false,"cadence":"90","note":"easy","zone":null,"intensity":"cooldown"}]}]}}}"#,
+            #"{"type":"workout","date":"2026-10-19","sport":"ride","minutes":45,"kind":"recovery","draftId":508,"reason":"","preview":{"workout":{"id":"pfd-recovery-45","name":"Recovery","primary_system":"recovery","duration_minutes":45,"environment":"indoor","steps":[{"repeats":1,"steps":[{"durationSeconds":300,"percentLow":48,"percentHigh":48,"wattsLow":null,"wattsHigh":null,"free":false,"ramp":false,"cadence":"90","note":"easy","zone":null,"intensity":"warmup"}]},{"repeats":1,"steps":[{"durationSeconds":2100,"percentLow":52,"percentHigh":52,"wattsLow":null,"wattsHigh":null,"free":false,"ramp":false,"cadence":"85-95","note":null,"zone":null,"intensity":"recovery"}]},{"repeats":1,"steps":[{"durationSeconds":300,"percentLow":48,"percentHigh":48,"wattsLow":null,"wattsHigh":null,"free":false,"ramp":false,"cadence":"90","note":"easy","zone":null,"intensity":"cooldown"}]}]}}}"#
+        ]
+        let runCards = [
+            #"{"type":"workout","date":"2026-10-14","sport":"run","minutes":60,"kind":"tempo","draftId":503,"reason":"","preview":{"workout":{"id":"run-tempo-2x15-60","name":"Tempo run 2×15","primary_system":"tempo","duration_minutes":60,"environment":"outdoor","steps":[{"repeats":1,"steps":[{"durationSeconds":720,"percentLow":74,"percentHigh":82,"wattsLow":null,"wattsHigh":null,"free":false,"ramp":false,"cadence":null,"note":"warm-up jog","zone":null,"paceSlow":"6:31","paceFast":"5:52","intensity":"warmup"}]},{"repeats":2,"note":null,"steps":[{"durationSeconds":900,"percentLow":89,"percentHigh":95,"wattsLow":null,"wattsHigh":null,"free":false,"ramp":false,"cadence":null,"note":null,"zone":null,"paceSlow":"5:25","paceFast":"5:04","intensity":"interval"},{"durationSeconds":180,"percentLow":68,"percentHigh":76,"wattsLow":null,"wattsHigh":null,"free":false,"ramp":false,"cadence":null,"note":"jog","zone":null,"paceSlow":"7:05","paceFast":"6:20","intensity":"recovery"}]},{"repeats":1,"steps":[{"durationSeconds":240,"percentLow":78,"percentHigh":86,"wattsLow":null,"wattsHigh":null,"free":false,"ramp":false,"cadence":null,"note":"easy jog","zone":null,"paceSlow":"6:11","paceFast":"5:36","intensity":"active"}]},{"repeats":1,"steps":[{"durationSeconds":480,"percentLow":72,"percentHigh":80,"wattsLow":null,"wattsHigh":null,"free":false,"ramp":false,"cadence":null,"note":"cool-down jog","zone":null,"paceSlow":"6:41","paceFast":"6:01","intensity":"cooldown"}]}]}}}"#,
+            #"{"type":"workout","date":"2026-10-17","sport":"run","minutes":105,"kind":"endurance","draftId":504,"reason":"","preview":{"workout":{"id":"run-long-105","name":"Long run","primary_system":"endurance","duration_minutes":105,"environment":"outdoor","steps":[{"repeats":1,"steps":[{"durationSeconds":600,"percentLow":74,"percentHigh":82,"wattsLow":null,"wattsHigh":null,"free":false,"ramp":false,"cadence":null,"note":"warm-up jog","zone":null,"paceSlow":"6:31","paceFast":"5:52","intensity":"warmup"}]},{"repeats":1,"steps":[{"durationSeconds":5700,"percentLow":75,"percentHigh":83,"wattsLow":null,"wattsHigh":null,"free":false,"ramp":false,"cadence":null,"note":"easy, steady","zone":null,"paceSlow":"6:25","paceFast":"5:48","intensity":"active"}]}]}}}"#,
+            #"{"type":"workout","date":"2026-10-18","sport":"run","minutes":66,"kind":"vo2max","draftId":509,"reason":"","preview":{"workout":{"id":"run-public-yasso-6x800","name":"Yasso 800s, 6×800 m","primary_system":"vo2max","duration_minutes":66,"environment":"outdoor","steps":[{"repeats":1,"steps":[{"durationSeconds":720,"percentLow":74,"percentHigh":82,"wattsLow":null,"wattsHigh":null,"free":false,"ramp":false,"cadence":null,"note":"warm-up jog","zone":null,"paceSlow":"6:31","paceFast":"5:52","intensity":"warmup"}]},{"repeats":4,"note":null,"steps":[{"durationSeconds":20,"percentLow":113,"percentHigh":117,"wattsLow":null,"wattsHigh":null,"free":false,"ramp":false,"cadence":null,"note":"stride – quick and relaxed","zone":null,"paceSlow":"4:16","paceFast":"4:07","intensity":"interval"},{"durationSeconds":40,"percentLow":61,"percentHigh":69,"wattsLow":null,"wattsHigh":null,"free":false,"ramp":false,"cadence":null,"note":"easy / walk","zone":null,"paceSlow":"7:54","paceFast":"6:59","intensity":"recovery"}]},{"repeats":6,"note":null,"steps":[{"durationSeconds":210,"percentLow":105,"percentHigh":109,"wattsLow":null,"wattsHigh":null,"free":false,"ramp":false,"cadence":null,"note":null,"zone":null,"paceSlow":"4:35","paceFast":"4:25","intensity":"interval"},{"durationSeconds":210,"percentLow":64,"percentHigh":72,"wattsLow":null,"wattsHigh":null,"free":false,"ramp":false,"cadence":null,"note":"jog","zone":null,"paceSlow":"7:32","paceFast":"6:41","intensity":"recovery"}]},{"repeats":1,"steps":[{"durationSeconds":480,"percentLow":72,"percentHigh":80,"wattsLow":null,"wattsHigh":null,"free":false,"ramp":false,"cadence":null,"note":"cool-down jog","zone":null,"paceSlow":"6:41","paceFast":"6:01","intensity":"cooldown"}]}]}}}"#,
+            #"{"type":"workout","date":"2026-10-19","sport":"run","minutes":40,"kind":"endurance","draftId":510,"reason":"","preview":{"workout":{"id":"run-easy-40","name":"Easy run","primary_system":"endurance","duration_minutes":40,"environment":"outdoor","steps":[{"repeats":1,"steps":[{"durationSeconds":300,"percentLow":74,"percentHigh":82,"wattsLow":null,"wattsHigh":null,"free":false,"ramp":false,"cadence":null,"note":"warm-up jog","zone":null,"paceSlow":"6:31","paceFast":"5:52","intensity":"warmup"}]},{"repeats":1,"steps":[{"durationSeconds":2100,"percentLow":75,"percentHigh":83,"wattsLow":null,"wattsHigh":null,"free":false,"ramp":false,"cadence":null,"note":"easy, conversational pace","zone":null,"paceSlow":"6:25","paceFast":"5:48","intensity":"active"}]}]}}}"#
+        ]
+        let swimCards = [
+            #"{"type":"workout","date":"2026-10-15","sport":"swim","minutes":29,"kind":"threshold","draftId":505,"reason":"","preview":{"workout":{"id":"swim-css-8x100","name":"Threshold 8×100 m","primary_system":"threshold","duration_minutes":29,"distance_meters":1400,"environment":"indoor","steps":[{"repeats":1,"steps":[{"durationSeconds":244,"meters":200,"percentLow":84,"percentHigh":88,"paceSlow":"2:05","paceFast":"1:59","note":"warm-up, easy","intensity":"warmup"}]},{"repeats":1,"note":null,"steps":[{"durationSeconds":60,"meters":50,"percentLow":null,"percentHigh":null,"paceSlow":null,"paceFast":null,"drill":true,"note":"single arm","intensity":"recovery"},{"durationSeconds":20,"rest":true,"note":null,"intensity":"rest"},{"durationSeconds":60,"meters":50,"percentLow":null,"percentHigh":null,"paceSlow":null,"paceFast":null,"drill":true,"note":"6-1-6","intensity":"recovery"},{"durationSeconds":20,"rest":true,"note":null,"intensity":"rest"}]},{"repeats":8,"note":null,"steps":[{"durationSeconds":105,"meters":100,"percentLow":98,"percentHigh":102,"paceSlow":"1:47","paceFast":"1:43","note":"threshold pace (CSS)","intensity":"interval"},{"durationSeconds":15,"rest":true,"note":null,"intensity":"rest"}]},{"repeats":1,"steps":[{"durationSeconds":244,"meters":200,"percentLow":84,"percentHigh":88,"paceSlow":"2:05","paceFast":"1:59","note":"easy, pull buoy (not with a sore shoulder)","intensity":"recovery"}]},{"repeats":1,"steps":[{"durationSeconds":125,"meters":100,"percentLow":82,"percentHigh":86,"paceSlow":"2:08","paceFast":"2:02","note":"cool-down","intensity":"cooldown"}]}]}}}"#,
+            #"{"type":"workout","date":"2026-10-18","sport":"swim","minutes":38,"kind":"endurance","draftId":506,"reason":"","preview":{"workout":{"id":"swim-open-water-2000","name":"Open water ≈ 2000 m","primary_system":"endurance","duration_minutes":38,"distance_meters":2000,"environment":"outdoor","steps":[{"repeats":1,"steps":[{"durationSeconds":244,"meters":200,"percentLow":84,"percentHigh":88,"paceSlow":"2:05","paceFast":"1:59","note":"warm-up, get used to the water","intensity":"warmup"}]},{"repeats":6,"note":null,"steps":[{"durationSeconds":55,"meters":50,"percentLow":94,"percentHigh":98,"paceSlow":"1:52","paceFast":"1:47","note":"look ahead every 6 strokes","intensity":"interval"},{"durationSeconds":60,"meters":50,"percentLow":86,"percentHigh":90,"paceSlow":"2:02","paceFast":"1:57","note":"easy","intensity":"recovery"}]},{"repeats":1,"steps":[{"durationSeconds":1216,"meters":1100,"percentLow":93,"percentHigh":97,"paceSlow":"1:53","paceFast":"1:48","note":"steady at race effort","intensity":"active"}]},{"repeats":1,"steps":[{"durationSeconds":125,"meters":100,"percentLow":82,"percentHigh":86,"paceSlow":"2:08","paceFast":"2:02","note":"cool-down","intensity":"cooldown"}]}]}}}"#,
+            #"{"type":"workout","date":"2026-10-19","sport":"swim","minutes":33,"kind":"endurance","draftId":511,"reason":"","preview":{"workout":{"id":"swim-endurance-4x300","name":"Endurance 4×300 m","primary_system":"endurance","duration_minutes":33,"distance_meters":1600,"environment":"indoor","steps":[{"repeats":1,"steps":[{"durationSeconds":244,"meters":200,"percentLow":84,"percentHigh":88,"paceSlow":"2:05","paceFast":"1:59","note":"warm-up, easy","intensity":"warmup"}]},{"repeats":1,"note":null,"steps":[{"durationSeconds":60,"meters":50,"percentLow":null,"percentHigh":null,"paceSlow":null,"paceFast":null,"drill":true,"note":"catch-up: one hand waits for the other","intensity":"recovery"},{"durationSeconds":20,"rest":true,"note":null,"intensity":"rest"},{"durationSeconds":60,"meters":50,"percentLow":null,"percentHigh":null,"paceSlow":null,"paceFast":null,"drill":true,"note":"fingertip drag","intensity":"recovery"},{"durationSeconds":20,"rest":true,"note":null,"intensity":"rest"}]},{"repeats":4,"note":null,"steps":[{"durationSeconds":339,"meters":300,"percentLow":91,"percentHigh":95,"paceSlow":"1:55","paceFast":"1:51","note":"steady, even pace","intensity":"active"},{"durationSeconds":30,"rest":true,"note":null,"intensity":"rest"}]},{"repeats":1,"steps":[{"durationSeconds":125,"meters":100,"percentLow":82,"percentHigh":86,"paceSlow":"2:08","paceFast":"2:02","note":"cool-down","intensity":"cooldown"}]}]}}}"#
+        ]
+        func actions(_ list: [String]) throws -> [CoachAction] {
+            try decoder.decode(AssistantResult.self, from: Data(#"{"status":"ok","answer":"","chatId":1,"actions":[\#(list.joined(separator: ","))]}"#.utf8)).actions ?? []
+        }
+        for (sport, list) in [("ride", rideCards), ("run", runCards), ("swim", swimCards)] {
+            let cards = try actions(list)
+            try page("\(sport)-coach", Palette.Glow.training) {
+                VStack(spacing: 14) { ForEach(cards) { ActionCard(action: $0, result: nil, decide: { _ in }) } }.padding(.horizontal, 24)
+            }
+        }
+        // Plans with a race: a 160 km gran fondo, a half marathon on track, open water 3.8 km.
+        let phases = ["base", "base", "build", "recovery", "build", "build", "build", "recovery", "peak", "peak", "taper", "race"]
+        let labels = ["base": "Base", "build": "Build", "recovery": "Recovery", "peak": "Peak", "taper": "Taper", "race": "Race"]
+        func weeks(_ key: String) -> String {
+            phases.enumerated().map { i, p in #"{"week":\#(i + 1),"phase":"\#(p)","phaseLabel":"\#(labels[p] ?? p)","load":1,"keys":["\#(key)"],"longMinutes":null,"race":\#(p == "race")}"# }.joined(separator: ",")
+        }
+        let completion = #"{"1":100,"2":92,"3":88,"4":100,"5":76,"6":95,"7":90,"8":100,"9":84,"10":97}"#
+        let gf = #"{"id":"ride-granfondo","sport":"ride","name":"Gran fondo","goal":"Long race 100–200 km","description":"","level":"intermediate","weeksCount":12,"days":[3,6],"race":{"km":160,"options":[100,160,200],"kind":"granfondo"},"weeks":[\#(weeks("Sweet spot 3×15"))]}"#
+        let ridePlan = #"{"templates":[\#(gf)],"active":{"id":8,"templateId":"ride-granfondo","name":"Gran fondo","startDate":"2026-10-19","raceDate":"\#(ISODay.shift(APIClient.localToday(), 23))","raceKm":160,"week":9,"weeksCount":12,"phaseLabel":"Peak","started":true,"paused":false,"shiftedWeeks":0,"returning":false,"completion":\#(completion),"race":{"km":160,"kind":"granfondo","minutes":298,"low":163,"high":188,"share":70,"estimated":false},"template":\#(gf)},"activeGym":null,"started":null}"#
+        let half = #"{"id":"run-half","sport":"run","name":"Half marathon","goal":"Half marathon at your goal time","description":"","level":"intermediate","weeksCount":12,"days":[4,5],"race":{"km":21.1,"options":null},"weeks":[\#(weeks("Tempo run 2×15"))]}"#
+        let runRace = #"{"km":21.1,"estimate":6352,"estimateStart":6594,"target":6300,"goalPace":299,"verdict":"real","history":[{"week":1,"seconds":6594},{"week":3,"seconds":6484},{"week":5,"seconds":6396},{"week":6,"seconds":6352}],"projected":6110,"status":"on_track","badge":"On track","note":"0:52 to gain in 6 weeks, at the pace you are improving. From your threshold pace, checked every Monday.","weeksLeft":6,"checked":"2026-11-23","paces":{"race":299,"threshold":289,"thresholdBefore":292,"easy":[355,375]}}"#
+        let runPlan = #"{"templates":[\#(half)],"active":{"id":9,"templateId":"run-half","name":"Half marathon","startDate":"2026-10-19","raceDate":"2027-01-17","raceKm":21.1,"week":6,"weeksCount":12,"phaseLabel":"Build","started":true,"paused":false,"shiftedWeeks":0,"returning":false,"completion":\#(completion),"target":6300,"race":\#(runRace),"template":\#(half)},"activeGym":null,"started":null}"#
+        let ow = #"{"id":"swim-open-water","sport":"swim","name":"Open water race","goal":"A 1.5 to 5 km open water race","description":"","level":"intermediate","weeksCount":12,"days":[3,4],"race":{"km":3.8,"options":[1.5,3.8,5],"swim":true},"weeks":[\#(weeks("CSS 8×100 m"))]}"#
+        let swimPlan = #"{"templates":[\#(ow)],"active":{"id":12,"templateId":"swim-open-water","name":"Open water race","startDate":"2026-10-19","raceDate":"2027-01-10","raceKm":3.8,"week":6,"weeksCount":12,"phaseLabel":"Build","started":true,"paused":false,"shiftedWeeks":0,"returning":false,"completion":\#(completion),"race":{"km":3.8,"kind":"swim","minutes":76,"estimated":false,"legList":[{"sport":"swim","meters":3800,"minutes":76}]},"template":\#(ow)},"activeGym":null,"started":null}"#
+        for (sport, json) in [("ride", ridePlan), ("run", runPlan), ("swim", swimPlan)] {
+            let active = try XCTUnwrap(try decoder.decode(TrainingPlans.self, from: Data(json.utf8)).active)
+            try render("appstore-\(sport)-plan", glow: Palette.Glow.training, height: height, width: width, window: true, scale: 3) {
+                NavigationStack { ScrollView { ActivePlanContent(active: active, preview: nil, week: nil, editGoal: sport == "run" ? ({ } as (() -> Void)) : nil).padding(.horizontal, 24).padding(.top, 40) }.scrollIndicators(.hidden) }
+                    .environment(model).environment(\.locale, L10n.locale)
+            }
+        }
+        // Faster swimming done: CSS before and after.
+        let swimResultJSON = #"{"id":13,"templateId":"swim-css","name":"Faster swimming","sport":"swim","startDate":"2026-06-08","endDate":"2026-08-30","ftpStart":null,"ftpEnd":null,"cssStart":112,"cssEnd":105,"ctlStart":31,"ctlEnd":38,"sessionsDone":28,"sessionsPlanned":30,"minutesDone":1290,"minutesPlanned":1350,"completion":{"1":100,"2":100,"3":67,"4":100,"5":100,"6":100,"7":100,"8":100},"weeks":[\#(weeks("CSS 8×100 m"))],"next":[]}"#
+        let swimResult = try decoder.decode(PlanResult.self, from: Data(swimResultJSON.utf8))
+        try render("appstore-swim-result", glow: Palette.Glow.today, height: height, width: width, window: true, scale: 3) {
+            NavigationStack { ScrollView { PlanResultContent(result: swimResult).padding(.horizontal, 24).padding(.top, 40) }.scrollIndicators(.hidden) }
+                .environment(model).environment(\.locale, L10n.locale)
+        }
+        // A done ride and a done run with power, heart rate and zones (as activity-done).
+        func done(_ name: String, _ type: String, distance: Int, seconds: Int, watts: Int?, hr: Int, speed: Double, kcal: Int, load: Int, shares: [Double] = [0.37, 0.45, 0.13, 0.05, 0.004]) throws -> ActivityDetail {
+            let bounds = [#""max":135"#, #""min":136,"max":148"#, #""min":149,"max":157"#, #""min":158,"max":167"#, #""min":168,"max":181"#]
+            let zones = shares.enumerated().map { #"{"zone":\#($0.offset + 1),"seconds":\#(Int(Double(seconds) * $0.element)),"percent":\#($0.element * 100),\#(bounds[$0.offset])}"# }.joined(separator: ",")
+            let hrPoints = (0..<120).map { i in #"{"t":\#(i * seconds / 120),"v":\#(hr - 18 + (i % 30) + i / 6)}"# }.joined(separator: ",")
+            let wattStream = watts.map { w in #"{"type":"watts","points":["# + (0..<120).map { i in #"{"t":\#(i * seconds / 120),"v":\#(w - 40 + (i % 12) * 7)}"# }.joined(separator: ",") + "]}," } ?? ""
+            let power = watts.map { #""average_watts":\#($0),"icu_normalized_watts":\#($0 + 16),"average_cadence":86,"# } ?? #""average_cadence":172,"#
+            let json = #"{"activity":{"name":"\#(name)","type":"\#(type)","distance":\#(distance),"moving_time":\#(seconds),"total_elevation_gain":410,\#(power)"average_heartrate":\#(hr),"max_heartrate":\#(hr + (watts == nil ? 24 : 32)),"icu_training_load":\#(load),"icu_intensity":0.78,"average_speed":\#(speed),"calories":\#(kcal)},"analysis":null,"intervals":null,"hrr":null,"#
+                + #""streams":[\#(wattStream){"type":"heartrate","points":[\#(hrPoints)]}],"#
+                + #""hrZones":[\#(zones)]}"#
+            return try decoder.decode(ActivityDetail.self, from: Data(json.utf8))
+        }
+        let ride = try done("Sweet Spot 3×12", "Ride", distance: 42600, seconds: 5520, watts: 196, hr: 138, speed: 7.72, kcal: 980, load: 84)
+        let runDone = try done("Tempo run 2×15", "Run", distance: 11600, seconds: 3600, watts: nil, hr: 152, speed: 3.22, kcal: 720, load: 71, shares: [0.12, 0.33, 0.38, 0.15, 0.02])
+        for (sport, detail) in [("ride", ride), ("run", runDone)] {
+            try page("\(sport)-done", Palette.Glow.training) { ActivityDetailContent(detail: detail).padding(.horizontal, 24) }
+        }
+        // The gym: the live workout on the sample day.
+        try render("appstore-gym-live", glow: Palette.Glow.gym, height: height, width: width, window: true, scale: 3) {
+            TrainingModeView(date: "2026-10-08").environment(model).environment(\.locale, L10n.locale)
+        }
+        // The product page's own slides, English, at the same 1320 x 2868.
+        try page("today", Palette.Glow.today) { TodayContent(today: DemoData.today) }
+        try page("week", Palette.Glow.training) { TrainingContent(training: DemoData.training) }
+        let health = DemoData.health
+        try page("sleep", Palette.Glow.health) { SleepDetailContent(health: health, detail: DemoData.night).padding(.horizontal, 24) }
+        try page("aurinage", Palette.Glow.health) { AurinAgeDetailContent(health: health, period: .constant(.months3)).padding(.horizontal, 16) }
+        try page("food", Palette.Glow.food) { FoodContent(food: DemoData.food) }
+        try page("gym-sets", Palette.Glow.training) {
+            VStack(spacing: 12) { ForEach(DemoData.gym.exercises) { ExerciseCard(exercise: $0, onSet: { _, _, _, _ in }, onUndo: { _ in }, onTechnique: {}, onAlternatives: {}, open: true) } }
+                .padding(.horizontal, 24)
+        }
+        try render("appstore-muscles", glow: Palette.Glow.training, height: height, width: width, window: true, scale: 3) {
+            NavigationStack { MusclesView() }.environment(model).environment(\.locale, L10n.locale)
+        }
+        var answer = CoachView.Bubble(mine: false, text: "Your legs have yesterday's 14 km and this morning's run in them.\n\n**So squats are just 2 sets with 2 to 3 reps in reserve, and the upper body does the work tonight.**")
+        answer.answeredIn = 6
+        answer.steps = [CoachStep(id: "a", icon: "figure.run", title: "Looked at this morning's run and your week", text: nil, status: "done", view: nil),
+                        CoachStep(id: "b", icon: "checkmark", title: "Checked it against your plan", text: nil, status: "done", view: nil)]
+        var plan = CoachView.Bubble(mine: false, text: "Friday works. **An easy 90 minutes keeps Saturday's long run fresh.**")
+        plan.actions = [try actions(rideCards)[1]]
+        try render("appstore-coach", height: height, width: width, window: true, scale: 3) {
+            CoachView(preview: [CoachView.Bubble(mine: true, text: "Why upper body tonight and not legs?"), answer,
+                                CoachView.Bubble(mine: true, text: "Can you put an easy ride on Friday?"), plan])
+                .environment(model).environment(\.locale, L10n.locale)
+        }
+    }
+
     /// `window`: draw from a window, as for a NavigationStack; ImageRenderer leaves a
     /// ScrollView empty (the Aurin Pro pages showed only their background).
-    private func render<V: View>(_ name: String, glow: Color = Palette.Glow.today, height: CGFloat? = nil, width: CGFloat = 390, typeSize: DynamicTypeSize = .large, window: Bool = false, @ViewBuilder _ content: () -> V) throws {
+    private func render<V: View>(_ name: String, glow: Color = Palette.Glow.today, height: CGFloat? = nil, width: CGFloat = 390, typeSize: DynamicTypeSize = .large, window: Bool = false, scale: CGFloat = 2, @ViewBuilder _ content: () -> V) throws {
         try FileManager.default.createDirectory(at: outputDirectory, withIntermediateDirectories: true)
         for (suffix, scheme) in [("light", ColorScheme.light), ("dark", ColorScheme.dark)] {
             let view = content()
@@ -2050,7 +2172,7 @@ final class SnapshotTests: XCTestCase {
                 // to enqueue action to") when the view holds a NavigationStack, which it
                 // cannot flatten; such a screen, and every sheet (most open with their
                 // own NavigationStack), is drawn from a window instead.
-                image = hosted(view, width: width, height: height, scheme: scheme)
+                image = hosted(view, width: width, height: height, scheme: scheme, scale: scale)
             } else {
                 let renderer = ImageRenderer(content: view)
                 renderer.scale = 2
@@ -2071,7 +2193,7 @@ final class SnapshotTests: XCTestCase {
     }
 
     /// The view in a window of the test host, drawn as the screen shows it.
-    private func hosted<V: View>(_ view: V, width: CGFloat, height: CGFloat?, scheme: ColorScheme) -> UIImage? {
+    private func hosted<V: View>(_ view: V, width: CGFloat, height: CGFloat?, scheme: ColorScheme, scale: CGFloat = 2) -> UIImage? {
         let controller = UIHostingController(rootView: view)
         controller.safeAreaRegions = []
         controller.overrideUserInterfaceStyle = scheme == .dark ? .dark : .light
@@ -2095,7 +2217,7 @@ final class SnapshotTests: XCTestCase {
         RunLoop.main.run(until: Date().addingTimeInterval(0.3))
         controller.view.layoutIfNeeded()
         let format = UIGraphicsImageRendererFormat()
-        format.scale = 2
+        format.scale = scale
         format.opaque = false
         return UIGraphicsImageRenderer(size: size, format: format).image { _ in
             _ = controller.view.drawHierarchy(in: CGRect(origin: .zero, size: size), afterScreenUpdates: true)
